@@ -10,6 +10,28 @@ export function filterRequirementSourceProducts(products = [], { includeRentalPr
   return products.filter(product => includeRentalProducts || !isRentalProduct(product))
 }
 
+function normalizeRequirementId(value) {
+  return value === undefined || value === null || value === '' ? null : Number(value)
+}
+
+function normalizeRequirementPrice(value) {
+  return value === undefined || value === null || value === '' || Number.isNaN(Number(value))
+    ? null
+    : Number(value)
+}
+
+export function toJobRequirementPayload(item = {}) {
+  return {
+    product_id: normalizeRequirementId(item.product_id),
+    vendor_product_id: normalizeRequirementId(item.vendor_product_id),
+    unit_price: normalizeRequirementPrice(item.unit_price),
+    quantity_required: Number(item.quantity_required || 0),
+    quantity_picked: Number(item.quantity_picked || 0),
+    notes: item.notes || null,
+    is_scannable: item.is_scannable !== false,
+  }
+}
+
 /**
  * Build the complete requirement list a bulk save must send.
  *

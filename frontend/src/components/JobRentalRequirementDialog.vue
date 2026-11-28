@@ -9,6 +9,7 @@
     :include-rental-products="true"
     @update:model-value="emit('update:modelValue', $event)"
     @update:requirement-rows="emit('update:requirementRows', $event)"
+    @saved="emit('saved')"
   />
 </template>
 
@@ -25,7 +26,7 @@ const props = defineProps({
   jobId: { type: Number, default: null },
 })
 
-const emit = defineEmits(['update:modelValue', 'update:requirementRows'])
+const emit = defineEmits(['update:modelValue', 'update:requirementRows', 'saved'])
 
 const rentalProducts = computed(() =>
   props.products.filter(p => Boolean(p?.is_rental_product) || String(p?.product_type || '').toLowerCase() === 'rental')

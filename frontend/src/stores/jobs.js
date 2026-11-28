@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { api } from '../boot/axios'
+import { requirementsForBulkSave, toJobRequirementPayload } from '../utils/job-requirements'
 import {
   cacheSnapshot,
   isOnline,
@@ -187,6 +188,16 @@ export const useJobsStore = defineStore('jobs', () => {
     return data
   }
 
+  // The bulk endpoint replaces every requirement on the job, so a direct save
+  // from a dialog must include rows the dialog does not know about (e.g. ones
+  // pushed by an integration) or they would be deleted.
+  async function persistJobRequirements(jobId, rows = []) {
+    return bulkUpsertRequirements(
+      jobId,
+      requirementsForBulkSave(rows, requirements.value, jobId, toJobRequirementPayload),
+    )
+  }
+
   async function syncJobToProductionPlanner(jobId) {
     loading.value = true
     try {
@@ -226,6 +237,7 @@ export const useJobsStore = defineStore('jobs', () => {
     createRequirement,
     updateRequirement,
     bulkUpsertRequirements,
+    persistJobRequirements,
     syncJobToProductionPlanner,
     getJobProductionPlannerInfo,
     getProductionPlannerUrl,

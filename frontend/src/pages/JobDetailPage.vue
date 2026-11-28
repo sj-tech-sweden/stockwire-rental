@@ -620,6 +620,7 @@
       :start-date="form.start_date"
       :end-date="form.end_date"
       :job-id="currentJob?.id || null"
+      @saved="onRequirementsSaved"
     />
     <JobRentalRequirementDialog
       v-model="rentalRequirementDialogOpen"
@@ -628,6 +629,7 @@
       :start-date="form.start_date"
       :end-date="form.end_date"
       :job-id="currentJob?.id || null"
+      @saved="onRequirementsSaved"
     />
     <CompanyPickerDialog v-model="companyPickerOpen" :companies="companiesStore.companies" :selected-id="form.company_id" @select="onCompanySelected" />
     <CompanyCreateDialog v-model="companyCreateDialogOpen" @saved="onCompanyCreated" />
@@ -694,13 +696,14 @@ import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { isRentalProduct, requirementsForBulkSave } from '../utils/job-requirements'
+import { isRentalProduct } from '../utils/job-requirements'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getTwentyJobUrl } from '../utils/twenty-links'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { api } from '../boot/axios'
+import { isOnline } from '../services/offline/orbitSync'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import JobProductRequirementDialog from '../components/JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from '../components/JobRentalRequirementDialog.vue'
@@ -1003,6 +1006,17 @@ function formatDecimal(value) {
   }).format(Number(value || 0))
 }
 
+function formatApiError(error) {
+  const detail = error?.response?.data?.detail
+  if (Array.isArray(detail)) {
+    return detail.map(e => `${e.loc?.filter(l => typeof l === 'string').join('.') || ''}: ${e.msg}`).filter(Boolean).join('; ')
+  }
+  if (detail && typeof detail === 'object') {
+    return JSON.stringify(detail)
+  }
+  return detail || error?.message || t('common.errorOccurred')
+}
+
 function statusColor(value) {
   return JOB_STATUSES.find(status => status.value === value)?.color ?? 'grey'
 }
@@ -1027,6 +1041,48 @@ function cloneRequirementRows(rows = []) {
     quantity_picked: Number(row.quantity_picked || 0),
     notes: row.notes || null,
   }))
+}
+
+// Refresh only the requirement rows from the store, leaving the job form (and
+// its unsaved edits) untouched. Used after a dialog saves requirements directly.
+function syncRequirementRows(jobId) {
+  const allRows = jobsStore.requirements
+    .filter(req => (
+      req.job_id === jobId
+      && (Number(req.quantity_required || 0) > 0 || Number(req.quantity_picked || 0) > 0)
+    ))
+    .map(req => ({
+      id: req.id,
+      product_id: req.product_id,
+      vendor_product_id: req.vendor_product_id ?? null,
+      unit_price: req.unit_price ?? null,
+      quantity_required: req.quantity_required,
+      quantity_picked: req.quantity_picked,
+      is_scannable: req.is_scannable !== false,
+      notes: req.notes || null,
+    }))
+
+  const productMap = productById.value
+  requirementRows.value = allRows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
+  rentalRequirementRows.value = allRows.filter(r => isRentalProduct(productMap.get(r.product_id)))
+}
+
+async function onRequirementsSaved() {
+  const jobId = currentJob.value?.id
+  if (!jobId || !authStore.canEdit) return
+
+  try {
+    await jobsStore.persistJobRequirements(jobId, [
+      ...requirementRows.value,
+      ...rentalRequirementRows.value,
+    ])
+    syncRequirementRows(jobId)
+    $q.notify(isOnline()
+      ? { type: 'positive', message: t('app.actions.saved') }
+      : { type: 'warning', message: t('app.offlineQueueHint') })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: formatApiError(error) })
+  }
 }
 
 function filterCompanyOptions(val, update) {
@@ -1349,24 +1405,7 @@ function syncFromJob(job) {
     notes: job.notes ?? '',
   }
 
-  const allRows = jobsStore.requirements
-    .filter(req => (
-      req.job_id === job.id
-      && (Number(req.quantity_required || 0) > 0 || Number(req.quantity_picked || 0) > 0)
-    ))
-    .map(req => ({
-      id: req.id,
-      product_id: req.product_id,
-      vendor_product_id: req.vendor_product_id ?? null,
-      unit_price: req.unit_price ?? null,
-      quantity_required: req.quantity_required,
-      quantity_picked: req.quantity_picked,
-      notes: req.notes || null,
-    }))
-
-  const productMap = productById.value
-  requirementRows.value = allRows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
-  rentalRequirementRows.value = allRows.filter(r => isRentalProduct(productMap.get(r.product_id)))
+  syncRequirementRows(job.id)
 
   isDirty.value = false
   void loadFieldRows()
@@ -1468,6 +1507,14 @@ async function createJob() {
     }
 
     const savedJob = await jobsStore.createJob(payload)
+    // A new job has no id yet, so requirements added in the dialog stay local
+    // until the job is created — persist them as soon as it exists.
+    if (savedJob.id > 0 && (requirementRows.value.length || rentalRequirementRows.value.length)) {
+      await jobsStore.persistJobRequirements(savedJob.id, [
+        ...requirementRows.value,
+        ...rentalRequirementRows.value,
+      ])
+    }
     $q.notify({ type: 'positive', message: t('jobs.created') || 'Job created' })
     await router.replace(`/jobs/${savedJob.id}`)
   } catch (err) {
@@ -1483,33 +1530,6 @@ async function saveChanges() {
 
   const valid = await formRef.value?.validate()
   if (!valid) return
-
-  function normalizeId(v) {
-    return v === undefined || v === null || v === '' ? null : Number(v)
-  }
-  function normalizePrice(v) {
-    return v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v)
-  }
-  function toRequirementPayload(item) {
-    return {
-      product_id: normalizeId(item.product_id),
-      vendor_product_id: normalizeId(item.vendor_product_id),
-      unit_price: normalizePrice(item.unit_price),
-      quantity_required: Number(item.quantity_required || 0),
-      quantity_picked: Number(item.quantity_picked || 0),
-      notes: item.notes || null,
-    }
-  }
-  function formatApiError(error) {
-    const detail = error?.response?.data?.detail
-    if (Array.isArray(detail)) {
-      return detail.map(e => `${e.loc?.filter(l => typeof l === 'string').join('.') || ''}: ${e.msg}`).filter(Boolean).join('; ')
-    }
-    if (detail && typeof detail === 'object') {
-      return JSON.stringify(detail)
-    }
-    return detail || error?.message || t('common.errorOccurred')
-  }
 
   saving.value = true
   try {
@@ -1531,15 +1551,10 @@ async function saveChanges() {
 
     const savedJob = await jobsStore.updateJob(currentJob.value.id, payload)
 
-    await jobsStore.bulkUpsertRequirements(
-      savedJob.id,
-      requirementsForBulkSave(
-        [...requirementRows.value, ...rentalRequirementRows.value],
-        jobsStore.requirements,
-        savedJob.id,
-        toRequirementPayload,
-      ),
-    )
+    await jobsStore.persistJobRequirements(savedJob.id, [
+      ...requirementRows.value,
+      ...rentalRequirementRows.value,
+    ])
 
     syncFromJob(savedJob)
     $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })
