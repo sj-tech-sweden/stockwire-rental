@@ -9,3 +9,28 @@ export function isVisibleRequirementRow(row) {
 export function filterRequirementSourceProducts(products = [], { includeRentalProducts = false } = {}) {
   return products.filter(product => includeRentalProducts || !isRentalProduct(product))
 }
+
+/**
+ * Build the complete requirement list a bulk save must send.
+ *
+ * The bulk endpoint deletes every row it does not receive. A page opened before
+ * Stagewire (or another tab) pushed a requirement has that row in the shared store
+ * but not in its local editable rows, so it would otherwise be deleted on save.
+ * Local rows are added first so an editor's changes win on a matching product or
+ * vendor-product key over a stale store row.
+ */
+export function requirementsForBulkSave(localRows, storeRequirements, jobId, toPayload) {
+  const byKey = new Map()
+  const add = (row) => {
+    const payload = toPayload(row)
+    if (payload.product_id == null && payload.vendor_product_id == null) return
+    const key = payload.product_id ?? `vp:${payload.vendor_product_id}`
+    if (!byKey.has(key)) byKey.set(key, payload)
+  }
+  for (const row of localRows) add(row)
+  for (const req of storeRequirements) {
+    if (req.job_id !== jobId) continue
+    add(req)
+  }
+  return [...byKey.values()]
+}

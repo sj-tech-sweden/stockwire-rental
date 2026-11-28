@@ -68,6 +68,13 @@ class JobRequirement(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     # Free-form label for the requirement (e.g. Stagewire gear line label).
     label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Who owns the line. "manual" rows belong to an editor in this app; "external"
+    # rows were pushed by an integration (Stagewire) through the API. Bulk saves from
+    # a stale UI may omit external rows, so the server keeps them even when absent
+    # from the submitted list (a human's rows still follow the submitted list).
+    source: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="manual", server_default="manual"
+    )
 
     job: Mapped[Job] = relationship(back_populates="requirements")
     product: Mapped["Product"] = relationship(back_populates="requirements", overlaps="requirements")

@@ -183,6 +183,7 @@ import JobCustomFieldsDialog from './JobCustomFieldsDialog.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
+import { requirementsForBulkSave } from '../utils/job-requirements'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -375,10 +376,15 @@ async function saveJob() {
       quantity_picked: Number(item.quantity_picked || 0),
       notes: item.notes || null,
     })
-    await jobsStore.bulkUpsertRequirements(savedJob.id, [
-      ...productRequirementRows.value.map(toPayload).filter(p => p.product_id != null || p.vendor_product_id != null),
-      ...rentalRequirementRows.value.map(toPayload).filter(p => p.product_id != null || p.vendor_product_id != null),
-    ])
+    await jobsStore.bulkUpsertRequirements(
+      savedJob.id,
+      requirementsForBulkSave(
+        [...productRequirementRows.value, ...rentalRequirementRows.value],
+        jobsStore.requirements,
+        savedJob.id,
+        toPayload,
+      ),
+    )
 
     $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })
     emit('saved')
@@ -413,6 +419,8 @@ watch(() => props.modelValue, async (open) => {
       .filter(req => req.job_id === props.job.id)
       .map(req => ({
         product_id: req.product_id,
+        vendor_product_id: req.vendor_product_id ?? null,
+        unit_price: req.unit_price ?? null,
         quantity_required: req.quantity_required,
         quantity_picked: req.quantity_picked,
         notes: req.notes || null,
@@ -421,6 +429,8 @@ watch(() => props.modelValue, async (open) => {
       .filter(req => req.job_id === props.job.id)
       .map(req => ({
         product_id: req.product_id,
+        vendor_product_id: req.vendor_product_id ?? null,
+        unit_price: req.unit_price ?? null,
         quantity_required: req.quantity_required,
         quantity_picked: req.quantity_picked,
         notes: req.notes || null,

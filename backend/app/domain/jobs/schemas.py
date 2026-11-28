@@ -95,6 +95,7 @@ class JobRequirementUpdate(BaseModel):
 
 class JobRequirementRead(JobRequirementBase):
     id: int
+    source: str = "manual"
 
     model_config = {"from_attributes": True}
 

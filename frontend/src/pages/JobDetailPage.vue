@@ -694,7 +694,7 @@ import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { isRentalProduct } from '../utils/job-requirements'
+import { isRentalProduct, requirementsForBulkSave } from '../utils/job-requirements'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getTwentyJobUrl } from '../utils/twenty-links'
@@ -1490,9 +1490,6 @@ async function saveChanges() {
   function normalizePrice(v) {
     return v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v)
   }
-  function requirementKey(item) {
-    return normalizeId(item.product_id) ?? `vp:${normalizeId(item.vendor_product_id)}` ?? `req:${item.id}`
-  }
   function toRequirementPayload(item) {
     return {
       product_id: normalizeId(item.product_id),
@@ -1534,31 +1531,15 @@ async function saveChanges() {
 
     const savedJob = await jobsStore.updateJob(currentJob.value.id, payload)
 
-    const allRequirements = new Map()
-    for (const item of requirementRows.value) {
-      const payload = toRequirementPayload(item)
-      if (payload.product_id == null && payload.vendor_product_id == null) continue
-      allRequirements.set(requirementKey(item), payload)
-    }
-    for (const item of rentalRequirementRows.value) {
-      const payload = toRequirementPayload(item)
-      if (payload.product_id == null && payload.vendor_product_id == null) continue
-      if (!allRequirements.has(requirementKey(item))) {
-        allRequirements.set(requirementKey(item), payload)
-      }
-    }
-    // Vendor-linked ("buy") requirements added via the QuoteBuilder live in the
-    // shared jobs store and are not represented in the local editable rows, so
-    // include them explicitly or the bulk upsert would delete them.
-    for (const req of jobsStore.requirements) {
-      if (req.job_id !== savedJob.id) continue
-      if (req.vendor_product_id == null) continue
-      const key = requirementKey(req)
-      if (!allRequirements.has(key)) {
-        allRequirements.set(key, toRequirementPayload(req))
-      }
-    }
-    await jobsStore.bulkUpsertRequirements(savedJob.id, [...allRequirements.values()])
+    await jobsStore.bulkUpsertRequirements(
+      savedJob.id,
+      requirementsForBulkSave(
+        [...requirementRows.value, ...rentalRequirementRows.value],
+        jobsStore.requirements,
+        savedJob.id,
+        toRequirementPayload,
+      ),
+    )
 
     syncFromJob(savedJob)
     $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })

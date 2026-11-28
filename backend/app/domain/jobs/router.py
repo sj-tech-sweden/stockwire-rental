@@ -52,6 +52,17 @@ from app.config import settings
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
 
 
+def _requirement_source(user: User) -> str:
+    """Classify who created a requirement line.
+
+    ``get_current_user`` synthesises an admin User for API keys with an
+    ``api-key:<name>`` email. Integrations (Stagewire) authenticate that way, while
+    editors use a JWT session. The distinction lets bulk saves keep integration
+    lines that the UI never had in its local rows.
+    """
+    return "external" if user.email.startswith("api-key:") else "manual"
+
+
 @router.get("/bootstrap")
 def bootstrap_status() -> dict[str, str]:
     return {"module": "jobs", "status": "scaffolded"}
@@ -441,8 +452,8 @@ def list_requirements(db: Session = Depends(get_db)) -> list[JobRequirement]:
 
 
 @router.post("/requirements", response_model=JobRequirementRead)
-def create_requirement(payload: JobRequirementCreate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> JobRequirement:
-    req = JobRequirement(**payload.model_dump())
+def create_requirement(payload: JobRequirementCreate, db: Session = Depends(get_db), user: User = Depends(require_editor)) -> JobRequirement:
+    req = JobRequirement(**payload.model_dump(), source=_requirement_source(user))
     db.add(req)
     db.commit()
     db.refresh(req)
@@ -543,8 +554,14 @@ def bulk_upsert_requirements(job_id: int, payload: JobRequirementBulkUpsert, db:
         existing_req.notes = item.notes
 
     for req in existing:
-        if _item_key(req) not in incoming_by_key:
-            db.delete(req)
+        if _item_key(req) in incoming_by_key:
+            continue
+        # An editor's stale tab submits only the rows it loaded. Requirements pushed by
+        # an integration (Stagewire) are not in that set even though they exist on the
+        # server, so they must survive; the integration owns their lifecycle.
+        if req.source == "external":
+            continue
+        db.delete(req)
 
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "requirement", "action": "bulk_upsert", "job_id": job_id})
@@ -556,7 +573,7 @@ def create_job_requirement(
     job_id: int,
     payload: JobRequirementCreateBody,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    user: User = Depends(require_editor),
 ) -> JobRequirement:
     """Add a single requirement to a job (Stagewire gear push-back).
 
@@ -592,6 +609,7 @@ def create_job_requirement(
         is_scannable=payload.is_scannable,
         notes=payload.notes,
         label=payload.label,
+        source=_requirement_source(user),
     )
     db.add(req)
     db.commit()

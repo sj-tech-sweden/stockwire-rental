@@ -5,6 +5,7 @@ import JobProductRequirementDialog from '../../src/components/JobProductRequirem
 import {
   filterRequirementSourceProducts,
   isVisibleRequirementRow,
+  requirementsForBulkSave,
 } from '../../src/utils/job-requirements'
 
 describe('job requirement dialog regressions', () => {
@@ -26,6 +27,27 @@ describe('job requirement dialog regressions', () => {
     ])
     expect(filterRequirementSourceProducts(products, { includeRentalProducts: true })).toEqual(products)
     expect(JobProductRequirementDialog.props.includeRentalProducts).toBeDefined()
+  })
+
+  it('keeps requirements pushed after a page loaded when building a bulk save', () => {
+    const toPayload = (row) => ({
+      product_id: row.product_id ?? null,
+      vendor_product_id: row.vendor_product_id ?? null,
+      quantity_required: row.quantity_required ?? 1,
+    })
+    const local = [{ product_id: 1, quantity_required: 3 }]
+    const store = [
+      { job_id: 7, product_id: 1, quantity_required: 9 }, // stale copy of an edited row
+      { job_id: 7, product_id: 2, quantity_required: 1 }, // pushed by Stagewire
+      { job_id: 7, vendor_product_id: 4, quantity_required: 2 },
+      { job_id: 8, product_id: 3, quantity_required: 5 }, // different job
+    ]
+
+    expect(requirementsForBulkSave(local, store, 7, toPayload)).toEqual([
+      { product_id: 1, vendor_product_id: null, quantity_required: 3 },
+      { product_id: 2, vendor_product_id: null, quantity_required: 1 },
+      { product_id: null, vendor_product_id: 4, quantity_required: 2 },
+    ])
   })
 
   it('enables rental inclusion from JobDetailPage', () => {
