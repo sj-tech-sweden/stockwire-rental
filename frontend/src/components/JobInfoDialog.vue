@@ -149,6 +149,7 @@
       :start-date="form.start_date"
       :end-date="form.end_date"
       :job-id="job?.id || null"
+      @saved="onRequirementsSaved"
     />
     <JobRentalRequirementDialog
       v-model="rentalRequirementDialogOpen"
@@ -157,6 +158,7 @@
       :start-date="form.start_date"
       :end-date="form.end_date"
       :job-id="job?.id || null"
+      @saved="onRequirementsSaved"
     />
     <JobCustomFieldsDialog v-model="customFieldsDialogOpen" :job-id="job?.id || null" @saved="reloadFieldRows" />
   </q-dialog>
@@ -181,9 +183,10 @@ import JobProductRequirementDialog from './JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from './JobRentalRequirementDialog.vue'
 import JobCustomFieldsDialog from './JobCustomFieldsDialog.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
+import { isRentalProduct } from '../utils/job-requirements'
+import { isOnline } from '../services/offline/orbitSync'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
-import { requirementsForBulkSave } from '../utils/job-requirements'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -332,16 +335,44 @@ function reloadFieldRows() {
   void loadFieldRows()
 }
 
+function loadRequirementRows() {
+  const rows = jobsStore.requirements
+    .filter(req => req.job_id === props.job?.id)
+    .map(req => ({
+      id: req.id,
+      product_id: req.product_id,
+      vendor_product_id: req.vendor_product_id ?? null,
+      unit_price: req.unit_price ?? null,
+      quantity_required: req.quantity_required,
+      quantity_picked: req.quantity_picked,
+      is_scannable: req.is_scannable !== false,
+      notes: req.notes || null,
+    }))
+  const productMap = new Map((inventoryStore.products || []).map(p => [p.id, p]))
+  productRequirementRows.value = rows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
+  rentalRequirementRows.value = rows.filter(r => isRentalProduct(productMap.get(r.product_id)))
+}
+
+async function onRequirementsSaved() {
+  if (!props.job?.id) return
+  try {
+    await jobsStore.persistJobRequirements(props.job.id, [
+      ...productRequirementRows.value,
+      ...rentalRequirementRows.value,
+    ])
+    loadRequirementRows()
+    $q.notify(isOnline()
+      ? { type: 'positive', message: t('app.actions.saved') }
+      : { type: 'warning', message: t('app.offlineQueueHint') })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
+  }
+}
+
 async function saveJob() {
   const valid = await formRef.value?.validate()
   if (!valid) return
 
-  function normalizeId(v) {
-    return v === undefined || v === null || v === '' ? null : Number(v)
-  }
-  function normalizePrice(v) {
-    return v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v)
-  }
   function formatApiError(error) {
     const detail = error?.response?.data?.detail
     if (Array.isArray(detail)) {
@@ -368,23 +399,10 @@ async function saveJob() {
 
     const savedJob = await jobsStore.updateJob(props.job.id, payload)
 
-    const toPayload = item => ({
-      product_id: normalizeId(item.product_id),
-      vendor_product_id: normalizeId(item.vendor_product_id),
-      unit_price: normalizePrice(item.unit_price),
-      quantity_required: Number(item.quantity_required || 0),
-      quantity_picked: Number(item.quantity_picked || 0),
-      notes: item.notes || null,
-    })
-    await jobsStore.bulkUpsertRequirements(
-      savedJob.id,
-      requirementsForBulkSave(
-        [...productRequirementRows.value, ...rentalRequirementRows.value],
-        jobsStore.requirements,
-        savedJob.id,
-        toPayload,
-      ),
-    )
+    await jobsStore.persistJobRequirements(savedJob.id, [
+      ...productRequirementRows.value,
+      ...rentalRequirementRows.value,
+    ])
 
     $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })
     emit('saved')
@@ -415,26 +433,7 @@ watch(() => props.modelValue, async (open) => {
       invoice_paid_at: normalizeDate(props.job.invoice_paid_at),
       notes: props.job.notes ?? '',
     }
-    productRequirementRows.value = jobsStore.requirements
-      .filter(req => req.job_id === props.job.id)
-      .map(req => ({
-        product_id: req.product_id,
-        vendor_product_id: req.vendor_product_id ?? null,
-        unit_price: req.unit_price ?? null,
-        quantity_required: req.quantity_required,
-        quantity_picked: req.quantity_picked,
-        notes: req.notes || null,
-      }))
-    rentalRequirementRows.value = jobsStore.requirements
-      .filter(req => req.job_id === props.job.id)
-      .map(req => ({
-        product_id: req.product_id,
-        vendor_product_id: req.vendor_product_id ?? null,
-        unit_price: req.unit_price ?? null,
-        quantity_required: req.quantity_required,
-        quantity_picked: req.quantity_picked,
-        notes: req.notes || null,
-      }))
+    loadRequirementRows()
     await loadFieldRows()
     if (!projectsStore.projects.length) projectsStore.fetchAll()
   }

@@ -6,6 +6,7 @@ import {
   filterRequirementSourceProducts,
   isVisibleRequirementRow,
   requirementsForBulkSave,
+  toJobRequirementPayload,
 } from '../../src/utils/job-requirements'
 
 describe('job requirement dialog regressions', () => {
@@ -54,5 +55,48 @@ describe('job requirement dialog regressions', () => {
     const pageSource = readFileSync(resolve(process.cwd(), 'src/pages/JobDetailPage.vue'), 'utf8')
 
     expect(pageSource).toContain('JobRentalRequirementDialog')
+  })
+
+  it('preserves scan flags and prices in the bulk payload built for a direct save', () => {
+    const items = requirementsForBulkSave(
+      [
+        { product_id: 1, quantity_required: 3, quantity_picked: 1, is_scannable: false, notes: 'check' },
+        { vendor_product_id: 9, unit_price: '12.50', quantity_required: 1 },
+        { quantity_required: 5 },
+      ],
+      [{ job_id: 7, vendor_product_id: 9, quantity_required: 4 }],
+      7,
+      toJobRequirementPayload,
+    )
+
+    expect(items).toHaveLength(2)
+    expect(items[0]).toEqual({
+      product_id: 1,
+      vendor_product_id: null,
+      unit_price: null,
+      quantity_required: 3,
+      quantity_picked: 1,
+      notes: 'check',
+      is_scannable: false,
+    })
+    expect(items[1]).toMatchObject({ vendor_product_id: 9, unit_price: 12.5, quantity_required: 1 })
+  })
+
+  it('saves requirements when the dialog is done instead of waiting for the job save', () => {
+    const dialogPath = resolve(process.cwd(), 'src/components/JobProductRequirementDialog.vue')
+    const dialogSource = readFileSync(dialogPath, 'utf8')
+    expect(JobProductRequirementDialog.emits).toContain('saved')
+    expect(dialogSource).toMatch(/function finish\(\)[\s\S]*?emit\('saved'\)/)
+    expect(dialogSource).toContain(':label="t(\'app.actions.done\')" @click="finish"')
+
+    const rentalSource = readFileSync(
+      resolve(process.cwd(), 'src/components/JobRentalRequirementDialog.vue'),
+      'utf8',
+    )
+    expect(rentalSource).toContain('@saved="emit(\'saved\')"')
+
+    const pageSource = readFileSync(resolve(process.cwd(), 'src/pages/JobDetailPage.vue'), 'utf8')
+    expect(pageSource).toContain('@saved="onRequirementsSaved"')
+    expect(pageSource).toContain('jobsStore.persistJobRequirements(jobId, [')
   })
 })
