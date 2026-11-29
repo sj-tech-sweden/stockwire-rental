@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import JobProductRequirementDialog from '../../src/components/JobProductRequirementDialog.vue'
 import {
   filterRequirementSourceProducts,
   isVisibleRequirementRow,
@@ -27,7 +26,11 @@ describe('job requirement dialog regressions', () => {
       { id: 1, product_type: 'equipment', is_rental_product: false },
     ])
     expect(filterRequirementSourceProducts(products, { includeRentalProducts: true })).toEqual(products)
-    expect(JobProductRequirementDialog.props.includeRentalProducts).toBeDefined()
+    const dialogSource = readFileSync(
+      resolve(process.cwd(), 'src/components/JobProductRequirementDialog.vue'),
+      'utf8',
+    )
+    expect(dialogSource).toContain('includeRentalProducts: Boolean')
   })
 
   it('keeps requirements pushed after a page loaded when building a bulk save', () => {
@@ -85,7 +88,8 @@ describe('job requirement dialog regressions', () => {
   it('saves requirements when the dialog is done instead of waiting for the job save', () => {
     const dialogPath = resolve(process.cwd(), 'src/components/JobProductRequirementDialog.vue')
     const dialogSource = readFileSync(dialogPath, 'utf8')
-    expect(JobProductRequirementDialog.emits).toContain('saved')
+    const emitsBlock = dialogSource.match(/defineEmits\(\[([\s\S]*?)\]\)/)?.[1] || ''
+    expect(emitsBlock).toContain("'saved'")
     expect(dialogSource).toMatch(/function finish\(\)[\s\S]*?emit\('saved'\)/)
     expect(dialogSource).toContain(':label="t(\'app.actions.done\')" @click="finish"')
 
