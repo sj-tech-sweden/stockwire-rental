@@ -27,7 +27,8 @@
       "automerge": false
     },
     {
-      "matchManagers": ["pep621"],
+      "description": "Group backend updates in one PR; pyproject.toml is detected as pep621 or poetry depending on Renovate version. Keep one pin per package in pyproject.toml - duplicate pins can be updated separately by Renovate and leave pip with conflicting constraints.",
+      "matchManagers": ["pep621", "poetry"],
       "groupName": "backend dependencies",
       "automerge": false
     },
