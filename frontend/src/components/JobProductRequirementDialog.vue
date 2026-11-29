@@ -1,5 +1,5 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="onDialogUpdate">
     <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 900px; max-width: 98vw; height: 90vh'" class="ec-card column">
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">{{ t('jobs.addProductRequirements') }}</div>
@@ -10,7 +10,7 @@
           dense
           icon="close"
           :aria-label="t('app.actions.close')"
-          @click="emit('update:modelValue', false)"
+          @click="finish"
         />
       </q-card-section>
 
@@ -236,7 +236,7 @@
       </q-card-section>
 
       <q-card-actions align="right" class="q-pa-md">
-        <q-btn color="primary" unelevated :label="t('app.actions.done')" @click="emit('update:modelValue', false)" />
+        <q-btn color="primary" unelevated :label="t('app.actions.done')" @click="finish" />
       </q-card-actions>
     </q-card>
   </q-dialog>
@@ -299,6 +299,7 @@ const props = defineProps({
 const emit = defineEmits([
   'update:modelValue',
   'update:requirementRows',
+  'saved',
 ])
 
 const $q = useQuasar()
@@ -354,6 +355,20 @@ function resetLocalRows() {
 
 function syncRows() {
   emit('update:requirementRows', cloneRequirementRows(localRows.value))
+}
+
+// Rows are emitted on every edit, so the parent already has the latest state when
+// the dialog closes. Ask it to persist those rows immediately instead of waiting
+// for the job's own Save button.
+function finish() {
+  if (!props.modelValue) return
+  emit('update:modelValue', false)
+  emit('saved')
+}
+
+function onDialogUpdate(value) {
+  if (value) emit('update:modelValue', true)
+  else finish()
 }
 
 function normalizeDate(value) {
