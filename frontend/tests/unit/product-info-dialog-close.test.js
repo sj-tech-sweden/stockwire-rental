@@ -11,11 +11,16 @@ describe('product info dialog mobile close affordance', () => {
       const source = readFileSync(resolve(process.cwd(), file), 'utf8')
       const buttonBlocks = source.match(/<q-btn[\s\S]*?\/>/g) || []
       const requiresPhoneOnlyClose = file !== 'src/components/JobProductRequirementDialog.vue'
+      // The requirement dialog closes through finish() so its edits are saved
+      // on close; the info dialogs close directly.
+      const closesDialog = block =>
+        block.includes(`@click="emit('update:modelValue', false)"`)
+        || block.includes('@click="finish"')
       const mobileCloseButton = buttonBlocks.find(block =>
         (!requiresPhoneOnlyClose || block.includes('v-if="isPhone"'))
         && block.includes('icon="close"')
         && block.includes(`:aria-label="t('app.actions.close')"`)
-        && block.includes(`@click="emit('update:modelValue', false)"`)
+        && closesDialog(block)
       )
 
       expect(mobileCloseButton).toBeTruthy()
