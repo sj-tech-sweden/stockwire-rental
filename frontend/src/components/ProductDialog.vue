@@ -145,6 +145,7 @@
             <div class="col-12 col-md-4">
               <q-input
                 v-model.number="productForm.replace_cost"
+                v-on="autoForm.typed('replace_cost')"
                 type="number"
                 step="0.01"
                 :label="t('inventory.replacementCost')"
@@ -154,22 +155,22 @@
                 dense
               />
             </div>
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.maintenance_interval_days" type="number" :label="t('inventory.maintenanceInterval', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.power_consumption_watts" type="number" step="0.01" :label="t('inventory.power', { unit: t('inventory.unitWatts') })" :suffix="t('inventory.unitWatts')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model.number="productForm.maintenance_interval_days" v-on="autoForm.typed('maintenance_interval_days')" type="number" :label="t('inventory.maintenanceInterval', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model.number="productForm.power_consumption_watts" v-on="autoForm.typed('power_consumption_watts')" type="number" step="0.01" :label="t('inventory.power', { unit: t('inventory.unitWatts') })" :suffix="t('inventory.unitWatts')" outlined dense /></div>
           </div>
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12">
-              <q-toggle v-model="productForm.is_public" :label="t('inventory.isPublic')" />
+              <q-toggle v-model="productForm.is_public" v-on="autoForm.discrete('is_public')" :label="t('inventory.isPublic')" />
             </div>
           </div>
 
           <q-separator class="q-my-md" />
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.physicalSpecs') }}</div>
           <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.weight_kg" type="number" step="0.001" :label="t('inventory.weight', { unit: t('inventory.unitKg') })" :suffix="t('inventory.unitKg')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.height_cm" type="number" step="0.01" :label="t('inventory.height', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.width_cm" type="number" step="0.01" :label="t('inventory.width', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.depth_cm" type="number" step="0.01" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model.number="productForm.weight_kg" v-on="autoForm.typed('weight_kg')" type="number" step="0.001" :label="t('inventory.weight', { unit: t('inventory.unitKg') })" :suffix="t('inventory.unitKg')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-input v-model.number="productForm.height_cm" v-on="autoForm.typed('height_cm')" type="number" step="0.01" :label="t('inventory.height', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-input v-model.number="productForm.width_cm" v-on="autoForm.typed('width_cm')" type="number" step="0.01" :label="t('inventory.width', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-input v-model.number="productForm.depth_cm" v-on="autoForm.typed('depth_cm')" type="number" step="0.01" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
             <div class="col-12 col-md-3" />
 
             <div class="col-12 q-mt-sm">

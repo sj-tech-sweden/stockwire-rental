@@ -240,6 +240,28 @@ def _as_utc(value: datetime) -> datetime:
     return value
 
 
+def track_update(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: int,
+    obj: Any,
+    before: dict[str, Any],
+    actor: User,
+    meta: AutoSaveMeta | None = None,
+) -> EntityEditHistory | None:
+    """Convenience wrapper for endpoint update paths after applying a patch."""
+    return record_change(
+        db,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        before=before,
+        after=capture_before(obj, list(before)),
+        actor=actor,
+        meta=meta,
+    )
+
+
 def record_action(
     db: Session,
     *,

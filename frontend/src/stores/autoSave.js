@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { getApiBaseUrl } from '../utils/runtime-config'
@@ -39,6 +39,59 @@ function newClientEditId() {
 }
 
 export const useAutoSaveStore = defineStore('autoSave', () => {
+  const activeKey = ref(null)
+  const undoDialog = reactive({ open: false, entry: null, direction: 'undo' })
+
+  function setActiveKey(key) {
+    activeKey.value = key || null
+  }
+
+  function nextUndoEntry(key) {
+    const session = sessions[key]
+    return (session?.history || []).find(entry => entry.state === 'applied' && entry.can_undo) || null
+  }
+
+  function nextRedoEntry(key) {
+    const session = sessions[key]
+    return (session?.history || []).find(entry => entry.state === 'undone') || null
+  }
+
+  function requestUndo(key = activeKey.value) {
+    const entry = key ? nextUndoEntry(key) : null
+    if (!entry) return false
+    undoDialog.entry = entry
+    undoDialog.direction = 'undo'
+    undoDialog.open = true
+    return true
+  }
+
+  function requestRedo(key = activeKey.value) {
+    const entry = key ? nextRedoEntry(key) : null
+    if (!entry) return false
+    undoDialog.entry = entry
+    undoDialog.direction = 'redo'
+    undoDialog.open = true
+    return true
+  }
+
+  async function confirmUndoDialog() {
+    const entry = undoDialog.entry
+    const key = activeKey.value
+    undoDialog.open = false
+    undoDialog.entry = null
+    if (!entry || !key) return { ok: false }
+    return undo(key, entry)
+  }
+
+  async function confirmRedoDialog() {
+    const entry = undoDialog.entry
+    const key = activeKey.value
+    undoDialog.open = false
+    undoDialog.entry = null
+    if (!entry || !key) return { ok: false }
+    return redo(key, entry)
+  }
+
   function register(config) {
     const key = autoSaveKey(config.entityType, config.entityId)
     if (!sessions[key]) sessions[key] = blankSession()
@@ -235,7 +288,12 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     } catch (error) {
       const detail = error?.response?.data?.detail
       session.status = 'error'
-      session.error = typeof detail === 'string' ? detail : detail?.message || error?.message || 'Undo failed'
+      const conflicts = detail?.conflicts
+        ? Object.entries(detail.conflicts).map(([field, values]) => `${field}: ${values.actual} ≠ ${values.expected}`).join('; ')
+        : ''
+      session.error = typeof detail === 'string'
+        ? detail
+        : `${detail?.message || error?.message || 'Undo failed'}${conflicts ? ` (${conflicts})` : ''}`
       await loadHistory(key, true).catch(() => {})
       return {
         ok: false,
@@ -298,6 +356,13 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
 
   return {
     sessions,
+    activeKey,
+    undoDialog,
+    setActiveKey,
+    requestUndo,
+    requestRedo,
+    confirmUndoDialog,
+    confirmRedoDialog,
     register,
     unregister,
     getSession,

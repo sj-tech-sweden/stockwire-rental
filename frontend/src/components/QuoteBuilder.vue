@@ -141,7 +141,7 @@
                     outlined
                     dense
                     :disable="!authStore.canEdit"
-                    :debounce="400"
+                    @blur="onCrewBlur(row, 'quantity')"
                     @update:model-value="val => updateCrewField(row, 'quantity', val)"
                   />
                 </div>
@@ -155,6 +155,7 @@
                     emit-value
                     map-options
                     :disable="!authStore.canEdit"
+                    @blur="onCrewBlur(row, 'rate_basis')"
                     @update:model-value="val => updateCrewField(row, 'rate_basis', val)"
                   />
                 </div>
@@ -169,7 +170,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'days')"
                       @update:model-value="val => updateCrewField(row, 'days', val)"
                     />
                   </div>
@@ -183,7 +184,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'daily_rate')"
                       @update:model-value="val => updateCrewField(row, 'daily_rate', val)"
                     />
                   </div>
@@ -199,7 +200,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'hours')"
                       @update:model-value="val => updateCrewField(row, 'hours', val)"
                     />
                   </div>
@@ -213,7 +214,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'hourly_rate')"
                       @update:model-value="val => updateCrewField(row, 'hourly_rate', val)"
                     />
                   </div>
@@ -331,6 +332,7 @@ const autoSaveStore = useAutoSaveStore()
 
 const quoteKey = computed(() => `quote:${props.jobId}`)
 const lineKeys = new Map()
+const crewKeys = new Map()
 const historyOpen = ref(false)
 const undoDialogOpen = ref(false)
 const redoDialogOpen = ref(false)
@@ -371,7 +373,41 @@ function ensureLineSession(row) {
   return key
 }
 
-const quoteSessions = computed(() => [...lineKeys.values()]
+function ensureCrewSession(crewRow) {
+  const id = Number(crewRow.id)
+  if (!id || id <= 0) return null
+  if (crewKeys.has(id)) return crewKeys.get(id)
+  const key = autoSaveKey('job_crew_requirement', id)
+  crewKeys.set(id, key)
+  autoSaveStore.register({
+    entityType: 'job_crew_requirement',
+    entityId: id,
+    baseline: () => {
+      const row = (crewRows.value || []).find(c => c.id === id) || crewRow
+      return {
+        quantity: Number(row?.quantity ?? 0),
+        days: Number(row?.days ?? 1),
+        hours: Number(row?.hours ?? 8),
+        hourly_rate: Number(row?.hourly_rate ?? 0),
+        daily_rate: Number(row?.daily_rate ?? 0),
+        rate_basis: row?.rate_basis ?? 'hourly',
+      }
+    },
+    summary: (patch) => {
+      const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
+      return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
+    },
+    sideEffects: () => [],
+    save: (patch, meta) => crewStore.updateJobCrewRequirement(props.jobId, id, patch, { meta }),
+    accept: () => {},
+    applyPatch: (patch) => {
+      crewRows.value = crewRows.value.map(c => (c.id === id ? { ...c, ...patch } : c))
+    },
+  })
+  return key
+}
+
+const quoteSessions = computed(() => [...lineKeys.values(), ...crewKeys.values()]
   .map(key => autoSaveStore.getSession(key))
   .filter(session => session))
 
@@ -382,7 +418,7 @@ const quoteStatus = computed(() => {
   if (sessions.some(s => s.status === 'saving')) return 'saving'
   return 'saved'
 })
-const quoteEntries = computed(() => [...lineKeys.entries()].flatMap(([, key]) => {
+const quoteEntries = computed(() => [...lineKeys.values(), ...crewKeys.values()].flatMap((key) => {
   const session = autoSaveStore.getSession(key)
   return (session?.history || []).map(entry => ({ ...entry, _sessionKey: key }))
 }))
@@ -716,19 +752,18 @@ async function removeRow(row) {
   }
 }
 
-async function updateCrewField(crewRow, field, value) {
+function updateCrewField(crewRow, field, value) {
+  const key = ensureCrewSession(crewRow)
+  if (!key) return
   const isStr = field === 'rate_basis'
   const num = value === '' || value == null ? null : Number(value)
-  const storeVal = isStr ? value : num
-  const payloadValue = field === 'quantity' && num == null ? 0 : storeVal
-  const payload = { [field]: payloadValue }
-  try {
-    await crewStore.updateJobCrewRequirement(props.jobId, crewRow.id, payload)
-    const idx = crewRows.value.findIndex(c => c.id === crewRow.id)
-    if (idx !== -1) crewRows.value[idx] = { ...crewRows.value[idx], [field]: storeVal }
-  } catch (e) {
-    Notify.create({ type: 'negative', message: e?.response?.data?.detail || t('quotes.failedToUpdate') })
-  }
+  const storeVal = isStr ? value : (field === 'quantity' && num == null ? 0 : num)
+  autoSaveStore.markDirty(key, field, storeVal, field === 'quantity' ? 'discrete' : 'typed', field)
+}
+
+function onCrewBlur(crewRow, field) {
+  const key = crewKeys.get(Number(crewRow.id))
+  if (key) autoSaveStore.markBlur(key, field)
 }
 
 function filterAddOptions(val, update, abort) {
@@ -777,13 +812,22 @@ async function generateQuote() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  autoSaveStore.setActiveKey(quoteKey.value)
+  void load()
+})
 
 onBeforeUnmount(() => {
+  if (autoSaveStore.activeKey === quoteKey.value) autoSaveStore.setActiveKey(null)
   for (const [id, key] of lineKeys.entries()) {
     void autoSaveStore.flush(key, 'unmount')
     autoSaveStore.unregister(key)
     lineKeys.delete(id)
+  }
+  for (const [id, key] of crewKeys.entries()) {
+    void autoSaveStore.flush(key, 'unmount')
+    autoSaveStore.unregister(key)
+    crewKeys.delete(id)
   }
   autoSaveStore.unregister(quoteKey.value)
 })

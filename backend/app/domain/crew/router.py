@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user
 from app.domain.auth.models import User
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    track_update,
+)
 from app.domain.crew.models import (
     CrewCertification,
     CrewMember,
@@ -613,11 +619,14 @@ def create_job_crew_requirement(
 
 @router.put("/jobs/{job_id}/crew-requirements/{req_id}", response_model=JobCrewRequirementRead)
 def update_job_crew_requirement(
-    job_id: int, req_id: int, payload: JobCrewRequirementUpdate, db: Session = Depends(get_db)
+    job_id: int, req_id: int, payload: JobCrewRequirementUpdate, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user), meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> JobCrewRequirementRead:
     req = db.get(JobCrewRequirement, req_id)
     if not req or req.job_id != job_id:
         raise HTTPException(status_code=404, detail="Crew requirement not found")
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(req, data)
     if payload.crew_role_id is not None:
         req.crew_role_id = payload.crew_role_id
     if payload.custom_role_name is not None:
@@ -643,7 +652,17 @@ def update_job_crew_requirement(
     if payload.notes is not None:
         req.notes = payload.notes
     db.commit()
+    track_update(
+        db,
+        entity_type="job_crew_requirement",
+        entity_id=req.id,
+        obj=req,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "update", "id": req.id})
+    db.commit()
     db.refresh(req)
     return _to_job_crew_requirement_read(db, req)
 

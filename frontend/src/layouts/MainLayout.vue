@@ -21,6 +21,9 @@
           />
           <span>{{ settingsStore.companyProfile?.company_name || t('app.name') }}</span>
         </q-toolbar-title>
+        <div class="row items-center q-gutter-sm" v-if="autoSaveStore.activeKey">
+          <AutoSaveStatus :session-key="autoSaveStore.activeKey" />
+        </div>
         <div class="row items-center q-gutter-sm"> 
           <q-btn
               flat
@@ -212,6 +215,14 @@
 
     <!-- Interactive click-through walkthrough overlay -->
     <HelpTour />
+
+    <UndoConfirmDialog
+      v-model="autoSaveStore.undoDialog.open"
+      :entry="autoSaveStore.undoDialog.entry"
+      :direction="autoSaveStore.undoDialog.direction"
+      @cancel="autoSaveStore.undoDialog.open = false"
+      @confirm="confirmGlobalUndo"
+    />
   </q-layout>
 </template>
 
@@ -226,12 +237,25 @@ import { useAssistantStore } from '../stores/assistantStore'
 import { getUserLocalePreference, resolveAppLocale, setLocale } from '../i18n'
 import AssistantDrawer from '../components/AssistantDrawer.vue'
 import HelpTour from '../components/HelpTour.vue'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { useAutoSaveStore } from '../stores/autoSave'
 
 const drawerOpen = ref(false)
 const drawerExpanded = ref(false)
 const forceMini = ref(false)
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
+const autoSaveStore = useAutoSaveStore()
+
+async function confirmGlobalUndo() {
+  const result = autoSaveStore.undoDialog.direction === 'redo'
+    ? await autoSaveStore.confirmRedoDialog()
+    : await autoSaveStore.confirmUndoDialog()
+  if (!result?.ok && result?.error) {
+    $q.notify({ type: 'negative', message: result.error })
+  }
+}
 const assistantStore = useAssistantStore()
 const router = useRouter()
 const $q = useQuasar()

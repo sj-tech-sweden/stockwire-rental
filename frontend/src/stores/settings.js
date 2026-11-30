@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 import { useCalendarFeedsStore } from './calendarFeeds'
 
 export const DEFAULT_LOCATION_TYPES = ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop']
@@ -724,8 +725,9 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function updateCompanyProfile(payload) {
+  async function updateCompanyProfile(payload, opts = {}) {
     const body = normalizeCompanyProfile(payload)
+    const config = withAutoSaveMeta(opts)
     const { data } = await api.put('/api/v1/settings/company-profile', {
       company_name: body.company_name,
       default_language: body.default_language,
@@ -745,7 +747,7 @@ export const useSettingsStore = defineStore('settings', () => {
       contact_email: body.contact_email,
       contact_phone: body.contact_phone,
       website: body.website,
-    })
+    }, config)
     companyProfile.value = normalizeCompanyProfile(data)
     localStorage.setItem('sw_company_default_language', companyProfile.value.default_language || 'en')
     return companyProfile.value

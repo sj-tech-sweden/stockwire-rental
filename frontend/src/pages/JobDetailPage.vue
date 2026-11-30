@@ -818,6 +818,7 @@ const twentyConfig = ref(null)
 const form = ref(emptyForm())
 const requirementRows = ref([])
 const rentalRequirementRows = ref([])
+const lastSavedRequirementRows = ref([])
 const jobFieldRows = ref([])
 
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
@@ -1195,6 +1196,36 @@ function syncRequirementRows(jobId) {
   const productMap = productById.value
   requirementRows.value = allRows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
   rentalRequirementRows.value = allRows.filter(r => isRentalProduct(productMap.get(r.product_id)))
+  lastSavedRequirementRows.value = JSON.parse(JSON.stringify([
+    ...requirementRows.value,
+    ...rentalRequirementRows.value,
+  ]))
+}
+
+async function recordRequirementLineHistory(beforeRows, afterRows) {
+  const added = afterRows.filter(row => row.id > 0 && !beforeRows.some(before => before.id === row.id))
+  const removed = beforeRows.filter(row => row.id > 0 && !afterRows.some(after => after.id === row.id))
+  const edits = [
+    ...added.map(row => ({ row, action: 'create', summary: t('autosave.lineAdded') })),
+    ...removed.map(row => ({ row, action: 'delete', summary: t('autosave.lineRemoved') })),
+  ]
+  for (const edit of edits) {
+    try {
+      await api.post('/api/v1/history/entries', {
+        entityType: 'job_requirement',
+        entityId: edit.row.id,
+        action: edit.action,
+        before: edit.action === 'delete' ? edit.row : {},
+        after: edit.action === 'create' ? edit.row : {},
+        clientEditId: `line-${edit.action}-${edit.row.id}-${Date.now()}`,
+        summary: edit.summary,
+        reversible: true,
+        sideEffects: [],
+      })
+    } catch {
+      // History is best effort; the line itself was already saved.
+    }
+  }
 }
 
 async function onRequirementsSaved() {
@@ -1202,10 +1233,14 @@ async function onRequirementsSaved() {
   if (!jobId || !authStore.canEdit) return
 
   try {
+    const before = lastSavedRequirementRows.value
     await jobsStore.persistJobRequirements(jobId, [
       ...requirementRows.value,
       ...rentalRequirementRows.value,
     ])
+    const after = [...requirementRows.value, ...rentalRequirementRows.value]
+    await recordRequirementLineHistory(before, after)
+    lastSavedRequirementRows.value = JSON.parse(JSON.stringify(after))
     syncRequirementRows(jobId)
     $q.notify(isOnline()
       ? { type: 'positive', message: t('app.actions.saved') }

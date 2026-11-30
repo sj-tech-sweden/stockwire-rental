@@ -28,6 +28,11 @@ from app.config import settings
 from app.db.session import SessionLocal, get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
+from app.domain.history.service import (
+    AutoSaveMeta,
+    get_autosave_meta,
+    record_change,
+)
 from app.domain.inventory.models import Product, ProductSupplier, Zone
 from app.domain.customers.models import Company
 from app.domain.settings.models import AppSetting
@@ -813,7 +818,8 @@ def get_company_profile(
 def update_company_profile(
     payload: CompanyProfileUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> CompanyProfileRead:
     def validate_logo_field(field_name: str, file_id: int | None) -> tuple[int | None, str | None]:
         if file_id is None:
@@ -852,6 +858,7 @@ def update_company_profile(
             "website": None,
         },
     )
+    before_profile = json.loads(setting.value_json or "{}")
 
     normalized_name = payload.company_name.strip() if isinstance(payload.company_name, str) else None
     normalized_default_language = payload.default_language.strip().lower() if isinstance(payload.default_language, str) else None
@@ -890,6 +897,16 @@ def update_company_profile(
             "contact_phone": normalized_phone or None,
             "website": normalized_website or None,
         }
+    )
+    db.commit()
+    record_change(
+        db,
+        entity_type="company_profile",
+        entity_id=1,
+        before=before_profile,
+        after=json.loads(setting.value_json or "{}"),
+        actor=current_user,
+        meta=meta,
     )
     db.commit()
 

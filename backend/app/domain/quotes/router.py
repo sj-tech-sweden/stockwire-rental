@@ -10,6 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user
+from app.domain.auth.models import User
+from app.domain.history.service import (
+    AutoSaveMeta,
+    get_autosave_meta,
+    record_change,
+)
 from app.domain.customers.models import Company
 from app.domain.jobs.models import Job
 from app.domain.quotes.settings import DEFAULT_QUOTES, QUOTES_KEY, get_quotes_settings
@@ -31,16 +37,32 @@ def get_quotes_settings_endpoint(db: Session = Depends(get_db)) -> dict:
 
 
 @router.put("/settings")
-def update_quotes_settings_endpoint(payload: dict, db: Session = Depends(get_db)) -> dict:
+def update_quotes_settings_endpoint(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
+) -> dict:
     """Persist quotes settings (default_markup_pct, vat_rate)."""
     data = dict(DEFAULT_QUOTES)
     data.update({k: payload[k] for k in DEFAULT_QUOTES if k in payload})
     setting = db.scalar(select(AppSetting).where(AppSetting.key == QUOTES_KEY))
+    before = get_quotes_settings(db)
     if setting is None:
         setting = AppSetting(key=QUOTES_KEY, value_json=json.dumps(data))
         db.add(setting)
     else:
         setting.value_json = json.dumps(data)
+    db.commit()
+    record_change(
+        db,
+        entity_type="quote_settings",
+        entity_id=1,
+        before=before,
+        after=data,
+        actor=current_user,
+        meta=meta,
+    )
     db.commit()
     emit_realtime_event("quotes.updated", {"entity": "setting", "action": "update", "id": QUOTES_KEY})
     return data

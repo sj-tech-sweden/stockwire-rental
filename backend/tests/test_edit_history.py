@@ -150,6 +150,25 @@ def test_undo_redo_of_requirement_line_create_and_delete(client, db_session):
     assert db_session.get(JobRequirement, line_id) is not None
 
 
+def test_quote_settings_are_history_tracked_and_undoable(client, db_session):
+    resp = client.put(
+        "/api/v1/quotes/settings",
+        json={"default_markup_pct": 40},
+        headers=_meta(clientEditId="quote-1"),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["default_markup_pct"] == 40
+
+    entry = db_session.query(EntityEditHistory).filter_by(
+        entity_type="quote_settings", entity_id=1
+    ).one()
+    assert entry.changes_json["default_markup_pct"]["before"] == 30.0
+
+    undone = client.post(f"/api/v1/history/entries/{entry.id}/undo", json={})
+    assert undone.status_code == 200, undone.text
+    assert client.get("/api/v1/quotes/settings").json()["default_markup_pct"] == 30.0
+
+
 def test_flush_pending_applies_patches(client, db_session):
     job = _create_job(db_session, "HIST-FLUSH")
     resp = client.post(

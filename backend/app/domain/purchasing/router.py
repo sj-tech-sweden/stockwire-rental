@@ -22,6 +22,12 @@ def _parse_dt(value: str) -> datetime | None:
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user
 from app.domain.auth.models import User
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    track_update,
+)
 from app.domain.inventory.models import Product
 from app.domain.inventory.schemas import ProductRead
 from app.domain.purchasing import service as purchasing
@@ -304,11 +310,13 @@ def update_purchase_order(
     po_id: int,
     req: POUpdateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> PurchaseOrder:
     po = db.get(PurchaseOrder, po_id)
     if po is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found")
+    before = capture_before(po, req.model_dump(exclude_unset=True).keys())
     if req.status is not None:
         po.status = req.status
     if req.order_date is not None:
@@ -318,7 +326,17 @@ def update_purchase_order(
     if req.supplier_company_id is not None:
         po.supplier_company_id = req.supplier_company_id
     db.commit()
+    track_update(
+        db,
+        entity_type="purchase_order",
+        entity_id=po.id,
+        obj=po,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("purchasing.updated", {"entity": "po", "action": "update", "id": po_id})
+    db.commit()
     db.refresh(po)
     return po
 

@@ -1,4 +1,4 @@
-import { computed, isRef, onBeforeUnmount, ref, unref, watch } from 'vue'
+import { computed, isRef, onBeforeUnmount, onMounted, ref, unref, watch } from 'vue'
 
 import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
 
@@ -27,9 +27,13 @@ export function useAutoSaveForm(config) {
     })
   }
 
+  onMounted(() => store.setActiveKey(key.value))
+  watch(key, (next) => store.setActiveKey(next))
+
   onBeforeUnmount(() => {
     void store.flush(key.value, 'unmount')
     store.unregister(key.value)
+    if (store.activeKey === key.value) store.setActiveKey(null)
   })
 
   function discrete(field) {

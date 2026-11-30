@@ -84,6 +84,21 @@ def _apply_patch(
         from app.domain.inventory.schemas import ProductUpdate
 
         update_product(entity_id, ProductUpdate(**patch), db, actor, meta)
+    elif entity_type == "device":
+        from app.domain.inventory.router import update_device
+        from app.domain.inventory.schemas import DeviceUpdate
+
+        update_device(entity_id, DeviceUpdate(**patch), db, actor, meta)
+    elif entity_type == "maintenance":
+        from app.domain.inventory.router import update_maintenance
+        from app.domain.inventory.schemas import DeviceMaintenanceUpdate
+
+        update_maintenance(entity_id, DeviceMaintenanceUpdate(**patch), db, actor, meta)
+    elif entity_type == "defect_report":
+        from app.domain.inventory.router import update_defect_report
+        from app.domain.inventory.schemas import DefectReportUpdate
+
+        update_defect_report(entity_id, DefectReportUpdate(**patch), db, actor, meta)
     elif entity_type == "project":
         from app.domain.projects.router import update_project
         from app.domain.projects.schemas import ProjectUpdate
@@ -94,6 +109,31 @@ def _apply_patch(
         from app.domain.jobs.schemas import JobRequirementUpdate
 
         update_requirement(entity_id, JobRequirementUpdate(**patch), db, actor, meta)
+    elif entity_type == "company_profile":
+        if not actor.is_admin:
+            raise HTTPException(status_code=403, detail="Admin role required")
+        from app.domain.settings.router import update_company_profile
+        from app.domain.storage.schemas import CompanyProfileUpdate
+
+        update_company_profile(CompanyProfileUpdate(**patch), db, actor, meta)
+    elif entity_type == "quote_settings":
+        from app.domain.quotes.router import update_quotes_settings_endpoint
+
+        update_quotes_settings_endpoint(patch, db, actor, meta)
+    elif entity_type == "purchase_order":
+        from app.domain.purchasing.router import update_purchase_order
+        from app.domain.purchasing.schemas import POUpdateRequest
+
+        update_purchase_order(entity_id, POUpdateRequest(**patch), db, actor, meta)
+    elif entity_type == "job_crew_requirement":
+        from app.domain.crew.models import JobCrewRequirement
+        from app.domain.crew.router import update_job_crew_requirement
+        from app.domain.crew.schemas import JobCrewRequirementUpdate
+
+        row = db.get(JobCrewRequirement, entity_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Crew requirement not found")
+        update_job_crew_requirement(row.job_id, entity_id, JobCrewRequirementUpdate(**patch), db, actor, meta)
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported entity type: {entity_type}")
 
@@ -172,6 +212,12 @@ def _check_concurrency(
         "product": "app.domain.inventory.models.Product",
         "project": "app.domain.projects.models.Project",
         "job_requirement": "app.domain.jobs.models.JobRequirement",
+        "job_crew_requirement": "app.domain.crew.models.JobCrewRequirement",
+        "device": "app.domain.inventory.models.Device",
+        "maintenance": "app.domain.inventory.models.DeviceMaintenance",
+        "defect_report": "app.domain.inventory.models.DefectReport",
+        "purchase_order": "app.domain.purchasing.models.PurchaseOrder",
+        "crew_member": "app.domain.crew.models.CrewMember",
     }.get(entry.entity_type)
     if not model:
         return
