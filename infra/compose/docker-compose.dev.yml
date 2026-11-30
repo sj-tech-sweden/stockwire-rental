@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:19-alpine
+    image: ${POSTGRES_IMAGE:-postgres:19-alpine}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-stockwire_rental}
       POSTGRES_USER: ${POSTGRES_USER:-stockwire_rental}
@@ -14,6 +14,23 @@ services:
       interval: 10s
       timeout: 5s
       retries: 8
+
+  # One-shot major-version migration. Never started by the normal stack.
+  # Run via infra/compose/upgrade-postgres.sh (see docs/POSTGRES_UPGRADE.md).
+  # The script sets POSTGRES_UPGRADE_IMAGE / POSTGRES_IMAGE from the requested
+  # from/to versions; the pinned default below is for 18 -> 19.
+  postgres-upgrade:
+    image: ${POSTGRES_UPGRADE_IMAGE:-tianon/postgres-upgrade@sha256:69b06e74d286e1e28989a6224168def364e771bed49b9ada06448fdc710bd451} # 18-to-19
+    profiles:
+      - upgrade
+    environment:
+      # Both clusters must have the same install user as the app's login user.
+      POSTGRES_INITDB_ARGS: --username=${POSTGRES_USER:-stockwire_rental}
+    volumes:
+      # Historical volume name is kept on purpose: it holds the <major>/docker
+      # directories that pg_upgrade --link works on. Renaming it loses data.
+      - stockwire-rental-postgres18-data:/var/lib/postgresql
+    command: ["-U", "${POSTGRES_USER:-stockwire_rental}", "--link"]
 
   valkey:
     image: valkey/valkey:9-alpine
