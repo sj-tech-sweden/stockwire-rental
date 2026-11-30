@@ -393,6 +393,7 @@ function ensureCrewSession(crewRow) {
     },
     summary: (patch) => changeSummary(t, patch),
     sideEffects: () => [],
+    url: (crewId) => `/api/v1/crew/jobs/${props.jobId}/crew-requirements/${crewId}`,
     save: (patch, meta) => crewStore.updateJobCrewRequirement(props.jobId, id, patch, { meta }),
     accept: () => {},
     applyPatch: (patch) => {

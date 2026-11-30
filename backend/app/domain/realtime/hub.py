@@ -80,9 +80,7 @@ class RealtimeHub:
         except Exception as exc:  # noqa: BLE001 - Valkey is an optimisation; local delivery worked
             logger.debug("Realtime publish failed: %s", exc)
 
-    async def start_pubsub(self) -> None:
-        if self._listener_task is not None:
-            return
+    async def _connect(self) -> bool:
         try:
             client = aioredis.Redis.from_url(
                 settings.redis_url,
@@ -95,39 +93,41 @@ class RealtimeHub:
             await pubsub.subscribe(REALTIME_CHANNEL)
         except Exception as exc:  # noqa: BLE001 - fall back to in-process delivery
             logger.debug("Realtime Valkey fan-out unavailable: %s", exc)
-            return
-
+            return False
         self._redis = client
         self._pubsub = pubsub
+        return True
+
+    async def start_pubsub(self) -> None:
+        if self._listener_task is not None:
+            return
         self._listener_task = asyncio.create_task(self._listen())
 
     async def _listen(self) -> None:
-        try:
-            async for message in self._pubsub.listen():
-                if message.get("type") != "message":
-                    continue
-                try:
-                    event = json.loads(message["data"])
-                except (TypeError, ValueError):
-                    continue
-                if event.get("_origin") == INSTANCE_ID:
-                    continue
-                event.pop("_origin", None)
-                await self._broadcast_local(event)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - local sockets remain usable
-            logger.debug("Realtime Valkey listener stopped: %s", exc)
-
-    async def stop_pubsub(self) -> None:
-        task = self._listener_task
-        self._listener_task = None
-        if task is not None:
-            task.cancel()
+        while True:
+            if self._pubsub is None and not await self._connect():
+                await asyncio.sleep(2)
+                continue
             try:
-                await task
+                async for message in self._pubsub.listen():
+                    if message.get("type") != "message":
+                        continue
+                    try:
+                        event = json.loads(message["data"])
+                    except (TypeError, ValueError):
+                        continue
+                    if event.get("_origin") == INSTANCE_ID:
+                        continue
+                    event.pop("_origin", None)
+                    await self._broadcast_local(event)
             except asyncio.CancelledError:
-                pass
+                raise
+            except Exception as exc:  # noqa: BLE001 - local sockets remain usable
+                logger.debug("Realtime Valkey listener stopped: %s", exc)
+                await self._close_client()
+                await asyncio.sleep(2)
+
+    async def _close_client(self) -> None:
         if self._pubsub is not None:
             try:
                 await self._pubsub.aclose()
@@ -140,6 +140,17 @@ class RealtimeHub:
             except Exception:  # noqa: BLE001, S110 - best-effort shutdown
                 pass
             self._redis = None
+
+    async def stop_pubsub(self) -> None:
+        task = self._listener_task
+        self._listener_task = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        await self._close_client()
 
 
 realtime_hub = RealtimeHub()

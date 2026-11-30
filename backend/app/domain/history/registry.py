@@ -19,6 +19,7 @@ ENTITY_LABELS: dict[str, str] = {
     "maintenance": "Maintenance",
     "defect_report": "Defect report",
     "purchase_order": "Purchase order",
+    "purchase_order_line": "Purchase order line",
     "crew_member": "Crew member",
     "quote_settings": "Quote settings",
     "company_profile": "Company profile",
@@ -151,6 +152,14 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "severity": "severity",
         "description": "description",
         "notes": "notes",
+    },
+    "purchase_order_line": {
+        "qty": "quantity",
+        "unit_cost": "unit cost",
+        "currency": "currency",
+        "name": "name",
+        "description": "description",
+        "sku": "SKU",
     },
     "purchase_order": {
         "status": "status",

@@ -80,6 +80,27 @@ describe('auto-save store', () => {
     expect(store.getSession(key).status).toBe('saved')
   })
 
+  it('does not drop a newer edit made while a save is in flight', async () => {
+    const store = useAutoSaveStore()
+    let resolveSave
+    const save = vi.fn(() => new Promise((resolve) => { resolveSave = resolve }))
+    const key = register(store, { save })
+
+    store.markDirty(key, 'status', 'confirmed', 'typed')
+    const first = store.flush(key)
+    await Promise.resolve()
+    store.markDirty(key, 'status', 'archived', 'typed')
+    resolveSave({ id: 1 })
+    await first
+
+    const session = store.getSession(key)
+    expect(session.pending.status.value).toBe('archived')
+    save.mockImplementation(() => Promise.resolve({ id: 1 }))
+    await store.flush(key)
+    expect(save.mock.calls[1][0]).toEqual({ status: 'archived' })
+    expect(Object.keys(session.pending).length).toBe(0)
+  })
+
   it('sends revision with undo and applies the before values locally', async () => {
     const store = useAutoSaveStore()
     const applyPatch = vi.fn()

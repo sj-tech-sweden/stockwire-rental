@@ -26,6 +26,7 @@ from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
     get_autosave_meta,
+    record_action,
     track_update,
 )
 from app.domain.inventory.models import Product
@@ -442,7 +443,8 @@ def update_purchase_order_line(
     line_id: int,
     req: POLineUpdateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> PurchaseOrderLine:
     po = db.get(PurchaseOrder, po_id)
     if po is None:
@@ -450,10 +452,21 @@ def update_purchase_order_line(
     line = db.get(PurchaseOrderLine, line_id)
     if line is None or line.po_id != po.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order line not found")
+    before = capture_before(line, req.model_dump(exclude_unset=True).keys())
     try:
         line = purchasing.update_po_line(db, po_id, line_id, req)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    track_update(
+        db,
+        entity_type="purchase_order_line",
+        entity_id=line_id,
+        obj=line,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
+    db.commit()
     emit_realtime_event("purchasing.updated", {"entity": "po_line", "action": "update", "id": line_id})
     return line
 
@@ -466,7 +479,8 @@ def delete_purchase_order_line(
     po_id: int,
     line_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> None:
     po = db.get(PurchaseOrder, po_id)
     if po is None:
@@ -474,8 +488,19 @@ def delete_purchase_order_line(
     line = db.get(PurchaseOrderLine, line_id)
     if line is None or line.po_id != po.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order line not found")
+    payload = capture_before(line, ["po_id", "product_id", "name", "sku", "description", "qty", "unit_cost", "currency", "received_qty"])
     try:
         purchasing.delete_po_line(db, po_id, line_id)
+        record_action(
+            db,
+            entity_type="purchase_order_line",
+            entity_id=line_id,
+            action="delete",
+            payload=payload,
+            actor=current_user,
+            meta=meta,
+        )
+        db.commit()
         emit_realtime_event("purchasing.updated", {"entity": "po_line", "action": "delete", "id": line_id})
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

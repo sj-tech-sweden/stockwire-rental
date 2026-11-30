@@ -125,6 +125,15 @@ def _apply_patch(
         from app.domain.purchasing.schemas import POUpdateRequest
 
         update_purchase_order(entity_id, POUpdateRequest(**patch), db, actor, meta)
+    elif entity_type == "purchase_order_line":
+        from app.domain.purchasing.models import PurchaseOrderLine
+        from app.domain.purchasing.router import update_purchase_order_line
+        from app.domain.purchasing.schemas import POLineUpdateRequest
+
+        line = db.get(PurchaseOrderLine, entity_id)
+        if line is None:
+            raise HTTPException(status_code=404, detail="Purchase order line not found")
+        update_purchase_order_line(line.po_id, entity_id, POLineUpdateRequest(**patch), db, actor, meta)
     elif entity_type == "crew_member":
         from app.domain.crew.router import update_crew_member
         from app.domain.crew.schemas import CrewMemberUpdate
@@ -194,10 +203,71 @@ def _remove_requirement_row(db: Session, entity_id: int, actor: User, source: st
     )
 
 
+def _restore_po_line_row(db: Session, entity_id: int, payload: dict, actor: User, source: str) -> None:
+    from app.domain.purchasing.models import PurchaseOrder, PurchaseOrderLine
+    from app.domain.purchasing import service as purchasing
+
+    row = db.get(PurchaseOrderLine, entity_id)
+    if row is not None:
+        return
+    allowed = {column.name for column in PurchaseOrderLine.__table__.columns} - {"id"}
+    clean = {key: value for key, value in payload.items() if key in allowed}
+    row = PurchaseOrderLine(id=entity_id, **clean)
+    db.add(row)
+    db.flush()
+    po = db.get(PurchaseOrder, row.po_id)
+    if po is not None:
+        try:
+            purchasing.recompute_po_line(db, row, po)
+            purchasing.recompute_po_totals(po)
+        except Exception:  # noqa: BLE001, S110 - totals are best effort on undo
+            pass
+    db.flush()
+    emit_realtime_event("purchasing.updated", {"entity": "po_line", "action": "create", "id": entity_id})
+    record_action(
+        db,
+        entity_type="purchase_order_line",
+        entity_id=entity_id,
+        action="create",
+        payload=payload,
+        actor=actor,
+        meta=AutoSaveMeta(source=source),
+    )
+
+
+def _remove_po_line_row(db: Session, entity_id: int, actor: User, source: str) -> None:
+    from app.domain.purchasing.models import PurchaseOrder, PurchaseOrderLine
+    from app.domain.purchasing import service as purchasing
+
+    row = db.get(PurchaseOrderLine, entity_id)
+    if row is None:
+        return
+    payload = capture_before(row, [column.name for column in PurchaseOrderLine.__table__.columns])
+    po_id = row.po_id
+    db.delete(row)
+    db.flush()
+    po = db.get(PurchaseOrder, po_id)
+    if po is not None:
+        try:
+            purchasing.recompute_po_totals(po)
+        except Exception:  # noqa: BLE001, S110
+            pass
+    emit_realtime_event("purchasing.updated", {"entity": "po_line", "action": "delete", "id": entity_id})
+    record_action(
+        db,
+        entity_type="purchase_order_line",
+        entity_id=entity_id,
+        action="delete",
+        payload=payload,
+        actor=actor,
+        meta=AutoSaveMeta(source=source),
+    )
+
+
 def _check_concurrency(
     db: Session, entry: EntityEditHistory, expected_revision: int | None, expect_after: bool = True
 ) -> None:
-    state = _state(db, entry.entity_type, entry.entity_id)
+    state = _state(db, entry.entity_type, entry.entity_id, for_update=True)
     if expected_revision is not None and expected_revision != state.revision:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -222,6 +292,7 @@ def _check_concurrency(
         "maintenance": "app.domain.inventory.models.DeviceMaintenance",
         "defect_report": "app.domain.inventory.models.DefectReport",
         "purchase_order": "app.domain.purchasing.models.PurchaseOrder",
+        "purchase_order_line": "app.domain.purchasing.models.PurchaseOrderLine",
         "crew_member": "app.domain.crew.models.CrewMember",
     }.get(entry.entity_type)
     if not model:
@@ -344,12 +415,18 @@ def _apply_direction(
         side_effects=[],
     )
 
-    if entry.action in {"create", "delete"} and entry.entity_type == "job_requirement":
+    if entry.action in {"create", "delete"} and entry.entity_type in {"job_requirement", "purchase_order_line"}:
         restore = entry.action == "delete" if undo else entry.action == "create"
-        if restore:
-            _restore_requirement_row(db, entry.entity_id, entry.after_json or entry.before_json or {}, actor, direction)
+        payload = entry.after_json or entry.before_json or {}
+        if entry.entity_type == "job_requirement":
+            if restore:
+                _restore_requirement_row(db, entry.entity_id, payload, actor, direction)
+            else:
+                _remove_requirement_row(db, entry.entity_id, actor, direction)
+        elif restore:
+            _restore_po_line_row(db, entry.entity_id, payload, actor, direction)
         else:
-            _remove_requirement_row(db, entry.entity_id, actor, direction)
+            _remove_po_line_row(db, entry.entity_id, actor, direction)
     else:
         before = {k: v.get("before") for k, v in (entry.changes_json or {}).items()}
         after = {k: v.get("after") for k, v in (entry.changes_json or {}).items()}
@@ -407,13 +484,28 @@ def flush_pending(
             reversible=bool(meta_data.get("reversible", True)),
             side_effects=list(meta_data.get("sideEffects") or []),
             action=str(meta_data.get("action") or "update"),
+            expected_revision=(
+                int(meta_data["expectedRevision"])
+                if meta_data.get("expectedRevision") is not None else None
+            ),
         )
         try:
-            if edit.entity_type == "job_requirement" and meta.action in {"create", "delete"}:
+            state_row = _state(db, edit.entity_type, edit.entity_id)
+            if meta.expected_revision is not None and meta.expected_revision != state_row.revision:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Stale revision for {edit.entity_type}:{edit.entity_id}",
+                )
+            if edit.entity_type in {"job_requirement", "purchase_order_line"} and meta.action in {"create", "delete"}:
                 if meta.action == "create":
-                    _restore_requirement_row(db, edit.entity_id, edit.patch, actor, "ui")
-                else:
+                    if edit.entity_type == "job_requirement":
+                        _restore_requirement_row(db, edit.entity_id, edit.patch, actor, "ui")
+                    else:
+                        _restore_po_line_row(db, edit.entity_id, edit.patch, actor, "ui")
+                elif edit.entity_type == "job_requirement":
                     _remove_requirement_row(db, edit.entity_id, actor, "ui")
+                else:
+                    _remove_po_line_row(db, edit.entity_id, actor, "ui")
             else:
                 _apply_patch(db, edit.entity_type, edit.entity_id, edit.patch, actor, meta)
             result.applied += 1

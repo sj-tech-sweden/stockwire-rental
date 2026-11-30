@@ -34,6 +34,14 @@ class AutoSaveMeta:
     side_effects: list[str] = field(default_factory=list)
     source: str = "ui"
     action: str = "update"
+    expected_revision: int | None = None
+
+
+def _optional_int(value: Any) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def get_autosave_meta(request: Request) -> AutoSaveMeta | None:
@@ -56,6 +64,7 @@ def get_autosave_meta(request: Request) -> AutoSaveMeta | None:
         side_effects=[str(s) for s in (data.get("sideEffects") or []) if isinstance(s, str)],
         source=str(data.get("source") or "ui")[:24],
         action=str(data.get("action") or "update")[:16],
+        expected_revision=_optional_int(data.get("expectedRevision")),
     )
 
 
@@ -103,8 +112,19 @@ def _summarise(entity_type: str, changes: dict, meta: AutoSaveMeta) -> str:
     return f"Changed {', '.join(fields[:-1])} and {fields[-1]}"
 
 
-def _state(db: Session, entity_type: str, entity_id: int) -> EntityEditState:
-    row = db.get(EntityEditState, (entity_type, entity_id))
+def _state(db: Session, entity_type: str, entity_id: int, for_update: bool = False) -> EntityEditState:
+    row = (
+        db.scalar(
+            select(EntityEditState)
+            .where(
+                EntityEditState.entity_type == entity_type,
+                EntityEditState.entity_id == entity_id,
+            )
+            .with_for_update()
+        )
+        if for_update
+        else db.get(EntityEditState, (entity_type, entity_id))
+    )
     if row is None:
         row = EntityEditState(entity_type=entity_type, entity_id=entity_id, revision=0)
         db.add(row)
@@ -193,6 +213,7 @@ def record_change(
         row.after_json = {**(row.after_json or {}), **after}
         row.summary = _summarise(entity_type, merged, meta)
         row.created_at = datetime.now(UTC)
+        row.client_edit_id = meta.client_edit_id
         row.revision = state_row.revision
         row.side_effects_json = effects
         row.reversible = reversible

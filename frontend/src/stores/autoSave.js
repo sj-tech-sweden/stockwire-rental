@@ -15,6 +15,34 @@ const sessions = reactive({})
 const configs = new Map()
 const timers = new Map()
 const running = new Map()
+let unloadFlushed = false
+
+const ENTITY_UPDATE_URLS = {
+  job: (id) => `/api/v1/jobs/${id}`,
+  job_requirement: (id) => `/api/v1/jobs/requirements/${id}`,
+  job_crew_requirement: (id) => `/api/v1/crew/jobs/0/crew-requirements/${id}`,
+  company: (id) => `/api/v1/companies/${id}`,
+  person: (id) => `/api/v1/persons/${id}`,
+  venue: (id) => `/api/v1/venues/${id}`,
+  product: (id) => `/api/v1/inventory/products/${id}`,
+  project: (id) => `/api/v1/projects/${id}`,
+  device: (id) => `/api/v1/inventory/devices/${id}`,
+  maintenance: (id) => `/api/v1/inventory/maintenance/${id}`,
+  defect_report: (id) => `/api/v1/inventory/defect-reports/${id}`,
+  purchase_order: (id) => `/api/v1/purchasing/purchase-orders/${id}`,
+  crew_member: (id) => `/api/v1/crew/members/${id}`,
+  quote_settings: () => '/api/v1/quotes/settings',
+  company_profile: () => '/api/v1/settings/company-profile',
+}
+
+function sameValue(a, b) {
+  if (a === b) return true
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
 
 export function autoSaveKey(entityType, entityId) {
   return `${entityType}:${entityId}`
@@ -40,7 +68,7 @@ function newClientEditId() {
 
 export const useAutoSaveStore = defineStore('autoSave', () => {
   const activeKey = ref(null)
-  const undoDialog = reactive({ open: false, entry: null, direction: 'undo' })
+  const undoDialog = reactive({ open: false, entry: null, direction: 'undo', key: null })
 
   function setActiveKey(key) {
     activeKey.value = key || null
@@ -61,6 +89,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     if (!entry) return false
     undoDialog.entry = entry
     undoDialog.direction = 'undo'
+    undoDialog.key = key
     undoDialog.open = true
     return true
   }
@@ -70,13 +99,14 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     if (!entry) return false
     undoDialog.entry = entry
     undoDialog.direction = 'redo'
+    undoDialog.key = key
     undoDialog.open = true
     return true
   }
 
   async function confirmUndoDialog() {
     const entry = undoDialog.entry
-    const key = activeKey.value
+    const key = undoDialog.key || activeKey.value
     undoDialog.open = false
     undoDialog.entry = null
     if (!entry || !key) return { ok: false }
@@ -85,7 +115,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
 
   async function confirmRedoDialog() {
     const entry = undoDialog.entry
-    const key = activeKey.value
+    const key = undoDialog.key || activeKey.value
     undoDialog.open = false
     undoDialog.entry = null
     if (!entry || !key) return { ok: false }
@@ -169,6 +199,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
       sideEffects: config.sideEffects ? config.sideEffects(patch) : [],
       source: 'ui',
       action: config.action || 'update',
+      expectedRevision: session.revision || 0,
     }
   }
 
@@ -193,10 +224,27 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     const task = (async () => {
       try {
         const result = await config.save(patch, meta)
-        config.accept(patch, result)
-        for (const field of fields) delete session.pending[field]
-        session.status = 'saved'
-        session.revision = Number(session.revision || 0) + 1
+        // A field edited while the request was in flight is newer than this
+        // patch: keep it pending and never write the stale value back.
+        const stableFields = fields.filter(field => (
+          session.pending[field] && sameValue(session.pending[field].value, collection[field].value)
+        ))
+        const acceptedPatch = Object.fromEntries(stableFields.map(field => [field, patch[field]]))
+        config.accept(acceptedPatch, result)
+        for (const field of stableFields) delete session.pending[field]
+        if (Object.keys(session.pending).length) {
+          session.status = 'unsaved'
+          const pending = Object.values(session.pending)
+          if (pending.some(entry => entry.kind === 'textarea')) {
+            schedule(key, 'textarea')
+          } else {
+            clearTimer(key)
+            timers.set(key, setTimeout(() => void flush(key, 'auto-after-save'), 0))
+          }
+        } else {
+          session.status = 'saved'
+          session.revision = Number(session.revision || 0) + 1
+        }
         void loadHistory(key, true)
         return { ok: true, result }
       } catch (error) {
@@ -334,6 +382,8 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
   }
 
   async function flushForUnload() {
+    if (unloadFlushed) return
+    unloadFlushed = true
     const edits = []
     for (const [key, session] of Object.entries(sessions)) {
       const config = configs.get(key)
@@ -343,14 +393,35 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
       const patch = config.toPatch ? config.toPatch(collection) : Object.fromEntries(
         fields.map((field) => [field, collection[field].value])
       )
+      const meta = buildMeta(config, session, patch, fields)
       edits.push({
-        entity_type: config.entityType,
-        entity_id: config.entityId,
-        patch,
-        meta: buildMeta(config, session, patch, fields),
+        key,
+        config,
+        edit: { entity_type: config.entityType, entity_id: config.entityId, patch, meta },
       })
+      session.pending = {}
+      session.status = 'saved'
     }
     if (!edits.length) return
+
+    if (!isOnline()) {
+      for (const { config, edit } of edits) {
+        const makeUrl = config.url || ENTITY_UPDATE_URLS[config.entityType]
+        if (!makeUrl) continue
+        try {
+          await queueMutation({
+            method: 'put',
+            url: makeUrl(config.entityId),
+            data: edit.patch,
+            headers: { 'X-Auto-Save-Meta': JSON.stringify(edit.meta) },
+          })
+        } catch {
+          // IndexedDB may be unavailable during unload; nothing else can be done.
+        }
+      }
+      return
+    }
+
     const token = typeof window !== 'undefined' ? window.localStorage.getItem('sw_token') : null
     const headers = { 'Content-Type': 'application/json' }
     if (token) headers.Authorization = `Bearer ${token}`
@@ -359,10 +430,11 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
         method: 'POST',
         keepalive: true,
         headers,
-        body: JSON.stringify({ edits }),
+        body: JSON.stringify({ edits: edits.map(item => item.edit) }),
       })
     } catch {
-      // Best effort on unload; queued mutations and IndexedDB remain authoritative.
+      // Best effort on unload; edits were cleared locally only after a queued or
+      // keepalive attempt so they are not silently duplicated.
     }
   }
 

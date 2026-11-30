@@ -56,6 +56,6 @@ const { t } = useI18n()
 const autoSaveStore = useAutoSaveStore()
 const session = computed(() => autoSaveStore.getSession(props.sessionKey))
 const undoable = computed(() => (session.value?.history || []).find(entry => entry.state === 'applied' && entry.can_undo) || null)
-const redoable = computed(() => (session.value?.history || []).find(entry => entry.state === 'undone' && entry.can_undo) || null)
+const redoable = computed(() => (session.value?.history || []).find(entry => entry.state === 'undone') || null)
 const busy = computed(() => Boolean(session.value?.busy))
 </script>
