@@ -19,6 +19,7 @@ async function flushQueue() {
       url: mutation.url,
       data: mutation.data,
       params: mutation.params,
+      headers: mutation.headers,
     })
   })
 }

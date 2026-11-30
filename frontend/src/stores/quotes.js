@@ -8,6 +8,7 @@ import {
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const useQuotesStore = defineStore('quotes', () => {
   const settings = ref({})
@@ -41,13 +42,14 @@ export const useQuotesStore = defineStore('quotes', () => {
     }
   }
 
-  async function updateSettings(payload) {
+  async function updateSettings(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: '/api/v1/quotes/settings', data: payload })
+      await queueMutation({ method: 'put', url: '/api/v1/quotes/settings', data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put('/api/v1/quotes/settings', payload)
+    const { data } = await api.put('/api/v1/quotes/settings', payload, config)
     settings.value = data || {}
     await persistFetchAllSnapshot()
     return settings.value

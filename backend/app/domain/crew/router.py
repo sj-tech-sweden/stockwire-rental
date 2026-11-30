@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user
 from app.domain.auth.models import User
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    track_update,
+)
 from app.domain.crew.models import (
     CrewCertification,
     CrewMember,
@@ -246,10 +252,13 @@ def create_crew_role(payload: CrewRoleCreate, db: Session = Depends(get_db)) -> 
 
 
 @router.put("/roles/{role_id}", response_model=CrewRoleRead)
-def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depends(get_db)) -> CrewRoleRead:
+def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depends(get_db),
+                     current_user: User = Depends(get_current_user),
+                     meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewRoleRead:
     role = db.get(CrewRole, role_id)
     if not role:
         raise HTTPException(status_code=404, detail="Crew role not found")
+    before = capture_before(role, payload.model_dump(exclude_unset=True).keys())
     if payload.name is not None:
         dup = db.scalar(select(CrewRole).where(CrewRole.name == payload.name.strip(), CrewRole.id != role_id))
         if dup:
@@ -261,8 +270,22 @@ def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depend
         role.is_default = payload.is_default
     if payload.sort_order is not None:
         role.sort_order = payload.sort_order
+    if payload.default_hourly_rate is not None:
+        role.default_hourly_rate = payload.default_hourly_rate
+    if payload.default_daily_rate is not None:
+        role.default_daily_rate = payload.default_daily_rate
     db.commit()
+    track_update(
+        db,
+        entity_type="crew_role",
+        entity_id=role.id,
+        obj=role,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "role", "action": "update", "id": role.id})
+    db.commit()
     db.refresh(role)
     return _to_crew_role_read(role)
 
@@ -471,10 +494,13 @@ def create_crew_member(payload: CrewMemberCreate, db: Session = Depends(get_db))
 
 
 @router.put("/members/{member_id}", response_model=CrewMemberRead)
-def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = Depends(get_db)) -> CrewMemberRead:
+def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = Depends(get_db),
+                       current_user: User = Depends(get_current_user),
+                       meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewMemberRead:
     member = db.get(CrewMember, member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Crew member not found")
+    before = capture_before(member, payload.model_dump(exclude_unset=True).keys())
 
     if payload.user_id is not None:
         member.user_id = payload.user_id
@@ -518,7 +544,17 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
                 member.preferred_roles.append(role)
 
     db.commit()
+    track_update(
+        db,
+        entity_type="crew_member",
+        entity_id=member.id,
+        obj=member,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "member", "action": "update", "id": member.id})
+    db.commit()
     db.refresh(member)
     return _to_crew_member_read(db, member)
 
@@ -613,11 +649,14 @@ def create_job_crew_requirement(
 
 @router.put("/jobs/{job_id}/crew-requirements/{req_id}", response_model=JobCrewRequirementRead)
 def update_job_crew_requirement(
-    job_id: int, req_id: int, payload: JobCrewRequirementUpdate, db: Session = Depends(get_db)
+    job_id: int, req_id: int, payload: JobCrewRequirementUpdate, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user), meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> JobCrewRequirementRead:
     req = db.get(JobCrewRequirement, req_id)
     if not req or req.job_id != job_id:
         raise HTTPException(status_code=404, detail="Crew requirement not found")
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(req, data)
     if payload.crew_role_id is not None:
         req.crew_role_id = payload.crew_role_id
     if payload.custom_role_name is not None:
@@ -643,7 +682,17 @@ def update_job_crew_requirement(
     if payload.notes is not None:
         req.notes = payload.notes
     db.commit()
+    track_update(
+        db,
+        entity_type="job_crew_requirement",
+        entity_id=req.id,
+        obj=req,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "update", "id": req.id})
+    db.commit()
     db.refresh(req)
     return _to_job_crew_requirement_read(db, req)
 

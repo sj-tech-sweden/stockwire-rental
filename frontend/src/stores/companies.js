@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const useCompaniesStore = defineStore('companies', () => {
   const companies = ref([])
@@ -68,16 +69,17 @@ export const useCompaniesStore = defineStore('companies', () => {
     }
   }
 
-  async function createCompany(payload) {
+  async function createCompany(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       companies.value = [...companies.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/companies', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/companies', data: payload, headers: config.headers })
       await cacheSnapshot('companies.fetchAll', companies.value)
       return optimistic
     }
     try {
-      const { data } = await api.post('/api/v1/companies', payload)
+      const { data } = await api.post('/api/v1/companies', payload, config)
       companies.value = [...companies.value, data]
       await cacheSnapshot('companies.fetchAll', companies.value)
       return data
@@ -87,15 +89,16 @@ export const useCompaniesStore = defineStore('companies', () => {
     }
   }
 
-  async function updateCompany(id, payload) {
+  async function updateCompany(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       companies.value = companies.value.map(company => company.id === id ? { ...company, ...payload, _offline_queued: true } : company)
-      await queueMutation({ method: 'put', url: `/api/v1/companies/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/companies/${id}`, data: payload, headers: config.headers })
       await cacheSnapshot('companies.fetchAll', companies.value)
       return companies.value.find(company => company.id === id) || { id, ...payload, _offline_queued: true }
     }
     try {
-      const { data } = await api.put(`/api/v1/companies/${id}`, payload)
+      const { data } = await api.put(`/api/v1/companies/${id}`, payload, config)
       companies.value = companies.value.map(company => company.id === id ? data : company)
       await cacheSnapshot('companies.fetchAll', companies.value)
       return data

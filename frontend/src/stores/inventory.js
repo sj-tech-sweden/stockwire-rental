@@ -8,6 +8,7 @@ import {
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const DEVICE_STATUSES = [
   { label: 'Available', value: 'available', color: 'positive' },
@@ -211,14 +212,15 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateProduct(id, payload) {
+  async function updateProduct(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       products.value = products.value.map(product => (product.id === id ? { ...product, ...payload, _offline_queued: true } : product))
-      await queueMutation({ method: 'put', url: `/api/v1/inventory/products/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/inventory/products/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return products.value.find(product => product.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/inventory/products/${id}`, payload)
+    const { data } = await api.put(`/api/v1/inventory/products/${id}`, payload, config)
     products.value = products.value.map(product => (product.id === id ? data : product))
     await persistFetchAllSnapshot()
     return data
@@ -410,14 +412,15 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateDevice(id, payload) {
+  async function updateDevice(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       devices.value = devices.value.map(device => (device.id === id ? { ...device, ...payload, _offline_queued: true } : device))
-      await queueMutation({ method: 'put', url: `/api/v1/inventory/devices/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/inventory/devices/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return devices.value.find(device => device.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/inventory/devices/${id}`, payload)
+    const { data } = await api.put(`/api/v1/inventory/devices/${id}`, payload, config)
     devices.value = devices.value.map(device => (device.id === id ? data : device))
     await persistFetchAllSnapshot()
     return data
@@ -511,14 +514,15 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateMaintenance(id, payload) {
+  async function updateMaintenance(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       maintenances.value = maintenances.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
-      await queueMutation({ method: 'put', url: `/api/v1/inventory/maintenance/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/inventory/maintenance/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return maintenances.value.find(item => item.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/inventory/maintenance/${id}`, payload)
+    const { data } = await api.put(`/api/v1/inventory/maintenance/${id}`, payload, config)
     maintenances.value = maintenances.value.map(item => (item.id === id ? data : item))
     await persistFetchAllSnapshot()
     return data
@@ -572,8 +576,9 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateMaintenanceSchedule(scheduleId, payload) {
-    const { data } = await api.put(`/api/v1/inventory/maintenance-schedules/${scheduleId}`, payload)
+  async function updateMaintenanceSchedule(scheduleId, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
+    const { data } = await api.put(`/api/v1/inventory/maintenance-schedules/${scheduleId}`, payload, config)
     await fetchMaintenance()
     await fetchMaintenanceSchedules()
     await persistFetchAllSnapshot()
@@ -594,8 +599,9 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateDefectReport(id, payload) {
-    const { data } = await api.put(`/api/v1/inventory/defect-reports/${id}`, payload)
+  async function updateDefectReport(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
+    const { data } = await api.put(`/api/v1/inventory/defect-reports/${id}`, payload, config)
     defectReports.value = defectReports.value.map(item => (item.id === id ? data : item))
     await persistFetchAllSnapshot()
     return data

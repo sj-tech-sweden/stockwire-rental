@@ -4,7 +4,17 @@
       <div class="col">
         <div class="text-h6">{{ t('quotes.title') }}</div>
       </div>
-      <div class="col-auto" v-if="authStore.canEdit">
+      <div class="col-auto row items-center q-gutter-sm" v-if="authStore.canEdit">
+        <AutoSaveStatus :session-key="quoteKey" />
+        <q-btn flat dense round size="sm" icon="undo" color="primary" :disable="!nextUndo" @click="requestUndo">
+          <q-tooltip v-if="nextUndo">{{ t('autosave.undo') }}: {{ nextUndo.summary }}</q-tooltip>
+        </q-btn>
+        <q-btn flat dense round size="sm" icon="redo" color="primary" :disable="!nextRedo" @click="requestRedo">
+          <q-tooltip v-if="nextRedo">{{ t('autosave.redo') }}: {{ nextRedo.summary }}</q-tooltip>
+        </q-btn>
+        <q-btn flat dense round size="sm" icon="history" color="primary" @click="historyOpen = true">
+          <q-tooltip>{{ t('autosave.history') }}</q-tooltip>
+        </q-btn>
         <q-btn
           color="primary"
           unelevated
@@ -77,7 +87,7 @@
                     outlined
                     dense
                     :disable="!authStore.canEdit"
-                    :debounce="400"
+                    @blur="onRowBlur(row, 'quantity')"
                     @update:model-value="val => updateRow(row, 'quantity', val)"
                   />
                 </div>
@@ -91,7 +101,7 @@
                     outlined
                     dense
                     :disable="!authStore.canEdit"
-                    :debounce="400"
+                    @blur="onRowBlur(row, 'unitPrice')"
                     @update:model-value="val => updateRow(row, 'unitPrice', val)"
                   />
                 </div>
@@ -131,7 +141,7 @@
                     outlined
                     dense
                     :disable="!authStore.canEdit"
-                    :debounce="400"
+                    @blur="onCrewBlur(row, 'quantity')"
                     @update:model-value="val => updateCrewField(row, 'quantity', val)"
                   />
                 </div>
@@ -145,6 +155,7 @@
                     emit-value
                     map-options
                     :disable="!authStore.canEdit"
+                    @blur="onCrewBlur(row, 'rate_basis')"
                     @update:model-value="val => updateCrewField(row, 'rate_basis', val)"
                   />
                 </div>
@@ -159,7 +170,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'days')"
                       @update:model-value="val => updateCrewField(row, 'days', val)"
                     />
                   </div>
@@ -173,7 +184,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'daily_rate')"
                       @update:model-value="val => updateCrewField(row, 'daily_rate', val)"
                     />
                   </div>
@@ -189,7 +200,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'hours')"
                       @update:model-value="val => updateCrewField(row, 'hours', val)"
                     />
                   </div>
@@ -203,7 +214,7 @@
                       outlined
                       dense
                       :disable="!authStore.canEdit"
-                      :debounce="400"
+                      @blur="onCrewBlur(row, 'hourly_rate')"
                       @update:model-value="val => updateCrewField(row, 'hourly_rate', val)"
                     />
                   </div>
@@ -283,11 +294,15 @@
     </q-dialog>
 
     <VendorProductPicker v-model="pickerOpen" :title="t('vendorCatalog.selectVendorItem')" @select="onPickVendorProduct" />
+
+    <HistoryPanel v-model="historyOpen" :session-key="quoteKey" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
   </q-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
 import { useJobsStore } from '../stores/jobs'
@@ -297,6 +312,11 @@ import { useAuthStore } from '../stores/auth'
 import { useQuotesStore } from '../stores/quotes'
 import VendorProductPicker from './VendorProductPicker.vue'
 import { Notify } from 'quasar'
+import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -309,6 +329,151 @@ const inventoryStore = useInventoryStore()
 const crewStore = useCrewStore()
 const authStore = useAuthStore()
 const quotesStore = useQuotesStore()
+const autoSaveStore = useAutoSaveStore()
+
+const quoteKey = computed(() => `quote:${props.jobId}`)
+const lineKeys = new Map()
+const crewKeys = new Map()
+const historyOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndoEntry = ref(null)
+const pendingRedoEntry = ref(null)
+
+function requirementFor(row) {
+  return (jobsStore.requirements || []).find(r => r.id === row.id) || null
+}
+
+function ensureLineSession(row) {
+  const id = Number(row.id)
+  if (!id || id <= 0) return null
+  if (lineKeys.has(id)) return lineKeys.get(id)
+  const key = autoSaveKey('job_requirement', id)
+  lineKeys.set(id, key)
+  autoSaveStore.register({
+    entityType: 'job_requirement',
+    entityId: id,
+    baseline: () => {
+      const req = requirementFor(row)
+      return {
+        quantity_required: Number(req?.quantity_required ?? 0),
+        unit_price: req?.unit_price == null ? null : Number(req.unit_price),
+      }
+    },
+    summary: (patch) => changeSummary(t, patch),
+    sideEffects: () => [],
+    save: (patch, meta) => jobsStore.updateRequirement(id, patch, { meta }),
+    accept: () => {},
+    applyPatch: (patch) => {
+      jobsStore.requirements = jobsStore.requirements.map(r => (r.id === id ? { ...r, ...patch } : r))
+    },
+  })
+  return key
+}
+
+function ensureCrewSession(crewRow) {
+  const id = Number(crewRow.id)
+  if (!id || id <= 0) return null
+  if (crewKeys.has(id)) return crewKeys.get(id)
+  const key = autoSaveKey('job_crew_requirement', id)
+  crewKeys.set(id, key)
+  autoSaveStore.register({
+    entityType: 'job_crew_requirement',
+    entityId: id,
+    baseline: () => {
+      const row = (crewRows.value || []).find(c => c.id === id) || crewRow
+      return {
+        quantity: Number(row?.quantity ?? 0),
+        days: Number(row?.days ?? 1),
+        hours: Number(row?.hours ?? 8),
+        hourly_rate: Number(row?.hourly_rate ?? 0),
+        daily_rate: Number(row?.daily_rate ?? 0),
+        rate_basis: row?.rate_basis ?? 'hourly',
+      }
+    },
+    summary: (patch) => changeSummary(t, patch),
+    sideEffects: () => [],
+    url: (crewId) => `/api/v1/crew/jobs/${props.jobId}/crew-requirements/${crewId}`,
+    save: (patch, meta) => crewStore.updateJobCrewRequirement(props.jobId, id, patch, { meta }),
+    accept: () => {},
+    applyPatch: (patch) => {
+      crewRows.value = crewRows.value.map(c => (c.id === id ? { ...c, ...patch } : c))
+    },
+  })
+  return key
+}
+
+const quoteSessions = computed(() => [...lineKeys.values(), ...crewKeys.values()]
+  .map(key => autoSaveStore.getSession(key))
+  .filter(session => session))
+
+const quoteStatus = computed(() => {
+  const sessions = quoteSessions.value
+  if (sessions.some(s => s.status === 'error')) return 'error'
+  if (sessions.some(s => Object.keys(s.pending || {}).length)) return 'unsaved'
+  if (sessions.some(s => s.status === 'saving')) return 'saving'
+  return 'saved'
+})
+const quoteEntries = computed(() => [...lineKeys.values(), ...crewKeys.values()].flatMap((key) => {
+  const session = autoSaveStore.getSession(key)
+  return (session?.history || []).map(entry => ({ ...entry, _sessionKey: key }))
+}))
+
+const nextUndo = computed(() => quoteEntries.value
+  .filter(entry => entry.state === 'applied' && entry.can_undo)
+  .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null)
+const nextRedo = computed(() => quoteEntries.value
+  .filter(entry => entry.state === 'undone')
+  .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null)
+
+function ensureQuoteSession() {
+  if (!autoSaveStore.getSession(quoteKey.value)) {
+    autoSaveStore.sessions[quoteKey.value] = {
+      status: 'saved', pending: {}, history: [], revision: 0,
+      busy: false, error: null, active: true, loaded: true,
+    }
+  }
+}
+ensureQuoteSession()
+watch(quoteKey, ensureQuoteSession)
+watch(quoteEntries, (entries) => {
+  const session = autoSaveStore.getSession(quoteKey.value)
+  if (session) session.history = [...entries].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+})
+watch(quoteStatus, (status) => {
+  const session = autoSaveStore.getSession(quoteKey.value)
+  if (session) session.status = status
+})
+
+function requestUndo() {
+  if (!nextUndo.value) return
+  pendingUndoEntry.value = nextUndo.value
+  undoDialogOpen.value = true
+}
+
+function requestRedo() {
+  if (!nextRedo.value) return
+  pendingRedoEntry.value = nextRedo.value
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndoEntry.value
+  undoDialogOpen.value = false
+  pendingUndoEntry.value = null
+  if (!entry) return
+  const result = await autoSaveStore.undo(entry._sessionKey, entry)
+  if (!result.ok) Notify.create({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedoEntry.value
+  redoDialogOpen.value = false
+  pendingRedoEntry.value = null
+  if (!entry) return
+  const result = await autoSaveStore.redo(entry._sessionKey, entry)
+  if (!result.ok) Notify.create({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
 
 const loading = ref(false)
 const generating = ref(false)
@@ -536,7 +701,13 @@ async function addItem() {
   if (addMode.value === 'rental') payload.product_id = id
   else payload.vendor_product_id = id
   try {
-    await jobsStore.createRequirement(payload)
+    const meta = {
+      clientEditId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      action: 'create', fields: Object.keys(payload), summary: t('autosave.lineAdded'),
+      reversible: true, sideEffects: [],
+    }
+    const created = await jobsStore.createRequirement(payload, { meta })
+    if (created?.id > 0) ensureLineSession({ id: created.id })
     addDialogOpen.value = false
     await loadReferencedVendorProducts()
     Notify.create({ type: 'positive', message: t('quotes.itemAdded') })
@@ -545,38 +716,50 @@ async function addItem() {
   }
 }
 
-async function updateRow(row, field, value) {
-  const payload = {}
-  if (field === 'quantity') payload.quantity_required = Number(value) || 0
-  if (field === 'unitPrice') payload.unit_price = value === '' || value == null ? null : Number(value)
-  try {
-    await jobsStore.updateRequirement(row.id, payload)
-  } catch (e) {
-    Notify.create({ type: 'negative', message: e?.response?.data?.detail || t('quotes.failedToUpdate') })
-  }
+function updateRow(row, field, value) {
+  const key = ensureLineSession(row)
+  if (!key) return
+  const mappedField = field === 'quantity' ? 'quantity_required' : 'unit_price'
+  const normalized = field === 'quantity'
+    ? Number(value) || 0
+    : (value === '' || value == null ? null : Number(value))
+  autoSaveStore.markDirty(key, mappedField, normalized, field === 'quantity' ? 'discrete' : 'typed', mappedField)
+}
+
+function onRowBlur(row, field) {
+  const key = lineKeys.get(Number(row.id))
+  if (key) autoSaveStore.markBlur(key, field === 'quantity' ? 'quantity_required' : 'unit_price')
 }
 
 async function removeRow(row) {
+  const key = lineKeys.get(Number(row.id))
+  const meta = {
+    clientEditId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    action: 'delete', fields: [], summary: t('autosave.lineRemoved'), reversible: true, sideEffects: [],
+  }
   try {
-    await jobsStore.deleteRequirement(row.id)
+    await jobsStore.deleteRequirement(row.id, { meta })
+    if (key) {
+      autoSaveStore.unregister(key)
+      lineKeys.delete(Number(row.id))
+    }
   } catch (e) {
     Notify.create({ type: 'negative', message: e?.response?.data?.detail || t('quotes.failedToRemove') })
   }
 }
 
-async function updateCrewField(crewRow, field, value) {
+function updateCrewField(crewRow, field, value) {
+  const key = ensureCrewSession(crewRow)
+  if (!key) return
   const isStr = field === 'rate_basis'
   const num = value === '' || value == null ? null : Number(value)
-  const storeVal = isStr ? value : num
-  const payloadValue = field === 'quantity' && num == null ? 0 : storeVal
-  const payload = { [field]: payloadValue }
-  try {
-    await crewStore.updateJobCrewRequirement(props.jobId, crewRow.id, payload)
-    const idx = crewRows.value.findIndex(c => c.id === crewRow.id)
-    if (idx !== -1) crewRows.value[idx] = { ...crewRows.value[idx], [field]: storeVal }
-  } catch (e) {
-    Notify.create({ type: 'negative', message: e?.response?.data?.detail || t('quotes.failedToUpdate') })
-  }
+  const storeVal = isStr ? value : (field === 'quantity' && num == null ? 0 : num)
+  autoSaveStore.markDirty(key, field, storeVal, field === 'quantity' ? 'discrete' : 'typed', field)
+}
+
+function onCrewBlur(crewRow, field) {
+  const key = crewKeys.get(Number(crewRow.id))
+  if (key) autoSaveStore.markBlur(key, field)
 }
 
 function filterAddOptions(val, update, abort) {
@@ -625,5 +808,23 @@ async function generateQuote() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  autoSaveStore.setActiveKey(quoteKey.value)
+  void load()
+})
+
+onBeforeUnmount(() => {
+  if (autoSaveStore.activeKey === quoteKey.value) autoSaveStore.setActiveKey(null)
+  for (const [id, key] of lineKeys.entries()) {
+    void autoSaveStore.flush(key, 'unmount')
+    autoSaveStore.unregister(key)
+    lineKeys.delete(id)
+  }
+  for (const [id, key] of crewKeys.entries()) {
+    void autoSaveStore.flush(key, 'unmount')
+    autoSaveStore.unregister(key)
+    crewKeys.delete(id)
+  }
+  autoSaveStore.unregister(quoteKey.value)
+})
 </script>

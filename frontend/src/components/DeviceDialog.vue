@@ -1,12 +1,19 @@
 <template>
   <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
     <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 820px; max-width: 95vw'" class="ec-card">
-      <q-card-section><div class="text-h6">{{ t(deviceEditing ? 'inventory.deviceDialog.edit' : 'inventory.deviceDialog.new') }}</div></q-card-section>
+      <q-card-section class="row items-center q-gutter-sm">
+        <div class="text-h6">{{ t(deviceEditing ? 'inventory.deviceDialog.edit' : 'inventory.deviceDialog.new') }}</div>
+        <q-space />
+        <template v-if="deviceEditing?.id">
+          <AutoSaveStatus :session-key="autoForm.key.value" />
+          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+        </template>
+      </q-card-section>
       <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
         <q-form ref="deviceFormRef" @submit.prevent="saveDevice">
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-6 row items-center no-wrap">
-              <q-select v-model="deviceForm.product_id" :options="productOptions" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
+              <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productOptions" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
               <q-img
                 v-if="selectedProductImageUrl"
                 :src="selectedProductImageUrl"
@@ -15,7 +22,7 @@
               />
             </div>
             <div class="col-12 col-md-3">
-              <q-input ref="deviceAssetTagInputRef" v-model="deviceForm.asset_tag" :label="t('inventory.deviceDialog.assetTag')" outlined dense :rules="[v => !!v || t('inventory.deviceDialog.required')]">
+              <q-input ref="deviceAssetTagInputRef" v-model="deviceForm.asset_tag" v-on="autoForm.typed('asset_tag')" :label="t('inventory.deviceDialog.assetTag')" outlined dense :rules="[v => !!v || t('inventory.deviceDialog.required')]">
                 <template #append>
                   <q-btn flat dense no-caps color="primary" icon="autorenew" :label="t('inventory.deviceDialog.generate')" :loading="generatingDeviceAssetTag" @click="generateDeviceAssetTag" />
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('asset_tag', t('inventory.deviceDialog.assetTag'))">
@@ -28,7 +35,7 @@
               <q-input v-model="deviceAssetTagPrefix" :label="t('inventory.deviceDialog.tagPrefix')" outlined dense hint="t.ex. LGT" />
             </div>
             <div class="col-12 col-md-3">
-              <q-input ref="deviceSerialInputRef" v-model="deviceForm.serial_number" :label="t('inventory.deviceDialog.serialNumber')" outlined dense>
+              <q-input ref="deviceSerialInputRef" v-model="deviceForm.serial_number" v-on="autoForm.typed('serial_number')" :label="t('inventory.deviceDialog.serialNumber')" outlined dense>
                 <template #append>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('serial_number', t('inventory.deviceDialog.serialNumber'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
@@ -37,7 +44,7 @@
               </q-input>
             </div>
             <div class="col-12 col-md-3">
-              <q-input ref="deviceBarcodeInputRef" v-model="deviceForm.barcode" :label="t('inventory.deviceDialog.barcode')" outlined dense>
+              <q-input ref="deviceBarcodeInputRef" v-model="deviceForm.barcode" v-on="autoForm.typed('barcode')" :label="t('inventory.deviceDialog.barcode')" outlined dense>
                 <template #append>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('barcode', t('inventory.deviceDialog.barcode'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
@@ -46,7 +53,7 @@
               </q-input>
             </div>
             <div class="col-12 col-md-3">
-              <q-input ref="deviceQrCodeInputRef" v-model="deviceForm.qr_code" :label="t('inventory.deviceDialog.qrCode')" outlined dense>
+              <q-input ref="deviceQrCodeInputRef" v-model="deviceForm.qr_code" v-on="autoForm.typed('qr_code')" :label="t('inventory.deviceDialog.qrCode')" outlined dense>
                 <template #append>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('qr_code', t('inventory.deviceDialog.qrCode'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
@@ -55,7 +62,7 @@
               </q-input>
             </div>
             <div class="col-12 col-md-3">
-              <q-input ref="deviceRfidInputRef" v-model="deviceForm.rfid" :label="t('inventory.deviceDialog.rfid')" outlined dense>
+              <q-input ref="deviceRfidInputRef" v-model="deviceForm.rfid" v-on="autoForm.typed('rfid')" :label="t('inventory.deviceDialog.rfid')" outlined dense>
                 <template #append>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('rfid', t('inventory.deviceDialog.rfid'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
@@ -63,11 +70,11 @@
                 </template>
               </q-input>
             </div>
-            <div class="col-12 col-md-3"><q-input v-model.number="deviceForm.usage_hours" type="number" step="0.01" :label="t('inventory.deviceDialog.usageHours')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" :options="statusOptions" :label="t('inventory.deviceDialog.status')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-3"><q-input v-model.number="deviceForm.usage_hours" v-on="autoForm.typed('usage_hours')" type="number" step="0.01" :label="t('inventory.deviceDialog.usageHours')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" v-on="autoForm.discrete('condition')" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4">
-              <q-select v-model="deviceForm.location_zone_id" :options="locationSelectOptions" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable>
+              <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSelectOptions" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable>
                 <template #after>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('location_zone_id', t('inventory.deviceDialog.location'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.scanLocation') }}</q-tooltip>
@@ -116,7 +123,7 @@
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.pre_prep" :label="t('inventory.deviceDialog.prePrep')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.warranty_end_date" type="date" :label="t('inventory.deviceDialog.warrantyEnd')" outlined dense @update:model-value="onWarrantyEndDateChanged" /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.retire_date" type="date" :label="t('inventory.deviceDialog.retireDate')" outlined dense /></div>
-            <div class="col-12"><q-input v-model="deviceForm.notes" type="textarea" autogrow :label="t('inventory.deviceDialog.notes')" outlined dense /></div>
+            <div class="col-12"><q-input v-model="deviceForm.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.deviceDialog.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="deviceDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ deviceDialogError }}</q-banner>
         </q-form>
@@ -149,6 +156,12 @@
     v-model="locateDeviceMapOpen"
     :device="deviceEditing"
   />
+
+  <template v-if="deviceEditing?.id">
+    <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndo" direction="undo" @cancel="pendingUndo = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedo" direction="redo" @cancel="pendingRedo = null" @confirm="confirmRedo" />
+  </template>
 </template>
 
 <script setup>
@@ -161,6 +174,12 @@ import { useSettingsStore } from '../stores/settings'
 import SupplierPickerInline from './SupplierPickerInline.vue'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { useProductImage } from '../composables/useProductImage'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
@@ -207,6 +226,65 @@ const emptyDeviceForm = () => ({
   purchase_date: '', purchase_price: null, supplier_id: null, purchased_from: '', sold_price: null, finance_upto: '', finance_company: '', finance_ref: '', pre_prep: '', warranty_end_date: '', retire_date: '', usage_hours: null, notes: '',
 })
 const deviceForm = ref(emptyDeviceForm())
+
+const autoBaseline = ref({})
+const historyOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndo = ref(null)
+const pendingRedo = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'device',
+  entityId: () => deviceEditing.value?.id || 0,
+  baseline: () => autoBaseline.value,
+  toPatch: (collection) => {
+    const patch = Object.fromEntries(Object.entries(collection).map(([field, entry]) => [field, entry.value]))
+    if (patch.purchase_date) patch.purchase_date = normalizeOptionalDate(patch.purchase_date)
+    return patch
+  },
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => {
+    if (!deviceEditing.value?.id) return Promise.resolve(null)
+    return store.updateDevice(deviceEditing.value.id, patch, { meta })
+  },
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    deviceForm.value = { ...deviceForm.value, ...patch }
+  },
+  applyPatch: (patch) => { deviceForm.value = { ...deviceForm.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndo.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedo.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndo.value
+  undoDialogOpen.value = false
+  pendingUndo.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedo.value
+  redoDialogOpen.value = false
+  pendingRedo.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
 
 const statusKeyMap = { available: 'Available', reserved: 'Reserved', in_use: 'InUse', maintenance: 'Maintenance' }
 const statusOptions = DEVICE_STATUSES.map(item => ({ label: t('inventory.deviceStatus' + (statusKeyMap[item.value] || item.value)), value: item.value }))
@@ -381,6 +459,7 @@ function openEditDevice(device) {
     usage_hours: device.usage_hours ?? null,
     notes: device.notes ?? '',
   }
+  autoBaseline.value = { ...deviceForm.value }
   applyAssetPrefixForType(getProductTypeForDeviceProductId(device.product_id))
   warrantyManuallyEdited.value = true
   deviceDialogError.value = ''
@@ -459,6 +538,7 @@ async function generateDeviceAssetTag() {
 async function saveDevice() {
   const valid = await deviceFormRef.value?.validate()
   if (!valid) return
+  if (deviceEditing.value?.id) await autoForm.flush('manual-save')
 
   saving.value = true
   deviceDialogError.value = ''

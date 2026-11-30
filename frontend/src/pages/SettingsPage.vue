@@ -280,17 +280,23 @@
 
       <q-tab-panel name="company" class="q-pa-none">
         <q-card class="ec-card q-pa-md">
-          <div class="text-subtitle1 q-mb-sm">{{ t('settings.company.title') }}</div>
+          <div class="row items-center q-gutter-sm">
+            <div class="text-subtitle1">{{ t('settings.company.title') }}</div>
+            <q-space />
+            <AutoSaveStatus :session-key="companyProfileAuto.key.value" />
+            <UndoRedoBar :session-key="companyProfileAuto.key.value" @undo="requestProfileUndo" @redo="requestProfileRedo" @history="companyHistoryOpen = true" />
+          </div>
           <div class="text-caption ec-text-muted q-mb-md">{{ t('settings.company.description') }}</div>
 
           <div class="text-subtitle2 q-mb-sm">{{ t('settings.company.branding') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-12 col-md-6">
-              <q-input v-model="companyProfileDraft.company_name" :label="t('settings.company.companyName')" outlined dense />
+              <q-input v-model="companyProfileDraft.company_name" v-on="companyProfileAuto.typed('company_name')" :label="t('settings.company.companyName')" outlined dense />
             </div>
             <div class="col-12 col-md-3">
               <q-select
                 v-model="companyProfileDraft.currency"
+                v-on="companyProfileAuto.discrete('currency')"
                 :options="companyCurrencyOptions"
                 :label="t('settings.company.currencyIso')"
                 outlined
@@ -304,11 +310,12 @@
               />
             </div>
             <div class="col-12 col-md-3">
-              <q-input v-model="companyProfileDraft.vat_number" :label="t('settings.company.vatNumber')" outlined dense />
+              <q-input v-model="companyProfileDraft.vat_number" v-on="companyProfileAuto.typed('vat_number')" :label="t('settings.company.vatNumber')" outlined dense />
             </div>
             <div class="col-12 col-md-3">
               <q-select
                 v-model="companyProfileDraft.default_language"
+                v-on="companyProfileAuto.discrete('default_language')"
                 :options="languageOptions"
                 :label="t('settings.company.defaultLanguage')"
                 outlined
@@ -371,15 +378,15 @@
 
           <div class="text-subtitle2 q-mb-sm">{{ t('settings.company.addressContact') }}</div>
           <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.address_line1" :label="t('settings.company.addressLine1')" outlined dense /></div>
-            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.address_line2" :label="t('settings.company.addressLine2')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.postal_code" :label="t('settings.company.postalCode')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.city" :label="t('settings.company.city')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-select v-model="companyProfileDraft.country" :options="COUNTRIES" :label="t('settings.company.country')" outlined dense clearable emit-value map-options /></div>
-            <div class="col-12 col-md-3"><q-select v-model="companyProfileDraft.default_country" :options="COUNTRIES" :label="t('settings.company.defaultCountry')" outlined dense clearable emit-value map-options /></div>
-            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.contact_phone" :label="t('settings.company.phone')" outlined dense /></div>
-            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.contact_email" :label="t('settings.company.contactEmail')" type="email" outlined dense /></div>
-            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.website" :label="t('settings.company.website')" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.address_line1" v-on="companyProfileAuto.typed('address_line1')" :label="t('settings.company.addressLine1')" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.address_line2" v-on="companyProfileAuto.typed('address_line2')" :label="t('settings.company.addressLine2')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.postal_code" v-on="companyProfileAuto.typed('postal_code')" :label="t('settings.company.postalCode')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.city" v-on="companyProfileAuto.typed('city')" :label="t('settings.company.city')" outlined dense /></div>
+            <div class="col-12 col-md-3"><q-select v-model="companyProfileDraft.country" v-on="companyProfileAuto.discrete('country')" :options="COUNTRIES" :label="t('settings.company.country')" outlined dense clearable emit-value map-options /></div>
+            <div class="col-12 col-md-3"><q-select v-model="companyProfileDraft.default_country" v-on="companyProfileAuto.discrete('default_country')" :options="COUNTRIES" :label="t('settings.company.defaultCountry')" outlined dense clearable emit-value map-options /></div>
+            <div class="col-12 col-md-3"><q-input v-model="companyProfileDraft.contact_phone" v-on="companyProfileAuto.typed('contact_phone')" :label="t('settings.company.phone')" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.contact_email" v-on="companyProfileAuto.typed('contact_email')" :label="t('settings.company.contactEmail')" type="email" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.website" v-on="companyProfileAuto.typed('website')" :label="t('settings.company.website')" outlined dense /></div>
           </div>
 
           <div class="row q-mt-md">
@@ -1803,6 +1810,10 @@
       :entity-type="fieldDialogEntityType"
       @saved="onFieldSaved"
     />
+
+    <HistoryPanel v-model="companyHistoryOpen" :session-key="companyProfileAuto.key.value" @undo="requestProfileUndo" @redo="requestProfileRedo" />
+    <UndoConfirmDialog v-model="profileUndoDialogOpen" :entry="pendingProfileUndo" direction="undo" @cancel="pendingProfileUndo = null" @confirm="confirmProfileUndo" />
+    <UndoConfirmDialog v-model="profileRedoDialogOpen" :entry="pendingProfileRedo" direction="redo" @cancel="pendingProfileRedo = null" @confirm="confirmProfileRedo" />
   </q-page>
 </template>
 
@@ -1834,6 +1845,12 @@ import {
 } from '../stores/settings'
 import { useCompaniesStore } from '../stores/companies'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import {
   clearQueuedMutations,
   flushQueuedMutations,
@@ -2101,6 +2118,58 @@ const companyProfileDraft = ref({
   contact_phone: '',
   website: '',
 })
+
+const profileBaseline = ref({})
+const companyHistoryOpen = ref(false)
+const profileUndoDialogOpen = ref(false)
+const profileRedoDialogOpen = ref(false)
+const pendingProfileUndo = ref(null)
+const pendingProfileRedo = ref(null)
+
+const companyProfileAuto = useAutoSaveForm({
+  entityType: 'company_profile',
+  entityId: 1,
+  baseline: () => profileBaseline.value,
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => settingsStore.updateCompanyProfile({ ...companyProfileDraft.value, ...patch }, { meta }),
+  accept: (patch) => {
+    profileBaseline.value = { ...profileBaseline.value, ...patch }
+    companyProfileDraft.value = { ...companyProfileDraft.value, ...patch }
+  },
+  applyPatch: (patch) => { companyProfileDraft.value = { ...companyProfileDraft.value, ...patch } },
+})
+
+function requestProfileUndo(entry) {
+  if (!entry) return
+  pendingProfileUndo.value = entry
+  profileUndoDialogOpen.value = true
+}
+
+function requestProfileRedo(entry) {
+  if (!entry) return
+  pendingProfileRedo.value = entry
+  profileRedoDialogOpen.value = true
+}
+
+async function confirmProfileUndo() {
+  const entry = pendingProfileUndo.value
+  profileUndoDialogOpen.value = false
+  pendingProfileUndo.value = null
+  if (!entry) return
+  const result = await companyProfileAuto.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmProfileRedo() {
+  const entry = pendingProfileRedo.value
+  profileRedoDialogOpen.value = false
+  pendingProfileRedo.value = null
+  if (!entry) return
+  const result = await companyProfileAuto.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
 const companyLogoSlots = computed(() => [
   {
     key: 'default',
@@ -3555,6 +3624,7 @@ function applyCompanyProfileDraft(profile) {
     contact_phone: String(profile?.contact_phone || '').trim(),
     website: String(profile?.website || '').trim(),
   }
+  profileBaseline.value = { ...companyProfileDraft.value }
   ensureCompanyCurrencyOption(companyProfileDraft.value.currency)
 }
 
@@ -3613,6 +3683,7 @@ function currentCompanyLogoPreviewUrl(slot) {
 
 async function saveCompanyProfile() {
   try {
+    await companyProfileAuto.flush('manual-save')
     companyProfileDraft.value.currency = normalizeCurrencyCode(companyProfileDraft.value.currency, 'SEK')
     const saved = await settingsStore.updateCompanyProfile({
       company_name: companyProfileDraft.value.company_name,

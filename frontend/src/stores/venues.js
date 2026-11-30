@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const useVenuesStore = defineStore('venues', () => {
   const venues = ref([])
@@ -28,28 +29,30 @@ export const useVenuesStore = defineStore('venues', () => {
     }
   }
 
-  async function createVenue(payload) {
+  async function createVenue(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       venues.value = [...venues.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/venues', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/venues', data: payload, headers: config.headers })
       await cacheSnapshot('venues.fetchAll', venues.value)
       return optimistic
     }
-    const { data } = await api.post('/api/v1/venues', payload)
+    const { data } = await api.post('/api/v1/venues', payload, config)
     venues.value = [...venues.value, data]
     await cacheSnapshot('venues.fetchAll', venues.value)
     return data
   }
 
-  async function updateVenue(id, payload) {
+  async function updateVenue(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       venues.value = venues.value.map(venue => venue.id === id ? { ...venue, ...payload, _offline_queued: true } : venue)
-      await queueMutation({ method: 'put', url: `/api/v1/venues/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/venues/${id}`, data: payload, headers: config.headers })
       await cacheSnapshot('venues.fetchAll', venues.value)
       return venues.value.find(venue => venue.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/venues/${id}`, payload)
+    const { data } = await api.put(`/api/v1/venues/${id}`, payload, config)
     venues.value = venues.value.map(venue => venue.id === id ? data : venue)
     await cacheSnapshot('venues.fetchAll', venues.value)
     return data

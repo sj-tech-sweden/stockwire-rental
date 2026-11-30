@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '../boot/axios'
 import { isOnline, queueMutation, cacheSnapshot, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const useCrewStore = defineStore('crew', () => {
   const roles = ref([])
@@ -66,13 +67,14 @@ export const useCrewStore = defineStore('crew', () => {
     return data
   }
 
-  async function updateRole(id, payload) {
+  async function updateRole(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: `/api/v1/crew/roles/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/crew/roles/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put(`/api/v1/crew/roles/${id}`, payload)
+    const { data } = await api.put(`/api/v1/crew/roles/${id}`, payload, config)
     const idx = roles.value.findIndex(r => r.id === id)
     if (idx >= 0) roles.value[idx] = data
     return data
@@ -117,13 +119,14 @@ export const useCrewStore = defineStore('crew', () => {
     return data
   }
 
-  async function updateMember(id, payload) {
+  async function updateMember(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: `/api/v1/crew/members/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/crew/members/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put(`/api/v1/crew/members/${id}`, payload)
+    const { data } = await api.put(`/api/v1/crew/members/${id}`, payload, config)
     const idx = members.value.findIndex(m => m.id === id)
     if (idx >= 0) members.value[idx] = data
     return data
@@ -209,13 +212,14 @@ export const useCrewStore = defineStore('crew', () => {
     return data
   }
 
-  async function updateJobCrewRequirement(jobId, reqId, payload) {
+  async function updateJobCrewRequirement(jobId, reqId, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: `/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put(`/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, payload)
+    const { data } = await api.put(`/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, payload, config)
     crewRevision.value++
     return data
   }

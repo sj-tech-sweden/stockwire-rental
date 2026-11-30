@@ -62,6 +62,13 @@ from app.domain.settings.router import (
     INTEGRATIONS_KEY,
 )
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_change,
+    track_update,
+)
 from app.domain.inventory.schemas import (
     DeviceCreate,
     DeviceMaintenanceComplete,
@@ -1466,12 +1473,13 @@ def clone_product(
 
 
 @router.put("/products/{product_id}", response_model=ProductRead)
-def update_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> ProductRead:
+def update_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> ProductRead:
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    before = capture_before(product, updates)
     if "product_type" in updates:
         _validate_product_type(updates.get("product_type"))
 
@@ -1486,6 +1494,15 @@ def update_product(product_id: int, payload: ProductUpdate, db: Session = Depend
 
     db.commit()
     db.refresh(product)
+    record_change(
+        db,
+        entity_type="product",
+        entity_id=product.id,
+        before=before,
+        after=capture_before(product, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,
@@ -2019,17 +2036,27 @@ def create_device(payload: DeviceCreate, db: Session = Depends(get_db), _: User 
 
 
 @router.put("/devices/{device_id}", response_model=DeviceRead)
-def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> DeviceRead:
+def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> DeviceRead:
     device = db.get(Device, device_id)
     if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    before = capture_before(device, updates)
     _validate_device_product_and_location(db, updates)
 
     for key, value in updates.items():
         setattr(device, key, value)
     db.commit()
+    track_update(
+        db,
+        entity_type="device",
+        entity_id=device.id,
+        obj=device,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     db.refresh(device)
     emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
     return _to_device_read(db, device)
@@ -2200,7 +2227,8 @@ def update_maintenance(
     maintenance_id: int,
     payload: DeviceMaintenanceUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> DeviceMaintenanceRead:
     record = db.get(DeviceMaintenance, maintenance_id)
     if record is None:
@@ -2211,11 +2239,21 @@ def update_maintenance(
 
     if updates.get("status") == "completed" and "completed_date" not in updates:
         updates["completed_date"] = date.today()
+    before = capture_before(record, updates)
 
     for key, value in updates.items():
         setattr(record, key, value)
 
     db.commit()
+    track_update(
+        db,
+        entity_type="maintenance",
+        entity_id=record.id,
+        obj=record,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     db.refresh(record)
     emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "update", "id": record.id})
     return _to_maintenance_read(db, record)
@@ -2423,16 +2461,27 @@ def update_maintenance_schedule(
     schedule_id: int,
     payload: MaintenanceScheduleUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> MaintenanceScheduleRead:
     schedule = db.get(DeviceMaintenanceSchedule, schedule_id)
     if schedule is None:
         raise HTTPException(status_code=404, detail="Maintenance schedule not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    before = capture_before(schedule, updates)
     _apply_schedule_updates(db, schedule, updates)
 
     db.commit()
+    track_update(
+        db,
+        entity_type="maintenance_schedule",
+        entity_id=schedule.id,
+        obj=schedule,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     db.refresh(schedule)
     emit_realtime_event(
         "inventory.updated",
@@ -2603,7 +2652,8 @@ def update_defect_report(
     report_id: int,
     payload: DefectReportUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> DefectReportRead:
     report = db.get(DefectReport, report_id)
     if report is None:
@@ -2624,10 +2674,20 @@ def update_defect_report(
             "title": updates.get("title"),
         },
     )
+    before = capture_before(report, updates)
     for key, value in updates.items():
         setattr(report, key, value)
     _update_device_on_defect_change(db, report.device_id)
     db.commit()
+    track_update(
+        db,
+        entity_type="defect_report",
+        entity_id=report.id,
+        obj=report,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     db.refresh(report)
     emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "update", "id": report.id})
     return _to_defect_report_read(db, report)

@@ -9,6 +9,12 @@ from app.domain.auth.models import User
 from app.domain.audit.service import record_activity
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_change,
+)
 from app.domain.venues.models import Venue
 from app.domain.venues.schemas import VenueCreate, VenueRead, VenueUpdate
 from app.domain.route_planner.routing import geocode
@@ -79,14 +85,25 @@ def create_venue(payload: VenueCreate, db: Session = Depends(get_db), current_us
 
 
 @router.put("/{venue_id}", response_model=VenueRead)
-def update_venue(venue_id: int, payload: VenueUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Venue:
+def update_venue(venue_id: int, payload: VenueUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Venue:
     venue = db.get(Venue, venue_id)
     if venue is None:
         raise HTTPException(status_code=404, detail="Venue not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(venue, data)
+    for key, value in data.items():
         setattr(venue, key, value)
     db.commit()
     db.refresh(venue)
+    record_change(
+        db,
+        entity_type="venue",
+        entity_id=venue.id,
+        before=before,
+        after=capture_before(venue, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,

@@ -295,19 +295,26 @@
     <!-- Role dialog -->
     <q-dialog v-model="roleDialog" persistent>
       <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section><div class="text-h6">{{ editingRole ? t('crew.editRole') : t('crew.newRole') }}</div></q-card-section>
+        <q-card-section class="row items-center q-gutter-sm">
+          <div class="text-h6">{{ editingRole ? t('crew.editRole') : t('crew.newRole') }}</div>
+          <q-space />
+          <template v-if="editingRole">
+            <AutoSaveStatus :session-key="roleAutoForm.key.value" />
+            <UndoRedoBar :session-key="roleAutoForm.key.value" @undo="requestRoleUndo" @redo="requestRoleRedo" @history="roleHistoryOpen = true" />
+          </template>
+        </q-card-section>
         <q-card-section class="q-pt-none">
-          <q-input v-model="roleForm.name" :label="t('crew.roleName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-input v-model="roleForm.description" :label="t('crew.description')" outlined dense class="q-mb-sm" type="textarea" />
+          <q-input v-model="roleForm.name" v-on="roleAutoForm.typed('name')" :label="t('crew.roleName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+          <q-input v-model="roleForm.description" v-on="roleAutoForm.textarea('description')" :label="t('crew.description')" outlined dense class="q-mb-sm" type="textarea" />
           <div class="row q-col-gutter-sm">
             <div class="col-6">
-              <q-input v-model.number="roleForm.default_hourly_rate" type="number" min="0" step="0.01" :label="t('crew.defaultHourlyRate')" outlined dense />
+              <q-input v-model.number="roleForm.default_hourly_rate" v-on="roleAutoForm.typed('default_hourly_rate')" type="number" min="0" step="0.01" :label="t('crew.defaultHourlyRate')" outlined dense />
             </div>
             <div class="col-6">
-              <q-input v-model.number="roleForm.default_daily_rate" type="number" min="0" step="0.01" :label="t('crew.defaultDailyRate')" outlined dense />
+              <q-input v-model.number="roleForm.default_daily_rate" v-on="roleAutoForm.typed('default_daily_rate')" type="number" min="0" step="0.01" :label="t('crew.defaultDailyRate')" outlined dense />
             </div>
           </div>
-          <q-toggle v-model="roleForm.is_default" :label="t('crew.default')" color="primary" />
+          <q-toggle v-model="roleForm.is_default" v-on="roleAutoForm.discrete('is_default')" :label="t('crew.default')" color="primary" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('app.actions.cancel')" @click="roleDialog = false" />
@@ -345,6 +352,10 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <HistoryPanel v-model="roleHistoryOpen" :session-key="roleAutoForm.key.value" @undo="requestRoleUndo" @redo="requestRoleRedo" />
+    <UndoConfirmDialog v-model="roleUndoOpen" :entry="pendingRoleUndo" direction="undo" @cancel="pendingRoleUndo = null" @confirm="confirmRoleUndo" />
+    <UndoConfirmDialog v-model="roleRedoOpen" :entry="pendingRoleRedo" direction="redo" @cancel="pendingRoleRedo = null" @confirm="confirmRoleRedo" />
   </q-page>
 </template>
 
@@ -356,6 +367,12 @@ import { useI18n } from 'vue-i18n'
 import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -380,6 +397,57 @@ const loadingSkills = ref(false)
 const loadingCerts = ref(false)
 
 const roleForm = ref({ name: '', description: '', is_default: false, default_hourly_rate: null, default_daily_rate: null })
+
+const roleBaseline = ref({})
+const roleHistoryOpen = ref(false)
+const roleUndoOpen = ref(false)
+const roleRedoOpen = ref(false)
+const pendingRoleUndo = ref(null)
+const pendingRoleRedo = ref(null)
+
+const roleAutoForm = useAutoSaveForm({
+  entityType: 'crew_role',
+  entityId: () => editingRole.value?.id || 0,
+  baseline: () => roleBaseline.value,
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => crewStore.updateRole(editingRole.value.id, patch, { meta }),
+  accept: (patch) => {
+    roleBaseline.value = { ...roleBaseline.value, ...patch }
+    roleForm.value = { ...roleForm.value, ...patch }
+  },
+  applyPatch: (patch) => { roleForm.value = { ...roleForm.value, ...patch } },
+})
+
+function requestRoleUndo(entry) {
+  if (!entry) return
+  pendingRoleUndo.value = entry
+  roleUndoOpen.value = true
+}
+
+function requestRoleRedo(entry) {
+  if (!entry) return
+  pendingRoleRedo.value = entry
+  roleRedoOpen.value = true
+}
+
+async function confirmRoleUndo() {
+  const entry = pendingRoleUndo.value
+  roleUndoOpen.value = false
+  pendingRoleUndo.value = null
+  if (!entry) return
+  const result = await roleAutoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmRoleRedo() {
+  const entry = pendingRoleRedo.value
+  roleRedoOpen.value = false
+  pendingRoleRedo.value = null
+  if (!entry) return
+  const result = await roleAutoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
 const skillForm = ref({ name: '', category: '' })
 const certForm = ref({ name: '', category: '' })
 
@@ -485,6 +553,7 @@ function openEditRole(role) {
     default_hourly_rate: role.default_hourly_rate ?? null,
     default_daily_rate: role.default_daily_rate ?? null,
   }
+  roleBaseline.value = { ...roleForm.value }
   roleDialog.value = true
 }
 
@@ -493,7 +562,7 @@ async function saveRole() {
   savingRole.value = true
   try {
     if (editingRole.value) {
-      await crewStore.updateRole(editingRole.value.id, roleForm.value)
+      await roleAutoForm.flush('manual-save')
       $q.notify({ type: 'positive', message: t('crew.roleUpdated') })
     } else {
       await crewStore.createRole(roleForm.value)

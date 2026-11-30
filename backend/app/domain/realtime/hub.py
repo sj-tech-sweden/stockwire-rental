@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
+import uuid
 from dataclasses import dataclass
 from typing import Any
-import asyncio
 
 from fastapi import WebSocket
+from redis import asyncio as aioredis
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+REALTIME_CHANNEL = "stockwire:realtime"
+INSTANCE_ID = uuid.uuid4().hex
 
 
 @dataclass
@@ -13,9 +24,21 @@ class RealtimeConnection:
 
 
 class RealtimeHub:
+    """Broadcasts events to local sockets and fans them out over Valkey.
+
+    ``broadcast`` is the single entry point used by ``emit_realtime_event``.
+    It sends to the sockets attached to this worker, then publishes the same
+    event to Valkey so other workers deliver it to their own sockets. The
+    subscriber ignores events stamped with this worker's id to avoid echoing
+    locally-originated events twice.
+    """
+
     def __init__(self) -> None:
         self._connections: set[WebSocket] = set()
         self._lock = asyncio.Lock()
+        self._redis: aioredis.Redis | None = None
+        self._pubsub: Any = None
+        self._listener_task: asyncio.Task | None = None
 
     async def connect(self, websocket: WebSocket) -> None:
         await websocket.accept()
@@ -27,20 +50,107 @@ class RealtimeHub:
             self._connections.discard(websocket)
 
     async def broadcast(self, event: dict[str, Any]) -> None:
+        outgoing = dict(event)
+        outgoing["_origin"] = INSTANCE_ID
+        await self._broadcast_local(outgoing)
+        await self._publish(outgoing)
+
+    async def _broadcast_local(self, event: dict[str, Any]) -> None:
         async with self._lock:
             sockets = list(self._connections)
 
+        client_event = {key: value for key, value in event.items() if key != "_origin"}
         stale: list[WebSocket] = []
         for ws in sockets:
             try:
-                await ws.send_json(event)
-            except Exception:
+                await ws.send_json(client_event)
+            except Exception:  # noqa: BLE001 - a dead socket must not stop the broadcast
                 stale.append(ws)
 
         if stale:
             async with self._lock:
                 for ws in stale:
                     self._connections.discard(ws)
+
+    async def _publish(self, event: dict[str, Any]) -> None:
+        if self._redis is None:
+            return
+        try:
+            await self._redis.publish(REALTIME_CHANNEL, json.dumps(event, default=str))
+        except Exception as exc:  # noqa: BLE001 - Valkey is an optimisation; local delivery worked
+            logger.debug("Realtime publish failed: %s", exc)
+
+    async def _connect(self) -> bool:
+        try:
+            client = aioredis.Redis.from_url(
+                settings.redis_url,
+                decode_responses=True,
+                socket_connect_timeout=1,
+                socket_timeout=1,
+            )
+            await client.ping()
+            pubsub = client.pubsub()
+            await pubsub.subscribe(REALTIME_CHANNEL)
+        except Exception as exc:  # noqa: BLE001 - fall back to in-process delivery
+            logger.debug("Realtime Valkey fan-out unavailable: %s", exc)
+            return False
+        self._redis = client
+        self._pubsub = pubsub
+        return True
+
+    async def start_pubsub(self) -> None:
+        if self._listener_task is not None:
+            return
+        self._listener_task = asyncio.create_task(self._listen())
+
+    async def _listen(self) -> None:
+        while True:
+            if self._pubsub is None and not await self._connect():
+                await asyncio.sleep(2)
+                continue
+            try:
+                async for message in self._pubsub.listen():
+                    if message.get("type") != "message":
+                        continue
+                    try:
+                        event = json.loads(message["data"])
+                    except (TypeError, ValueError):
+                        continue
+                    if event.get("_origin") == INSTANCE_ID:
+                        continue
+                    event.pop("_origin", None)
+                    await self._broadcast_local(event)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - local sockets remain usable
+                logger.debug("Realtime Valkey listener stopped: %s", exc)
+                await self._close_client()
+                await asyncio.sleep(2)
+
+    async def _close_client(self) -> None:
+        if self._pubsub is not None:
+            try:
+                await self._pubsub.aclose()
+            except Exception:  # noqa: BLE001, S110 - best-effort shutdown
+                pass
+            self._pubsub = None
+        if self._redis is not None:
+            try:
+                await self._redis.aclose()
+            except Exception:  # noqa: BLE001, S110 - best-effort shutdown
+                pass
+            self._redis = None
+
+    async def stop_pubsub(self) -> None:
+        task = self._listener_task
+        self._listener_task = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        await self._close_client()
 
 
 realtime_hub = RealtimeHub()

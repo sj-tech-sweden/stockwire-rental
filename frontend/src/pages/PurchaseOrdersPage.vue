@@ -1,7 +1,13 @@
 <template>
   <q-page class="q-pa-md">
     <div class="row items-center q-mb-md">
-      <div class="text-h6 q-mr-auto">{{ t('purchasing.title') }}</div>
+      <div class="text-h6 q-mr-auto row items-center q-gutter-sm">
+        {{ t('purchasing.title') }}
+        <template v-if="selectedPo?.id">
+          <AutoSaveStatus :session-key="poAutoForm.key.value" />
+          <UndoRedoBar :session-key="poAutoForm.key.value" @undo="requestPoUndo" @redo="requestPoRedo" @history="poHistoryOpen = true" />
+        </template>
+      </div>
       <q-btn
         color="primary"
         icon="add"
@@ -117,6 +123,7 @@
               <div class="row items-center">
                 <q-select
                   v-model="statusDraft"
+                  v-on="poAutoForm.discrete('status')"
                   :options="statusOptions"
                   emit-value
                   map-options
@@ -208,6 +215,10 @@
       @saved="onLineSaved"
       @deleted="onLineSaved"
     />
+
+    <HistoryPanel v-model="poHistoryOpen" :session-key="poAutoForm.key.value" @undo="requestPoUndo" @redo="requestPoRedo" />
+    <UndoConfirmDialog v-model="poUndoOpen" :entry="pendingPoUndo" direction="undo" @cancel="pendingPoUndo = null" @confirm="confirmPoUndo" />
+    <UndoConfirmDialog v-model="poRedoOpen" :entry="pendingPoRedo" direction="redo" @cancel="pendingPoRedo = null" @confirm="confirmPoRedo" />
   </q-page>
 </template>
 
@@ -221,6 +232,11 @@ import { date as qdate } from 'quasar'
 import { usePurchasingStore } from '../stores/purchasing'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
 import EditPOLineDialog from '../components/EditPOLineDialog.vue'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const { t, locale } = useI18n()
 const $q = useQuasar()
@@ -249,6 +265,57 @@ const detailOpen = ref(false)
 const selectedPo = ref(null)
 const statusDraft = ref(null)
 const statusSaving = ref(false)
+
+const poHistoryOpen = ref(false)
+const poUndoOpen = ref(false)
+const poRedoOpen = ref(false)
+const pendingPoUndo = ref(null)
+const pendingPoRedo = ref(null)
+
+const poAutoForm = useAutoSaveForm({
+  entityType: 'purchase_order',
+  entityId: () => selectedPo.value?.id || 0,
+  baseline: () => ({ status: selectedPo.value?.status }),
+  sideEffects: () => [],
+  save: (patch, meta) => purchasingStore.updatePurchaseOrder(selectedPo.value.id, patch, { meta }),
+  accept: (patch) => {
+    if (selectedPo.value) selectedPo.value = { ...selectedPo.value, ...patch }
+  },
+  applyPatch: (patch) => {
+    if (selectedPo.value) selectedPo.value = { ...selectedPo.value, ...patch }
+    statusDraft.value = patch.status
+  },
+})
+
+function requestPoUndo(entry) {
+  if (!entry) return
+  pendingPoUndo.value = entry
+  poUndoOpen.value = true
+}
+
+function requestPoRedo(entry) {
+  if (!entry) return
+  pendingPoRedo.value = entry
+  poRedoOpen.value = true
+}
+
+async function confirmPoUndo() {
+  const entry = pendingPoUndo.value
+  poUndoOpen.value = false
+  pendingPoUndo.value = null
+  if (!entry) return
+  const result = await poAutoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmPoRedo() {
+  const entry = pendingPoRedo.value
+  poRedoOpen.value = false
+  pendingPoRedo.value = null
+  if (!entry) return
+  const result = await poAutoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
 
 const editLineOpen = ref(false)
 const editLineTarget = ref(null)
@@ -409,6 +476,7 @@ async function reloadPo(id) {
 
 async function saveStatus() {
   if (!selectedPo.value || statusDraft.value === selectedPo.value.status) return
+  await poAutoForm.flush('manual-save')
   statusSaving.value = true
   try {
     const data = await purchasingStore.updatePurchaseOrder(selectedPo.value.id, {

@@ -50,6 +50,13 @@
           :loading="saving"
           @click="saveChanges()"
         />
+        <AutoSaveStatus :session-key="autoForm.key.value" />
+        <UndoRedoBar
+          :session-key="autoForm.key.value"
+          @undo="requestUndo"
+          @redo="requestRedo"
+          @history="autoHistoryOpen = true"
+        />
       </div>
       <div class="col-auto" style="margin-left: auto;" v-if="authStore.canEdit && isNewJob">
         <q-btn
@@ -158,6 +165,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   v-model="form.job_code"
+                  v-on="autoForm.typed('job_code')"
                   :label="t('jobs.jobCode')"
                   outlined
                   dense
@@ -172,6 +180,7 @@
               <div class="col-12 col-md-6">
                 <q-select
                   v-model="form.status"
+                  v-on="autoForm.discrete('status')"
                   data-tour="job-status"
                   :options="statusOptions"
                   :label="t('jobs.status')"
@@ -187,6 +196,7 @@
 
             <q-input
               v-model="form.description"
+              v-on="autoForm.textarea('description')"
               :label="t('jobs.description')"
               data-tour="job-description"
               type="textarea"
@@ -201,6 +211,7 @@
               <div class="col-12 col-md-4">
                 <q-select
                   v-model="form.company_id"
+                  v-on="autoForm.discrete('company_id')"
                   :options="filteredCompanyOptions"
                   data-tour="job-company"
                   :label="t('jobs.company')"
@@ -223,6 +234,7 @@
               <div class="col-12 col-md-4">
                 <q-select
                   v-model="form.contact_person_id"
+                  v-on="autoForm.discrete('contact_person_id')"
                   :options="filteredPersonOptions"
                   data-tour="job-person"
                   :label="t('jobs.contactPerson')"
@@ -247,6 +259,7 @@
               <div class="col-12 col-md-6">
                 <q-select
                   v-model="form.venue_id"
+                  v-on="autoForm.discrete('venue_id')"
                   :options="filteredVenueOptions"
                   :label="t('jobs.venue')"
                   outlined
@@ -271,6 +284,7 @@
               <div class="col-12 col-md-6">
                 <q-select
                   v-model="form.project_id"
+                  v-on="autoForm.discrete('project_id')"
                   :options="projectOptions"
                   :label="t('jobs.project')"
                   outlined
@@ -284,6 +298,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   v-model="form.location_in_venue"
+                  v-on="autoForm.typed('location_in_venue')"
                   :label="t('jobs.locationInVenue')"
                   outlined
                   dense
@@ -295,10 +310,10 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-input ref="startDateRef" v-model="form.start_date" :label="t('jobs.startDate')" type="date" outlined dense :disable="!authStore.canEdit" />
+                <q-input ref="startDateRef" v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('jobs.startDate')" type="date" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input ref="endDateRef" v-model="form.end_date" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" />
+                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
 
@@ -306,6 +321,7 @@
               <div class="col-12 col-md-4">
                 <q-input
                   v-model.number="form.sales_price"
+                  v-on="autoForm.typed('sales_price')"
                   :label="t('jobs.salesPrice')"
                   :suffix="activeCurrencyCode"
                   type="number"
@@ -317,11 +333,12 @@
                 />
               </div>
               <div class="col-12 col-md-4 flex items-center">
-                <q-toggle v-model="form.invoice_paid" :label="t('jobs.invoicePaid')" :disable="!authStore.canEdit" />
+                <q-toggle v-model="form.invoice_paid" v-on="autoForm.discrete('invoice_paid')" :label="t('jobs.invoicePaid')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-4">
                 <q-input
                   v-model="form.invoice_paid_at"
+                  v-on="autoForm.typed('invoice_paid_at')"
                   :label="t('jobs.invoicePaidAt')"
                   type="date"
                   outlined
@@ -333,6 +350,7 @@
 
             <q-input
               v-model="form.notes"
+              v-on="autoForm.textarea('notes')"
               :label="t('jobs.notes')"
               type="textarea"
               autogrow
@@ -345,6 +363,7 @@
             <div class="q-mt-sm">
               <q-toggle
                 v-model="form.email_notifications_enabled"
+                v-on="autoForm.discrete('email_notifications_enabled')"
                 :label="t('jobs.emailNotificationsEnabled')"
                 :disable="!authStore.canEdit"
               />
@@ -681,6 +700,27 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <HistoryPanel
+      v-model="autoHistoryOpen"
+      :session-key="autoForm.key.value"
+      @undo="requestUndo"
+      @redo="requestRedo"
+    />
+    <UndoConfirmDialog
+      v-model="undoDialogOpen"
+      :entry="pendingUndoEntry"
+      direction="undo"
+      @cancel="pendingUndoEntry = null"
+      @confirm="confirmUndo"
+    />
+    <UndoConfirmDialog
+      v-model="redoDialogOpen"
+      :entry="pendingRedoEntry"
+      direction="redo"
+      @cancel="pendingRedoEntry = null"
+      @confirm="confirmRedo"
+    />
   </q-page>
 </template>
 
@@ -709,6 +749,12 @@ import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import JobProductRequirementDialog from '../components/JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from '../components/JobRentalRequirementDialog.vue'
@@ -773,12 +819,89 @@ const twentyConfig = ref(null)
 const form = ref(emptyForm())
 const requirementRows = ref([])
 const rentalRequirementRows = ref([])
+const lastSavedRequirementRows = ref([])
 const jobFieldRows = ref([])
 
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
 const currentJobId = computed(() => Number(route.params.jobId || 0))
 const isNewJob = computed(() => route.path.endsWith('/new'))
 const currentJob = computed(() => jobsStore.jobs.find(job => job.id === currentJobId.value) || null)
+
+const autoBaseline = ref({})
+const autoHistoryOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndoEntry = ref(null)
+const pendingRedoEntry = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'job',
+  entityId: () => currentJobId.value,
+  baseline: () => autoBaseline.value,
+  toPatch: (collection) => buildAutoSavePatch(collection),
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => jobsStore.updateJob(currentJobId.value, patch, { meta }),
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    form.value = { ...form.value, ...patch }
+    isDirty.value = false
+  },
+  applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
+  onHistoryApplied: () => { isDirty.value = false },
+})
+
+function buildAutoSavePatch(collection) {
+  const patch = {}
+  for (const [field, entry] of Object.entries(collection)) patch[field] = entry.value
+  if ('company_id' in patch) patch.company_name = companiesStore.companies.find(c => c.id === patch.company_id)?.name || ''
+  if ('venue_id' in patch) patch.venue_name = venuesStore.venues.find(v => v.id === patch.venue_id)?.name || ''
+  if ('sales_price' in patch && patch.sales_price !== null && patch.sales_price !== '') {
+    patch.sales_price = Number(patch.sales_price)
+  }
+  for (const field of ['start_date', 'end_date', 'invoice_paid_at']) {
+    if (patch[field]) patch[field] = normalizeDate(patch[field])
+  }
+  if ('invoice_paid' in patch) {
+    patch.invoice_paid_at = patch.invoice_paid ? normalizeDate(form.value.invoice_paid_at || new Date()) : null
+  }
+  return patch
+}
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndoEntry.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedoEntry.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndoEntry.value
+  undoDialogOpen.value = false
+  pendingUndoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) {
+    $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+  }
+}
+
+async function confirmRedo() {
+  const entry = pendingRedoEntry.value
+  redoDialogOpen.value = false
+  pendingRedoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) {
+    $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+  }
+}
+
 const twentyJobUrl = computed(() => getTwentyJobUrl(currentJob.value, twentyConfig.value))
 const productionplannerEnabled = computed(() => settingsStore.integrations?.productionplanner?.enabled === true)
 const productionPlannerUrl = computed(() => {
@@ -1071,6 +1194,36 @@ function syncRequirementRows(jobId) {
   const productMap = productById.value
   requirementRows.value = allRows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
   rentalRequirementRows.value = allRows.filter(r => isRentalProduct(productMap.get(r.product_id)))
+  lastSavedRequirementRows.value = JSON.parse(JSON.stringify([
+    ...requirementRows.value,
+    ...rentalRequirementRows.value,
+  ]))
+}
+
+async function recordRequirementLineHistory(beforeRows, afterRows) {
+  const added = afterRows.filter(row => row.id > 0 && !beforeRows.some(before => before.id === row.id))
+  const removed = beforeRows.filter(row => row.id > 0 && !afterRows.some(after => after.id === row.id))
+  const edits = [
+    ...added.map(row => ({ row, action: 'create', summary: t('autosave.lineAdded') })),
+    ...removed.map(row => ({ row, action: 'delete', summary: t('autosave.lineRemoved') })),
+  ]
+  for (const edit of edits) {
+    try {
+      await api.post('/api/v1/history/entries', {
+        entityType: 'job_requirement',
+        entityId: edit.row.id,
+        action: edit.action,
+        before: edit.action === 'delete' ? edit.row : {},
+        after: edit.action === 'create' ? edit.row : {},
+        clientEditId: `line-${edit.action}-${edit.row.id}-${Date.now()}`,
+        summary: edit.summary,
+        reversible: true,
+        sideEffects: [],
+      })
+    } catch {
+      // History is best effort; the line itself was already saved.
+    }
+  }
 }
 
 async function onRequirementsSaved() {
@@ -1078,10 +1231,14 @@ async function onRequirementsSaved() {
   if (!jobId || !authStore.canEdit) return
 
   try {
+    const before = lastSavedRequirementRows.value
     await jobsStore.persistJobRequirements(jobId, [
       ...requirementRows.value,
       ...rentalRequirementRows.value,
     ])
+    const after = [...requirementRows.value, ...rentalRequirementRows.value]
+    await recordRequirementLineHistory(before, after)
+    lastSavedRequirementRows.value = JSON.parse(JSON.stringify(after))
     syncRequirementRows(jobId)
     $q.notify(isOnline()
       ? { type: 'positive', message: t('app.actions.saved') }
@@ -1412,6 +1569,7 @@ function syncFromJob(job) {
   }
 
   syncRequirementRows(job.id)
+  autoBaseline.value = { ...form.value }
 
   isDirty.value = false
   void loadFieldRows()
@@ -1537,6 +1695,7 @@ async function saveChanges() {
   const valid = await formRef.value?.validate()
   if (!valid) return
 
+  await autoForm.flush('manual-save')
   saving.value = true
   try {
     const selectedCompany = companiesStore.companies.find(company => company.id === form.value.company_id)
@@ -1668,7 +1827,8 @@ onMounted(async () => {
 
 watch(currentJob, (job) => {
   if (isNewJob.value) return
-  if (!isDirty.value) syncFromJob(job)
+  const hasPendingEdits = Object.keys(autoForm.session.value?.pending || {}).length > 0
+  if (!isDirty.value && !hasPendingEdits) syncFromJob(job)
 })
 
 watch(() => route.params.jobId, async (next, prev) => {

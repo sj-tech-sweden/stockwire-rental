@@ -11,6 +11,8 @@
         <q-btn v-if="!isNewCompany && authStore.canEdit" color="negative" outline icon="delete" :label="t('companies.delete')" @click="confirmDelete" />
         <q-btn v-if="!isNewCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
         <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewCompany ? t('companies.create') : t('app.actions.save')" :loading="saving" @click="isNewCompany ? createCompany() : saveChanges()" />
+        <AutoSaveStatus v-if="!isNewCompany" :session-key="autoForm.key.value" />
+        <UndoRedoBar v-if="!isNewCompany" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
       </div>
     </div>
 
@@ -74,6 +76,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   v-model="form.name"
+                  v-on="autoForm.typed('name')"
                   :label="t('companies.name')"
                   outlined
                   dense
@@ -85,20 +88,21 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-input v-model="form.address" :label="t('companies.address')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.address" v-on="autoForm.typed('address')" :label="t('companies.address')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input v-model="form.city" :label="t('companies.city')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.city" v-on="autoForm.typed('city')" :label="t('companies.city')" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-4">
-                <q-input v-model="form.postal_code" :label="t('companies.postalCode')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.postal_code" v-on="autoForm.typed('postal_code')" :label="t('companies.postalCode')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-4">
                 <q-select
                   v-model="form.country"
+                  v-on="autoForm.discrete('country')"
                   :options="COUNTRIES"
                   :label="t('companies.country')"
                   outlined
@@ -113,6 +117,7 @@
 
             <q-input
               v-model="form.notes"
+              v-on="autoForm.textarea('notes')"
               :label="t('companies.notes')"
               type="textarea"
               autogrow
@@ -125,6 +130,7 @@
             <div class="q-mt-sm">
               <q-toggle
                 v-model="form.email_notifications_enabled"
+                v-on="autoForm.discrete('email_notifications_enabled')"
                 :label="t('companies.emailNotificationsEnabled')"
                 :disable="!authStore.canEdit"
               />
@@ -132,6 +138,7 @@
 
             <q-select
               v-model="form.preferred_language"
+              v-on="autoForm.discrete('preferred_language')"
               :options="languageOptions"
               :label="t('companies.preferredLanguage')"
               emit-value
@@ -146,16 +153,16 @@
             <div class="text-subtitle2 q-mb-sm">{{ t('companies.supplierTypes') }}</div>
             <div class="row q-col-gutter-sm">
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_customer" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_customer" v-on="autoForm.discrete('is_customer')" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_product_supplier" :label="t('companies.isProductSupplier')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_product_supplier" v-on="autoForm.discrete('is_product_supplier')" :label="t('companies.isProductSupplier')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_rental_supplier" :label="t('companies.isRentalSupplier')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_rental_supplier" v-on="autoForm.discrete('is_rental_supplier')" :label="t('companies.isRentalSupplier')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_crew_supplier" :label="t('companies.isCrewSupplier')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_crew_supplier" v-on="autoForm.discrete('is_crew_supplier')" :label="t('companies.isCrewSupplier')" :disable="!authStore.canEdit" />
               </div>
             </div>
           </q-form>
@@ -281,6 +288,10 @@
       :company-id="currentCompany?.id || null"
       @saved="loadInfo"
     />
+
+    <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
   </q-page>
 </template>
 
@@ -297,6 +308,12 @@ import { COUNTRIES } from '../constants/countries'
 import { getTwentyCompanyUrl } from '../utils/twenty-links'
 import CompanyDeleteDialog from '../components/CompanyDeleteDialog.vue'
 import CompanyCustomFieldsDialog from '../components/CompanyCustomFieldsDialog.vue'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const JOB_STATUSES = [
   { value: 'draft', color: 'grey', key: 'jobs.statusDraft' },
@@ -426,6 +443,58 @@ function populateForm(company) {
     email_notifications_enabled: company.email_notifications_enabled ?? true,
     preferred_language: company.preferred_language || 'en',
   }
+  autoBaseline.value = { ...form.value }
+}
+
+const autoBaseline = ref({})
+const autoHistoryOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndoEntry = ref(null)
+const pendingRedoEntry = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'company',
+  entityId: () => Number(route.params.companyId || 0),
+  baseline: () => autoBaseline.value,
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => companiesStore.updateCompany(Number(route.params.companyId || 0), patch, { meta }),
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    form.value = { ...form.value, ...patch }
+  },
+  applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndoEntry.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedoEntry.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndoEntry.value
+  undoDialogOpen.value = false
+  pendingUndoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedoEntry.value
+  redoDialogOpen.value = false
+  pendingRedoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
 }
 
 async function createCompany() {
@@ -444,6 +513,7 @@ async function createCompany() {
 
 async function saveChanges() {
   if (!currentCompany.value) return
+  await autoForm.flush('manual-save')
   saving.value = true
   try {
     await companiesStore.updateCompany(currentCompany.value.id, form.value)

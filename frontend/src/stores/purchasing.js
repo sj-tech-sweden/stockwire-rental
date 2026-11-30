@@ -7,6 +7,7 @@ import {
   cacheSnapshot,
   readSnapshot,
 } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const usePurchasingStore = defineStore('purchasing', () => {
   const purchaseOrders = ref([])
@@ -143,17 +144,19 @@ export const usePurchasingStore = defineStore('purchasing', () => {
     return data
   }
 
-  async function updatePurchaseOrder(poId, payload) {
+  async function updatePurchaseOrder(poId, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       await queueMutation({
         method: 'patch',
         url: `/api/v1/purchasing/purchase-orders/${poId}`,
         data: payload,
+        headers: config.headers,
       })
       await persistFetchAllSnapshot()
       return null
     }
-    const { data } = await api.patch(`/api/v1/purchasing/purchase-orders/${poId}`, payload)
+    const { data } = await api.patch(`/api/v1/purchasing/purchase-orders/${poId}`, payload, config)
     await persistFetchAllSnapshot()
     return data
   }
@@ -173,31 +176,35 @@ export const usePurchasingStore = defineStore('purchasing', () => {
     await persistFetchAllSnapshot()
   }
 
-  async function updatePurchaseOrderLine(poId, lineId, payload) {
+  async function updatePurchaseOrderLine(poId, lineId, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       await queueMutation({
         method: 'put',
         url: `/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`,
         data: payload,
+        headers: config.headers,
       })
       await persistFetchAllSnapshot()
       return null
     }
-    const { data } = await api.put(`/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`, payload)
+    const { data } = await api.put(`/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`, payload, config)
     await persistFetchAllSnapshot()
     return data
   }
 
-  async function deletePurchaseOrderLine(poId, lineId) {
+  async function deletePurchaseOrderLine(poId, lineId, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       await queueMutation({
         method: 'delete',
         url: `/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`,
+        headers: config.headers,
       })
       await persistFetchAllSnapshot()
       return
     }
-    await api.delete(`/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`)
+    await api.delete(`/api/v1/purchasing/purchase-orders/${poId}/lines/${lineId}`, config)
     await persistFetchAllSnapshot()
   }
 

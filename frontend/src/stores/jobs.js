@@ -9,6 +9,7 @@ import {
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const JOB_STATUSES = [
   { label: 'Draft',       value: 'draft',       color: 'grey' },
@@ -68,16 +69,17 @@ export const useJobsStore = defineStore('jobs', () => {
     }
   }
 
-  async function createJob(payload) {
+  async function createJob(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const tempId = -Date.now()
       const optimistic = { id: tempId, ...payload, _offline_queued: true }
       jobs.value = [...jobs.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/jobs', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/jobs', data: payload, headers: config.headers })
       await persistSnapshot()
       return optimistic
     }
-    const { data } = await api.post('/api/v1/jobs', payload)
+    const { data } = await api.post('/api/v1/jobs', payload, config)
     jobs.value = [...jobs.value, data]
     await persistSnapshot()
     return data
@@ -88,14 +90,15 @@ export const useJobsStore = defineStore('jobs', () => {
     return data?.job_code || ''
   }
 
-  async function updateJob(id, payload) {
+  async function updateJob(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       jobs.value = jobs.value.map(j => j.id === id ? { ...j, ...payload, _offline_queued: true } : j)
-      await queueMutation({ method: 'put', url: `/api/v1/jobs/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/jobs/${id}`, data: payload, headers: config.headers })
       await persistSnapshot()
       return jobs.value.find(j => j.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/jobs/${id}`, payload)
+    const { data } = await api.put(`/api/v1/jobs/${id}`, payload, config)
     jobs.value = jobs.value.map(j => j.id === id ? data : j)
     await persistSnapshot()
     return data
@@ -135,32 +138,47 @@ export const useJobsStore = defineStore('jobs', () => {
     return data
   }
 
-  async function createRequirement(payload) {
+  async function createRequirement(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const tempId = -Date.now()
       const optimistic = { id: tempId, ...payload, _offline_queued: true }
       requirements.value = [...requirements.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/jobs/requirements', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/jobs/requirements', data: payload, headers: config.headers })
       await persistSnapshot()
       return optimistic
     }
-    const { data } = await api.post('/api/v1/jobs/requirements', payload)
+    const { data } = await api.post('/api/v1/jobs/requirements', payload, config)
     requirements.value = [...requirements.value, data]
     await persistSnapshot()
     return data
   }
 
-  async function updateRequirement(id, payload) {
+  async function updateRequirement(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       requirements.value = requirements.value.map(r => (r.id === id ? { ...r, ...payload, _offline_queued: true } : r))
-      await queueMutation({ method: 'put', url: `/api/v1/jobs/requirements/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/jobs/requirements/${id}`, data: payload, headers: config.headers })
       await persistSnapshot()
       return requirements.value.find(r => r.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/jobs/requirements/${id}`, payload)
+    const { data } = await api.put(`/api/v1/jobs/requirements/${id}`, payload, config)
     requirements.value = requirements.value.map(r => (r.id === id ? data : r))
     await persistSnapshot()
     return data
+  }
+
+  async function deleteRequirement(id, opts = {}) {
+    const config = withAutoSaveMeta(opts)
+    if (!isOnline()) {
+      requirements.value = requirements.value.filter(r => r.id !== id)
+      await queueMutation({ method: 'delete', url: `/api/v1/jobs/requirements/${id}`, headers: config.headers })
+      await persistSnapshot()
+      return
+    }
+    await api.delete(`/api/v1/jobs/requirements/${id}`, config)
+    requirements.value = requirements.value.filter(r => r.id !== id)
+    await persistSnapshot()
   }
 
   async function bulkUpsertRequirements(jobId, items) {
@@ -236,6 +254,7 @@ export const useJobsStore = defineStore('jobs', () => {
     updateEventoryRentals,
     createRequirement,
     updateRequirement,
+    deleteRequirement,
     bulkUpsertRequirements,
     persistJobRequirements,
     syncJobToProductionPlanner,

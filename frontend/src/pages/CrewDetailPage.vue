@@ -10,6 +10,8 @@
       <div class="col-auto row q-gutter-sm">
         <q-btn v-if="!isNew && authStore.canEdit" color="negative" outline icon="delete" :label="t('app.actions.delete')" @click="confirmDelete" />
         <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNew ? t('crew.create') : t('app.actions.save')" :loading="saving" @click="isNew ? createMember() : saveChanges()" />
+        <AutoSaveStatus v-if="!isNew" :session-key="autoForm.key.value" />
+        <UndoRedoBar v-if="!isNew" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
       </div>
     </div>
 
@@ -51,29 +53,29 @@
           <q-form ref="formRef" @submit.prevent="isNew ? createMember() : saveChanges()">
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-md-4">
-                <q-select v-model="form.user_id" :options="filteredUserOptions" :label="t('crew.linkUser')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterUsers" />
+                <q-select v-model="form.user_id" v-on="autoForm.discrete('user_id')" :options="filteredUserOptions" :label="t('crew.linkUser')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterUsers" />
               </div>
               <div class="col-12 col-md-4">
-                <q-select v-model="form.person_id" :options="filteredPersonOptions" :label="t('crew.linkPerson')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterPersons" />
+                <q-select v-model="form.person_id" v-on="autoForm.discrete('person_id')" :options="filteredPersonOptions" :label="t('crew.linkPerson')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterPersons" />
               </div>
               <div class="col-12 col-md-4">
-                <q-select v-model="form.supplier_id" :options="filteredSupplierOptions" :label="t('crew.linkSupplier')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterSuppliers" />
+                <q-select v-model="form.supplier_id" v-on="autoForm.discrete('supplier_id')" :options="filteredSupplierOptions" :label="t('crew.linkSupplier')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterSuppliers" />
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-6 col-md-3">
-                <q-input v-model.number="form.hourly_rate" type="number" min="0" step="0.01" :label="t('crew.hourlyRate')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model.number="form.hourly_rate" v-on="autoForm.typed('hourly_rate')" type="number" min="0" step="0.01" :label="t('crew.hourlyRate')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
-                <q-input v-model.number="form.daily_rate" type="number" min="0" step="0.01" :label="t('crew.dailyRate')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model.number="form.daily_rate" v-on="autoForm.typed('daily_rate')" type="number" min="0" step="0.01" :label="t('crew.dailyRate')" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12">
-                <q-toggle v-model="form.is_active" :label="t('crew.active')" color="primary" :disable="!authStore.canEdit" />
+                <q-toggle v-model="form.is_active" v-on="autoForm.discrete('is_active')" :label="t('crew.active')" color="primary" :disable="!authStore.canEdit" />
               </div>
             </div>
-            <q-input v-model="form.notes" :label="t('crew.notes')" type="textarea" autogrow outlined dense class="q-mt-sm" :disable="!authStore.canEdit" />
+            <q-input v-model="form.notes" v-on="autoForm.textarea('notes')" :label="t('crew.notes')" type="textarea" autogrow outlined dense class="q-mt-sm" :disable="!authStore.canEdit" />
           </q-form>
         </q-card-section>
       </q-card>
@@ -201,6 +203,10 @@
 
     <!-- Hidden file input for certification document upload -->
     <input ref="certFileInput" type="file" class="hidden" accept="image/*,.pdf" @change="onCertFileSelected" />
+
+    <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndo" direction="undo" @cancel="pendingUndo = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedo" direction="redo" @cancel="pendingRedo = null" @confirm="confirmRedo" />
   </q-page>
 </template>
 
@@ -217,6 +223,12 @@ import { useAuthStore } from '../stores/auth'
 import { api } from '../boot/axios'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import SkillAutocomplete from '../components/SkillAutocomplete.vue'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -236,6 +248,57 @@ const member = ref(null)
 const isNew = computed(() => !route.params.crewMemberId)
 
 const form = ref(emptyForm())
+
+const autoBaseline = ref({})
+const historyOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndo = ref(null)
+const pendingRedo = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'crew_member',
+  entityId: () => Number(route.params.crewMemberId || 0),
+  baseline: () => autoBaseline.value,
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => crewStore.updateMember(Number(route.params.crewMemberId || 0), patch, { meta }),
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    form.value = { ...form.value, ...patch }
+  },
+  applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndo.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedo.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndo.value
+  undoDialogOpen.value = false
+  pendingUndo.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedo.value
+  redoDialogOpen.value = false
+  pendingRedo.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
 
 const filteredUserOptions = ref([])
 const filteredSupplierOptions = ref([])
@@ -369,6 +432,7 @@ function syncFromMember() {
     })),
     preferred_role_ids: (m.preferred_roles || []).map(r => r.id),
   }
+  autoBaseline.value = { ...form.value }
 }
 
 async function fetchCrewFeed() {
@@ -451,6 +515,7 @@ async function saveChanges() {
   const valid = await formRef.value?.validate()
   if (!valid) return
 
+  await autoForm.flush('manual-save')
   saving.value = true
   try {
     const payload = {

@@ -19,6 +19,13 @@ from app.domain.customers.models import Company
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.inventory.models import Product, VendorProduct
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_action,
+    record_change,
+)
 from app.domain.integrations.outbound import push_job_to_twenty
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
@@ -126,14 +133,26 @@ def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Sessio
 
 
 @router.put("/{job_id}", response_model=JobRead)
-def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
+def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Job:
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    for key, value in _prepare_job_payload(payload.model_dump(exclude_unset=True), db).items():
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(job, data)
+    prepared = _prepare_job_payload(data, db)
+    for key, value in prepared.items():
         setattr(job, key, value)
     db.commit()
     db.refresh(job)
+    record_change(
+        db,
+        entity_type="job",
+        entity_id=job.id,
+        before=before,
+        after=capture_before(job, list(set(before) | set(prepared))),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,
@@ -452,24 +471,45 @@ def list_requirements(db: Session = Depends(get_db)) -> list[JobRequirement]:
 
 
 @router.post("/requirements", response_model=JobRequirementRead)
-def create_requirement(payload: JobRequirementCreate, db: Session = Depends(get_db), user: User = Depends(require_editor)) -> JobRequirement:
+def create_requirement(payload: JobRequirementCreate, db: Session = Depends(get_db), user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> JobRequirement:
     req = JobRequirement(**payload.model_dump(), source=_requirement_source(user))
     db.add(req)
     db.commit()
     db.refresh(req)
+    record_action(
+        db,
+        entity_type="job_requirement",
+        entity_id=req.id,
+        action="create",
+        payload=payload.model_dump(mode="json"),
+        actor=user,
+        meta=meta,
+    )
+    db.commit()
     emit_realtime_event("jobs.updated", {"entity": "requirement", "action": "create", "id": req.id, "job_id": req.job_id})
     return req
 
 
 @router.delete("/requirements/{requirement_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_requirement(
-    requirement_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)
+    requirement_id: int, db: Session = Depends(get_db), user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)
 ) -> Response:
     req = db.get(JobRequirement, requirement_id)
     if req is None:
         raise HTTPException(status_code=404, detail="Job requirement not found")
     job_id = req.job_id
+    payload = capture_before(req, req.__table__.columns.keys())
     db.delete(req)
+    db.commit()
+    record_action(
+        db,
+        entity_type="job_requirement",
+        entity_id=requirement_id,
+        action="delete",
+        payload=payload,
+        actor=user,
+        meta=meta,
+    )
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "requirement", "action": "delete", "id": requirement_id, "job_id": job_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -477,15 +517,27 @@ def delete_requirement(
 
 @router.put("/requirements/{requirement_id}", response_model=JobRequirementRead)
 def update_requirement(
-    requirement_id: int, payload: JobRequirementUpdate, db: Session = Depends(get_db), _: User = Depends(require_editor)
+    requirement_id: int, payload: JobRequirementUpdate, db: Session = Depends(get_db), user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)
 ) -> JobRequirement:
     req = db.get(JobRequirement, requirement_id)
     if req is None:
         raise HTTPException(status_code=404, detail="Job requirement not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(req, data)
+    for key, value in data.items():
         setattr(req, key, value)
     db.commit()
     db.refresh(req)
+    record_change(
+        db,
+        entity_type="job_requirement",
+        entity_id=req.id,
+        before=before,
+        after=capture_before(req, list(before)),
+        actor=user,
+        meta=meta,
+    )
+    db.commit()
     emit_realtime_event("jobs.updated", {"entity": "requirement", "action": "update", "id": req.id, "job_id": req.job_id})
     return req
 

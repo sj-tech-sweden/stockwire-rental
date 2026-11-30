@@ -103,6 +103,32 @@ GET /api/v1/customers/bootstrap
 GET /api/v1/venues/bootstrap
 ```
 
+### Auto-save and edit history
+
+Editing views send optional context on update requests so the change is recorded
+alongside the normal save:
+
+```
+X-Auto-Save-Meta: {"clientEditId":"<uuid>","coalesceKey":"job:12:notes","summary":"Changed notes","fields":["notes"]}
+```
+
+`clientEditId` makes retries idempotent; `coalesceKey` merges rapid edits to the
+same field into one history entry. The history endpoints are:
+
+```
+GET  /api/v1/history/state?entity_type=job&entity_id=12
+GET  /api/v1/history/entries?entity_type=job&entity_id=12&limit=50
+POST /api/v1/history/entries
+POST /api/v1/history/entries/{id}/undo
+POST /api/v1/history/entries/{id}/redo
+POST /api/v1/history/flush-pending
+```
+
+Undo/redo include `expected_revision` (from `/history/state`); a stale value
+returns `409` with the conflicting fields. External/irreversible side effects
+are listed in the entry's `side_effects` and are never replayed by undo.
+`flush-pending` is a keepalive endpoint used when a page unloads.
+
 ---
 
 ## Development Tips
