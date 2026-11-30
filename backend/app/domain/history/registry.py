@@ -17,10 +17,12 @@ ENTITY_LABELS: dict[str, str] = {
     "project": "Project",
     "device": "Device",
     "maintenance": "Maintenance",
+    "maintenance_schedule": "Maintenance schedule",
     "defect_report": "Defect report",
     "purchase_order": "Purchase order",
     "purchase_order_line": "Purchase order line",
     "crew_member": "Crew member",
+    "crew_role": "Crew role",
     "quote_settings": "Quote settings",
     "company_profile": "Company profile",
 }
@@ -125,6 +127,13 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "contact_phone": "contact phone",
         "website": "website",
     },
+    "maintenance_schedule": {
+        "maintenance_type": "maintenance type",
+        "interval_mode": "interval mode",
+        "interval_value": "interval",
+        "scheduled_date": "scheduled date",
+        "notes": "notes",
+    },
     "device": {
         "status": "status",
         "condition": "condition",
@@ -167,6 +176,14 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "supplier_name": "supplier",
         "order_date": "order date",
         "expected_date": "expected date",
+    },
+    "crew_role": {
+        "name": "name",
+        "description": "description",
+        "is_default": "default",
+        "sort_order": "sort order",
+        "default_hourly_rate": "default hourly rate",
+        "default_daily_rate": "default daily rate",
     },
     "crew_member": {
         "first_name": "first name",

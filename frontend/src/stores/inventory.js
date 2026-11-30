@@ -576,8 +576,9 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateMaintenanceSchedule(scheduleId, payload) {
-    const { data } = await api.put(`/api/v1/inventory/maintenance-schedules/${scheduleId}`, payload)
+  async function updateMaintenanceSchedule(scheduleId, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
+    const { data } = await api.put(`/api/v1/inventory/maintenance-schedules/${scheduleId}`, payload, config)
     await fetchMaintenance()
     await fetchMaintenanceSchedules()
     await persistFetchAllSnapshot()

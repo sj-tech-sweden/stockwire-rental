@@ -493,7 +493,18 @@ function updateDefectField(defect, field, value) {
   const key = `${defect.id}-${field}`
   if (defectFieldTimers[key]) clearTimeout(defectFieldTimers[key])
   defectFieldTimers[key] = setTimeout(async () => {
-    try { await store.updateDefectReport(defect.id, { [field]: value }) } catch { /* overwritten on refresh */ }
+    try {
+      await store.updateDefectReport(defect.id, { [field]: value }, {
+        meta: {
+          clientEditId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          coalesceKey: `defect:${defect.id}:${field}`,
+          summary: '',
+          fields: [field],
+          reversible: true,
+          sideEffects: [],
+        },
+      })
+    } catch { /* overwritten on refresh */ }
   }, 600)
 }
 

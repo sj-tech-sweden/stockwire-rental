@@ -252,10 +252,13 @@ def create_crew_role(payload: CrewRoleCreate, db: Session = Depends(get_db)) -> 
 
 
 @router.put("/roles/{role_id}", response_model=CrewRoleRead)
-def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depends(get_db)) -> CrewRoleRead:
+def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depends(get_db),
+                     current_user: User = Depends(get_current_user),
+                     meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewRoleRead:
     role = db.get(CrewRole, role_id)
     if not role:
         raise HTTPException(status_code=404, detail="Crew role not found")
+    before = capture_before(role, payload.model_dump(exclude_unset=True).keys())
     if payload.name is not None:
         dup = db.scalar(select(CrewRole).where(CrewRole.name == payload.name.strip(), CrewRole.id != role_id))
         if dup:
@@ -267,8 +270,22 @@ def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depend
         role.is_default = payload.is_default
     if payload.sort_order is not None:
         role.sort_order = payload.sort_order
+    if payload.default_hourly_rate is not None:
+        role.default_hourly_rate = payload.default_hourly_rate
+    if payload.default_daily_rate is not None:
+        role.default_daily_rate = payload.default_daily_rate
     db.commit()
+    track_update(
+        db,
+        entity_type="crew_role",
+        entity_id=role.id,
+        obj=role,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "role", "action": "update", "id": role.id})
+    db.commit()
     db.refresh(role)
     return _to_crew_role_read(role)
 

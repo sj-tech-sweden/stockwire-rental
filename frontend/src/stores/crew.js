@@ -67,13 +67,14 @@ export const useCrewStore = defineStore('crew', () => {
     return data
   }
 
-  async function updateRole(id, payload) {
+  async function updateRole(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: `/api/v1/crew/roles/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/crew/roles/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put(`/api/v1/crew/roles/${id}`, payload)
+    const { data } = await api.put(`/api/v1/crew/roles/${id}`, payload, config)
     const idx = roles.value.findIndex(r => r.id === id)
     if (idx >= 0) roles.value[idx] = data
     return data

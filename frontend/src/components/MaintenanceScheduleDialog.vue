@@ -1,15 +1,22 @@
 <template>
   <q-dialog :model-value="modelValue" persistent>
     <q-card style="width: 560px; max-width: 95vw" class="ec-card">
-      <q-card-section><div class="text-h6">{{ t('inventory.editMaintenanceSchedule') }}</div></q-card-section>
+      <q-card-section class="row items-center q-gutter-sm">
+        <div class="text-h6">{{ t('inventory.editMaintenanceSchedule') }}</div>
+        <q-space />
+        <template v-if="editingId">
+          <AutoSaveStatus :session-key="autoForm.key.value" />
+          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+        </template>
+      </q-card-section>
       <q-card-section class="q-pt-none">
         <q-form ref="formRef" @submit.prevent="save">
           <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-6"><q-input v-model.number="form.interval_value" type="number" min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
-            <div class="col-12 col-md-6"><q-input v-model="form.scheduled_date" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
-            <div class="col-12"><q-input v-model="form.notes" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-6"><q-input v-model.number="form.interval_value" v-on="autoForm.typed('interval_value')" type="number" min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
+            <div class="col-12 col-md-6"><q-input v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
+            <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
         </q-form>
@@ -20,6 +27,12 @@
       </q-card-actions>
     </q-card>
   </q-dialog>
+
+  <template v-if="editingId">
+    <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndo" direction="undo" @cancel="pendingUndo = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedo" direction="redo" @cancel="pendingRedo = null" @confirm="confirmRedo" />
+  </template>
 </template>
 
 <script setup>
@@ -27,6 +40,12 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -53,6 +72,65 @@ const emptyForm = () => ({
 })
 
 const form = ref(emptyForm())
+
+const autoBaseline = ref({})
+const historyOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndo = ref(null)
+const pendingRedo = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'maintenance_schedule',
+  entityId: () => editingId.value || 0,
+  baseline: () => autoBaseline.value,
+  toPatch: (collection) => {
+    const patch = Object.fromEntries(Object.entries(collection).map(([field, entry]) => [field, entry.value]))
+    if ('scheduled_date' in patch) patch.scheduled_date = normalizeOptionalDate(patch.scheduled_date)
+    return patch
+  },
+  summary: (patch) => changeSummary(t, patch),
+  sideEffects: () => [],
+  save: (patch, meta) => {
+    if (!editingId.value) return Promise.resolve(null)
+    return store.updateMaintenanceSchedule(editingId.value, patch, { meta })
+  },
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    form.value = { ...form.value, ...patch }
+  },
+  applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndo.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedo.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndo.value
+  undoDialogOpen.value = false
+  pendingUndo.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedo.value
+  redoDialogOpen.value = false
+  pendingRedo.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.error })
+}
 
 const maintenanceTypeOptions = [
   { label: t('inventory.maintenanceTypeInspection'), value: 'inspection' },
@@ -86,6 +164,7 @@ watch(() => props.modelValue, (open) => {
       scheduled_date: props.schedule.scheduled_date || '',
       notes: props.schedule.notes || '',
     }
+    autoBaseline.value = { ...form.value }
   } else {
     form.value = emptyForm()
   }
@@ -96,6 +175,7 @@ async function save() {
   if (!valid) return
   if (!editingId.value) return
 
+  await autoForm.flush('manual-save')
   saving.value = true
   error.value = ''
   try {

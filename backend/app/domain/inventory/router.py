@@ -2461,16 +2461,27 @@ def update_maintenance_schedule(
     schedule_id: int,
     payload: MaintenanceScheduleUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> MaintenanceScheduleRead:
     schedule = db.get(DeviceMaintenanceSchedule, schedule_id)
     if schedule is None:
         raise HTTPException(status_code=404, detail="Maintenance schedule not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    before = capture_before(schedule, updates)
     _apply_schedule_updates(db, schedule, updates)
 
     db.commit()
+    track_update(
+        db,
+        entity_type="maintenance_schedule",
+        entity_id=schedule.id,
+        obj=schedule,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     db.refresh(schedule)
     emit_realtime_event(
         "inventory.updated",

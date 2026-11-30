@@ -94,6 +94,11 @@ def _apply_patch(
         from app.domain.inventory.schemas import DeviceMaintenanceUpdate
 
         update_maintenance(entity_id, DeviceMaintenanceUpdate(**patch), db, actor, meta)
+    elif entity_type == "maintenance_schedule":
+        from app.domain.inventory.router import update_maintenance_schedule
+        from app.domain.inventory.schemas import MaintenanceScheduleUpdate
+
+        update_maintenance_schedule(entity_id, MaintenanceScheduleUpdate(**patch), db, actor, meta)
     elif entity_type == "defect_report":
         from app.domain.inventory.router import update_defect_report
         from app.domain.inventory.schemas import DefectReportUpdate
@@ -139,6 +144,11 @@ def _apply_patch(
         from app.domain.crew.schemas import CrewMemberUpdate
 
         update_crew_member(entity_id, CrewMemberUpdate(**patch), db, actor, meta)
+    elif entity_type == "crew_role":
+        from app.domain.crew.router import update_crew_role
+        from app.domain.crew.schemas import CrewRoleUpdate
+
+        update_crew_role(entity_id, CrewRoleUpdate(**patch), db, actor, meta)
     elif entity_type == "job_crew_requirement":
         from app.domain.crew.models import JobCrewRequirement
         from app.domain.crew.router import update_job_crew_requirement
@@ -290,10 +300,12 @@ def _check_concurrency(
         "job_crew_requirement": "app.domain.crew.models.JobCrewRequirement",
         "device": "app.domain.inventory.models.Device",
         "maintenance": "app.domain.inventory.models.DeviceMaintenance",
+        "maintenance_schedule": "app.domain.inventory.models.DeviceMaintenanceSchedule",
         "defect_report": "app.domain.inventory.models.DefectReport",
         "purchase_order": "app.domain.purchasing.models.PurchaseOrder",
         "purchase_order_line": "app.domain.purchasing.models.PurchaseOrderLine",
         "crew_member": "app.domain.crew.models.CrewMember",
+        "crew_role": "app.domain.crew.models.CrewRole",
     }.get(entry.entity_type)
     if not model:
         return

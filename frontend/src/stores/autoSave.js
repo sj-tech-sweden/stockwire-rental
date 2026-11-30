@@ -28,9 +28,11 @@ const ENTITY_UPDATE_URLS = {
   project: (id) => `/api/v1/projects/${id}`,
   device: (id) => `/api/v1/inventory/devices/${id}`,
   maintenance: (id) => `/api/v1/inventory/maintenance/${id}`,
+  maintenance_schedule: (id) => `/api/v1/inventory/maintenance-schedules/${id}`,
   defect_report: (id) => `/api/v1/inventory/defect-reports/${id}`,
   purchase_order: (id) => `/api/v1/purchasing/purchase-orders/${id}`,
   crew_member: (id) => `/api/v1/crew/members/${id}`,
+  crew_role: (id) => `/api/v1/crew/roles/${id}`,
   quote_settings: () => '/api/v1/quotes/settings',
   company_profile: () => '/api/v1/settings/company-profile',
 }
