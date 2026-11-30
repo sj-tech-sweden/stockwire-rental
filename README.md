@@ -57,6 +57,7 @@ Already delivered in baseline:
 | [API Overview](docs/API_REFERENCE.md) | API structure and patterns (see `/docs` for full reference) |
 | [Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md) | Frontend structure, stores, components |
 | [Database Schema](docs/DATABASE_SCHEMA.md) | ERD overview, model relationships, migrations |
+| [PostgreSQL Major Version Upgrade](docs/POSTGRES_UPGRADE.md) | Data-preserving compose database migration |
 | [Environment Variables](docs/ENVIRONMENT_VARIABLES.md) | Complete env var reference |
 
 ### Architecture & Planning
