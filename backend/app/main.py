@@ -214,6 +214,21 @@ def run_startup_checks() -> None:
         print(f"Report template seeding skipped: {exc}")
 
 
+@app.on_event("startup")
+async def start_realtime_fanout() -> None:
+    # Valkey pub/sub makes realtime events reach clients on every worker.
+    from app.domain.realtime.hub import realtime_hub
+
+    await realtime_hub.start_pubsub()
+
+
+@app.on_event("shutdown")
+async def stop_realtime_fanout() -> None:
+    from app.domain.realtime.hub import realtime_hub
+
+    await realtime_hub.stop_pubsub()
+
+
 @app.on_event("shutdown")
 def run_shutdown() -> None:
     stop_mqtt_client()
