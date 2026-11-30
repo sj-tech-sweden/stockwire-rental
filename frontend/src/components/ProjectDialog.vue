@@ -129,6 +129,7 @@ import { useProjectsStore } from '../stores/projects'
 import CompanyCreateInline from './CompanyCreateInline.vue'
 import VenueCreateInline from './VenueCreateInline.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
@@ -166,10 +167,7 @@ const autoForm = useAutoSaveForm({
   entityType: 'project',
   entityId: () => props.project?.id || 0,
   baseline: () => autoBaseline.value,
-  summary: (patch) => {
-    const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
-    return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
-  },
+  summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
   save: (patch, meta) => {
     if (!props.project?.id) return Promise.resolve(null)

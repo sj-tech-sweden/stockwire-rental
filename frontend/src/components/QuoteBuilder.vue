@@ -313,6 +313,7 @@ import { useQuotesStore } from '../stores/quotes'
 import VendorProductPicker from './VendorProductPicker.vue'
 import { Notify } from 'quasar'
 import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
+import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
@@ -359,10 +360,7 @@ function ensureLineSession(row) {
         unit_price: req?.unit_price == null ? null : Number(req.unit_price),
       }
     },
-    summary: (patch) => {
-      const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
-      return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
-    },
+    summary: (patch) => changeSummary(t, patch),
     sideEffects: () => [],
     save: (patch, meta) => jobsStore.updateRequirement(id, patch, { meta }),
     accept: () => {},
@@ -393,10 +391,7 @@ function ensureCrewSession(crewRow) {
         rate_basis: row?.rate_basis ?? 'hourly',
       }
     },
-    summary: (patch) => {
-      const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
-      return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
-    },
+    summary: (patch) => changeSummary(t, patch),
     sideEffects: () => [],
     save: (patch, meta) => crewStore.updateJobCrewRequirement(props.jobId, id, patch, { meta }),
     accept: () => {},

@@ -256,6 +256,7 @@ import { COUNTRIES } from '../constants/countries'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import PersonDeleteDialog from '../components/PersonDeleteDialog.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
@@ -408,10 +409,7 @@ const autoForm = useAutoSaveForm({
   entityType: 'person',
   entityId: () => Number(route.params.personId || 0),
   baseline: () => autoBaseline.value,
-  summary: (patch) => {
-    const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
-    return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
-  },
+  summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
   save: (patch, meta) => personsStore.updatePerson(Number(route.params.personId || 0), patch, { meta }),
   accept: (patch) => {

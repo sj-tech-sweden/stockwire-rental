@@ -275,6 +275,22 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     session.busy = true
     session.error = null
     try {
+      if (!isOnline()) {
+        applyHistoryPatch(config, entry.changes, undoDirection ? 'undo' : 'redo')
+        if (config.onHistoryApplied) config.onHistoryApplied(entry, undoDirection ? 'undo' : 'redo', null)
+        const local = (session.history || []).find(item => item.id === entry.id)
+        if (local) local.state = undoDirection ? 'undone' : 'applied'
+        const expectedRevision = session.revision || 0
+        session.revision = expectedRevision + 1
+        session.status = 'saved'
+        await queueMutation({
+          method: 'post',
+          url: `/api/v1/history/entries/${entry.id}/${undoDirection ? 'undo' : 'redo'}`,
+          data: { expected_revision: expectedRevision, confirm_external: confirmExternal },
+          conflictPolicy: 'guarded',
+        })
+        return { ok: true, queued: true }
+      }
       const { data } = await api.post(`/api/v1/history/entries/${entry.id}/${undoDirection ? 'undo' : 'redo'}`, {
         expected_revision: session.revision || 0,
         confirm_external: confirmExternal,

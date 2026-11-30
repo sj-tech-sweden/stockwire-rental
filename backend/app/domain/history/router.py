@@ -125,6 +125,11 @@ def _apply_patch(
         from app.domain.purchasing.schemas import POUpdateRequest
 
         update_purchase_order(entity_id, POUpdateRequest(**patch), db, actor, meta)
+    elif entity_type == "crew_member":
+        from app.domain.crew.router import update_crew_member
+        from app.domain.crew.schemas import CrewMemberUpdate
+
+        update_crew_member(entity_id, CrewMemberUpdate(**patch), db, actor, meta)
     elif entity_type == "job_crew_requirement":
         from app.domain.crew.models import JobCrewRequirement
         from app.domain.crew.router import update_job_crew_requirement

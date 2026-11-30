@@ -125,6 +125,7 @@ export default {
     undoConflictTitle: 'Could not undo',
     lineAdded: 'Added line',
     lineRemoved: 'Removed line',
+    changedFieldsSummary: 'Changed {fields}',
   },
   home: {
     title: 'Stockwire Operations Dashboard',

@@ -118,13 +118,14 @@ export const useCrewStore = defineStore('crew', () => {
     return data
   }
 
-  async function updateMember(id, payload) {
+  async function updateMember(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
-      await queueMutation({ method: 'put', url: `/api/v1/crew/members/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/crew/members/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return
     }
-    const { data } = await api.put(`/api/v1/crew/members/${id}`, payload)
+    const { data } = await api.put(`/api/v1/crew/members/${id}`, payload, config)
     const idx = members.value.findIndex(m => m.id === id)
     if (idx >= 0) members.value[idx] = data
     return data

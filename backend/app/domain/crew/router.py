@@ -477,10 +477,13 @@ def create_crew_member(payload: CrewMemberCreate, db: Session = Depends(get_db))
 
 
 @router.put("/members/{member_id}", response_model=CrewMemberRead)
-def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = Depends(get_db)) -> CrewMemberRead:
+def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = Depends(get_db),
+                       current_user: User = Depends(get_current_user),
+                       meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewMemberRead:
     member = db.get(CrewMember, member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Crew member not found")
+    before = capture_before(member, payload.model_dump(exclude_unset=True).keys())
 
     if payload.user_id is not None:
         member.user_id = payload.user_id
@@ -524,7 +527,17 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
                 member.preferred_roles.append(role)
 
     db.commit()
+    track_update(
+        db,
+        entity_type="crew_member",
+        entity_id=member.id,
+        obj=member,
+        before=before,
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("crew.updated", {"entity": "member", "action": "update", "id": member.id})
+    db.commit()
     db.refresh(member)
     return _to_crew_member_read(db, member)
 

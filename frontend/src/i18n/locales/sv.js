@@ -125,6 +125,7 @@ export default {
     undoConflictTitle: 'Kunde inte ångra',
     lineAdded: 'Lade till rad',
     lineRemoved: 'Tog bort rad',
+    changedFieldsSummary: 'Ändrade {fields}',
   },
   home: {
     title: 'Stockwire Driftpanel',
