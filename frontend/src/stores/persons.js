@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const usePersonsStore = defineStore('persons', () => {
   const persons = ref([])
@@ -48,16 +49,17 @@ export const usePersonsStore = defineStore('persons', () => {
     }
   }
 
-  async function createPerson(payload) {
+  async function createPerson(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       persons.value = [...persons.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/persons', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/persons', data: payload, headers: config.headers })
       await cacheSnapshot('persons.fetchAll', persons.value)
       return optimistic
     }
     try {
-      const { data } = await api.post('/api/v1/persons', payload)
+      const { data } = await api.post('/api/v1/persons', payload, config)
       persons.value = [...persons.value, data]
       await cacheSnapshot('persons.fetchAll', persons.value)
       return data
@@ -67,15 +69,16 @@ export const usePersonsStore = defineStore('persons', () => {
     }
   }
 
-  async function updatePerson(id, payload) {
+  async function updatePerson(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       persons.value = persons.value.map(person => person.id === id ? { ...person, ...payload, _offline_queued: true } : person)
-      await queueMutation({ method: 'put', url: `/api/v1/persons/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/persons/${id}`, data: payload, headers: config.headers })
       await cacheSnapshot('persons.fetchAll', persons.value)
       return persons.value.find(person => person.id === id) || { id, ...payload, _offline_queued: true }
     }
     try {
-      const { data } = await api.put(`/api/v1/persons/${id}`, payload)
+      const { data } = await api.put(`/api/v1/persons/${id}`, payload, config)
       persons.value = persons.value.map(person => person.id === id ? data : person)
       await cacheSnapshot('persons.fetchAll', persons.value)
       return data

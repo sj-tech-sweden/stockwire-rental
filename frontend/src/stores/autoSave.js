@@ -1,0 +1,318 @@
+import { defineStore } from 'pinia'
+import { reactive } from 'vue'
+
+import { api } from '../boot/axios'
+import { getApiBaseUrl } from '../utils/runtime-config'
+import {
+  cacheSnapshot,
+  isOnline,
+  queueMutation,
+  readSnapshot,
+} from '../services/offline/orbitSync'
+
+const IDLE_DEBOUNCE_MS = 1800
+const sessions = reactive({})
+const configs = new Map()
+const timers = new Map()
+const running = new Map()
+
+export function autoSaveKey(entityType, entityId) {
+  return `${entityType}:${entityId}`
+}
+
+function blankSession() {
+  return {
+    status: 'saved',
+    pending: {},
+    history: [],
+    revision: 0,
+    busy: false,
+    error: null,
+    active: false,
+    loaded: false,
+  }
+}
+
+function newClientEditId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export const useAutoSaveStore = defineStore('autoSave', () => {
+  function register(config) {
+    const key = autoSaveKey(config.entityType, config.entityId)
+    if (!sessions[key]) sessions[key] = blankSession()
+    sessions[key].active = true
+    configs.set(key, config)
+    if (!sessions[key].loaded) void loadHistory(key)
+    return key
+  }
+
+  function unregister(key) {
+    const timer = timers.get(key)
+    if (timer) clearTimeout(timer)
+    timers.delete(key)
+    configs.delete(key)
+    if (sessions[key]) sessions[key].active = false
+  }
+
+  function getSession(key) {
+    return sessions[key] || null
+  }
+
+  function sessionFor(entityType, entityId) {
+    return sessions[autoSaveKey(entityType, entityId)] || null
+  }
+
+  function clearTimer(key) {
+    const timer = timers.get(key)
+    if (timer) clearTimeout(timer)
+    timers.delete(key)
+  }
+
+  function schedule(key, kind) {
+    clearTimer(key)
+    if (kind === 'discrete') {
+      timers.set(key, setTimeout(() => void flush(key, 'auto-discrete'), 0))
+    } else if (kind === 'textarea') {
+      timers.set(key, setTimeout(() => void flush(key, 'idle'), IDLE_DEBOUNCE_MS))
+    }
+  }
+
+  function markDirty(key, field, value, kind = 'typed', coalesceGroup = null) {
+    const config = configs.get(key)
+    const session = sessions[key]
+    if (!config || !session) return
+    const baseline = config.baseline() || {}
+    const pending = session.pending[field]
+    if (!pending && baseline[field] === value) return
+
+    session.pending[field] = {
+      value,
+      kind,
+      coalesceKey: coalesceGroup ? `${config.entityType}:${config.entityId}:${coalesceGroup}` : null,
+    }
+    session.status = 'unsaved'
+    session.error = null
+    schedule(key, kind)
+  }
+
+  function markBlur(key, field) {
+    const session = sessions[key]
+    if (!session || !session.pending[field]) return
+    clearTimer(key)
+    void flush(key, 'blur')
+  }
+
+  function buildMeta(config, session, patch, fields) {
+    const keys = fields.map((field) => session.pending[field]?.coalesceKey || null)
+    const coalesceKey = keys.every((key) => key && key === keys[0]) ? keys[0] : null
+    return {
+      clientEditId: newClientEditId(),
+      coalesceKey,
+      summary: config.summary ? config.summary(patch) : '',
+      fields,
+      reversible: true,
+      sideEffects: config.sideEffects ? config.sideEffects(patch) : [],
+      source: 'ui',
+      action: config.action || 'update',
+    }
+  }
+
+  async function flush(key, reason = 'manual') {
+    const session = sessions[key]
+    const config = configs.get(key)
+    if (!session || !config) return { ok: false, error: 'No active editor' }
+    if (running.has(key)) return running.get(key)
+    if (!Object.keys(session.pending).length) return { ok: true, skipped: true }
+
+    clearTimer(key)
+    const fields = Object.keys(session.pending)
+    const collection = { ...session.pending }
+    const patch = config.toPatch ? config.toPatch(collection) : Object.fromEntries(
+      fields.map((field) => [field, collection[field].value])
+    )
+    const meta = buildMeta(config, session, patch, fields)
+    session.status = 'saving'
+    session.busy = true
+    session.error = null
+
+    const task = (async () => {
+      try {
+        const result = await config.save(patch, meta)
+        config.accept(patch, result)
+        for (const field of fields) delete session.pending[field]
+        session.status = 'saved'
+        session.revision = Number(session.revision || 0) + 1
+        void loadHistory(key, true)
+        return { ok: true, result }
+      } catch (error) {
+        session.status = 'error'
+        session.error = error?.response?.data?.detail || error?.message || 'Save failed'
+        return { ok: false, error: session.error }
+      } finally {
+        session.busy = false
+        running.delete(key)
+      }
+    })()
+    running.set(key, task)
+    return task
+  }
+
+  async function flushAll(reason = 'navigation') {
+    const results = await Promise.allSettled(
+      Object.keys(sessions)
+        .filter((key) => Object.keys(sessions[key].pending || {}).length)
+        .map((key) => flush(key, reason))
+    )
+    return results
+  }
+
+  async function loadHistory(key, silent = false) {
+    const session = sessions[key]
+    const config = configs.get(key)
+    if (!session || !config) return
+    const cacheKey = `autoSave.history.${key}`
+    try {
+      const [entries, state] = await Promise.all([
+        api.get('/api/v1/history/entries', {
+          params: { entity_type: config.entityType, entity_id: config.entityId, limit: 50 },
+        }),
+        api.get('/api/v1/history/state', {
+          params: { entity_type: config.entityType, entity_id: config.entityId },
+        }),
+      ])
+      session.history = entries.data || []
+      session.revision = state.data?.revision ?? session.revision
+      session.loaded = true
+      await cacheSnapshot(cacheKey, { history: session.history, revision: session.revision })
+    } catch (error) {
+      if (!silent) {
+        const cached = await readSnapshot(cacheKey)
+        if (cached) {
+          session.history = cached.history || []
+          session.revision = cached.revision ?? session.revision
+        }
+      }
+    }
+  }
+
+  function applyHistoryPatch(config, changes, direction) {
+    const patch = {}
+    for (const [field, change] of Object.entries(changes || {})) {
+      patch[field] = change[direction === 'undo' ? 'before' : 'after']
+    }
+    if (config.applyPatch) config.applyPatch(patch)
+    config.accept(patch, null)
+    return patch
+  }
+
+  async function undo(key, entry, confirmExternal = false) {
+    return applyDirection(key, entry, true, confirmExternal)
+  }
+
+  async function redo(key, entry, confirmExternal = false) {
+    return applyDirection(key, entry, false, confirmExternal)
+  }
+
+  async function applyDirection(key, entry, undoDirection, confirmExternal) {
+    const session = sessions[key]
+    const config = configs.get(key)
+    if (!session || !config || !entry) return { ok: false, error: 'No active editor' }
+    session.busy = true
+    session.error = null
+    try {
+      const { data } = await api.post(`/api/v1/history/entries/${entry.id}/${undoDirection ? 'undo' : 'redo'}`, {
+        expected_revision: session.revision || 0,
+        confirm_external: confirmExternal,
+      })
+      applyHistoryPatch(config, entry.changes, undoDirection ? 'undo' : 'redo')
+      if (config.onHistoryApplied) config.onHistoryApplied(entry, undoDirection ? 'undo' : 'redo', data)
+      session.revision = data.revision
+      session.status = 'saved'
+      await loadHistory(key, true)
+      return { ok: true, result: data }
+    } catch (error) {
+      const detail = error?.response?.data?.detail
+      session.status = 'error'
+      session.error = typeof detail === 'string' ? detail : detail?.message || error?.message || 'Undo failed'
+      await loadHistory(key, true).catch(() => {})
+      return {
+        ok: false,
+        error: session.error,
+        conflict: error?.response?.status === 409,
+        detail,
+      }
+    } finally {
+      session.busy = false
+    }
+  }
+
+  function applyRemoteRevision(payload) {
+    const session = sessionFor(payload?.entity_type, payload?.entity_id)
+    if (!session) return
+    if (typeof payload?.revision === 'number' && payload.revision > session.revision) {
+      session.revision = payload.revision
+    }
+    for (const key of Object.keys(sessions)) {
+      if (sessions[key] === session) void loadHistory(key, true)
+    }
+  }
+
+  async function flushForUnload() {
+    const edits = []
+    for (const [key, session] of Object.entries(sessions)) {
+      const config = configs.get(key)
+      const fields = Object.keys(session.pending || {})
+      if (!config || !fields.length) continue
+      const collection = session.pending
+      const patch = config.toPatch ? config.toPatch(collection) : Object.fromEntries(
+        fields.map((field) => [field, collection[field].value])
+      )
+      edits.push({
+        entity_type: config.entityType,
+        entity_id: config.entityId,
+        patch,
+        meta: buildMeta(config, session, patch, fields),
+      })
+    }
+    if (!edits.length) return
+    const token = typeof window !== 'undefined' ? window.localStorage.getItem('sw_token') : null
+    const headers = { 'Content-Type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    try {
+      await fetch(`${getApiBaseUrl()}/api/v1/history/flush-pending`, {
+        method: 'POST',
+        keepalive: true,
+        headers,
+        body: JSON.stringify({ edits }),
+      })
+    } catch {
+      // Best effort on unload; queued mutations and IndexedDB remain authoritative.
+    }
+  }
+
+  function queueHistoryMeta(meta) {
+    return { headers: { 'X-Auto-Save-Meta': JSON.stringify(meta) } }
+  }
+
+  return {
+    sessions,
+    register,
+    unregister,
+    getSession,
+    sessionFor,
+    markDirty,
+    markBlur,
+    flush,
+    flushAll,
+    undo,
+    redo,
+    loadHistory,
+    applyRemoteRevision,
+    flushForUnload,
+    queueHistoryMeta,
+    isOnline,
+    queueMutation,
+  }
+})

@@ -31,6 +31,12 @@ from app.domain.inventory.models import Device, ProductSupplier
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_change,
+)
 from app.domain.integrations.outbound import push_company_to_twenty, push_person_to_twenty
 
 companies_router = APIRouter(prefix="/companies", tags=["companies"], dependencies=[Depends(get_current_user)])
@@ -215,14 +221,25 @@ def create_company(payload: CompanyCreate, background_tasks: BackgroundTasks, db
 
 
 @companies_router.put("/{company_id}", response_model=CompanyRead)
-def update_company(company_id: int, payload: CompanyUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Company:
+def update_company(company_id: int, payload: CompanyUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Company:
     company = db.get(Company, company_id)
     if company is None:
         raise HTTPException(status_code=404, detail="Company not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(company, data)
+    for key, value in data.items():
         setattr(company, key, value)
     db.flush()
     db.refresh(company)
+    record_change(
+        db,
+        entity_type="company",
+        entity_id=company.id,
+        before=before,
+        after=capture_before(company, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,
@@ -437,14 +454,25 @@ def create_person(payload: PersonCreate, background_tasks: BackgroundTasks, db: 
 
 
 @persons_router.put("/{person_id}", response_model=PersonRead)
-def update_person(person_id: int, payload: PersonUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Person:
+def update_person(person_id: int, payload: PersonUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Person:
     person = db.get(Person, person_id)
     if person is None:
         raise HTTPException(status_code=404, detail="Person not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    before = capture_before(person, data)
+    for key, value in data.items():
         setattr(person, key, value)
     db.flush()
     db.refresh(person)
+    record_change(
+        db,
+        entity_type="person",
+        entity_id=person.id,
+        before=before,
+        after=capture_before(person, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,

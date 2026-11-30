@@ -86,8 +86,18 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   if (to.meta.public) return true
+
+  // Flush any pending auto-save edits before leaving the current view.
+  if (from.name && to.fullPath !== from.fullPath) {
+    try {
+      const { useAutoSaveStore } = await import('../stores/autoSave')
+      await useAutoSaveStore().flushAll('navigation')
+    } catch {
+      // Never block navigation because the best-effort flush failed.
+    }
+  }
 
   const authStore = useAuthStore()
   if (!authStore.isAuthenticated) {

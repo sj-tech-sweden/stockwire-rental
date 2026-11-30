@@ -1,13 +1,20 @@
 <template>
   <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
     <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 760px; max-width: 95vw'" class="ec-card">
-      <q-card-section><div class="text-h6">{{ productEditing ? t('inventory.editProduct') : t('inventory.newProduct') }}</div></q-card-section>
+      <q-card-section class="row items-center q-gutter-sm">
+        <div class="text-h6">{{ productEditing ? t('inventory.editProduct') : t('inventory.newProduct') }}</div>
+        <q-space />
+        <template v-if="productEditing?.id">
+          <AutoSaveStatus :session-key="autoForm.key.value" />
+          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
+        </template>
+      </q-card-section>
       <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
         <q-form ref="productFormRef" @submit.prevent="saveProduct">
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.identity') }}</div>
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-4">
-              <q-input v-model="productForm.sku" :label="t('inventory.sku')" outlined dense :rules="[v => !!v || t('common.required')]">
+              <q-input v-model="productForm.sku" v-on="autoForm.typed('sku')" :label="t('inventory.sku')" outlined dense :rules="[v => !!v || t('common.required')]">
                 <template #append>
                   <q-btn flat dense no-caps color="primary" icon="autorenew" :label="t('inventory.generate')" :loading="generatingProductSku" @click="generateProductSku(true)" />
                 </template>
@@ -16,13 +23,14 @@
             <div class="col-12 col-md-2">
               <q-input v-model="productSkuPrefix" :label="t('inventory.skuPrefix')" outlined dense :hint="t('inventory.skuPrefixHint')" />
             </div>
-            <div class="col-12 col-md-8"><q-input v-model="productForm.name" :label="t('inventory.name')" outlined dense :rules="[v => !!v || t('common.required')]" /></div>
+            <div class="col-12 col-md-8"><q-input v-model="productForm.name" v-on="autoForm.typed('name')" :label="t('inventory.name')" outlined dense :rules="[v => !!v || t('common.required')]" /></div>
             <div class="col-12 col-md-4">
-              <q-select v-model="productForm.product_type" :options="productTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options />
+              <q-select v-model="productForm.product_type" v-on="autoForm.discrete('product_type')" :options="productTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options />
             </div>
             <div class="col-12 col-md-8">
               <q-select
                 v-model="productForm.category_id"
+                v-on="autoForm.discrete('category_id')"
                 :options="categorySelectOptions"
                 :label="t('inventory.category')"
                 outlined
@@ -37,7 +45,7 @@
               />
             </div>
             <div class="col-12 col-md-4">
-              <q-input v-model="productForm.supplier_name" :label="t('customers.supplier')" outlined dense />
+              <q-input v-model="productForm.supplier_name" v-on="autoForm.typed('supplier_name')" :label="t('customers.supplier')" outlined dense />
             </div>
           </div>
 
@@ -124,6 +132,7 @@
             <div class="col-12 col-md-4">
               <q-input
                 v-model.number="productForm.daily_rate"
+                v-on="autoForm.typed('daily_rate')"
                 type="number"
                 step="0.01"
                 :label="t('inventory.dailyRate')"
@@ -1178,6 +1187,12 @@
     </q-card>
   </q-dialog>
 
+  <template v-if="productEditing?.id">
+    <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
+  </template>
+
 </template>
 
 <script setup>
@@ -1251,6 +1266,11 @@ import { api } from '../boot/axios'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import SupplierPickerInline from './SupplierPickerInline.vue'
 import VendorProductPicker from './VendorProductPicker.vue'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -1433,6 +1453,63 @@ const emptyProductForm = () => ({
   specs: {},
 })
 const productForm = ref(emptyProductForm())
+
+const autoBaseline = ref({})
+const autoHistoryOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndoEntry = ref(null)
+const pendingRedoEntry = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'product',
+  entityId: () => productEditing.value?.id || props.product?.id || 0,
+  baseline: () => autoBaseline.value,
+  summary: (patch) => {
+    const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
+    return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
+  },
+  sideEffects: (patch) => ('barcode' in patch ? ['supplier catalog sync'] : []),
+  save: (patch, meta) => {
+    const id = productEditing.value?.id || props.product?.id
+    return id ? store.updateProduct(id, patch, { meta }) : Promise.resolve(null)
+  },
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    productForm.value = { ...productForm.value, ...patch }
+  },
+  applyPatch: (patch) => { productForm.value = { ...productForm.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndoEntry.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedoEntry.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndoEntry.value
+  undoDialogOpen.value = false
+  pendingUndoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedoEntry.value
+  redoDialogOpen.value = false
+  pendingRedoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
 
 const productTypeOptions = [
   { label: t('inventory.productTypeEquipment'), value: 'equipment' },
@@ -2004,6 +2081,7 @@ function openEditProduct(product) {
     is_public: product.is_public ?? false,
     specs: product.specs && typeof product.specs === 'object' ? { ...product.specs } : {},
   }
+  autoBaseline.value = { ...productForm.value }
   manualSpecGroups.value = []
   applySkuPrefixForType(productForm.value.product_type)
   productDialogError.value = ''
@@ -2127,6 +2205,7 @@ async function saveProduct() {
     return
   }
 
+  if (productEditing.value?.id) await autoForm.flush('manual-save')
   saving.value = true
   productDialogError.value = ''
   try {

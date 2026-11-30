@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const useProjectsStore = defineStore('projects', () => {
   const projects = ref([])
@@ -28,16 +29,17 @@ export const useProjectsStore = defineStore('projects', () => {
     }
   }
 
-  async function createProject(payload) {
+  async function createProject(payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       projects.value = [...projects.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/projects', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/projects', data: payload, headers: config.headers })
       await cacheSnapshot('projects.fetchAll', projects.value)
       return optimistic
     }
     try {
-      const { data } = await api.post('/api/v1/projects', payload)
+      const { data } = await api.post('/api/v1/projects', payload, config)
       projects.value = [...projects.value, data]
       await cacheSnapshot('projects.fetchAll', projects.value)
       return data
@@ -47,15 +49,16 @@ export const useProjectsStore = defineStore('projects', () => {
     }
   }
 
-  async function updateProject(id, payload) {
+  async function updateProject(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       projects.value = projects.value.map(p => p.id === id ? { ...p, ...payload, _offline_queued: true } : p)
-      await queueMutation({ method: 'put', url: `/api/v1/projects/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/projects/${id}`, data: payload, headers: config.headers })
       await cacheSnapshot('projects.fetchAll', projects.value)
       return projects.value.find(p => p.id === id) || { id, ...payload, _offline_queued: true }
     }
     try {
-      const { data } = await api.put(`/api/v1/projects/${id}`, payload)
+      const { data } = await api.put(`/api/v1/projects/${id}`, payload, config)
       projects.value = projects.value.map(p => p.id === id ? data : p)
       await cacheSnapshot('projects.fetchAll', projects.value)
       return data

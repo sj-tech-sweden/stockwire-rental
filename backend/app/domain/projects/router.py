@@ -14,6 +14,12 @@ from app.domain.shared_schemas import ProductionPlannerSyncResponse
 from app.domain.venues.models import Venue
 from app.domain.projects.schemas import ProjectCreate, ProjectRead, ProjectUpdate
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_change,
+)
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.services.productionplanner import (
     ProductionPlannerClient,
@@ -72,7 +78,7 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db), _: Use
 
 
 @router.put("/{project_id}", response_model=ProjectRead)
-def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> Project:
+def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Project:
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -87,10 +93,20 @@ def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
         if venue is None:
             raise HTTPException(status_code=404, detail="Venue not found")
 
+    before = capture_before(project, data)
     for key, value in data.items():
         setattr(project, key, value)
     db.commit()
     db.refresh(project)
+    record_change(
+        db,
+        entity_type="project",
+        entity_id=project.id,
+        before=before,
+        after=capture_before(project, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     emit_realtime_event("projects.updated", {"entity": "project", "action": "update", "id": project.id})
     db.commit()
     return project

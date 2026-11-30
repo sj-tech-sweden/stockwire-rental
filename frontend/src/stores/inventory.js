@@ -8,6 +8,7 @@ import {
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
+import { withAutoSaveMeta } from '../services/autosave/meta'
 
 export const DEVICE_STATUSES = [
   { label: 'Available', value: 'available', color: 'positive' },
@@ -211,14 +212,15 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function updateProduct(id, payload) {
+  async function updateProduct(id, payload, opts = {}) {
+    const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       products.value = products.value.map(product => (product.id === id ? { ...product, ...payload, _offline_queued: true } : product))
-      await queueMutation({ method: 'put', url: `/api/v1/inventory/products/${id}`, data: payload })
+      await queueMutation({ method: 'put', url: `/api/v1/inventory/products/${id}`, data: payload, headers: config.headers })
       await persistFetchAllSnapshot()
       return products.value.find(product => product.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/inventory/products/${id}`, payload)
+    const { data } = await api.put(`/api/v1/inventory/products/${id}`, payload, config)
     products.value = products.value.map(product => (product.id === id ? data : product))
     await persistFetchAllSnapshot()
     return data

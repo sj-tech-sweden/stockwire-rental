@@ -18,6 +18,7 @@ from app.domain.crew.models import (
 )
 from app.domain.reports.models import Letterhead, ReportTemplate, GeneratedReportLog
 from app.domain.finance.models import FinancialTransaction
+from app.domain.history.models import EntityEditHistory, EntityEditState
 from app.domain.integrations.models import TwentyConfig, TwentySyncLog
 from app.domain.route_planner.models import DeliveryRoute, RouteStop, RouteVehicle, Vehicle
 from app.domain.warehouse_leds.models import LEDBinMapping, LEDController, LEDControllerZone
@@ -77,6 +78,8 @@ __all__ = [
     "UserNotificationPreference",
     "NotificationLog",
     "FinancialTransaction",
+    "EntityEditHistory",
+    "EntityEditState",
     "AppSetting",
     "AssetFile",
     "TwentyConfig",

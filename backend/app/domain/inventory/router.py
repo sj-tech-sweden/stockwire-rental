@@ -62,6 +62,12 @@ from app.domain.settings.router import (
     INTEGRATIONS_KEY,
 )
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.history.service import (
+    AutoSaveMeta,
+    capture_before,
+    get_autosave_meta,
+    record_change,
+)
 from app.domain.inventory.schemas import (
     DeviceCreate,
     DeviceMaintenanceComplete,
@@ -1466,12 +1472,13 @@ def clone_product(
 
 
 @router.put("/products/{product_id}", response_model=ProductRead)
-def update_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> ProductRead:
+def update_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> ProductRead:
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    before = capture_before(product, updates)
     if "product_type" in updates:
         _validate_product_type(updates.get("product_type"))
 
@@ -1486,6 +1493,15 @@ def update_product(product_id: int, payload: ProductUpdate, db: Session = Depend
 
     db.commit()
     db.refresh(product)
+    record_change(
+        db,
+        entity_type="product",
+        entity_id=product.id,
+        before=before,
+        after=capture_before(product, list(before)),
+        actor=current_user,
+        meta=meta,
+    )
     record_activity(
         db,
         user_id=current_user.id,

@@ -10,6 +10,8 @@
       <div class="col-auto row q-gutter-sm">
         <q-btn v-if="!isNewPerson && authStore.canEdit" color="negative" outline icon="delete" :label="t('persons.delete')" @click="confirmDelete" />
         <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewPerson ? t('persons.create') : t('app.actions.save')" :loading="saving" @click="isNewPerson ? createPerson() : saveChanges()" />
+        <AutoSaveStatus v-if="!isNewPerson" :session-key="autoForm.key.value" />
+        <UndoRedoBar v-if="!isNewPerson" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
       </div>
     </div>
 
@@ -50,6 +52,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   v-model="form.first_name"
+                  v-on="autoForm.typed('first_name')"
                   :label="t('persons.firstName')"
                   outlined
                   dense
@@ -60,6 +63,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   v-model="form.last_name"
+                  v-on="autoForm.typed('last_name')"
                   :label="t('persons.lastName')"
                   outlined
                   dense
@@ -71,29 +75,30 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-input v-model="form.email" :label="t('profile.email')" type="email" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.email" v-on="autoForm.typed('email')" :label="t('profile.email')" type="email" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input v-model="form.phone" :label="t('persons.phone')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.phone" v-on="autoForm.typed('phone')" :label="t('persons.phone')" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-input v-model="form.address" :label="t('persons.address')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.address" v-on="autoForm.typed('address')" :label="t('persons.address')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input v-model="form.city" :label="t('persons.city')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.city" v-on="autoForm.typed('city')" :label="t('persons.city')" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-4">
-                <q-input v-model="form.postal_code" :label="t('persons.postalCode')" outlined dense :disable="!authStore.canEdit" />
+                <q-input v-model="form.postal_code" v-on="autoForm.typed('postal_code')" :label="t('persons.postalCode')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-4">
                 <q-select
                   v-model="form.country"
+                  v-on="autoForm.discrete('country')"
                   :options="COUNTRIES"
                   :label="t('persons.country')"
                   outlined
@@ -107,6 +112,7 @@
               <div class="col-12 col-md-4">
                 <q-select
                   v-model="form.company_id"
+                  v-on="autoForm.discrete('company_id')"
                   :options="companyOptions"
                   :label="t('persons.company')"
                   outlined
@@ -124,6 +130,7 @@
 
             <q-input
               v-model="form.notes"
+              v-on="autoForm.textarea('notes')"
               :label="t('persons.notes')"
               type="textarea"
               autogrow
@@ -136,6 +143,7 @@
             <div class="q-mt-sm">
               <q-toggle
                 v-model="form.email_notifications_enabled"
+                v-on="autoForm.discrete('email_notifications_enabled')"
                 :label="t('persons.emailNotificationsEnabled')"
                 :disable="!authStore.canEdit"
               />
@@ -143,6 +151,7 @@
 
             <q-select
               v-model="form.preferred_language"
+              v-on="autoForm.discrete('preferred_language')"
               :options="languageOptions"
               :label="t('persons.preferredLanguage')"
               emit-value
@@ -225,6 +234,10 @@
       :person="currentPerson"
       @deleted="onPersonDeleted"
     />
+
+    <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+    <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+    <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
   </q-page>
 </template>
 
@@ -242,6 +255,11 @@ import { useSettingsStore } from '../stores/settings'
 import { COUNTRIES } from '../constants/countries'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import PersonDeleteDialog from '../components/PersonDeleteDialog.vue'
+import { useAutoSaveForm } from '../composables/useAutoSaveForm'
+import AutoSaveStatus from '../components/AutoSaveStatus.vue'
+import UndoRedoBar from '../components/UndoRedoBar.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
+import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -376,6 +394,61 @@ function populateForm(person) {
     email_notifications_enabled: person.email_notifications_enabled ?? true,
     preferred_language: person.preferred_language || 'en',
   }
+  autoBaseline.value = { ...form.value }
+}
+
+const autoBaseline = ref({})
+const autoHistoryOpen = ref(false)
+const undoDialogOpen = ref(false)
+const redoDialogOpen = ref(false)
+const pendingUndoEntry = ref(null)
+const pendingRedoEntry = ref(null)
+
+const autoForm = useAutoSaveForm({
+  entityType: 'person',
+  entityId: () => Number(route.params.personId || 0),
+  baseline: () => autoBaseline.value,
+  summary: (patch) => {
+    const labels = Object.keys(patch).map(field => field.replaceAll('_', ' '))
+    return labels.length === 1 ? `Changed ${labels[0]}` : `Changed ${labels.join(', ')}`
+  },
+  sideEffects: () => [],
+  save: (patch, meta) => personsStore.updatePerson(Number(route.params.personId || 0), patch, { meta }),
+  accept: (patch) => {
+    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    form.value = { ...form.value, ...patch }
+  },
+  applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
+})
+
+function requestUndo(entry) {
+  if (!entry) return
+  pendingUndoEntry.value = entry
+  undoDialogOpen.value = true
+}
+
+function requestRedo(entry) {
+  if (!entry) return
+  pendingRedoEntry.value = entry
+  redoDialogOpen.value = true
+}
+
+async function confirmUndo() {
+  const entry = pendingUndoEntry.value
+  undoDialogOpen.value = false
+  pendingUndoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.undo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
+}
+
+async function confirmRedo() {
+  const entry = pendingRedoEntry.value
+  redoDialogOpen.value = false
+  pendingRedoEntry.value = null
+  if (!entry) return
+  const result = await autoForm.redo(entry)
+  if (!result.ok) $q.notify({ type: 'negative', message: result.conflict ? t('autosave.conflict') : result.error })
 }
 
 async function createPerson() {
@@ -394,6 +467,7 @@ async function createPerson() {
 
 async function saveChanges() {
   if (!currentPerson.value) return
+  await autoForm.flush('manual-save')
   saving.value = true
   try {
     await personsStore.updatePerson(currentPerson.value.id, form.value)
