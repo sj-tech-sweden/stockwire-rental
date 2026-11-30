@@ -6,18 +6,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.domain.inventory.category_segment_translations import CATEGORY_SEGMENT_SV
-
 from app.api.pagination import PaginatedResponse, PaginationParams, paginate_query
 from app.db.session import get_db
+from app.domain.inventory.category_segment_translations import CATEGORY_SEGMENT_SV
+from app.domain.inventory.mixer_spec import normalize_mixer_spec
 from app.domain.inventory.models import (
     InventoryCategory,
     Product,
     ProductTypeTranslation,
 )
-from app.domain.inventory.mixer_spec import normalize_mixer_spec
-from app.domain.inventory.stagebox_spec import normalize_stagebox_spec
 from app.domain.inventory.schemas import PublicProductImage, PublicProductRead
+from app.domain.inventory.stagebox_spec import normalize_stagebox_spec
+from app.domain.inventory.video_spec import normalize_video_spec
 from app.domain.settings.models import AppSetting
 from app.domain.storage.models import AssetFile
 
@@ -357,6 +357,16 @@ def _normalize_stagewire_stagebox(specs: object) -> dict | None:
     return normalize_stagebox_spec(specs)
 
 
+def _normalize_stagewire_video(specs: object) -> dict | None:
+    """Surface the optional structured ``specs.video`` block for video devices.
+
+    Returns a clean dict, or ``None`` when the product has no (valid) video block.
+    """
+    if not isinstance(specs, dict):
+        return None
+    return normalize_video_spec(specs)
+
+
 @router.get("/products", response_model=PaginatedResponse[PublicProductRead])
 def list_public_products(
     db: Session = Depends(get_db),
@@ -465,3 +475,26 @@ def get_stagewire_device_specs(product_id: int, db: Session = Depends(get_db)) -
         "weight_kg": _coerce_float(product.weight_kg),
         "power_watts": _coerce_float(product.power_consumption_watts),
     }
+
+
+# Registered on both the public product API (the documented Stagewire entry point)
+# and the stockwire namespace next to device-specs; both are unauthenticated reads
+# with identical payloads, so consumers of either convention work unchanged.
+@router.get("/products/{product_id}/video-specs")
+@stockwire_router.get("/products/{product_id}/video-specs")
+def get_video_specs(
+    product_id: int,
+    db: Session = Depends(get_db),  # noqa: B008 - FastAPI DI pattern
+) -> dict[str, object]:
+    """Return the normalized ``specs.video`` block plus its role.
+
+    The response is flat (mirroring device-specs) and also carries the same data
+    under ``video`` so callers can consume the nested shape used in Product.specs.
+    """
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    specs = product.specs if isinstance(product.specs, dict) else {}
+    video = _normalize_stagewire_video(specs) or {}
+    return {"role": video.get("role"), "video": video, **video}
