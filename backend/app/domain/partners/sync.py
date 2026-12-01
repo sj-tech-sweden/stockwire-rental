@@ -8,8 +8,9 @@ through the shortage flow instead.
 """
 
 import json
+import logging
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -19,7 +20,10 @@ from app.db import session as db_session_module
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.partners.service import (
+    PartnerRequestError,
+    link_status_for_error,
     load_integrations,
+    record_link_health,
     partner_api_base,
     partner_json_request,
     validate_partner_url,
@@ -27,6 +31,9 @@ from app.domain.partners.service import (
 from app.domain.realtime.events import emit_realtime_event
 
 EXTERNAL_SOURCE = "stockwire"
+STALE_SYNC_AFTER = timedelta(minutes=30)
+
+logger = logging.getLogger(__name__)
 
 CATALOG_SYNC_RUNNING: set[str] = set()
 CATALOG_SYNC_LOCK = threading.Lock()
@@ -60,6 +67,26 @@ def set_instance_fields(db: Session, instance_id: str, updates: dict[str, object
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def claim_catalog_sync(db: Session, instance_id: str) -> bool:
+    """Mark a catalog sync as running. Returns False if one is already running for this partner."""
+    with CATALOG_SYNC_LOCK:
+        if instance_id in CATALOG_SYNC_RUNNING:
+            return False
+        CATALOG_SYNC_RUNNING.add(instance_id)
+    set_instance_fields(
+        db,
+        instance_id,
+        {
+            "catalog_sync_running": True,
+            "catalog_sync_started_at": _now(),
+            "catalog_sync_finished_at": None,
+            "catalog_sync_message": "Sync started",
+        },
+    )
+    emit_realtime_event("settings.updated", {"entity": "partner", "action": "sync", "id": instance_id})
+    return True
 
 
 def run_catalog_sync(db: Session, instance_id: str) -> dict[str, int]:
@@ -188,9 +215,13 @@ def run_catalog_sync_in_background(instance_id: str) -> None:
                     "catalog_sync_message": f"Synced {counts['total']} products",
                 },
             )
+            record_link_health(db, instance_id, "connected")
+            db.commit()
         except Exception as exc:  # report on the partner card instead of failing silently
             db.rollback()
             detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+            if isinstance(exc, PartnerRequestError):
+                record_link_health(db, instance_id, link_status_for_error(exc), str(exc.detail))
             set_instance_fields(
                 db,
                 instance_id,
@@ -205,3 +236,61 @@ def run_catalog_sync_in_background(instance_id: str) -> None:
         with CATALOG_SYNC_LOCK:
             CATALOG_SYNC_RUNNING.discard(instance_id)
         db.close()
+
+
+def _parse_time(value: object) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def catalog_sync_due(instance: dict, now: datetime) -> bool:
+    """Whether the periodic scheduler should sync this partner now.
+
+    Needs a positive interval and a usable connection. The last *attempt* counts, so a failing
+    partner is retried once per interval rather than every scheduler tick.
+    """
+    try:
+        interval = int(instance.get("catalog_sync_interval_minutes") or 0)
+    except (TypeError, ValueError):
+        return False
+    if interval <= 0 or not instance.get("enabled"):
+        return False
+    if not str(instance.get("api_url") or "").strip() or not str(instance.get("api_key") or "").strip():
+        return False
+    if instance.get("catalog_sync_running"):
+        started = _parse_time(instance.get("catalog_sync_started_at"))
+        # A sync that never reported back (e.g. the process died) must not block the schedule forever.
+        if started is None or now - started < STALE_SYNC_AFTER:
+            return False
+    last = _parse_time(instance.get("catalog_sync_finished_at")) or _parse_time(instance.get("catalog_last_sync_at"))
+    return last is None or now - last >= timedelta(minutes=interval)
+
+
+def run_due_catalog_syncs() -> int:
+    """Called by the background scheduler; syncs every partner whose interval has elapsed."""
+    db = db_session_module.SessionLocal()
+    started = 0
+    try:
+        _, data = load_integrations(db)
+        now = datetime.now(UTC)
+        due = [
+            str(item.get("id"))
+            for item in data["stockwire_instances"]
+            if isinstance(item, dict) and catalog_sync_due(item, now)
+        ]
+    finally:
+        db.close()
+    for instance_id in due:
+        claim_db = db_session_module.SessionLocal()
+        try:
+            if not claim_catalog_sync(claim_db, instance_id):
+                continue
+        finally:
+            claim_db.close()
+        started += 1
+        logger.info("Stockwire partner auto-sync: syncing catalog of %s", instance_id)
+        run_catalog_sync_in_background(instance_id)  # releases the in-process lock when done
+    return started

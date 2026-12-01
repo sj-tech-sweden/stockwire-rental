@@ -501,6 +501,7 @@ def update_integrations(
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
             "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
             "accept_subrent_jobs": bool(sw_instance.accept_subrent_jobs),
+            "catalog_sync_interval_minutes": sw_instance.catalog_sync_interval_minutes,
             "product_mappings": [
                 {
                     "local_product_id": mapping.local_product_id,
@@ -1994,6 +1995,13 @@ def _get_used_zone_types(db: Session) -> list[str]:
     return normalized
 
 
+def _safe_interval_minutes(value: object) -> int:
+    try:
+        return max(0, min(int(value or 0), 10080))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _parse_integrations(raw: str | None) -> dict[str, object]:
     if not raw:
         return {
@@ -2075,6 +2083,7 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
             "create_subrent_jobs": bool(item.get("create_subrent_jobs")),
             "accept_subrent_jobs": bool(item.get("accept_subrent_jobs")),
+            "catalog_sync_interval_minutes": _safe_interval_minutes(item.get("catalog_sync_interval_minutes")),
             "product_mappings": [
                 {
                     "local_product_id": int(mapping["local_product_id"]),

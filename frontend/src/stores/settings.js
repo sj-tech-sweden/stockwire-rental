@@ -1103,6 +1103,7 @@ export const useSettingsStore = defineStore('settings', () => {
         remote_customer_id: String(instance.remote_customer_id || '').trim() || null,
         create_subrent_jobs: Boolean(instance.create_subrent_jobs),
         accept_subrent_jobs: Boolean(instance.accept_subrent_jobs),
+        catalog_sync_interval_minutes: Math.max(0, Number(instance.catalog_sync_interval_minutes || 0)),
         product_mappings: Array.isArray(instance.product_mappings)
           ? instance.product_mappings
             .filter(mapping => mapping && Number(mapping.local_product_id) > 0 && String(mapping.remote_product_sku || '').trim())
