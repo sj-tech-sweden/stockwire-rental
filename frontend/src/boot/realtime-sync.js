@@ -142,6 +142,11 @@ export default ({ store }) => {
     storageStore.invalidate()
   })
 
+  // Partner pairing writes the Stockwire partner config on the server side.
+  const refreshPartners = debounce(async () => {
+    await Promise.allSettled([settingsStore.fetchIntegrations()])
+  })
+
   const refreshInventory = debounce(async () => {
     await Promise.allSettled([
       inventoryStore.fetchAll(),
@@ -198,6 +203,7 @@ export default ({ store }) => {
     if (topic.startsWith('storage.')) refreshStorage()
     if (topic.startsWith('history.')) autoSaveStore.applyRemoteRevision(event?.payload)
     if (topic.startsWith('cases.')) refreshCaseSuggestions()
+    if (topic.startsWith('settings.') && event?.payload?.entity === 'partner') refreshPartners()
     if (
       topic.startsWith('activity.')
       || topic.startsWith('inventory.')

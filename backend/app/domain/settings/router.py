@@ -104,6 +104,8 @@ LOCATION_TYPES_KEY = "inventory.location_types"
 CATEGORY_PREFILL_PATHS_KEY = "inventory.category_prefill_paths"
 PRODUCT_DEFAULTS_KEY = "inventory.product_defaults"
 INTEGRATIONS_KEY = "integrations.plugins"
+# Server-maintained partner link health (see app.domain.partners.service).
+LINK_HEALTH_FIELDS = ("link_status", "link_checked_at", "link_last_ok_at", "link_message")
 AUTH_SSO_SETTINGS_KEY = "auth.sso"
 COMPANY_PROFILE_KEY = "company.profile"
 LABEL_TEMPLATES_KEY = "labels.templates"
@@ -480,6 +482,9 @@ def update_integrations(
             "api_url": api_url or None,
             "api_key": api_key,
             "has_api_key": bool(api_key),
+            # Managed by partner pairing; never taken from the client.
+            "inbound_key_name": persisted_sw.get("inbound_key_name"),
+            **{field: persisted_sw.get(field) for field in LINK_HEALTH_FIELDS},
             "supplier_company_id": sw_instance.supplier_company_id,
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
             "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
@@ -2052,6 +2057,8 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "api_url": str(item.get("api_url") or "").strip() or None,
             "api_key": str(item.get("api_key") or "").strip() or None,
             "has_api_key": bool(str(item.get("api_key") or "").strip()),
+            "inbound_key_name": str(item.get("inbound_key_name") or "").strip() or None,
+            **{field: item.get(field) for field in LINK_HEALTH_FIELDS},
             "supplier_company_id": item.get("supplier_company_id"),
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
             "create_subrent_jobs": bool(item.get("create_subrent_jobs")),

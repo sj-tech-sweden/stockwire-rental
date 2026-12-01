@@ -423,6 +423,11 @@ class StockwireInstanceConfig(BaseModel):
     api_url: str | None = None
     api_key: str | None = Field(default=None, exclude=True)
     has_api_key: bool = False
+    # Link health is maintained by the server (partner checks and subrental calls).
+    link_status: str | None = None
+    link_checked_at: str | None = None
+    link_last_ok_at: str | None = None
+    link_message: str | None = None
     supplier_company_id: int | None = None
     remote_customer_id: str | None = None
     create_subrent_jobs: bool = False

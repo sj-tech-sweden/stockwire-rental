@@ -40,9 +40,6 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
             "accept_subrent_jobs": True,
             "supplier_company_id": company.id,
             "api_key": "partner-key",
-            "product_mappings": [
-                {"local_product_id": product.id, "remote_product_sku": "REMOTE-MIC"},
-            ],
         },
     )
 
@@ -51,7 +48,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
         "source_job_code": "JOB-CLIENT-1",
         "start_date": "2026-09-10",
         "end_date": "2026-09-11",
-        "items": [{"product_sku": "REMOTE-MIC", "quantity": 1}],
+        "items": [{"product_sku": "LOCAL-MIC", "quantity": 1}],
     }
     first = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert first.status_code == 200, first.text
@@ -75,7 +72,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
     assert db_session.query(PartnerSubrentalRequest).count() == 1
 
 
-def test_incoming_subrental_requires_configured_permission_and_mapping(client, db_session):
+def test_incoming_subrental_requires_configured_permission_and_known_sku(client, db_session):
     company = Company(name="Partner Rentals", is_rental_supplier=True)
     db_session.add(company)
     db_session.flush()
@@ -95,7 +92,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
         "source_job_code": "JOB-CLIENT-2",
         "start_date": "2026-09-10",
         "end_date": "2026-09-11",
-        "items": [{"product_sku": "REMOTE-MIC", "quantity": 1}],
+        "items": [{"product_sku": "LOCAL-MIC", "quantity": 1}],
     }
     denied = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert denied.status_code == 403
@@ -121,6 +118,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
     db_session.commit()
     missing_mapping = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert missing_mapping.status_code == 422
+    assert "LOCAL-MIC" in missing_mapping.text
 
 
 class _FakeResponse:

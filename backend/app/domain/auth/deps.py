@@ -10,6 +10,14 @@ from app.domain.auth.security import decode_token, verify_api_key_hash, hash_api
 # Make bearer optional so we can accept either JWT or API keys
 bearer = HTTPBearer(auto_error=False)
 
+PARTNER_KEY_ALLOWED_PREFIXES = ("/api/v1/partner/", "/api/v1/jobs/subrentals/")
+
+
+def _api_key_user(candidate: APIKey, request: Request) -> User:
+    if (candidate.scope or "full") == "partner" and not request.url.path.startswith(PARTNER_KEY_ALLOWED_PREFIXES):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Partner API keys cannot access this endpoint")
+    return User(id=0, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
+
 
 def get_current_user(
     request: Request,
@@ -47,7 +55,7 @@ def get_current_user(
         )
         for candidate in candidates:
             if verify_api_key_hash(api_key_raw, candidate.api_key_hash):
-                return User(id=0, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
+                return _api_key_user(candidate, request)
 
         # Fallback: scan for keys created before the lookup-digest migration.
         # On a successful match the lookup digest is backfilled so future requests
@@ -68,7 +76,7 @@ def get_current_user(
                     db.commit()
                 except Exception:
                     db.rollback()
-                return User(id=0, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
+                return _api_key_user(candidate, request)
 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
 

@@ -1228,7 +1228,11 @@
          <q-card class="ec-card q-pa-md q-mt-md">
            <div class="row items-center justify-between q-mb-sm">
              <div class="ec-card-title">{{ t('settings.integrations.stockwire.title') }}</div>
-             <q-btn color="secondary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense unelevated @click="addStockwireInstance" />
+             <div class="row q-gutter-xs">
+               <q-btn color="primary" icon="person_add" :label="t('settings.integrations.stockwire.pairing.inviteButton')" dense unelevated no-caps @click="openPairing('invite')" />
+               <q-btn color="primary" outline icon="link" :label="t('settings.integrations.stockwire.pairing.connectButton')" dense no-caps @click="openPairing('connect')" />
+               <q-btn color="secondary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense unelevated @click="addStockwireInstance" />
+             </div>
            </div>
            <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.integrations.stockwire.description') }}</div>
 
@@ -1304,6 +1308,14 @@
               </div>
             </div>
             <div class="row q-col-gutter-md q-mb-sm">
+              <div class="col-12">
+                <q-toggle
+                  :model-value="!!(instance.create_subrent_jobs && instance.accept_subrent_jobs)"
+                  :label="t('settings.integrations.stockwire.subrentBothWays')"
+                  color="primary"
+                  @update:model-value="setSubrentBothWays(instance, $event)"
+                />
+              </div>
               <div class="col-12 col-md-6">
                 <q-toggle v-model="instance.create_subrent_jobs" :label="t('settings.integrations.stockwire.createSubrentJobs')" color="primary" />
               </div>
@@ -1315,7 +1327,19 @@
               </div>
             </div>
             <div class="q-mb-sm">
-              <div class="text-caption ec-text-muted q-mb-xs">{{ t('settings.integrations.stockwire.productMappings') }}</div>
+              <div class="row items-center q-mb-xs">
+                <div class="text-caption ec-text-muted col">{{ t('settings.integrations.stockwire.productMappings') }}</div>
+                <q-btn
+                  dense
+                  unelevated
+                  no-caps
+                  color="primary"
+                  icon="auto_fix_high"
+                  :disable="!instance.has_api_key || !instance.api_url"
+                  :label="t('settings.integrations.stockwire.mapping.open')"
+                  @click="openMapping(instance)"
+                />
+              </div>
               <div
                 v-for="(mapping, mappingIndex) in instance.product_mappings"
                 :key="`${instance.id}-mapping-${mappingIndex}`"
@@ -1365,11 +1389,20 @@
                 @click="testStockwireConnection(instance, instance.id)"
               />
               <q-badge
+                v-if="instance.link_status"
+                :class="partnerLinkBadge(instance).chipClass"
+                :label="partnerLinkBadge(instance).label"
+              />
+              <q-badge
+                v-else
                 :class="integrationHealth('stockwire', instance.id).chipClass"
                 :label="integrationHealth('stockwire', instance.id).label"
               />
               <span v-if="stockwireTestResult(instance.id)" class="text-caption ec-text-muted">
                 {{ stockwireTestResult(instance.id).message }}
+              </span>
+              <span v-if="instance.link_last_ok_at" class="text-caption ec-text-muted">
+                {{ t('settings.integrations.stockwire.link.lastContact', { when: formatLinkTime(instance.link_last_ok_at) }) }}
               </span>
             </div>
             <div class="q-mb-sm">
@@ -1890,6 +1923,18 @@
       @saved="onApiKeySaved"
     />
 
+    <PartnerPairingDialog
+      v-model="partnerPairingOpen"
+      :mode="partnerPairingMode"
+      @connected="onPartnerConnected"
+    />
+
+    <PartnerProductMappingDialog
+      v-model="partnerMappingOpen"
+      :instance="partnerMappingInstance"
+      @update:mappings="onPartnerMappingsChanged"
+    />
+
     <FieldDialog
       v-model="fieldDialogOpen"
       :field="fieldDialogEditing"
@@ -1965,6 +2010,8 @@ import SettingsUserDialog from '../components/SettingsUserDialog.vue'
 import StagewireInstancesCard from '../components/StagewireInstancesCard.vue'
 import SettingsDeleteUserDialog from '../components/SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../components/ApiKeyDialog.vue'
+import PartnerPairingDialog from '../components/PartnerPairingDialog.vue'
+import PartnerProductMappingDialog from '../components/PartnerProductMappingDialog.vue'
 import FieldDialog from '../components/FieldDialog.vue'
 import FxRatesManager from '../components/FxRatesManager.vue'
 import WarehouseLedsSettings from '../components/WarehouseLedsSettings.vue'
@@ -3105,6 +3152,50 @@ function stockwireMappingProductOptions(instance, currentMapping) {
     }))
 }
 
+const partnerPairingOpen = ref(false)
+const partnerPairingMode = ref('invite')
+const partnerMappingOpen = ref(false)
+const partnerMappingInstance = ref(null)
+
+function openPairing(mode) {
+  partnerPairingMode.value = mode
+  partnerPairingOpen.value = true
+}
+
+// Pairing writes the partner config on the server, so reload the draft from it.
+async function onPartnerConnected() {
+  await settingsStore.fetchIntegrations()
+  integrationsDraft.value = {
+    ...integrationsDraft.value,
+    stockwire_instances: (settingsStore.integrations?.stockwire_instances || []).map(instance => ({ ...instance })),
+  }
+  await checkAllPartnerLinks()
+}
+
+// A partner that pairs with us (realtime `settings.updated`) shows up without a reload;
+// existing draft instances are left untouched so unsaved edits aren't lost.
+watch(
+  () => settingsStore.integrations?.stockwire_instances,
+  (instances) => {
+    const known = new Set((integrationsDraft.value.stockwire_instances || []).map(instance => instance.id))
+    const added = (instances || []).filter(instance => !known.has(instance.id))
+    if (!added.length) return
+    integrationsDraft.value = {
+      ...integrationsDraft.value,
+      stockwire_instances: [...integrationsDraft.value.stockwire_instances, ...added.map(instance => ({ ...instance }))],
+    }
+  },
+)
+
+function openMapping(instance) {
+  partnerMappingInstance.value = instance
+  partnerMappingOpen.value = true
+}
+
+function onPartnerMappingsChanged(mappings) {
+  if (partnerMappingInstance.value) partnerMappingInstance.value.product_mappings = mappings
+}
+
 function addStockwireProductMapping(instance) {
   if (!Array.isArray(instance.product_mappings)) instance.product_mappings = []
   instance.product_mappings.push({ local_product_id: null, remote_product_sku: '' })
@@ -3164,7 +3255,81 @@ async function saveStockwireInstances() {
   }
 }
 
+const LINK_STATUS_CHIPS = {
+  connected: 'ec-chip ec-chip--success',
+  key_rejected: 'ec-chip ec-chip--danger',
+  unreachable: 'ec-chip ec-chip--danger',
+  not_configured: 'ec-chip ec-chip--warning',
+}
+
+function partnerLinkBadge(instance) {
+  const status = instance.link_status
+  return {
+    label: t(`settings.integrations.stockwire.link.status.${status}`),
+    chipClass: LINK_STATUS_CHIPS[status] || 'ec-chip ec-chip--neutral',
+  }
+}
+
+function formatLinkTime(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+}
+
+// "Both ways" is a shortcut for the two directional permissions below it.
+function setSubrentBothWays(instance, value) {
+  instance.create_subrent_jobs = !!value
+  instance.accept_subrent_jobs = !!value
+}
+
+// Probe a saved partner with the server-held key and show the persisted health.
+async function checkPartnerLink(instance) {
+  const { data } = await api.post(`/api/v1/partner-links/${encodeURIComponent(instance.id)}/check`)
+  instance.link_status = data.status
+  instance.link_message = data.message
+  instance.link_checked_at = data.checked_at
+  instance.link_last_ok_at = data.last_ok_at
+  return data
+}
+
+async function checkAllPartnerLinks() {
+  if (!isOnline()) return
+  const saved = (integrationsDraft.value.stockwire_instances || []).filter(
+    instance => instance.enabled && instance.has_api_key && instance.api_url,
+  )
+  await Promise.allSettled(saved.map(instance => checkPartnerLink(instance)))
+}
+
+function usesSavedStockwireKey(instance) {
+  return !!instance.has_api_key && !String(instance.api_key || '').trim() && isOnline()
+}
+
 async function testStockwireConnection(instance, instanceId) {
+  if (usesSavedStockwireKey(instance)) {
+    integrationTesting.value = {
+      ...integrationTesting.value,
+      stockwireInstances: { ...(integrationTesting.value.stockwireInstances || {}), [instanceId]: true },
+    }
+    try {
+      const data = await checkPartnerLink(instance)
+      const message = t(`settings.integrations.stockwire.link.status.${data.status}`)
+      integrationTestResults.value = {
+        ...integrationTestResults.value,
+        stockwireInstances: {
+          ...(integrationTestResults.value.stockwireInstances || {}),
+          [instanceId]: { ok: data.status === 'connected', message: data.message || message },
+        },
+      }
+      $q.notify({ type: data.status === 'connected' ? 'positive' : 'warning', message: `${instance.name || instanceId}: ${message}` })
+    } catch (error) {
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.integrations.stockwire.connectionTestFailed') })
+    } finally {
+      integrationTesting.value = {
+        ...integrationTesting.value,
+        stockwireInstances: { ...(integrationTesting.value.stockwireInstances || {}), [instanceId]: false },
+      }
+    }
+    return
+  }
   const config = {
     api_url: String(instance.api_url || '').trim() || null,
     api_key: String(instance.api_key || '').trim() || null,
@@ -4467,6 +4632,7 @@ onMounted(async () => {
       llmDraft.value = { ...settingsStore.integrations.llm }
     }
     loadTwentyConfig()
+    void checkAllPartnerLinks()
     loadTwentySyncStatus()
     applyAuthSsoDraft(settingsStore.authSsoSettings)
     applySmtpDraft(settingsStore.smtpSettings)

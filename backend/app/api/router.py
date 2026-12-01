@@ -24,6 +24,9 @@ from app.domain.inventory.vendor_router import router as vendor_products_router
 from app.domain.inventory.vendor_router import sources_router as vendor_sources_router
 from app.domain.jobs.router import partner_subrental_router, router as jobs_router
 from app.domain.notifications.router import router as notifications_router
+from app.domain.partners.router import links_router as partner_links_router
+from app.domain.partners.router import partner_router as partner_api_router
+from app.domain.partners.router import public_router as partner_pairing_router
 from app.domain.purchasing.router import router as purchasing_router
 from app.domain.projects.router import router as projects_router
 from app.domain.quotes.router import router as quotes_router
@@ -51,6 +54,9 @@ api_router.include_router(crew_router)
 api_router.include_router(reports_router)
 api_router.include_router(jobs_router)
 api_router.include_router(partner_subrental_router)
+api_router.include_router(partner_pairing_router)
+api_router.include_router(partner_api_router)
+api_router.include_router(partner_links_router)
 api_router.include_router(cases_router)
 api_router.include_router(history_router)
 api_router.include_router(notifications_router)
