@@ -555,8 +555,8 @@
           dense
           :grid="compactGrid"
           :hide-header="compactGrid"
-          :pagination="{ rowsPerPage: 15 }"
-          :rows-per-page-options="[15, 30, 50]"
+          :pagination="{ rowsPerPage: 50 }"
+          :rows-per-page-options="[30, 50, 100]"
           :no-data-label="workflowSummary.totalCount ? t(workflowAllDoneKey) : t('scan.noWorkflowRequirements')"
         >
           <template #item="props">
@@ -599,6 +599,7 @@
                     </div>
                     <div class="col-12">
                       <q-badge :color="props.row.available > 0 ? 'primary' : 'grey-7'" text-color="white" :label="t('scan.availableInStoreCount', { count: props.row.available })" />
+                      <CaseSuggestionChip :job-id="activeJobId || 0" :product-id="props.row.product_id" />
                     </div>
                     <div class="col-12">
                       <div class="text-caption text-grey-7 q-mb-xs">
@@ -647,7 +648,10 @@
           </template>
           <template #body-cell-product="props">
             <q-td :props="props">
-              <div class="text-weight-medium">{{ props.row.product_name }}</div>
+              <div class="text-weight-medium">
+                {{ props.row.product_name }}
+                <CaseSuggestionChip :job-id="activeJobId || 0" :product-id="props.row.product_id" />
+              </div>
               <div v-if="productInspectionChildrenByParent.get(props.row.product_id)?.length" class="text-caption text-grey-6 q-mt-xs">
                 <span>{{ t('scan.includes') }}: </span>
                 <span v-for="(child, idx) in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`">
@@ -862,8 +866,8 @@
             dense
             :grid="compactGrid"
             :hide-header="compactGrid"
-            :pagination="{ rowsPerPage: 15 }"
-            :rows-per-page-options="[15, 30, 50]"
+            :pagination="{ rowsPerPage: 50 }"
+            :rows-per-page-options="[30, 50, 100]"
             :no-data-label="t('scan.noDevicesCurrentlyCheckedOut')"
           >
             <template #item="props">
@@ -1020,6 +1024,8 @@ import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue'
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
+import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import {
   buildScanJobLink,
   isWorkflowIntakeMode,
@@ -1033,6 +1039,7 @@ import {
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
+const caseSuggestionsStore = useCaseSuggestionsStore()
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
@@ -2147,6 +2154,7 @@ function setActiveJob(job, { showMessage = true } = {}) {
     : t('scan.device').toLowerCase()
   activeJobCode.value = job.job_code
   activeJobId.value = job.id
+  void caseSuggestionsStore.refreshJob(job.id)
   scanJobId.value = job.id
   scanJobCode.value = job.job_code
   globalCheckin.value = false
@@ -2952,6 +2960,23 @@ watch(
     if (applyingRouteContext.value) return
     if (!nextAction && !nextJobId && !nextJobCode) return
     await applyRouteContext()
+  }
+)
+
+// The jobs list is fetched asynchronously. A direct /scan?jobId=... link can be
+// processed before it arrives, so resolve the active job again once jobs load
+// and fetch its case suggestions.
+watch(
+  () => jobsStore.jobs,
+  () => {
+    if (activeJobId.value) return
+    if (!['job_out', 'job_in', 'rental_job_out', 'rental_job_in'].includes(scanAction.value)) return
+    const jobId = Number(firstQueryValue(route.query.jobId) || scanJobId.value || 0)
+    const code = String(firstQueryValue(route.query.jobCode) || scanJobCode.value || '').trim().toUpperCase()
+    const job = jobsStore.jobs.find(item => (
+      jobId > 0 ? item.id === jobId : Boolean(code) && String(item.job_code || '').toUpperCase() === code
+    ))
+    if (job) setActiveJob(job, { showMessage: false })
   }
 )
 

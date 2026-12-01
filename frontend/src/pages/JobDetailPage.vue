@@ -42,14 +42,6 @@
           class="q-mr-sm"
           @click="openAddToPo"
         />
-        <q-btn
-          ref="headerSaveBtn"
-          color="primary"
-          unelevated
-          :label="isPhone ? t('app.actions.save') : t('jobs.saveChanges')"
-          :loading="saving"
-          @click="saveChanges()"
-        />
         <AutoSaveStatus :session-key="autoForm.key.value" />
         <UndoRedoBar
           :session-key="autoForm.key.value"
@@ -60,7 +52,6 @@
       </div>
       <div class="col-auto" style="margin-left: auto;" v-if="authStore.canEdit && isNewJob">
         <q-btn
-          ref="headerSaveBtn"
           color="primary"
           unelevated
           :label="isPhone ? t('app.actions.create') : t('jobs.create')"
@@ -81,7 +72,7 @@
       <q-btn color="primary" unelevated :label="t('jobs.backToJobs')" @click="goBack" />
     </div>
 
-    <div v-else class="column q-gutter-md" :class="{ 'q-pb-xl': isPhone && authStore.canEdit }">
+    <div v-else class="column q-gutter-md" :class="{ 'q-pb-xl': isPhone && authStore.canEdit && isNewJob }">
       <q-card class="ec-card">
         <q-card-section>
           <div class="row q-col-gutter-md items-start">
@@ -160,7 +151,7 @@
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none">
-          <q-form ref="formRef" @submit.prevent="saveChanges">
+          <q-form ref="formRef" @submit.prevent="onFormSubmit">
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-md-6">
                 <q-input
@@ -419,8 +410,9 @@
             <div class="text-h6">{{ t('jobs.productRequirements') }}</div>
             <div class="text-caption text-grey-7">{{ t('jobs.pickList') }}</div>
           </div>
-          <div class="col-auto" v-if="authStore.canEdit">
-            <q-btn color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
+          <div class="col-auto row q-gutter-sm">
+            <q-btn v-if="hasReclaimable" flat dense no-caps color="primary" icon="recycling" :label="isPhone ? undefined : t('cases.reclaimableTitle')" @click="reclaimableDialogOpen = true" />
+            <q-btn v-if="authStore.canEdit" color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
           </div>
         </q-card-section>
 
@@ -463,6 +455,7 @@
                     <div class="row q-gutter-xs q-mt-sm items-center">
                       <q-badge color="primary" text-color="white" :label="`${t('jobs.requiredQty')}: ${Number(row.quantity_required || 0)}`" />
                       <q-badge color="info" text-color="white" :label="`${t('scan.picked')}: ${Number(row.quantity_picked || 0)}`" />
+                      <CaseSuggestionChip :job-id="currentJob?.id || 0" :product-id="row.product_id" />
                     </div>
                   </div>
                   <div class="col-12 col-md-2">
@@ -631,9 +624,9 @@
       <QuoteBuilder v-if="!isNewJob" :job-id="currentJob?.id || 0" :job-code="currentJob?.job_code || ''" />
     </div>
 
-    <!-- Floating save button on mobile -->
-    <q-page-sticky v-if="isPhone && authStore.canEdit" position="bottom-right" :offset="[18, 18]">
-      <q-btn fab icon="save" color="primary" :loading="saving" @click="isNewJob ? createJob() : saveChanges()" />
+    <!-- Floating create button on mobile for new jobs (existing jobs auto-save) -->
+    <q-page-sticky v-if="isPhone && authStore.canEdit && isNewJob" position="bottom-right" :offset="[18, 18]">
+      <q-btn fab icon="save" color="primary" :loading="saving" @click="createJob()" />
     </q-page-sticky>
 
     <JobProductRequirementDialog
@@ -721,11 +714,13 @@
       @cancel="pendingRedoEntry = null"
       @confirm="confirmRedo"
     />
+
+    <ReclaimableExcessDialog v-model="reclaimableDialogOpen" :job-id="currentJob?.id || 0" />
   </q-page>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -755,6 +750,9 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import ReclaimableExcessDialog from '../components/ReclaimableExcessDialog.vue'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import JobProductRequirementDialog from '../components/JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from '../components/JobRentalRequirementDialog.vue'
@@ -787,6 +785,7 @@ const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const crewStore = useCrewStore()
 const purchasingStore = usePurchasingStore()
+const caseSuggestionsStore = useCaseSuggestionsStore()
 
 const pageLoading = ref(false)
 const saving = ref(false)
@@ -804,6 +803,7 @@ const customFieldsDialogOpen = ref(false)
 const crewRequirementDialogOpen = ref(false)
 const crewAssignmentDialogOpen = ref(false)
 const showExportDialog = ref(false)
+const reclaimableDialogOpen = ref(false)
 const selectedCrewRequirementId = ref(null)
 const eventorySyncLoading = ref({})
 const eventoryVerified = ref({})
@@ -820,12 +820,21 @@ const form = ref(emptyForm())
 const requirementRows = ref([])
 const rentalRequirementRows = ref([])
 const lastSavedRequirementRows = ref([])
+// Debounced auto-save for inline requirement quantity edits (the page has no
+// Save button). The timer remembers which job the pending rows belong to so a
+// job switch mid-debounce still persists the edit to the correct job.
+let requirementAutoSaveTimer = null
+let pendingRequirementJobId = null
+const REQUIREMENT_AUTOSAVE_DEBOUNCE_MS = 800
 const jobFieldRows = ref([])
 
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
 const currentJobId = computed(() => Number(route.params.jobId || 0))
 const isNewJob = computed(() => route.path.endsWith('/new'))
 const currentJob = computed(() => jobsStore.jobs.find(job => job.id === currentJobId.value) || null)
+
+const hasReclaimable = computed(() => (caseSuggestionsStore.excessByJob[currentJobId.value] || [])
+  .some(row => Number(row.excess_units || 0) > 0 || (row.overlapping_jobs || []).length > 0))
 
 const autoBaseline = ref({})
 const autoHistoryOpen = ref(false)
@@ -1226,26 +1235,79 @@ async function recordRequirementLineHistory(beforeRows, afterRows) {
   }
 }
 
-async function onRequirementsSaved() {
-  const jobId = currentJob.value?.id
+async function onRequirementsSaved({ quiet = false, jobId: jobIdOverride } = {}) {
+  const jobId = jobIdOverride ?? currentJob.value?.id
   if (!jobId || !authStore.canEdit) return
 
   try {
+    const allRows = [...requirementRows.value, ...rentalRequirementRows.value]
+    const toId = (value) => {
+      if (value == null || value === '' || (typeof value === 'number' && Number.isNaN(value))) return null
+      const number = Number(value)
+      return Number.isFinite(number) ? number : null
+    }
+    const hasValidReference = (row) => {
+      const productId = toId(row.product_id)
+      const vendorId = toId(row.vendor_product_id)
+      return (productId != null && productId > 0) || (vendorId != null && vendorId > 0)
+    }
+    const validRows = allRows.filter(hasValidReference)
+    const skipped = allRows.length - validRows.length
+    if (!validRows.length) {
+      if (!quiet) $q.notify({ type: 'warning', message: t('jobs.unsavedRequirementRows') })
+      return
+    }
     const before = lastSavedRequirementRows.value
+    const after = allRows
     await jobsStore.persistJobRequirements(jobId, [
-      ...requirementRows.value,
-      ...rentalRequirementRows.value,
+      ...validRows,
     ])
-    const after = [...requirementRows.value, ...rentalRequirementRows.value]
     await recordRequirementLineHistory(before, after)
-    lastSavedRequirementRows.value = JSON.parse(JSON.stringify(after))
-    syncRequirementRows(jobId)
+    // If the user moved to another job while this save was in flight, those
+    // local rows now belong to the new job — do not overwrite them.
+    if (currentJob.value?.id === jobId) {
+      lastSavedRequirementRows.value = JSON.parse(JSON.stringify(after))
+      syncRequirementRows(jobId)
+      void caseSuggestionsStore.refreshJob(jobId)
+    }
+    if (quiet) return
     $q.notify(isOnline()
-      ? { type: 'positive', message: t('app.actions.saved') }
+      ? { type: 'positive', message: t('jobs.requirementsSaved') }
       : { type: 'warning', message: t('app.offlineQueueHint') })
+    if (skipped) {
+      $q.notify({ type: 'warning', message: t('jobs.skippedRequirementRows', { count: skipped }) })
+    }
   } catch (error) {
-    $q.notify({ type: 'negative', message: formatApiError(error) })
+    $q.notify({ type: 'negative', message: t('jobs.requirementSaveFailed', { detail: formatApiError(error) }) })
   }
+}
+
+// Inline requirement quantity edits used to need the page's Save button. They
+// now auto-save on a short debounce. Silent on success (no toast per keystroke);
+// failures still notify.
+function scheduleRequirementAutoSave() {
+  if (!authStore.canEdit || isNewJob.value) return
+  const jobId = currentJob.value?.id
+  if (!jobId) return
+  pendingRequirementJobId = jobId
+  if (requirementAutoSaveTimer) clearTimeout(requirementAutoSaveTimer)
+  requirementAutoSaveTimer = setTimeout(() => {
+    requirementAutoSaveTimer = null
+    const forJob = pendingRequirementJobId
+    pendingRequirementJobId = null
+    if (forJob) void onRequirementsSaved({ quiet: true, jobId: forJob })
+  }, REQUIREMENT_AUTOSAVE_DEBOUNCE_MS)
+}
+
+// Persist a pending debounced requirement edit immediately (used before the
+// local rows are replaced on job switch and on page unmount).
+function flushRequirementAutoSave() {
+  if (!requirementAutoSaveTimer) return
+  clearTimeout(requirementAutoSaveTimer)
+  requirementAutoSaveTimer = null
+  const forJob = pendingRequirementJobId
+  pendingRequirementJobId = null
+  if (forJob) void onRequirementsSaved({ quiet: true, jobId: forJob })
 }
 
 function filterCompanyOptions(val, update) {
@@ -1539,6 +1601,10 @@ async function generateJobCode(force = false) {
 }
 
 function syncFromJob(job) {
+  // Persist any pending requirement auto-save before these local rows are
+  // replaced (e.g. the user switched jobs mid-debounce), so the edit is not lost.
+  flushRequirementAutoSave()
+
   if (!job) {
     form.value = emptyForm()
     requirementRows.value = []
@@ -1581,11 +1647,16 @@ function setRequirementQty(productId, value) {
   const row = requirementRows.value.find(item => item.product_id === productId)
   if (row) {
     row.quantity_required = qty
-    if (qty === 0) removeRequirementRow(productId)
+    if (qty === 0) {
+      removeRequirementRow(productId)
+    } else {
+      scheduleRequirementAutoSave()
+    }
     return
   }
   if (qty > 0) {
     requirementRows.value.push({ product_id: productId, quantity_required: qty, quantity_picked: 0, notes: null })
+    scheduleRequirementAutoSave()
   }
 }
 
@@ -1599,6 +1670,7 @@ function removeRequirementRow(productId) {
   } else {
     requirementRows.value = requirementRows.value.filter(item => item.product_id !== productId)
   }
+  scheduleRequirementAutoSave()
 }
 
 async function loadData() {
@@ -1637,6 +1709,7 @@ async function loadData() {
       }
     } else {
       syncFromJob(currentJob.value)
+      void caseSuggestionsStore.refreshJob(currentJob.value?.id || 0)
     }
   } finally {
     pageLoading.value = false
@@ -1689,45 +1762,16 @@ async function createJob() {
   }
 }
 
-async function saveChanges() {
-  if (!currentJob.value || !authStore.canEdit) return
-
-  const valid = await formRef.value?.validate()
-  if (!valid) return
-
-  await autoForm.flush('manual-save')
-  saving.value = true
-  try {
-    const selectedCompany = companiesStore.companies.find(company => company.id === form.value.company_id)
-    const selectedVenue = venuesStore.venues.find(venue => venue.id === form.value.venue_id)
-
-    const payload = {
-      ...currentJob.value,
-      ...form.value,
-      company_name: selectedCompany?.name || form.value.company_name || currentJob.value.company_name || '',
-      venue_name: selectedVenue?.name || form.value.venue_name || currentJob.value.venue_name || '',
-      start_date: normalizeDate(form.value.start_date),
-      end_date: normalizeDate(form.value.end_date),
-      sales_price: form.value.sales_price == null || form.value.sales_price === '' ? null : Number(form.value.sales_price),
-      invoice_paid: Boolean(form.value.invoice_paid),
-      invoice_paid_at: form.value.invoice_paid ? normalizeDate(form.value.invoice_paid_at) : null,
-      email_notifications_enabled: !!form.value.email_notifications_enabled,
-    }
-
-    const savedJob = await jobsStore.updateJob(currentJob.value.id, payload)
-
-    await jobsStore.persistJobRequirements(savedJob.id, [
-      ...requirementRows.value,
-      ...rentalRequirementRows.value,
-    ])
-
-    syncFromJob(savedJob)
-    $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: formatApiError(error) })
-  } finally {
-    saving.value = false
+// The page has no Save button: form fields persist through the auto-save
+// coordinator and requirement rows through their own debounced auto-save.
+// Enter in the form flushes whatever is still pending (or creates a new job).
+async function onFormSubmit() {
+  if (isNewJob.value) {
+    await createJob()
+    return
   }
+  await autoForm.flush('submit')
+  flushRequirementAutoSave()
 }
 
 function goBack() {
@@ -1823,6 +1867,12 @@ onMounted(() => {
 
 onMounted(async () => {
   await loadData()
+})
+
+// Persist a pending requirement auto-save before the page goes away so an edit
+// made right before navigating is not dropped.
+onBeforeUnmount(() => {
+  flushRequirementAutoSave()
 })
 
 watch(currentJob, (job) => {

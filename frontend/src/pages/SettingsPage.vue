@@ -7,6 +7,7 @@
       <q-tab name="company" icon="business" :label="t('settings.tabs.company')" />
       <q-tab name="custom-fields" icon="list_alt" :label="t('settings.tabs.customFields')" />
       <q-tab name="inventory" icon="account_tree" :label="t('settings.tabs.inventory')" />
+      <q-tab name="cases" icon="inventory_2" :label="t('cases.title')" />
       <q-tab name="integrations" icon="hub" :label="t('settings.tabs.integrations')" />
       <q-tab name="email" icon="email" :label="t('settings.tabs.email')" />
       <q-tab name="notifications" icon="notifications" :label="t('settings.tabs.notifications')" />
@@ -785,6 +786,32 @@
             />
           </div>
         </q-card>
+      </q-tab-panel>
+
+      <q-tab-panel name="cases" class="q-pa-none">
+        <q-card class="ec-card q-pa-md">
+          <div class="ec-card-title q-mb-sm">{{ t('cases.title') }}</div>
+          <div class="text-caption text-grey q-mb-md">{{ t('cases.settingsHelp') }}</div>
+
+          <div class="text-subtitle2 q-mb-sm">{{ t('cases.buffersTitle') }}</div>
+          <div class="row q-col-gutter-sm q-mb-md">
+            <div class="col-12 col-md-3">
+              <q-input v-model.number="caseSettingsDraft.dateBuffers.pre_days" type="number" min="0" max="30"
+                       :label="t('cases.preDays')" outlined dense />
+            </div>
+            <div class="col-12 col-md-3">
+              <q-input v-model.number="caseSettingsDraft.dateBuffers.post_days" type="number" min="0" max="30"
+                       :label="t('cases.postDays')" outlined dense />
+            </div>
+          </div>
+
+          <div class="text-subtitle2 q-mb-sm">{{ t('cases.rulesTitle') }}</div>
+          <CaseRulesEditor v-model="caseSettingsDraft.rules" :products="inventoryStore.products" />
+        </q-card>
+        <div class="row justify-end q-mt-md">
+          <q-btn color="positive" icon="save" :label="t('app.actions.save')" unelevated
+                 :loading="caseSettingsSaving" @click="saveCaseSettings" />
+        </div>
       </q-tab-panel>
 
       <q-tab-panel name="integrations" class="q-pa-none">
@@ -1818,7 +1845,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { subscribeRealtime } from '../services/realtime/client'
 import { useQuasar } from 'quasar'
@@ -1851,6 +1878,8 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import CaseRulesEditor from '../components/CaseRulesEditor.vue'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import {
   clearQueuedMutations,
   flushQueuedMutations,
@@ -1885,9 +1914,50 @@ import NotificationsSettings from '../components/NotificationsSettings.vue'
 
 const route = useRoute()
 const apiBaseUrl = getApiBaseUrl()
-const knownTabs = new Set(['auth', 'company', 'custom-fields', 'inventory', 'integrations', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'llm', 'about'])
+const knownTabs = new Set(['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'llm', 'about'])
 const requestedTab = String(route.query.tab || '')
 const tab = ref(knownTabs.has(requestedTab) ? requestedTab : 'auth')
+
+const caseSuggestionsStore = useCaseSuggestionsStore()
+const caseSettingsDraft = ref({ dateBuffers: { pre_days: 1, post_days: 1 }, rules: [] })
+const caseSettingsSaving = ref(false)
+
+watch(tab, (next) => {
+  if (next === 'cases') void loadCaseSettings()
+})
+
+async function loadCaseSettings() {
+  if (!inventoryStore.products?.length) {
+    try { await inventoryStore.fetchAll() } catch { /* suggestions still work without the picker */ }
+  }
+  await caseSuggestionsStore.fetchSettings()
+  const current = caseSuggestionsStore.settings || {}
+  caseSettingsDraft.value = {
+    dateBuffers: { ...current.dateBuffers },
+    rules: JSON.parse(JSON.stringify(current.rules || [])),
+  }
+}
+
+async function saveCaseSettings() {
+  caseSettingsSaving.value = true
+  try {
+    const result = await caseSuggestionsStore.saveSettings({
+      dateBuffers: {
+        pre_days: Number(caseSettingsDraft.value.dateBuffers?.pre_days ?? 1),
+        post_days: Number(caseSettingsDraft.value.dateBuffers?.post_days ?? 1),
+      },
+      rules: caseSettingsDraft.value.rules || [],
+    })
+    if (!result.ok) throw new Error(result.error)
+    await caseSuggestionsStore.fetchSettings()
+    $q.notify({ type: 'positive', message: t('cases.saved') })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.message || t('common.errorOccurred') })
+  } finally {
+    caseSettingsSaving.value = false
+  }
+}
+
 const $q = useQuasar()
 const { t } = useI18n()
 const compactGrid = useCompactGrid(1024)

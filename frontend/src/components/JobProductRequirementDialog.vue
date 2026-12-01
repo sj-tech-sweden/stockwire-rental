@@ -341,7 +341,7 @@ const requirementTypeFilterOptions = computed(() => [
 function cloneRequirementRows(rows = []) {
   return rows.map(item => ({
     ...item,
-    product_id: Number(item.product_id),
+    product_id: item.product_id == null || item.product_id === '' ? null : Number(item.product_id),
     quantity_required: Number(item.quantity_required || 0),
     quantity_picked: Number(item.quantity_picked || 0),
     is_scannable: item.is_scannable !== false,

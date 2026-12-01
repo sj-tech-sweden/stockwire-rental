@@ -29,8 +29,8 @@ test.describe('Inventory + settings custom fields flow', () => {
     await newProductButton.click()
 
     const productDialog = page
-      .locator('.q-dialog')
-      .filter({ has: page.getByText('New product', { exact: true }) })
+      .getByRole('dialog')
+      .filter({ has: page.getByLabel('SKU', { exact: true }) })
       .first()
     await expect(productDialog).toBeVisible({ timeout: 20_000 })
 
@@ -44,9 +44,7 @@ test.describe('Inventory + settings custom fields flow', () => {
     await audioOption.click()
     await expect(page.getByRole('listbox')).not.toBeVisible({ timeout: 20_000 })
     await productDialog.getByLabel('Daily rate').fill('123.45')
-    await productDialog.getByRole('button', { name: 'Create' }).click()
-    await expect(page.getByText('Product created')).toBeVisible({ timeout: 20_000 })
-    await page.keyboard.press('Escape')
+    await productDialog.getByRole('button', { name: /^(Create|Save)$/ }).click()
 
     const createdRow = page.getByRole('row').filter({ hasText: sku }).first()
     await expect(createdRow).toBeVisible()

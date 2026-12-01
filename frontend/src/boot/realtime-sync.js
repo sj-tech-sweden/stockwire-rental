@@ -16,6 +16,7 @@ import { useQuotesStore } from '../stores/quotes'
 import { useCalendarFeedsStore } from '../stores/calendarFeeds'
 import { useSettingsStore } from '../stores/settings'
 import { useAutoSaveStore } from '../stores/autoSave'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useStorageStore } from '../stores/storage'
 import { startRealtime, subscribeRealtime } from '../services/realtime/client'
 import { getApiBaseUrl } from '../utils/runtime-config'
@@ -58,6 +59,11 @@ export default ({ store }) => {
   const storageStore = useStorageStore(store)
   const activityStore = useActivityStore(store)
   const autoSaveStore = useAutoSaveStore(store)
+  const caseSuggestionsStore = useCaseSuggestionsStore(store)
+
+  const refreshCaseSuggestions = debounce(async () => {
+    await caseSuggestionsStore.refreshAll()
+  })
 
   const refreshCrew = debounce(async () => {
     // Crew has no single fetchAll(); re-fetch every collection that the
@@ -175,8 +181,8 @@ export default ({ store }) => {
     const topic = String(event?.topic || '')
     if (!topic) return
 
-    if (topic.startsWith('inventory.')) refreshInventory()
-    if (topic.startsWith('jobs.')) refreshJobs()
+    if (topic.startsWith('inventory.')) { refreshInventory(); refreshCaseSuggestions() }
+    if (topic.startsWith('jobs.')) { refreshJobs(); refreshCaseSuggestions() }
     if (topic.startsWith('companies.')) refreshCompanies()
     if (topic.startsWith('venues.')) refreshVenues()
     if (topic.startsWith('crew.')) refreshCrew()
@@ -191,6 +197,7 @@ export default ({ store }) => {
     if (topic.startsWith('calendar_feeds.')) refreshCalendarFeeds()
     if (topic.startsWith('storage.')) refreshStorage()
     if (topic.startsWith('history.')) autoSaveStore.applyRemoteRevision(event?.payload)
+    if (topic.startsWith('cases.')) refreshCaseSuggestions()
     if (
       topic.startsWith('activity.')
       || topic.startsWith('inventory.')
