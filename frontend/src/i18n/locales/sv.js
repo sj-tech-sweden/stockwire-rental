@@ -1035,6 +1035,16 @@ export default {
         createSubrentJobs: 'Tillåt skapande av subrentjobb hos denna partner',
         acceptSubrentJobs: 'Acceptera förfrågningar om subrentjobb från denna partner',
         subrentPermissionHint: 'Båda instanserna måste tillåta subrenting. Förfrågningar använder den konfigurerade kundkopplingen och en explicit produktmappning.',
+        subrentBothWays: 'Tillåt subrenting åt båda håll',
+        link: {
+          lastContact: 'Senaste kontakt: {when}',
+          status: {
+            connected: 'Ansluten',
+            key_rejected: 'Nyckeln avvisad, koppla om',
+            unreachable: 'Går inte att nå',
+            not_configured: 'Inte konfigurerad',
+          },
+        },
         pairing: {
           inviteButton: 'Bjud in partner',
           connectButton: 'Anslut med kod',
@@ -5073,6 +5083,7 @@ export default {
             body: [
               'Öppna en instans och klicka på Matcha produkter. Produkter med samma SKU eller streckkod matchas automatiskt och kan kopplas alla på en gång. För resten får du förslag utifrån namn, märke och kategori, och du kan alltid koppla två valfria produkter manuellt.',
               'Kopplingarna sparas tillsammans med integrationsinställningarna, så kom ihåg att spara efter matchningen.',
+              'Varje partnerkort visar länkstatus (Ansluten, Nyckeln avvisad, Går inte att nå) och senaste lyckade kontakt. Den kontrolleras när du öppnar Inställningar, när du klickar på Testa anslutning och varje gång en subrentförfrågan går igenom eller avvisas. Om nyckeln avvisas kopplar du ihop instanserna igen. Reglaget Tillåt subrenting åt båda håll slår på eller av båda riktningarna samtidigt.',
             ],
           },
           {

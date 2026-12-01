@@ -9,7 +9,7 @@ from app.domain.auth.models import APIKey
 from app.domain.inventory.models import Product
 from app.domain.partners import router as partners_router
 from app.domain.partners.matching import compute_mapping_suggestions
-from app.domain.partners.service import decode_invite, encode_invite
+from app.domain.partners.service import PartnerRequestError, decode_invite, encode_invite
 from app.domain.settings.models import AppSetting
 
 
@@ -171,3 +171,85 @@ def test_matching_skips_existing_mappings_and_ambiguous_barcodes():
     assert suggestion["local_product_id"] == 2
     assert {c["remote_product_sku"] for c in suggestion["candidates"]} == {"R-B1", "R-B2"}
     assert 3 not in [s["local_product_id"] for s in result["suggestions"]]
+
+
+def _seed_partner(db, **extra):
+    db.add(
+        AppSetting(
+            key="integrations.plugins",
+            value_json=json.dumps(
+                {
+                    "stockwire_instances": [
+                        {
+                            "id": "p1",
+                            "name": "Partner",
+                            "enabled": True,
+                            "api_url": "https://a.example.com",
+                            "api_key": "k" * 30,
+                            **extra,
+                        }
+                    ]
+                }
+            ),
+        )
+    )
+    db.commit()
+
+
+def test_link_check_records_health(client, db_session, monkeypatch):
+    _seed_partner(db_session)
+
+    monkeypatch.setattr(partners_router, "partner_json_request", lambda *a, **k: {"ok": True, "instance_name": "Partner A"})
+    ok = client.post("/api/v1/partner-links/p1/check")
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["status"] == "connected"
+    assert ok.json()["last_ok_at"]
+    first_ok = _instances(db_session)[0]["link_last_ok_at"]
+
+    def rejected(*a, **k):
+        raise PartnerRequestError("Partner returned HTTP 401", 401)
+
+    monkeypatch.setattr(partners_router, "partner_json_request", rejected)
+    bad = client.post("/api/v1/partner-links/p1/check").json()
+    assert bad["status"] == "key_rejected"
+    # The last successful contact is kept when a later check fails.
+    assert bad["last_ok_at"] == first_ok
+
+    def down(*a, **k):
+        raise PartnerRequestError("Partner could not be reached")
+
+    monkeypatch.setattr(partners_router, "partner_json_request", down)
+    assert client.post("/api/v1/partner-links/p1/check").json()["status"] == "unreachable"
+    assert client.post("/api/v1/partner-links/missing/check").status_code == 404
+
+
+def test_link_check_without_key_is_not_configured(client, db_session):
+    db_session.add(
+        AppSetting(
+            key="integrations.plugins",
+            value_json=json.dumps({"stockwire_instances": [{"id": "p2", "name": "No key", "enabled": True}]}),
+        )
+    )
+    db_session.commit()
+    assert client.post("/api/v1/partner-links/p2/check").json()["status"] == "not_configured"
+
+
+def test_link_health_survives_settings_save(client, db_session):
+    _seed_partner(
+        db_session,
+        link_status="connected",
+        link_checked_at="2026-12-01T10:00:00+00:00",
+        link_last_ok_at="2026-12-01T10:00:00+00:00",
+        inbound_key_name="partner:x",
+    )
+    current = client.get("/api/v1/settings/integrations").json()
+    (instance,) = current["stockwire_instances"]
+    assert instance["link_status"] == "connected"
+    assert "api_key" not in instance
+
+    saved = client.put("/api/v1/settings/integrations", json={**current, "stockwire_instances": [{**instance, "link_status": "tampered"}]})
+    assert saved.status_code == 200, saved.text
+    (stored,) = _instances(db_session)
+    assert stored["link_status"] == "connected"
+    assert stored["inbound_key_name"] == "partner:x"
+    assert stored["api_key"] == "k" * 30

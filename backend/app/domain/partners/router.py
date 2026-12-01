@@ -21,6 +21,7 @@ from app.domain.partners.schemas import (
     ConnectResponse,
     InviteCreate,
     InviteRead,
+    LinkHealthRead,
     MappingSuggestionsRead,
     PairRequest,
     PairResponse,
@@ -28,10 +29,13 @@ from app.domain.partners.schemas import (
 from app.domain.partners.service import (
     decode_invite,
     encode_invite,
+    PartnerRequestError,
+    link_status_for_error,
     load_integrations,
     own_instance_name,
     partner_api_base,
     partner_json_request,
+    record_link_health,
     upsert_partner_instance,
     url_host,
     validate_partner_url,
@@ -225,6 +229,52 @@ def catalog(
         )
         for product in products
     ]
+
+
+def _find_instance(db: Session, instance_id: str) -> dict:
+    _, data = load_integrations(db)
+    instance = next(
+        (item for item in data["stockwire_instances"] if isinstance(item, dict) and str(item.get("id")) == instance_id),
+        None,
+    )
+    if instance is None:
+        raise HTTPException(status_code=404, detail="Partner not found")
+    return instance
+
+
+@links_router.post("/{instance_id}/check", response_model=LinkHealthRead)
+def check_link(instance_id: str, db: Session = Depends(get_db)) -> LinkHealthRead:
+    """Probe the partner with this instance's saved key and remember the result."""
+    instance = _find_instance(db, instance_id)
+    api_url = str(instance.get("api_url") or "").strip()
+    api_key = str(instance.get("api_key") or "").strip()
+    if not api_url or not api_key:
+        status, message = "not_configured", "API URL and API key are required"
+    else:
+        try:
+            result = partner_json_request(
+                "GET", f"{partner_api_base(validate_partner_url(api_url))}/partner/ping", api_key
+            )
+            if isinstance(result, dict) and result.get("ok") is True:
+                status, message = "connected", str(result.get("instance_name") or "") or None
+            else:
+                status, message = "unreachable", "Partner returned an unexpected response"
+        except PartnerRequestError as exc:
+            status, message = link_status_for_error(exc), str(exc.detail)
+        except HTTPException as exc:
+            status, message = "unreachable", str(exc.detail)
+    changed = record_link_health(db, instance_id, status, message)
+    db.commit()
+    if changed:
+        emit_realtime_event("settings.updated", {"entity": "partner", "action": "health", "id": instance_id})
+    refreshed = _find_instance(db, instance_id)
+    return LinkHealthRead(
+        instance_id=instance_id,
+        status=status,
+        message=message,
+        checked_at=refreshed.get("link_checked_at"),
+        last_ok_at=refreshed.get("link_last_ok_at"),
+    )
 
 
 @links_router.get("/{instance_id}/mapping-suggestions", response_model=MappingSuggestionsRead)

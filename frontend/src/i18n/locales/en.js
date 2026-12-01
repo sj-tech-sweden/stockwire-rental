@@ -1034,6 +1034,16 @@ export default {
         createSubrentJobs: 'Allow creating subrent jobs on this partner',
         acceptSubrentJobs: 'Accept subrent job requests from this partner',
         subrentPermissionHint: 'Both instances must permit subrenting. Requests use the configured customer link and an explicit product mapping.',
+        subrentBothWays: 'Allow subrenting both ways',
+        link: {
+          lastContact: 'Last contact: {when}',
+          status: {
+            connected: 'Connected',
+            key_rejected: 'Key rejected, pair again',
+            unreachable: 'Unreachable',
+            not_configured: 'Not configured',
+          },
+        },
         pairing: {
           inviteButton: 'Invite partner',
           connectButton: 'Connect with code',
@@ -5084,6 +5094,7 @@ export default {
             body: [
               'Open an instance and click Match products. Products with the same SKU or barcode are matched automatically and can be linked all at once. For the rest you get suggestions based on name, brand and category, and you can always link any two products manually.',
               'Links are saved with the integration settings, so remember to save after matching.',
+              'Each partner card shows the link status (Connected, Key rejected, Unreachable) and the last successful contact. It is checked when you open Settings, when you click Test connection, and whenever a subrental request goes through or is rejected. If the key is rejected, pair the instances again. The Allow subrenting both ways switch turns both directions on or off at once.',
             ],
           },
           {

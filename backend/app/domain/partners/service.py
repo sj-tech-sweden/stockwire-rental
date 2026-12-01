@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request
@@ -120,6 +121,39 @@ def upsert_partner_instance(db: Session, entry: dict) -> dict:
     return entry
 
 
+class PartnerRequestError(HTTPException):
+    """A failed call to a partner; ``upstream_status`` is the partner's HTTP status, if any."""
+
+    def __init__(self, detail: str, upstream_status: int | None = None):
+        super().__init__(status_code=502, detail=detail)
+        self.upstream_status = upstream_status
+
+
+def link_status_for_error(exc: PartnerRequestError) -> str:
+    return "key_rejected" if exc.upstream_status in (401, 403) else "unreachable"
+
+
+def record_link_health(db: Session, instance_id: str, status: str, message: str | None = None) -> bool:
+    """Persist the last known link health on the partner config. Returns True if the status changed.
+
+    Does not commit; the caller owns the transaction.
+    """
+    setting, data = load_integrations(db)
+    for item in data["stockwire_instances"]:
+        if not isinstance(item, dict) or str(item.get("id")) != instance_id:
+            continue
+        now = datetime.now(UTC).isoformat()
+        changed = item.get("link_status") != status
+        item["link_status"] = status
+        item["link_checked_at"] = now
+        item["link_message"] = (message or "")[:300] or None
+        if status == "connected":
+            item["link_last_ok_at"] = now
+        setting.value_json = json.dumps(data)
+        return changed
+    return False
+
+
 def partner_json_request(method: str, url: str, api_key: str, body: dict | None = None) -> object:
     headers = {"Accept": "application/json"}
     if api_key:
@@ -133,8 +167,8 @@ def partner_json_request(method: str, url: str, api_key: str, body: dict | None 
         with _open_outbound_integration_request(request, timeout=30, allow_custom_public_host=True) as response:
             return json.loads(response.read(8 * 1024 * 1024).decode("utf-8") or "null")
     except HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Partner returned HTTP {exc.code}") from exc
+        raise PartnerRequestError(f"Partner returned HTTP {exc.code}", exc.code) from exc
     except (URLError, TimeoutError, OSError) as exc:
-        raise HTTPException(status_code=502, detail="Partner could not be reached") from exc
+        raise PartnerRequestError("Partner could not be reached") from exc
     except (UnicodeDecodeError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="Partner returned an invalid response") from exc
+        raise PartnerRequestError("Partner returned an invalid response") from exc

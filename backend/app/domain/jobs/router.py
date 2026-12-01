@@ -29,7 +29,7 @@ from app.domain.inventory.availability import (
     calculate_product_availability,
 )
 from app.domain.inventory.models import Product, VendorProduct
-from app.domain.partners.service import url_host
+from app.domain.partners.service import record_link_health, url_host
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -230,9 +230,12 @@ def _send_stockwire_subrental(
             except OSError:
                 # The error body is only extra context; keep the HTTP status detail if it can't be read.
                 detail = f"{detail} (response body unavailable)"
+        if exc.code in (401, 403):
+            record_link_health(db, record.partner_instance_id, "key_rejected", detail)
         _record_subrental_failure(db, record, detail)
         raise HTTPException(status_code=502, detail=f"Subrental request failed: {detail}") from exc
     except (URLError, TimeoutError, OSError) as exc:
+        record_link_health(db, record.partner_instance_id, "unreachable", "Partner could not be reached")
         _record_subrental_failure(db, record, "Partner could not be reached")
         raise HTTPException(status_code=502, detail="Subrental partner could not be reached") from exc
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -251,6 +254,7 @@ def _send_stockwire_subrental(
     record.status = "accepted"
     record.remote_job_id = str(data["job_id"])
     record.error_message = None
+    record_link_health(db, record.partner_instance_id, "connected")
     db.commit()
     emit_realtime_event(
         "jobs.updated",

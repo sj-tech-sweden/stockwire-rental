@@ -36,6 +36,14 @@ class ConnectResponse(BaseModel):
     api_url: str
 
 
+class LinkHealthRead(BaseModel):
+    instance_id: str
+    status: str
+    message: str | None = None
+    checked_at: str | None = None
+    last_ok_at: str | None = None
+
+
 class CatalogProduct(BaseModel):
     sku: str
     name: str

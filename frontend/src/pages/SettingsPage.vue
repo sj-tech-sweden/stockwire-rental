@@ -1308,6 +1308,14 @@
               </div>
             </div>
             <div class="row q-col-gutter-md q-mb-sm">
+              <div class="col-12">
+                <q-toggle
+                  :model-value="!!(instance.create_subrent_jobs && instance.accept_subrent_jobs)"
+                  :label="t('settings.integrations.stockwire.subrentBothWays')"
+                  color="primary"
+                  @update:model-value="setSubrentBothWays(instance, $event)"
+                />
+              </div>
               <div class="col-12 col-md-6">
                 <q-toggle v-model="instance.create_subrent_jobs" :label="t('settings.integrations.stockwire.createSubrentJobs')" color="primary" />
               </div>
@@ -1381,11 +1389,20 @@
                 @click="testStockwireConnection(instance, instance.id)"
               />
               <q-badge
+                v-if="instance.link_status"
+                :class="partnerLinkBadge(instance).chipClass"
+                :label="partnerLinkBadge(instance).label"
+              />
+              <q-badge
+                v-else
                 :class="integrationHealth('stockwire', instance.id).chipClass"
                 :label="integrationHealth('stockwire', instance.id).label"
               />
               <span v-if="stockwireTestResult(instance.id)" class="text-caption ec-text-muted">
                 {{ stockwireTestResult(instance.id).message }}
+              </span>
+              <span v-if="instance.link_last_ok_at" class="text-caption ec-text-muted">
+                {{ t('settings.integrations.stockwire.link.lastContact', { when: formatLinkTime(instance.link_last_ok_at) }) }}
               </span>
             </div>
             <div class="q-mb-sm">
@@ -3152,6 +3169,7 @@ async function onPartnerConnected() {
     ...integrationsDraft.value,
     stockwire_instances: (settingsStore.integrations?.stockwire_instances || []).map(instance => ({ ...instance })),
   }
+  await checkAllPartnerLinks()
 }
 
 // A partner that pairs with us (realtime `settings.updated`) shows up without a reload;
@@ -3237,7 +3255,81 @@ async function saveStockwireInstances() {
   }
 }
 
+const LINK_STATUS_CHIPS = {
+  connected: 'ec-chip ec-chip--success',
+  key_rejected: 'ec-chip ec-chip--danger',
+  unreachable: 'ec-chip ec-chip--danger',
+  not_configured: 'ec-chip ec-chip--warning',
+}
+
+function partnerLinkBadge(instance) {
+  const status = instance.link_status
+  return {
+    label: t(`settings.integrations.stockwire.link.status.${status}`),
+    chipClass: LINK_STATUS_CHIPS[status] || 'ec-chip ec-chip--neutral',
+  }
+}
+
+function formatLinkTime(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+}
+
+// "Both ways" is a shortcut for the two directional permissions below it.
+function setSubrentBothWays(instance, value) {
+  instance.create_subrent_jobs = !!value
+  instance.accept_subrent_jobs = !!value
+}
+
+// Probe a saved partner with the server-held key and show the persisted health.
+async function checkPartnerLink(instance) {
+  const { data } = await api.post(`/api/v1/partner-links/${encodeURIComponent(instance.id)}/check`)
+  instance.link_status = data.status
+  instance.link_message = data.message
+  instance.link_checked_at = data.checked_at
+  instance.link_last_ok_at = data.last_ok_at
+  return data
+}
+
+async function checkAllPartnerLinks() {
+  if (!isOnline()) return
+  const saved = (integrationsDraft.value.stockwire_instances || []).filter(
+    instance => instance.enabled && instance.has_api_key && instance.api_url,
+  )
+  await Promise.allSettled(saved.map(instance => checkPartnerLink(instance)))
+}
+
+function usesSavedStockwireKey(instance) {
+  return !!instance.has_api_key && !String(instance.api_key || '').trim() && isOnline()
+}
+
 async function testStockwireConnection(instance, instanceId) {
+  if (usesSavedStockwireKey(instance)) {
+    integrationTesting.value = {
+      ...integrationTesting.value,
+      stockwireInstances: { ...(integrationTesting.value.stockwireInstances || {}), [instanceId]: true },
+    }
+    try {
+      const data = await checkPartnerLink(instance)
+      const message = t(`settings.integrations.stockwire.link.status.${data.status}`)
+      integrationTestResults.value = {
+        ...integrationTestResults.value,
+        stockwireInstances: {
+          ...(integrationTestResults.value.stockwireInstances || {}),
+          [instanceId]: { ok: data.status === 'connected', message: data.message || message },
+        },
+      }
+      $q.notify({ type: data.status === 'connected' ? 'positive' : 'warning', message: `${instance.name || instanceId}: ${message}` })
+    } catch (error) {
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.integrations.stockwire.connectionTestFailed') })
+    } finally {
+      integrationTesting.value = {
+        ...integrationTesting.value,
+        stockwireInstances: { ...(integrationTesting.value.stockwireInstances || {}), [instanceId]: false },
+      }
+    }
+    return
+  }
   const config = {
     api_url: String(instance.api_url || '').trim() || null,
     api_key: String(instance.api_key || '').trim() || null,
@@ -4540,6 +4632,7 @@ onMounted(async () => {
       llmDraft.value = { ...settingsStore.integrations.llm }
     }
     loadTwentyConfig()
+    void checkAllPartnerLinks()
     loadTwentySyncStatus()
     applyAuthSsoDraft(settingsStore.authSsoSettings)
     applySmtpDraft(settingsStore.smtpSettings)
