@@ -1038,6 +1038,12 @@ export default {
         subrentBothWays: 'Tillåt subrenting åt båda håll',
         catalogSync: {
           button: 'Synka hyreskatalog',
+          interval: 'Automatisk synkning',
+          off: 'Av',
+          every: 'Var {n} {unit}',
+          minutes: 'minut',
+          hour: 'timme',
+          hours: 'timme',
           running: 'Synkar partnerns katalog...',
           started: 'Katalogsynkningen startade',
           never: 'Inte synkad ännu',
@@ -5110,7 +5116,7 @@ export default {
           {
             heading: 'Partnerns hyreskatalog',
             body: [
-              'Klicka på Synka hyreskatalog på en partner för att importera dess produkter som hyresprodukter, på samma sätt som Eventory-synkningen. De får ett SKU som börjar på SWP-, visar partnern som leverantör och kan läggas till på jobb som andra hyresprodukter. Produkter du redan kopplat med Matcha produkter hoppas över, och en ny synkning behåller din egen dagshyra.',
+              'Klicka på Synka hyreskatalog på en partner för att importera dess produkter som hyresprodukter, på samma sätt som Eventory-synkningen. De får ett SKU som börjar på SWP-, visar partnern som leverantör och kan läggas till på jobb som andra hyresprodukter. Produkter du redan kopplat med Matcha produkter hoppas över, och en ny synkning behåller din egen dagshyra. Ställ in Automatisk synkning på partnern för att upprepa detta enligt schema (var 15:e minut upp till var 24:e timme). Ett misslyckat försök görs om vid nästa intervall och uppdaterar länkstatusen.',
               'På ett jobb visar avsnittet Hyreskrav ett block Partnerhyror med kvantiteten som återstår att begära och vad partnern har tillgängligt för jobbets datum. Klicka på Begär från för att skicka. Partnern skapar ett bekräftat subrentjobb. Höjer du en kvantitet senare begär du igen och endast mellanskillnaden skickas. Ändringar och avbokningar efter en förfrågan görs på partnerinstansen.',
               'På fliken Lager > Hyresprodukter visar varje brist också vad partnern har tillgängligt för bristens datum.',
             ],

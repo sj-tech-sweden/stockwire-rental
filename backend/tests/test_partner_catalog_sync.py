@@ -251,3 +251,94 @@ def test_create_stockwire_subrentals_requests_only_the_difference(client, db_ses
 
     nothing = client.post(f"/api/v1/jobs/{job.id}/create-stockwire-subrentals", json={"instance_id": "p3"})
     assert nothing.status_code == 403
+
+
+# ---- periodic sync -------------------------------------------------------------
+
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+from app.domain.partners.sync import catalog_sync_due, run_due_catalog_syncs  # noqa: E402
+
+NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+
+def _due_instance(**overrides):
+    return {
+        "enabled": True,
+        "api_url": "https://a.example.com",
+        "api_key": "k" * 30,
+        "catalog_sync_interval_minutes": 60,
+        **overrides,
+    }
+
+
+def test_catalog_sync_due_rules():
+    assert catalog_sync_due(_due_instance(), NOW)  # never synced
+    assert not catalog_sync_due(_due_instance(catalog_sync_interval_minutes=0), NOW)
+    assert not catalog_sync_due(_due_instance(enabled=False), NOW)
+    assert not catalog_sync_due(_due_instance(api_key=""), NOW)
+    assert not catalog_sync_due(_due_instance(catalog_sync_interval_minutes="abc"), NOW)
+    recent = (NOW - timedelta(minutes=10)).isoformat()
+    old = (NOW - timedelta(minutes=61)).isoformat()
+    assert not catalog_sync_due(_due_instance(catalog_sync_finished_at=recent), NOW)
+    assert catalog_sync_due(_due_instance(catalog_sync_finished_at=old), NOW)
+    # A failed attempt still counts as an attempt, so failures wait a full interval.
+    assert not catalog_sync_due(_due_instance(catalog_sync_finished_at=recent, catalog_last_sync_at=old), NOW)
+    # A running sync blocks, unless it is stale (the process died without reporting).
+    assert not catalog_sync_due(
+        _due_instance(catalog_sync_running=True, catalog_sync_started_at=(NOW - timedelta(minutes=5)).isoformat()), NOW
+    )
+    assert catalog_sync_due(
+        _due_instance(catalog_sync_running=True, catalog_sync_started_at=(NOW - timedelta(minutes=45)).isoformat()), NOW
+    )
+
+
+def test_scheduler_syncs_only_due_partners_and_records_health(client, db_session, monkeypatch):
+    _seed_partner(db_session, catalog_sync_interval_minutes=60)
+    monkeypatch.setattr(partners_sync, "partner_json_request", lambda *a, **k: [CATALOG[0]])
+
+    assert run_due_catalog_syncs() == 1
+    instance = _instance(db_session)
+    assert instance["catalog_last_imported"] == 1
+    assert instance["catalog_sync_running"] is False
+    assert instance["link_status"] == "connected"
+    assert instance["catalog_sync_interval_minutes"] == 60
+    assert db_session.query(Product).filter_by(external_source="stockwire").count() == 1
+
+    # Just synced, so nothing is due on the next tick.
+    assert run_due_catalog_syncs() == 0
+
+
+def test_scheduler_failure_updates_link_health_and_backs_off(client, db_session, monkeypatch):
+    from app.domain.partners.service import PartnerRequestError
+
+    _seed_partner(db_session, catalog_sync_interval_minutes=15)
+
+    def rejected(*a, **k):
+        raise PartnerRequestError("Partner returned HTTP 401", 401)
+
+    monkeypatch.setattr(partners_sync, "partner_json_request", rejected)
+    assert run_due_catalog_syncs() == 1
+    instance = _instance(db_session)
+    assert instance["link_status"] == "key_rejected"
+    assert "Sync failed" in instance["catalog_sync_message"]
+    assert run_due_catalog_syncs() == 0
+
+
+def test_interval_setting_is_validated_and_saved(client, db_session):
+    _seed_partner(db_session)
+    current = client.get("/api/v1/settings/integrations").json()
+    (instance,) = current["stockwire_instances"]
+    assert instance["catalog_sync_interval_minutes"] == 0
+
+    saved = client.put(
+        "/api/v1/settings/integrations",
+        json={**current, "stockwire_instances": [{**instance, "catalog_sync_interval_minutes": 360}]},
+    )
+    assert saved.status_code == 200, saved.text
+    assert _instance(db_session)["catalog_sync_interval_minutes"] == 360
+    too_big = client.put(
+        "/api/v1/settings/integrations",
+        json={**current, "stockwire_instances": [{**instance, "catalog_sync_interval_minutes": 99999}]},
+    )
+    assert too_big.status_code == 422

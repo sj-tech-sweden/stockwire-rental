@@ -1037,6 +1037,12 @@ export default {
         subrentBothWays: 'Allow subrenting both ways',
         catalogSync: {
           button: 'Sync rental catalog',
+          interval: 'Automatic sync',
+          off: 'Off',
+          every: 'Every {n} {unit}',
+          minutes: 'minutes',
+          hour: 'hour',
+          hours: 'hours',
           running: 'Syncing partner catalog...',
           started: 'Catalog sync started',
           never: 'Not synced yet',
@@ -5121,7 +5127,7 @@ export default {
           {
             heading: 'Partner rental catalog',
             body: [
-              'Click Sync rental catalog on a partner to import its products as rental products, the same way the Eventory sync does. They get an SWP- SKU, show the partner as supplier, and can be added to jobs like any other rental product. Products you have already linked with Match products are skipped, and re-syncing keeps your own daily rate.',
+              'Click Sync rental catalog on a partner to import its products as rental products, the same way the Eventory sync does. They get an SWP- SKU, show the partner as supplier, and can be added to jobs like any other rental product. Products you have already linked with Match products are skipped, and re-syncing keeps your own daily rate. Set Automatic sync on the partner to repeat this on a schedule (every 15 minutes up to every 24 hours); a failed attempt is retried at the next interval and updates the link status.',
               'On a job, the Rental requirements section lists a Partner rentals block with the quantity still to request, and what the partner has available for the job dates. Click Request from to send it. The partner creates a confirmed subrent job. If you raise a quantity later, request again and only the difference is sent. Changes and cancellations after a request are made on the partner instance.',
               'On the Inventory > Rental products tab, each shortage also shows what the partner has available for the shortage dates.',
             ],
