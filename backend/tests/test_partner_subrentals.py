@@ -39,7 +39,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
             "enabled": True,
             "accept_subrent_jobs": True,
             "supplier_company_id": company.id,
-            "subrental_api_key": "shared-secret",
+            "api_key": "partner-key",
             "product_mappings": [
                 {"local_product_id": product.id, "remote_product_sku": "REMOTE-MIC"},
             ],
@@ -53,8 +53,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
         "end_date": "2026-09-11",
         "items": [{"product_sku": "REMOTE-MIC", "quantity": 1}],
     }
-    headers = {"X-Stockwire-Subrental-Key": "shared-secret"}
-    first = client.post("/api/v1/jobs/subrentals/incoming", json=payload, headers=headers)
+    first = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert first.status_code == 200, first.text
     result = first.json()
     assert result["status"] == "accepted"
@@ -69,7 +68,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
     assert requirement.quantity_required == 1
     assert requirement.source == "external"
 
-    repeated = client.post("/api/v1/jobs/subrentals/incoming", json=payload, headers=headers)
+    repeated = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert repeated.status_code == 200, repeated.text
     assert repeated.json()["job_id"] == result["job_id"]
     assert db_session.query(Job).filter(Job.external_source == "stockwire_subrental").count() == 1
@@ -87,7 +86,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
             "enabled": True,
             "accept_subrent_jobs": False,
             "supplier_company_id": company.id,
-            "subrental_api_key": "shared-secret",
+            "api_key": "partner-key",
             "product_mappings": [],
         },
     )
@@ -98,11 +97,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
         "end_date": "2026-09-11",
         "items": [{"product_sku": "REMOTE-MIC", "quantity": 1}],
     }
-    denied = client.post(
-        "/api/v1/jobs/subrentals/incoming",
-        json=payload,
-        headers={"X-Stockwire-Subrental-Key": "shared-secret"},
-    )
+    denied = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert denied.status_code == 403
 
     db_session.query(AppSetting).filter_by(key="integrations.plugins").update(
@@ -115,7 +110,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
                             "enabled": True,
                             "accept_subrent_jobs": True,
                             "supplier_company_id": company.id,
-                            "subrental_api_key": "shared-secret",
+                            "api_key": "partner-key",
                             "product_mappings": [],
                         }
                     ]
@@ -124,11 +119,7 @@ def test_incoming_subrental_requires_configured_permission_and_mapping(client, d
         }
     )
     db_session.commit()
-    missing_mapping = client.post(
-        "/api/v1/jobs/subrentals/incoming",
-        json=payload,
-        headers={"X-Stockwire-Subrental-Key": "shared-secret"},
-    )
+    missing_mapping = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert missing_mapping.status_code == 422
 
 
@@ -184,7 +175,7 @@ def test_outgoing_subrental_requires_permission_and_covers_shortage(client, db_s
         "enabled": True,
         "create_subrent_jobs": False,
         "api_url": "https://partner.example.com",
-        "subrental_api_key": "shared-secret",
+        "api_key": "partner-key",
         "product_mappings": [{"local_product_id": product.id, "remote_product_sku": "REMOTE-MIC"}],
     }
     _stockwire_setting(db_session, peer)

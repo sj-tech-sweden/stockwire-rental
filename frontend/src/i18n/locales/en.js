@@ -1027,9 +1027,6 @@ export default {
         apiUrlPlaceholder: 'https://yourpartner.example.com',
         apiKey: 'API key',
         apiKeyHint: 'API key for authenticating with the remote instance',
-        subrentalApiKey: 'Subrental API key',
-        subrentalApiKeyHint: 'Shared secret used only for subrental requests. Set the same value in the partner instance configuration.',
-        subrentalApiKeyConfigured: 'A shared subrental key is saved. Leave blank to keep it.',
         supplierCustomer: 'Local supplier customer',
         supplierCustomerHint: 'The customer in your system that represents this rental supplier',
         remoteCustomerId: 'My customer ID on remote instance',
@@ -5052,7 +5049,7 @@ export default {
           {
             heading: 'Subrentals',
             body: [
-              'To let this instance request missing equipment from a partner, enable Allow creating subrent jobs on this partner, set the same Subrental API key on both instances, and map each local product to the partner SKU. To accept requests from a partner, enable Accept subrent job requests from this partner.',
+              'To let this instance request missing equipment from a partner, enable Allow creating subrent jobs on this partner and map each local product to the partner SKU. Requests use the same partner API key as the rest of the connection, so the partner needs no extra setup for authentication. To accept requests from a partner, enable Accept subrent job requests from this partner.',
               'When a job is short of equipment, open Inventory > Rental products. Upcoming equipment shortages lists each shortage, calculated with the pre- and post-job buffer days, and offers a Request from button for each permitted partner. The partner creates a confirmed job and the accepted quantity covers the shortage.',
               'Items without a partner link show Eventory rental suggestions instead. Add one to the job and create the Eventory booking from there. Subrental requests need a connection and cannot be queued while offline.',
             ],

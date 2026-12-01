@@ -1,12 +1,11 @@
 import json
-import hmac
 import re
 from datetime import date, timedelta
 from urllib.request import Request
 from urllib.parse import urljoin, urlparse
 from urllib.error import HTTPError, URLError
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -15,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.domain.cases.settings import get_date_buffers
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.audit.service import record_activity
 from app.domain.customers.models import Company
@@ -74,7 +73,11 @@ from app.domain.settings.router import (
 from app.config import settings
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
-partner_subrental_router = APIRouter(prefix="/jobs/subrentals", tags=["partner subrentals"])
+partner_subrental_router = APIRouter(
+    prefix="/jobs/subrentals",
+    tags=["partner subrentals"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 def _requirement_source(user: User) -> str:
@@ -95,19 +98,34 @@ def _stockwire_instances(db: Session) -> list[dict[str, object]]:
     return [item for item in instances if isinstance(item, dict)] if isinstance(instances, list) else []
 
 
-def _inbound_subrental_peer(db: Session, shared_key: str) -> dict[str, object]:
-    if not shared_key:
-        raise HTTPException(status_code=401, detail="Subrental credentials are required")
-    matches = [
-        item
-        for item in _stockwire_instances(db)
-        if bool(item.get("enabled"))
-        and str(item.get("subrental_api_key") or "")
-        and hmac.compare_digest(str(item.get("subrental_api_key") or ""), shared_key)
-    ]
-    if len(matches) != 1:
-        raise HTTPException(status_code=401, detail="Invalid subrental credentials")
-    peer = matches[0]
+def _url_host(raw_url: object) -> str:
+    try:
+        return (urlparse(str(raw_url or "").strip()).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return ""
+
+
+def _inbound_subrental_peer(db: Session, source_url: str | None) -> dict[str, object]:
+    """Resolve which configured partner an authenticated subrental request is from.
+
+    The caller is already authenticated with this instance's normal partner API
+    key. Among enabled partners that accept subrentals, the sender's declared
+    ``source_url`` selects the partner; a single candidate needs no declaration.
+    """
+    enabled = [item for item in _stockwire_instances(db) if bool(item.get("enabled"))]
+    candidates = [item for item in enabled if bool(item.get("accept_subrent_jobs"))]
+    source_host = _url_host(source_url)
+    if source_host:
+        matched = [item for item in enabled if _url_host(item.get("api_url")) == source_host]
+        if len(matched) == 1:
+            candidates = matched
+        elif len(matched) > 1:
+            raise HTTPException(status_code=409, detail="Partner configuration is ambiguous")
+    if not candidates:
+        raise HTTPException(status_code=403, detail="Subrental requests are disabled for this partner")
+    if len(candidates) != 1:
+        raise HTTPException(status_code=422, detail="Partner could not be identified; send source_url")
+    peer = candidates[0]
     if not bool(peer.get("accept_subrent_jobs")):
         raise HTTPException(status_code=403, detail="Subrental requests are disabled for this partner")
     return peer
@@ -184,7 +202,8 @@ def _send_stockwire_subrental(
         headers={
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "X-Stockwire-Subrental-Key": shared_key,
+            "X-API-Key": shared_key,
+            "Authorization": f"Bearer {shared_key}",
         },
         method="POST",
     )
@@ -238,9 +257,8 @@ def _send_stockwire_subrental(
 def create_incoming_subrental(
     payload: PartnerSubrentalInboundRequest,
     db: Session = Depends(get_db),
-    shared_key: str = Header(default="", alias="X-Stockwire-Subrental-Key"),
 ) -> PartnerSubrentalResponse:
-    peer = _inbound_subrental_peer(db, shared_key)
+    peer = _inbound_subrental_peer(db, payload.source_url)
     peer_id = str(peer.get("id") or "")
     company_id = peer.get("supplier_company_id")
     company = db.get(Company, company_id) if isinstance(company_id, int) else None
@@ -413,9 +431,9 @@ def create_outgoing_subrental(
     )
     if peer is None:
         raise HTTPException(status_code=403, detail="Subrental job creation is disabled for this partner")
-    shared_key = str(peer.get("subrental_api_key") or "").strip()
+    shared_key = str(peer.get("api_key") or "").strip()
     if not shared_key:
-        raise HTTPException(status_code=422, detail="A subrental API key must be configured for this partner")
+        raise HTTPException(status_code=422, detail="An API key must be configured for this partner")
     api_url = str(peer.get("api_url") or "").strip()
     if not api_url:
         raise HTTPException(status_code=422, detail="A Stockwire API URL must be configured for this partner")
@@ -440,6 +458,7 @@ def create_outgoing_subrental(
     outbound_payload = {
         "request_key": request_key,
         "source_job_code": job.job_code,
+        "source_url": (settings.api_base_url or "").strip() or None,
         "start_date": job.start_date.isoformat(),
         "end_date": job.end_date.isoformat(),
         "items": [{"product_sku": remote_sku, "quantity": payload.quantity}],

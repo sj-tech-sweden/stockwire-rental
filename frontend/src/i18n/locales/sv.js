@@ -1028,9 +1028,6 @@ export default {
         apiUrlPlaceholder: 'https://dinpartner.exempel.com',
         apiKey: 'API-nyckel',
         apiKeyHint: 'API-nyckel för autentisering med fjärrinstansen',
-        subrentalApiKey: 'API-nyckel för subrenting',
-        subrentalApiKeyHint: 'Delad hemlighet som endast används för subrentförfrågningar. Ange samma värde i partnerinstansens inställningar.',
-        subrentalApiKeyConfigured: 'En delad subrentnyckel är sparad. Lämna tomt för att behålla den.',
         supplierCustomer: 'Lokal leverantörskund',
         supplierCustomerHint: 'Kunden i ditt system som representerar den här hyresutrustningsleverantören',
         remoteCustomerId: 'Mitt kund-ID på fjärrinstansen',
@@ -5041,7 +5038,7 @@ export default {
           {
             heading: 'Subrenting',
             body: [
-              'För att låta denna instans begära saknad utrustning från en partner aktiverar du Tillåt skapande av subrentjobb hos denna partner, anger samma API-nyckel för subrenting på båda instanserna och kopplar varje lokal produkt till partnerns SKU. För att ta emot förfrågningar från en partner aktiverar du Acceptera förfrågningar om subrentjobb från denna partner.',
+              'För att låta denna instans begära saknad utrustning från en partner aktiverar du Tillåt skapande av subrentjobb hos denna partner och kopplar varje lokal produkt till partnerns SKU. Förfrågningarna använder samma partner-API-nyckel som resten av anslutningen, så partnern behöver ingen extra autentiseringsinställning. För att ta emot förfrågningar från en partner aktiverar du Acceptera förfrågningar om subrentjobb från denna partner.',
               'När ett jobb saknar utrustning öppnar du Lager > Hyresprodukter. Kommande utrustningsbrister listar varje brist, beräknad med buffertdagar före och efter jobbet, och visar en Begär från-knapp för varje tillåten partner. Partnern skapar ett bekräftat jobb och den accepterade kvantiteten täcker bristen.',
               'Artiklar utan partnerkoppling visar Eventory-förslag på hyresprodukter i stället. Lägg till ett på jobbet och skapa Eventory-bokningen därifrån. Subrentförfrågningar kräver anslutning och kan inte köas offline.',
             ],

@@ -141,6 +141,7 @@ class PartnerSubrentalInboundItem(BaseModel):
 class PartnerSubrentalInboundRequest(BaseModel):
     request_key: UUID
     source_job_code: str = Field(min_length=1, max_length=50)
+    source_url: str | None = Field(default=None, max_length=500)
     start_date: date
     end_date: date
     items: list[PartnerSubrentalInboundItem] = Field(min_length=1)

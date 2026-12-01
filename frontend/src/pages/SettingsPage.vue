@@ -1303,20 +1303,6 @@
                 />
               </div>
             </div>
-            <div class="row q-col-gutter-sm q-mb-sm">
-              <div class="col-12 col-md-6">
-                <q-input
-                  v-model="instance.subrental_api_key"
-                  :label="t('settings.integrations.stockwire.subrentalApiKey')"
-                  :hint="instance.has_subrental_api_key
-                    ? t('settings.integrations.stockwire.subrentalApiKeyConfigured')
-                    : t('settings.integrations.stockwire.subrentalApiKeyHint')"
-                  outlined
-                  dense
-                  type="password"
-                />
-              </div>
-            </div>
             <div class="row q-col-gutter-md q-mb-sm">
               <div class="col-12 col-md-6">
                 <q-toggle v-model="instance.create_subrent_jobs" :label="t('settings.integrations.stockwire.createSubrentJobs')" color="primary" />
@@ -3088,8 +3074,7 @@ function addStockwireInstance() {
       enabled: false,
       api_url: null,
       api_key: null,
-      subrental_api_key: null,
-      has_subrental_api_key: false,
+      has_api_key: false,
       supplier_company_id: null,
       remote_customer_id: null,
       create_subrent_jobs: false,
@@ -3142,7 +3127,6 @@ async function saveStockwireInstances() {
       enabled: Boolean(instance.enabled),
       api_url: String(instance.api_url || '').trim() || null,
       api_key: String(instance.api_key || '').trim() || null,
-      subrental_api_key: String(instance.subrental_api_key || '').trim() || null,
       supplier_company_id: instance.supplier_company_id != null ? Number(instance.supplier_company_id) : null,
       remote_customer_id: String(instance.remote_customer_id || '').trim() || null,
       create_subrent_jobs: Boolean(instance.create_subrent_jobs),

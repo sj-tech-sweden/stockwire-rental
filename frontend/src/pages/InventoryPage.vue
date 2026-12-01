@@ -1983,7 +1983,7 @@ function subrentalPartners(productId) {
   return (settingsStore.integrations?.stockwire_instances || []).filter((instance) => (
     instance.enabled
     && instance.create_subrent_jobs
-    && instance.has_subrental_api_key
+    && instance.has_api_key
     && (instance.product_mappings || []).some((mapping) => Number(mapping.local_product_id) === Number(productId))
   ))
 }

@@ -422,8 +422,7 @@ class StockwireInstanceConfig(BaseModel):
     enabled: bool = False
     api_url: str | None = None
     api_key: str | None = Field(default=None, exclude=True)
-    subrental_api_key: str | None = Field(default=None, exclude=True)
-    has_subrental_api_key: bool = False
+    has_api_key: bool = False
     supplier_company_id: int | None = None
     remote_customer_id: str | None = None
     create_subrent_jobs: bool = False

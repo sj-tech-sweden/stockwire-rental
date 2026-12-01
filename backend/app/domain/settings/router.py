@@ -473,21 +473,13 @@ def update_integrations(
         incoming_api_key = str(sw_instance.api_key or "").strip() or None
         persisted_api_key = str(persisted_sw.get("api_key") or "").strip() or None
         api_key = incoming_api_key if incoming_api_key is not None else persisted_api_key
-        incoming_subrental_key = str(sw_instance.subrental_api_key or "").strip() or None
-        persisted_subrental_key = str(persisted_sw.get("subrental_api_key") or "").strip() or None
-        subrental_api_key = (
-            incoming_subrental_key
-            if incoming_subrental_key is not None
-            else persisted_subrental_key
-        )
         normalized_stockwire.append({
             "id": instance_id,
             "name": str(sw_instance.name or "").strip() or instance_id,
             "enabled": bool(sw_instance.enabled),
             "api_url": api_url or None,
             "api_key": api_key,
-            "subrental_api_key": subrental_api_key,
-            "has_subrental_api_key": bool(subrental_api_key),
+            "has_api_key": bool(api_key),
             "supplier_company_id": sw_instance.supplier_company_id,
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
             "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
@@ -2059,8 +2051,7 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "enabled": bool(item.get("enabled")),
             "api_url": str(item.get("api_url") or "").strip() or None,
             "api_key": str(item.get("api_key") or "").strip() or None,
-            "subrental_api_key": str(item.get("subrental_api_key") or "").strip() or None,
-            "has_subrental_api_key": bool(item.get("subrental_api_key")),
+            "has_api_key": bool(str(item.get("api_key") or "").strip()),
             "supplier_company_id": item.get("supplier_company_id"),
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
             "create_subrent_jobs": bool(item.get("create_subrent_jobs")),
