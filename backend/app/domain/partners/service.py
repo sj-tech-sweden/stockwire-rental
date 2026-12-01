@@ -167,7 +167,15 @@ def partner_json_request(method: str, url: str, api_key: str, body: dict | None 
         with _open_outbound_integration_request(request, timeout=30, allow_custom_public_host=True) as response:
             return json.loads(response.read(8 * 1024 * 1024).decode("utf-8") or "null")
     except HTTPError as exc:
-        raise PartnerRequestError(f"Partner returned HTTP {exc.code}", exc.code) from exc
+        detail = f"Partner returned HTTP {exc.code}"
+        try:
+            body = json.loads(exc.read(4096).decode("utf-8", errors="replace"))
+            if isinstance(body, dict) and isinstance(body.get("detail"), str):
+                detail = f"{detail}: {body['detail']}"
+        except (OSError, ValueError, AttributeError):
+            # The status code alone is still useful if the error body is missing or not JSON.
+            pass
+        raise PartnerRequestError(detail, exc.code) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise PartnerRequestError("Partner could not be reached") from exc
     except (UnicodeDecodeError, ValueError) as exc:

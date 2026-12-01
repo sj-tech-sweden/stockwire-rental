@@ -156,6 +156,24 @@ class PartnerSubrentalInboundRequest(BaseModel):
         return self
 
 
+class PartnerSubrentalUpdateItem(BaseModel):
+    product_sku: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=0)
+
+
+class PartnerSubrentalUpdateRequest(BaseModel):
+    items: list[PartnerSubrentalUpdateItem] = Field(min_length=1)
+
+
+class PartnerSubrentalSyncRequest(BaseModel):
+    instance_id: str = Field(min_length=1, max_length=100)
+
+
+class PartnerSubrentalSyncResponse(BaseModel):
+    reduced: int
+    cancelled: int
+
+
 class CreatePartnerSubrentalsRequest(BaseModel):
     instance_id: str = Field(min_length=1, max_length=100)
 

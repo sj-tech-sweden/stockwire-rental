@@ -50,12 +50,9 @@ from app.domain.partners.service import (
     validate_partner_url,
 )
 from app.domain.partners.sync import (
-    CATALOG_SYNC_LOCK,
-    CATALOG_SYNC_RUNNING,
-    _now,
+    claim_catalog_sync,
     remote_sku_of,
     run_catalog_sync_in_background,
-    set_instance_fields,
 )
 from app.domain.realtime.events import emit_realtime_event
 
@@ -346,21 +343,8 @@ def start_catalog_sync(
     instance = _find_instance(db, instance_id)
     if not str(instance.get("api_url") or "").strip() or not str(instance.get("api_key") or "").strip():
         raise HTTPException(status_code=422, detail="Partner needs an API URL and API key")
-    with CATALOG_SYNC_LOCK:
-        if instance_id in CATALOG_SYNC_RUNNING:
-            return CatalogSyncStart(started=False, message="Sync already running for this partner")
-        CATALOG_SYNC_RUNNING.add(instance_id)
-    set_instance_fields(
-        db,
-        instance_id,
-        {
-            "catalog_sync_running": True,
-            "catalog_sync_started_at": _now(),
-            "catalog_sync_finished_at": None,
-            "catalog_sync_message": "Sync started",
-        },
-    )
-    emit_realtime_event("settings.updated", {"entity": "partner", "action": "sync", "id": instance_id})
+    if not claim_catalog_sync(db, instance_id):
+        return CatalogSyncStart(started=False, message="Sync already running for this partner")
     background_tasks.add_task(run_catalog_sync_in_background, instance_id)
     return CatalogSyncStart(started=True, message="Sync started")
 

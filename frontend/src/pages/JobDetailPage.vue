@@ -566,17 +566,37 @@
               <div class="row items-center q-gutter-sm q-mb-xs">
                 <q-badge color="teal" :label="group.instance.name" />
                 <q-badge
-                  v-if="!group.outstandingTotal"
+                  v-if="!group.outstandingTotal && group.lines.length"
                   color="positive"
                   :label="t('jobs.partnerRentals.requested')"
                 />
                 <q-badge
-                  v-else
+                  v-else-if="group.outstandingTotal"
                   color="grey"
                   :label="t('jobs.partnerRentals.toRequest', { count: group.outstandingTotal })"
                 />
+                <q-badge
+                  v-if="group.surplusTotal"
+                  color="warning"
+                  text-color="black"
+                  :label="t('jobs.partnerRentals.toReduce', { count: group.surplusTotal })"
+                />
                 <q-btn
-                  v-if="authStore.canEdit && group.outstandingTotal"
+                  v-if="authStore.canEdit && group.activeCount"
+                  :color="currentJob?.status === 'cancelled' ? 'negative' : 'secondary'"
+                  :icon="currentJob?.status === 'cancelled' ? 'cancel' : 'sync'"
+                  :label="isPhone ? undefined : (currentJob?.status === 'cancelled'
+                    ? t('jobs.partnerRentals.cancel', { partner: group.instance.name })
+                    : t('jobs.partnerRentals.update', { partner: group.instance.name }))"
+                  :loading="!!partnerRequestLoading[group.instance.id]"
+                  unelevated
+                  dense
+                  no-caps
+                  size="sm"
+                  @click="syncPartnerSubrentals(group)"
+                />
+                <q-btn
+                  v-if="authStore.canEdit && group.canRequest && group.outstandingTotal"
                   color="primary"
                   icon="cloud_upload"
                   :label="isPhone ? undefined : t('jobs.partnerRentals.request', { partner: group.instance.name })"
@@ -590,6 +610,9 @@
               </div>
               <div v-for="line in group.lines" :key="line.product_id" class="text-caption text-grey-7">
                 {{ productNameForId(line.product_id) }}: {{ line.required }}
+                <template v-if="line.surplus">
+                  · {{ t('jobs.partnerRentals.toReduce', { count: line.surplus }) }}
+                </template>
                 <template v-if="line.outstanding">
                   · {{ t('jobs.partnerRentals.toRequest', { count: line.outstanding }) }}
                   <template v-if="line.available != null">
@@ -971,10 +994,14 @@ const partnerRequestLoading = ref({})
 // Rental products synced from a Stockwire partner, grouped per partner, with what is still to request.
 const partnerRentalGroups = computed(() => {
   const instances = (settingsStore.integrations?.stockwire_instances || []).filter(
-    instance => instance.enabled && instance.create_subrent_jobs && instance.has_api_key,
+    instance => instance.enabled && instance.has_api_key,
   )
   return instances.map((instance) => {
     const prefix = `${instance.id}:`
+    const isSynced = productId => {
+      const product = inventoryStore.products.find(p => p.id === productId)
+      return product?.external_source === 'stockwire' && String(product.external_reference || '').startsWith(prefix)
+    }
     const required = new Map()
     for (const row of rentalRequirementRows.value) {
       const product = inventoryStore.products.find(p => p.id === row.product_id)
@@ -987,19 +1014,30 @@ const partnerRentalGroups = computed(() => {
     for (const request of requests.filter(r => r.status === 'accepted' || r.status === 'pending')) {
       for (const item of request.items) requested.set(item.product_id, (requested.get(item.product_id) || 0) + item.quantity)
     }
-    const lines = [...required].map(([product_id, qty]) => ({
-      product_id,
-      required: qty,
-      outstanding: Math.max(qty - (requested.get(product_id) || 0), 0),
-      available: partnerAvailability.value[`${instance.id}:${product_id}`] ?? null,
-    }))
+    // Products that were requested but are no longer required still show up, so they can be released.
+    for (const productId of requested.keys()) {
+      if (!required.has(productId) && isSynced(productId)) required.set(productId, 0)
+    }
+    const lines = [...required].map(([product_id, qty]) => {
+      const sent = requested.get(product_id) || 0
+      return {
+        product_id,
+        required: qty,
+        outstanding: Math.max(qty - sent, 0),
+        surplus: Math.max(sent - qty, 0),
+        available: partnerAvailability.value[`${instance.id}:${product_id}`] ?? null,
+      }
+    })
     return {
       instance,
       lines,
+      canRequest: !!instance.create_subrent_jobs,
+      activeCount: requests.filter(r => r.status === 'accepted').length,
       outstandingTotal: lines.reduce((sum, line) => sum + line.outstanding, 0),
-      failed: requests.filter(r => r.status === 'failed' && r.error_message).slice(-1),
+      surplusTotal: lines.reduce((sum, line) => sum + line.surplus, 0),
+      failed: requests.filter(r => r.error_message && r.status !== 'cancelled').slice(-1),
     }
-  }).filter(group => group.lines.length)
+  }).filter(group => group.lines.length || group.activeCount)
 })
 
 async function loadPartnerRentals() {
@@ -1025,6 +1063,31 @@ async function loadPartnerRentals() {
     } catch {
       // Availability is a hint; the partner still validates the request itself.
     }
+  }
+}
+
+async function syncPartnerSubrentals(group) {
+  if (!currentJob.value?.id) return
+  if (!isOnline()) {
+    $q.notify({ type: 'warning', message: t('jobs.partnerRentals.needsConnection') })
+    return
+  }
+  const id = group.instance.id
+  partnerRequestLoading.value = { ...partnerRequestLoading.value, [id]: true }
+  try {
+    const { data } = await api.post(`/api/v1/jobs/${currentJob.value.id}/sync-stockwire-subrentals`, { instance_id: id })
+    const changed = data.reduced + data.cancelled
+    $q.notify({
+      type: changed ? 'positive' : 'info',
+      message: changed
+        ? t('jobs.partnerRentals.syncSuccess', { partner: group.instance.name, count: changed })
+        : t('jobs.partnerRentals.syncNothing'),
+    })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('jobs.partnerRentals.syncFailed') })
+  } finally {
+    partnerRequestLoading.value = { ...partnerRequestLoading.value, [id]: false }
+    await loadPartnerRentals()
   }
 }
 

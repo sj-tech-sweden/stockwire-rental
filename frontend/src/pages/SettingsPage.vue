@@ -1415,6 +1415,16 @@
                 :loading="!!partnerSyncing[instance.id]"
                 @click="syncPartnerCatalog(instance)"
               />
+              <q-select
+                v-model="instance.catalog_sync_interval_minutes"
+                :options="partnerSyncIntervalOptions"
+                :label="t('settings.integrations.stockwire.catalogSync.interval')"
+                outlined
+                dense
+                emit-value
+                map-options
+                style="min-width: 190px"
+              />
               <span class="text-caption ec-text-muted">
                 <template v-if="partnerSyncing[instance.id]">{{ instance.catalog_sync_message || t('settings.integrations.stockwire.catalogSync.running') }}</template>
                 <template v-else-if="instance.catalog_last_sync_at">
@@ -3150,6 +3160,7 @@ function addStockwireInstance() {
       remote_customer_id: null,
       create_subrent_jobs: false,
       accept_subrent_jobs: false,
+      catalog_sync_interval_minutes: 0,
       product_mappings: [],
     },
   ]
@@ -3177,6 +3188,13 @@ function stockwireMappingProductOptions(instance, currentMapping) {
 }
 
 const partnerSyncing = ref({})
+const partnerSyncIntervalOptions = computed(() => [
+  { label: t('settings.integrations.stockwire.catalogSync.off'), value: 0 },
+  { label: t('settings.integrations.stockwire.catalogSync.every', { n: 15, unit: t('settings.integrations.stockwire.catalogSync.minutes') }), value: 15 },
+  { label: t('settings.integrations.stockwire.catalogSync.every', { n: 1, unit: t('settings.integrations.stockwire.catalogSync.hour') }), value: 60 },
+  { label: t('settings.integrations.stockwire.catalogSync.every', { n: 6, unit: t('settings.integrations.stockwire.catalogSync.hours') }), value: 360 },
+  { label: t('settings.integrations.stockwire.catalogSync.every', { n: 24, unit: t('settings.integrations.stockwire.catalogSync.hours') }), value: 1440 },
+])
 const partnerSyncTimers = {}
 
 function stopPartnerSyncPolling(instanceId) {
@@ -3304,6 +3322,7 @@ async function saveStockwireInstances() {
       remote_customer_id: String(instance.remote_customer_id || '').trim() || null,
       create_subrent_jobs: Boolean(instance.create_subrent_jobs),
       accept_subrent_jobs: Boolean(instance.accept_subrent_jobs),
+      catalog_sync_interval_minutes: Math.max(0, Number(instance.catalog_sync_interval_minutes || 0)),
       product_mappings: (instance.product_mappings || []).map(mapping => ({
         local_product_id: Number(mapping.local_product_id),
         remote_product_sku: String(mapping.remote_product_sku || '').trim(),

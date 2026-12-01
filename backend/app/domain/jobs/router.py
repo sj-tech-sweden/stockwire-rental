@@ -30,7 +30,13 @@ from app.domain.inventory.availability import (
     calculate_product_availability,
 )
 from app.domain.inventory.models import Product, VendorProduct
-from app.domain.partners.service import record_link_health, url_host
+from app.domain.partners.service import (
+    PartnerRequestError,
+    link_status_for_error,
+    partner_json_request,
+    record_link_health,
+    url_host,
+)
 from app.domain.partners.sync import remote_sku_of
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
@@ -56,6 +62,9 @@ from app.domain.jobs.schemas import (
     PartnerSubrentalCreateRequest,
     PartnerSubrentalItemRead,
     PartnerSubrentalRequestRead,
+    PartnerSubrentalSyncRequest,
+    PartnerSubrentalSyncResponse,
+    PartnerSubrentalUpdateRequest,
     PartnerSubrentalInboundRequest,
     PartnerSubrentalResponse,
 )
@@ -687,6 +696,295 @@ def create_stockwire_subrentals(
     return _send_stockwire_subrental(db, record, endpoint, shared_key)
 
 
+# ---- reducing / cancelling subrentals --------------------------------------------------
+
+
+def _caller_key_name(current_user: User) -> str | None:
+    email = str(current_user.email or "")
+    return email.removeprefix("api-key:") if email.startswith("api-key:") else None
+
+
+def _own_inbound_record(db: Session, request_key: str, current_user: User) -> PartnerSubrentalRequest:
+    """The inbound subrental request the authenticated partner created (404 for anyone else's)."""
+    peer = _inbound_subrental_peer(db, None, _caller_key_name(current_user))
+    record = db.scalar(
+        select(PartnerSubrentalRequest)
+        .where(PartnerSubrentalRequest.request_key == request_key)
+        .options(selectinload(PartnerSubrentalRequest.items))
+        .with_for_update()
+    )
+    if record is None or record.direction != "inbound" or record.partner_instance_id != str(peer.get("id") or ""):
+        raise HTTPException(status_code=404, detail="Subrental request not found")
+    return record
+
+
+@partner_subrental_router.patch("/incoming/{request_key}", response_model=PartnerSubrentalResponse)
+def update_incoming_subrental(
+    request_key: str,
+    payload: PartnerSubrentalUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PartnerSubrentalResponse:
+    """Reduce quantities of a subrental the partner requested. Increases need a new request."""
+    record = _own_inbound_record(db, request_key, current_user)
+    if record.status == "cancelled":
+        raise HTTPException(status_code=409, detail="Subrental request is cancelled")
+    job = record.job
+    if job.status in {"cancelled", "completed"}:
+        raise HTTPException(status_code=409, detail=f"Subrental job is {job.status}")
+
+    items_by_sku = {item.remote_product_sku.casefold(): item for item in record.items}
+    requirements = {
+        row.product_id: row
+        for row in db.scalars(select(JobRequirement).where(JobRequirement.job_id == job.id)).all()
+    }
+    plan: list[tuple[PartnerSubrentalItem, int]] = []
+    for update in payload.items:
+        item = items_by_sku.get(update.product_sku.casefold())
+        if item is None:
+            raise HTTPException(status_code=422, detail=f"SKU {update.product_sku} is not part of this request")
+        if update.quantity > item.quantity:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Quantities can only be reduced; send a new request to add more of {update.product_sku}",
+            )
+        requirement = requirements.get(item.product_id)
+        if requirement is not None and int(requirement.quantity_picked or 0) > update.quantity:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{update.product_sku}: {requirement.quantity_picked} already picked, cannot reduce to {update.quantity}",
+            )
+        if update.quantity < item.quantity:
+            plan.append((item, update.quantity))
+
+    for item, quantity in plan:
+        requirement = requirements.get(item.product_id)
+        if quantity == 0:
+            if requirement is not None:
+                db.delete(requirement)
+            record.items.remove(item)
+            db.delete(item)
+        else:
+            item.quantity = quantity
+            if requirement is not None:
+                requirement.quantity_required = quantity
+    if not record.items:
+        record.status = "cancelled"
+        job.status = "cancelled"
+    db.commit()
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "update", "id": record.id, "job_id": job.id},
+    )
+    return _subrental_response(record)
+
+
+@partner_subrental_router.post("/incoming/{request_key}/cancel", response_model=PartnerSubrentalResponse)
+def cancel_incoming_subrental(
+    request_key: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PartnerSubrentalResponse:
+    record = _own_inbound_record(db, request_key, current_user)
+    if record.status == "cancelled":
+        return _subrental_response(record)
+    job = record.job
+    if job.status == "completed":
+        raise HTTPException(status_code=409, detail="Subrental job is already completed")
+    picked = db.scalar(
+        select(func.coalesce(func.sum(JobRequirement.quantity_picked), 0)).where(JobRequirement.job_id == job.id)
+    )
+    if picked:
+        raise HTTPException(status_code=409, detail="Equipment has already been picked for this subrental job")
+    record.status = "cancelled"
+    job.status = "cancelled"
+    db.commit()
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "cancel", "id": record.id, "job_id": job.id},
+    )
+    return _subrental_response(record)
+
+
+def _outbound_target(db: Session, instance_id: str) -> tuple[str, str] | None:
+    """(endpoint, key) for reaching a partner, or None if it is no longer configured."""
+    peer = next(
+        (item for item in _stockwire_instances(db) if str(item.get("id") or "") == instance_id and item.get("enabled")),
+        None,
+    )
+    if peer is None:
+        return None
+    key = str(peer.get("api_key") or "").strip()
+    api_url = str(peer.get("api_url") or "").strip()
+    if not key or not api_url:
+        return None
+    return _validate_stockwire_subrental_url(api_url, key), key
+
+
+def _partner_subrental_call(
+    db: Session, instance_id: str, method: str, url: str, key: str, body: dict | None = None
+) -> dict:
+    try:
+        data = partner_json_request(method, url, key, body)
+    except PartnerRequestError as exc:
+        if exc.upstream_status not in (404, 409):  # those are answers about the request, not link problems
+            record_link_health(db, instance_id, link_status_for_error(exc), str(exc.detail))
+            db.commit()
+        raise
+    record_link_health(db, instance_id, "connected")
+    return data if isinstance(data, dict) else {}
+
+
+def _accepted_outbound_requests(db: Session, job_id: int, instance_id: str | None = None) -> list[PartnerSubrentalRequest]:
+    query = (
+        select(PartnerSubrentalRequest)
+        .where(
+            PartnerSubrentalRequest.job_id == job_id,
+            PartnerSubrentalRequest.direction == "outbound",
+            PartnerSubrentalRequest.status == "accepted",
+        )
+        .options(selectinload(PartnerSubrentalRequest.items))
+        .order_by(PartnerSubrentalRequest.id.desc())
+    )
+    if instance_id is not None:
+        query = query.where(PartnerSubrentalRequest.partner_instance_id == instance_id)
+    return list(db.scalars(query).all())
+
+
+def _cancel_instance_requests(db: Session, job: Job, instance_id: str, endpoint: str, key: str) -> int:
+    cancelled = 0
+    for record in _accepted_outbound_requests(db, job.id, instance_id):
+        try:
+            _partner_subrental_call(db, instance_id, "POST", f"{endpoint}/{record.request_key}/cancel", key)
+        except PartnerRequestError as exc:
+            if exc.upstream_status != 404:  # 404: the partner no longer has it, so it is cancelled
+                raise
+        record.status = "cancelled"
+        record.error_message = None
+        db.commit()
+        cancelled += 1
+    return cancelled
+
+
+def _reduce_instance_requests(db: Session, job: Job, instance_id: str, endpoint: str, key: str) -> int:
+    """Shrink accepted requests (newest first) down to what the job still needs from the partner."""
+    requests = _accepted_outbound_requests(db, job.id, instance_id)
+    product_ids = {item.product_id for request in requests for item in request.items}
+    if not product_ids:
+        return 0
+    required = {
+        product_id: int(quantity)
+        for product_id, quantity in db.execute(
+            select(JobRequirement.product_id, func.coalesce(func.sum(JobRequirement.quantity_required), 0))
+            .where(JobRequirement.job_id == job.id, JobRequirement.product_id.in_(product_ids))
+            .group_by(JobRequirement.product_id)
+        )
+    }
+    buffers = get_date_buffers(db)
+    desired: dict[int, int] = {}
+    for product in db.scalars(select(Product).where(Product.id.in_(product_ids))).all():
+        needed = required.get(product.id, 0)
+        if remote_sku_of(product, instance_id) is None and job.start_date and job.end_date:
+            # An own product covered by a shortage request: the partner only supplies what we lack.
+            available = int(
+                calculate_product_availability(
+                    db,
+                    [product.id],
+                    job.start_date - timedelta(days=buffers["pre_days"]),
+                    job.end_date + timedelta(days=buffers["post_days"]),
+                    buffers=buffers,
+                    exclude_job_id=job.id,
+                )[0]["available_quantity"]
+            )
+            needed = max(needed - available, 0)
+        desired[product.id] = needed
+
+    surplus = {
+        product_id: sum(item.quantity for request in requests for item in request.items if item.product_id == product_id)
+        - desired.get(product_id, 0)
+        for product_id in product_ids
+    }
+    touched = 0
+    for record in requests:  # newest first
+        changes = []
+        for item in record.items:
+            cut = min(max(surplus.get(item.product_id, 0), 0), item.quantity)
+            if cut:
+                surplus[item.product_id] -= cut
+                changes.append((item, item.quantity - cut))
+        if not changes:
+            continue
+        data = _partner_subrental_call(
+            db,
+            instance_id,
+            "PATCH",
+            f"{endpoint}/{record.request_key}",
+            key,
+            {"items": [{"product_sku": item.remote_product_sku, "quantity": quantity} for item, quantity in changes]},
+        )
+        for item, quantity in changes:
+            if quantity == 0:
+                record.items.remove(item)
+                db.delete(item)
+            else:
+                item.quantity = quantity
+        if not record.items or data.get("status") == "cancelled":
+            record.status = "cancelled"
+        record.error_message = None
+        db.commit()
+        touched += 1
+    return touched
+
+
+def _cancel_job_partner_subrentals(db: Session, job: Job, *, strict: bool) -> None:
+    """Cancel every accepted partner request of a job (when the job is cancelled or deleted).
+
+    ``strict`` (deleting) refuses to proceed if the partner cannot be told, so no orphaned
+    subrent job is left behind; otherwise failures are recorded on the request for a retry.
+    """
+    instance_ids = sorted({record.partner_instance_id for record in _accepted_outbound_requests(db, job.id)})
+    for instance_id in instance_ids:
+        try:
+            target = _outbound_target(db, instance_id)
+            if target is None:
+                continue  # partner no longer configured: nothing we can reach
+            _cancel_instance_requests(db, job, instance_id, *target)
+        except HTTPException as exc:
+            db.rollback()
+            if strict:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"The partner subrental could not be cancelled ({exc.detail}). Try again or cancel the job instead.",
+                ) from exc
+            for record in _accepted_outbound_requests(db, job.id, instance_id):
+                record.error_message = f"Could not cancel at partner: {exc.detail}"[:2000]
+            db.commit()
+
+
+@router.post("/{job_id}/sync-stockwire-subrentals", response_model=PartnerSubrentalSyncResponse)
+def sync_stockwire_subrentals(
+    job_id: int,
+    payload: PartnerSubrentalSyncRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> PartnerSubrentalSyncResponse:
+    """Tell the partner about reduced quantities, or cancel its subrent job if this job is cancelled."""
+    job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    target = _outbound_target(db, payload.instance_id)
+    if target is None:
+        raise HTTPException(status_code=422, detail="Partner is not configured for subrentals")
+    reduced = cancelled = 0
+    if job.status == "cancelled":
+        cancelled = _cancel_instance_requests(db, job, payload.instance_id, *target)
+    else:
+        reduced = _reduce_instance_requests(db, job, payload.instance_id, *target)
+    if reduced or cancelled:
+        emit_realtime_event("jobs.updated", {"entity": "subrental_request", "action": "sync", "job_id": job.id})
+    return PartnerSubrentalSyncResponse(reduced=reduced, cancelled=cancelled)
+
+
 @router.get("/bootstrap")
 def bootstrap_status() -> dict[str, str]:
     return {"module": "jobs", "status": "scaffolded"}
@@ -756,11 +1054,14 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
         raise HTTPException(status_code=404, detail="Job not found")
     data = payload.model_dump(exclude_unset=True)
     before = capture_before(job, data)
+    previous_status = job.status
     prepared = _prepare_job_payload(data, db)
     for key, value in prepared.items():
         setattr(job, key, value)
     db.commit()
     db.refresh(job)
+    if previous_status != "cancelled" and job.status == "cancelled":
+        _cancel_job_partner_subrentals(db, job, strict=False)
     record_change(
         db,
         entity_type="job",
@@ -792,6 +1093,7 @@ def delete_job(job_id: int, db: Session = Depends(get_db), current_user: User = 
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     job_code = job.job_code
+    _cancel_job_partner_subrentals(db, job, strict=True)
     db.delete(job)
     db.commit()
     record_activity(

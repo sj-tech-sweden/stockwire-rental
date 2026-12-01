@@ -259,6 +259,12 @@ def _scheduler_loop() -> None:
             _run_vendor_catalog_sync()
         except Exception:
             logger.exception("Vendor catalog auto-sync scheduler encountered an error")
+        try:
+            from app.domain.partners.sync import run_due_catalog_syncs
+
+            run_due_catalog_syncs()
+        except Exception:
+            logger.exception("Stockwire partner auto-sync scheduler encountered an error")
         _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
     logger.info("Twenty CRM auto-sync scheduler stopped")
 

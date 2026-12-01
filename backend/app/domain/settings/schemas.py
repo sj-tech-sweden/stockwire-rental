@@ -442,6 +442,8 @@ class StockwireInstanceConfig(BaseModel):
     remote_customer_id: str | None = None
     create_subrent_jobs: bool = False
     accept_subrent_jobs: bool = False
+    # Minutes between automatic rental catalog syncs; 0 turns periodic sync off.
+    catalog_sync_interval_minutes: int = Field(default=0, ge=0, le=10080)
     product_mappings: list[StockwireProductMappingConfig] = Field(default_factory=list)
 
 
