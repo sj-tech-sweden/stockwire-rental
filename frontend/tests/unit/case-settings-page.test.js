@@ -42,9 +42,30 @@ describe('scan page case suggestions', () => {
     expect(scanPage).toContain('<CaseSuggestionChip')
   })
 
+  it('renders the suggestion chip in table mode, not only grid cards', () => {
+    const productCell = scanPage.match(/<template #body-cell-product="props">[\s\S]*?<\/template>/)?.[0] || ''
+    expect(productCell).toContain('<CaseSuggestionChip')
+  })
+
+  it('shows more than 15 rows per page by default', () => {
+    const defaults = [...scanPage.matchAll(/:pagination="\{ rowsPerPage: (\d+) \}"/g)].map((m) => Number(m[1]))
+    expect(defaults.length).toBeGreaterThan(0)
+    defaults.forEach((value) => expect(value).toBeGreaterThan(15))
+  })
+
   it('resolves the active job after the async jobs list loads', () => {
     expect(scanPage).toMatch(/watch\(\s*\(\) => jobsStore\.jobs/)
     expect(scanPage).toContain('setActiveJob(job, { showMessage: false })')
+  })
+})
+
+describe('case suggestion chip freshness', () => {
+  const chip = readFileSync(resolve(process.cwd(), 'src/components/CaseSuggestionChip.vue'), 'utf8')
+
+  it('refetches suggestions when the live required quantity drifts from the snapshot', () => {
+    expect(chip).toContain('liveQuantity')
+    expect(chip).toContain('fetchSuggestions')
+    expect(chip).toContain('immediate: true')
   })
 })
 

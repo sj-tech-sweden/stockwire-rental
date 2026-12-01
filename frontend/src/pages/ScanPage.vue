@@ -555,8 +555,8 @@
           dense
           :grid="compactGrid"
           :hide-header="compactGrid"
-          :pagination="{ rowsPerPage: 15 }"
-          :rows-per-page-options="[15, 30, 50]"
+          :pagination="{ rowsPerPage: 50 }"
+          :rows-per-page-options="[30, 50, 100]"
           :no-data-label="workflowSummary.totalCount ? t(workflowAllDoneKey) : t('scan.noWorkflowRequirements')"
         >
           <template #item="props">
@@ -648,7 +648,10 @@
           </template>
           <template #body-cell-product="props">
             <q-td :props="props">
-              <div class="text-weight-medium">{{ props.row.product_name }}</div>
+              <div class="text-weight-medium">
+                {{ props.row.product_name }}
+                <CaseSuggestionChip :job-id="activeJobId || 0" :product-id="props.row.product_id" />
+              </div>
               <div v-if="productInspectionChildrenByParent.get(props.row.product_id)?.length" class="text-caption text-grey-6 q-mt-xs">
                 <span>{{ t('scan.includes') }}: </span>
                 <span v-for="(child, idx) in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`">
@@ -863,8 +866,8 @@
             dense
             :grid="compactGrid"
             :hide-header="compactGrid"
-            :pagination="{ rowsPerPage: 15 }"
-            :rows-per-page-options="[15, 30, 50]"
+            :pagination="{ rowsPerPage: 50 }"
+            :rows-per-page-options="[30, 50, 100]"
             :no-data-label="t('scan.noDevicesCurrentlyCheckedOut')"
           >
             <template #item="props">

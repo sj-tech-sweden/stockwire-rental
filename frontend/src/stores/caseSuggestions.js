@@ -11,6 +11,11 @@ import {
 
 const CACHE_KEY = 'caseSuggestions.fetchAll'
 
+// In-flight suggestion fetches keyed by job id, so several components (e.g. one
+// chip per table row) noticing a stale snapshot at the same time share a single
+// request instead of firing one each.
+const suggestionsInFlight = new Map()
+
 export const useCaseSuggestionsStore = defineStore('caseSuggestions', () => {
   const settings = ref({ dateBuffers: { pre_days: 1, post_days: 1 }, rules: [] })
   const suggestionsByJob = ref({})
@@ -51,16 +56,23 @@ export const useCaseSuggestionsStore = defineStore('caseSuggestions', () => {
 
   async function fetchSuggestions(jobId) {
     if (!jobId) return []
-    try {
-      const { data } = await api.get(`/api/v1/cases/jobs/${jobId}/suggestions`)
-      suggestionsByJob.value = { ...suggestionsByJob.value, [jobId]: data }
-      await persistSnapshot()
-      return data
-    } catch (err) {
-      if (!isOnline()) await restoreSnapshot()
-      else error.value = err?.response?.data?.detail || err?.message || 'Failed to load case suggestions'
-      return suggestionsByJob.value[jobId] || { suggestions: [], warnings: [] }
-    }
+    if (suggestionsInFlight.has(jobId)) return suggestionsInFlight.get(jobId)
+    const request = (async () => {
+      try {
+        const { data } = await api.get(`/api/v1/cases/jobs/${jobId}/suggestions`)
+        suggestionsByJob.value = { ...suggestionsByJob.value, [jobId]: data }
+        await persistSnapshot()
+        return data
+      } catch (err) {
+        if (!isOnline()) await restoreSnapshot()
+        else error.value = err?.response?.data?.detail || err?.message || 'Failed to load case suggestions'
+        return suggestionsByJob.value[jobId] || { suggestions: [], warnings: [] }
+      } finally {
+        suggestionsInFlight.delete(jobId)
+      }
+    })()
+    suggestionsInFlight.set(jobId, request)
+    return request
   }
 
   async function fetchReclaimable(jobId) {
