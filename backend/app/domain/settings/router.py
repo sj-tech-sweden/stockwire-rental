@@ -479,8 +479,19 @@ def update_integrations(
             "enabled": bool(sw_instance.enabled),
             "api_url": api_url or None,
             "api_key": api_key,
+            "has_api_key": bool(api_key),
             "supplier_company_id": sw_instance.supplier_company_id,
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
+            "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
+            "accept_subrent_jobs": bool(sw_instance.accept_subrent_jobs),
+            "product_mappings": [
+                {
+                    "local_product_id": mapping.local_product_id,
+                    "remote_product_sku": mapping.remote_product_sku.strip(),
+                }
+                for mapping in sw_instance.product_mappings
+                if mapping.remote_product_sku.strip()
+            ],
         })
 
     # Process stagewire instances (Stagewire stage-plot integration — distinct
@@ -2040,8 +2051,21 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "enabled": bool(item.get("enabled")),
             "api_url": str(item.get("api_url") or "").strip() or None,
             "api_key": str(item.get("api_key") or "").strip() or None,
+            "has_api_key": bool(str(item.get("api_key") or "").strip()),
             "supplier_company_id": item.get("supplier_company_id"),
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
+            "create_subrent_jobs": bool(item.get("create_subrent_jobs")),
+            "accept_subrent_jobs": bool(item.get("accept_subrent_jobs")),
+            "product_mappings": [
+                {
+                    "local_product_id": int(mapping["local_product_id"]),
+                    "remote_product_sku": str(mapping.get("remote_product_sku") or "").strip(),
+                }
+                for mapping in item.get("product_mappings", [])
+                if isinstance(mapping, dict)
+                and str(mapping.get("local_product_id", "")).isdecimal()
+                and str(mapping.get("remote_product_sku") or "").strip()
+            ] if isinstance(item.get("product_mappings"), list) else [],
         })
 
     stagewire_raw = data.get("stagewire_instances") if isinstance(data, dict) else None
@@ -2218,7 +2242,7 @@ def _canonicalize_allowed_integration_url(plugin_key: str, raw_url: str) -> str:
     return parsed._replace(netloc=netloc).geturl()
 
 
-def _validate_outbound_integration_url(raw_url: str) -> str:
+def _validate_outbound_integration_url(raw_url: str, *, allow_custom_public_host: bool = False) -> str:
     candidate = str(raw_url or "").strip()
     try:
         parsed = urlparse(candidate)
@@ -2233,7 +2257,7 @@ def _validate_outbound_integration_url(raw_url: str) -> str:
         raise HTTPException(status_code=400, detail="API URL must include a hostname")
 
     normalized_host = hostname.rstrip(".").lower()
-    if normalized_host not in ALLOWED_OUTBOUND_INTEGRATION_HOSTS:
+    if not allow_custom_public_host and normalized_host not in ALLOWED_OUTBOUND_INTEGRATION_HOSTS:
         raise HTTPException(status_code=400, detail="API URL host is not allowed")
 
     if parsed.username is not None or parsed.password is not None:
@@ -2329,8 +2353,16 @@ class _ValidatedHTTPSHandler(HTTPSHandler):
         return self.do_open(_ValidatedHTTPSConnection, req)
 
 
-def _open_outbound_integration_request(req: Request, timeout: int):
-    _validate_outbound_integration_url(req.full_url)
+def _open_outbound_integration_request(
+    req: Request,
+    timeout: int,
+    *,
+    allow_custom_public_host: bool = False,
+):
+    _validate_outbound_integration_url(
+        req.full_url,
+        allow_custom_public_host=allow_custom_public_host,
+    )
     opener = build_opener(ProxyHandler({}), _NoRedirectHandler(), _ValidatedHTTPHandler(), _ValidatedHTTPSHandler())
     return opener.open(req, timeout=timeout)
 

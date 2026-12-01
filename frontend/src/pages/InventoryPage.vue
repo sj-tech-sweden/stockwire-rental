@@ -272,6 +272,103 @@
           </div>
           <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.rentalProductsHint') }}</div>
 
+          <div class="row items-center q-mb-sm">
+            <div class="text-subtitle2 col">{{ t('inventory.rentalShortagesTitle') }}</div>
+            <q-badge v-if="rentalShortages.length" color="negative" :label="rentalShortages.length" />
+          </div>
+          <q-banner v-if="rentalShortagesError" dense class="bg-negative text-white rounded-borders q-mb-sm">
+            {{ rentalShortagesError }}
+          </q-banner>
+          <div v-if="rentalShortagesLoading" class="row justify-center q-pa-md">
+            <q-spinner color="primary" size="24px" />
+          </div>
+          <div v-else-if="!rentalShortages.length && !rentalShortagesError" class="text-caption text-grey-7 q-mb-md">
+            {{ t('inventory.noRentalShortages') }}
+          </div>
+          <q-card
+            v-for="shortage in rentalShortages"
+            :key="`${shortage.job_id}:${shortage.product_id}`"
+            flat
+            bordered
+            class="q-mb-sm"
+          >
+            <q-card-section class="q-pb-sm">
+              <div class="row items-center q-col-gutter-sm">
+                <div class="col">
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    :label="shortage.job_code"
+                    :to="`/jobs/${shortage.job_id}`"
+                  />
+                </div>
+                <div class="col-auto">
+                  <q-badge color="negative" :label="t('inventory.shortageQuantity', { quantity: shortage.shortage_quantity })" />
+                </div>
+              </div>
+              <div class="text-body2">{{ shortage.sku }} · {{ shortage.name }}</div>
+              <div class="text-caption text-grey-7">
+                {{ t('inventory.shortageQuantities', {
+                  required: shortage.required_quantity,
+                  available: shortage.available_quantity,
+                  start: shortage.buffered_start_date,
+                  end: shortage.buffered_end_date,
+                }) }}
+              </div>
+            </q-card-section>
+            <q-card-section
+              v-if="subrentalPartners(shortage.product_id).length"
+              class="q-pt-none"
+            >
+              <div class="text-caption text-grey-7 q-mb-xs">{{ t('inventory.subrentalPartners') }}</div>
+              <div class="row q-gutter-sm">
+                <q-btn
+                  v-for="partner in subrentalPartners(shortage.product_id)"
+                  :key="partner.id"
+                  color="primary"
+                  dense
+                  no-caps
+                  unelevated
+                  icon="send"
+                  :label="t('inventory.requestSubrental', { partner: partner.name })"
+                  :loading="subrentalSendingKey === `${shortage.job_id}:${shortage.product_id}:${partner.id}`"
+                  :disable="!!subrentalSendingKey"
+                  @click="requestSubrental(shortage, partner)"
+                />
+              </div>
+            </q-card-section>
+            <q-card-section v-if="shortage.eventory_suggestions.length" class="q-pt-none">
+              <div class="text-caption text-grey-7 q-mb-xs">{{ t('inventory.eventorySuggestions') }}</div>
+              <div
+                v-for="suggestion in shortage.eventory_suggestions"
+                :key="suggestion.product_id"
+                class="row items-center q-col-gutter-sm q-mb-xs"
+              >
+                <div class="col">
+                  <div class="text-body2">{{ suggestion.sku }} · {{ suggestion.name }}</div>
+                  <div class="text-caption text-grey-7">
+                    {{ suggestion.category }} · {{ t('inventory.eventoryAvailableQuantity', { quantity: suggestion.available_quantity }) }}
+                  </div>
+                </div>
+                <div class="col-auto">
+                  <q-btn
+                    color="secondary"
+                    dense
+                    no-caps
+                    unelevated
+                    icon="add"
+                    :label="t('inventory.addSuggestionToJob')"
+                    :loading="suggestionAddingKey === `${shortage.job_id}:${suggestion.product_id}`"
+                    :disable="!!suggestionAddingKey"
+                    @click="addEventorySuggestion(shortage, suggestion)"
+                  />
+                </div>
+              </div>
+            </q-card-section>
+          </q-card>
+
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-12 col-md-4">
               <q-input v-model="rentalProductSearch" dense outlined clearable :placeholder="t('inventory.searchRentalProducts')">
@@ -803,6 +900,7 @@
     <ProductAvailabilityDialog
       v-model="productAvailabilityDialogOpen"
       :product="productAvailabilityTarget"
+      :date-buffers="caseSuggestionsStore.settings.dateBuffers"
     />
 
     <ImportDialog
@@ -926,6 +1024,7 @@ import { useI18n } from 'vue-i18n'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useJobsStore } from '../stores/jobs'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useSettingsStore } from '../stores/settings'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
@@ -963,6 +1062,7 @@ import WarehouseMap from '../components/WarehouseMap.vue'
 
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
+import { isOnline } from '../services/offline/orbitSync'
 import { connectPrinter, getPrinter, isWebUSBSupported } from '../utils/brother-print'
 import {
   buildRowsByEntityType,
@@ -984,6 +1084,7 @@ const router = useRouter()
 const store = useInventoryStore()
 const customFieldsStore = useCustomFieldsStore()
 const jobsStore = useJobsStore()
+const caseSuggestionsStore = useCaseSuggestionsStore()
 const settingsStore = useSettingsStore()
 const compactGrid = useCompactGrid(1024)
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
@@ -1026,6 +1127,12 @@ const rentalProductSyncFilter = ref('all')
 const rentalProductSort = ref('name_asc')
 const rentalProductDialogOpen = ref(false)
 const rentalProductEditing = ref(null)
+const rentalShortages = ref([])
+const rentalShortagesLoading = ref(false)
+const rentalShortagesError = ref('')
+const suggestionAddingKey = ref('')
+const subrentalSendingKey = ref('')
+const subrentalRequestKeys = ref({})
 
 const mapHighlightZoneIds = ref([])
 const mapSelectedZoneId = ref(null)
@@ -1778,9 +1885,21 @@ async function applyReturnInfoFromStorage() {
 
 onMounted(async () => {
   await loadAll()
+  await fetchRentalShortages()
   await applyFocusFromQuery()
   await applyReturnInfoFromQuery()
   await applyReturnInfoFromStorage()
+})
+
+watch(
+  () => [jobsStore.jobs, jobsStore.requirements, store.products],
+  () => {
+    if (tab.value === 'rentals') void fetchRentalShortages()
+  },
+)
+
+watch(tab, (value) => {
+  if (value === 'rentals') void fetchRentalShortages()
 })
 
 watch(
@@ -1804,6 +1923,7 @@ async function loadAll() {
       store.fetchAll(),
       store.fetchLowStock(),
       jobsStore.fetchAll(),
+      caseSuggestionsStore.fetchSettings(),
       settingsStore.fetchProductDefaults(),
       settingsStore.fetchIntegrations(),
       settingsStore.fetchCompanyProfile(),
@@ -1811,6 +1931,92 @@ async function loadAll() {
     ])
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Failed to load inventory' })
+  }
+}
+
+async function fetchRentalShortages() {
+  rentalShortagesLoading.value = true
+  rentalShortagesError.value = ''
+  try {
+    const { data } = await api.get('/api/v1/inventory/rental-shortages')
+    if (!Array.isArray(data)) throw new Error(t('inventory.invalidRentalShortageResponse'))
+    rentalShortages.value = data
+  } catch (error) {
+    rentalShortagesError.value = error?.response?.data?.detail || error?.message || t('inventory.failedLoadRentalShortages')
+  } finally {
+    rentalShortagesLoading.value = false
+  }
+}
+
+async function addEventorySuggestion(shortage, suggestion) {
+  const key = `${shortage.job_id}:${suggestion.product_id}`
+  suggestionAddingKey.value = key
+  try {
+    const existing = jobsStore.requirements.find((requirement) => (
+      requirement.job_id === shortage.job_id
+      && requirement.product_id === suggestion.product_id
+    ))
+    if (existing) {
+      await jobsStore.updateRequirement(existing.id, {
+        quantity_required: Number(existing.quantity_required || 0) + shortage.shortage_quantity,
+      })
+    } else {
+      await jobsStore.createRequirement({
+        job_id: shortage.job_id,
+        product_id: suggestion.product_id,
+        quantity_required: shortage.shortage_quantity,
+      })
+    }
+    $q.notify({ type: 'positive', message: t('inventory.suggestionAddedToJob') })
+    await fetchRentalShortages()
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error?.response?.data?.detail || error?.message || t('inventory.failedAddSuggestionToJob'),
+    })
+  } finally {
+    suggestionAddingKey.value = ''
+  }
+}
+
+function subrentalPartners(productId) {
+  return (settingsStore.integrations?.stockwire_instances || []).filter((instance) => (
+    instance.enabled
+    && instance.create_subrent_jobs
+    && instance.has_api_key
+    && (instance.product_mappings || []).some((mapping) => Number(mapping.local_product_id) === Number(productId))
+  ))
+}
+
+async function requestSubrental(shortage, partner) {
+  if (!isOnline()) {
+    $q.notify({ type: 'warning', message: t('inventory.subrentalRequiresConnection') })
+    return
+  }
+  const key = `${shortage.job_id}:${shortage.product_id}:${partner.id}`
+  subrentalSendingKey.value = key
+  const requestKey = subrentalRequestKeys.value[key] || globalThis.crypto.randomUUID()
+  subrentalRequestKeys.value[key] = requestKey
+  try {
+    await api.post(`/api/v1/jobs/${shortage.job_id}/subrentals`, {
+      request_key: requestKey,
+      instance_id: partner.id,
+      product_id: shortage.product_id,
+      quantity: shortage.shortage_quantity,
+    })
+    delete subrentalRequestKeys.value[key]
+    $q.notify({
+      type: 'positive',
+      message: t('inventory.subrentalRequested', { partner: partner.name }),
+    })
+    await fetchRentalShortages()
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error?.response?.data?.detail || error?.message || t('inventory.failedRequestSubrental'),
+    })
+  } finally {
+    subrentalSendingKey.value = ''
   }
 }
 

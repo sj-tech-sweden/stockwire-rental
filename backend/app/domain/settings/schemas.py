@@ -411,14 +411,23 @@ class EventoryInstanceConfig(IntegrationPluginConfig):
     auto_scan_in_on_return: bool = False
 
 
+class StockwireProductMappingConfig(BaseModel):
+    local_product_id: int = Field(gt=0)
+    remote_product_sku: str = Field(min_length=1, max_length=64)
+
+
 class StockwireInstanceConfig(BaseModel):
     id: str
     name: str
     enabled: bool = False
     api_url: str | None = None
     api_key: str | None = Field(default=None, exclude=True)
+    has_api_key: bool = False
     supplier_company_id: int | None = None
     remote_customer_id: str | None = None
+    create_subrent_jobs: bool = False
+    accept_subrent_jobs: bool = False
+    product_mappings: list[StockwireProductMappingConfig] = Field(default_factory=list)
 
 
 class StagewireInstanceConfig(BaseModel):

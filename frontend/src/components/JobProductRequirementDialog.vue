@@ -284,6 +284,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
 import { filterRequirementSourceProducts, isRentalProduct } from '../utils/job-requirements'
 import { translateCategory, translatePrefillCategoryLine } from '../utils/translate-helpers'
+import { bufferedWindow, windowsOverlap } from '../utils/date-buffers'
 import ProductLocationMapDialog from './ProductLocationMapDialog.vue'
 
 const props = defineProps({
@@ -293,6 +294,7 @@ const props = defineProps({
   startDate: { type: String, default: null },
   endDate: { type: String, default: null },
   jobId: { type: Number, default: null },
+  dateBuffers: { type: Object, default: () => ({ pre_days: 1, post_days: 1 }) },
   includeRentalProducts: Boolean,
 })
 
@@ -587,6 +589,8 @@ function reservedByProductForStatuses(statuses) {
   const startDate = normalizeDate(props.startDate)
   const endDate = normalizeDate(props.endDate)
   if (!startDate || !endDate) return new Map()
+  const targetWindow = bufferedWindow(startDate, endDate, props.dateBuffers)
+  if (!targetWindow.start || !targetWindow.end) return new Map()
 
   const reservingStatuses = new Set(statuses)
   const jobsById = new Map((jobsStore.jobs || []).map(job => [job.id, job]))
@@ -601,7 +605,8 @@ function reservedByProductForStatuses(statuses) {
     const otherStart = normalizeDate(job.start_date)
     const otherEnd = normalizeDate(job.end_date)
     if (!otherStart || !otherEnd) continue
-    if (endDate < otherStart || otherEnd < startDate) continue
+    const otherWindow = bufferedWindow(otherStart, otherEnd, props.dateBuffers)
+    if (!windowsOverlap(targetWindow, otherWindow)) continue
 
     const qty = Math.max(Number(req.quantity_required || 0), Number(req.quantity_picked || 0))
     if (qty <= 0) continue

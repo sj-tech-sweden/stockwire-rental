@@ -1,5 +1,6 @@
 import json
 import re
+from difflib import SequenceMatcher
 from typing import Any
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -37,6 +38,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.inventory.availability import (
     MissingProductsError,
+    accepted_subrental_quantity,
     calculate_product_availability,
 )
 from app.domain.jobs.models import Job, JobRequirement
@@ -51,6 +53,7 @@ from app.domain.purchasing.service import (
     _best_vendor_catalog_match,
 )
 from app.domain.settings.models import AppSetting
+from app.domain.cases.settings import get_date_buffers
 from app.domain.settings.schemas import DEFAULT_CATEGORY_PREFILL_PATHS
 from app.domain.route_planner.routing import geocode
 from app.domain.settings.router import (
@@ -116,6 +119,8 @@ from app.domain.inventory.schemas import (
     ProductBulkUpdateRequest,
     ProductAvailabilityRead,
     ProductRead,
+    RentalShortageRead,
+    EventoryRentalSuggestion,
     ProductSupplierRead,
     ProductSupplierUpsert,
     VendorProductLinkRead,
@@ -1245,11 +1250,132 @@ def _calculate_product_availability(
     db: Session,
 ) -> list[dict[str, int | date]]:
     try:
-        return calculate_product_availability(db, product_ids, start_date, end_date)
+        return calculate_product_availability(
+            db,
+            product_ids,
+            start_date,
+            end_date,
+            buffers=get_date_buffers(db),
+        )
     except MissingProductsError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _eventory_suggestions(
+    product: Product,
+    candidates: list[Product],
+) -> list[EventoryRentalSuggestion]:
+    source_name = " ".join(str(product.name or "").casefold().split())
+    source_category = " ".join(str(product.category or "").casefold().split())
+    ranked: list[tuple[int, float, Product]] = []
+    for candidate in candidates:
+        candidate_name = " ".join(str(candidate.name or "").casefold().split())
+        candidate_category = " ".join(str(candidate.category or "").casefold().split())
+        same_category = bool(source_category and source_category == candidate_category)
+        name_similarity = SequenceMatcher(None, source_name, candidate_name).ratio()
+        if same_category or name_similarity >= 0.5:
+            ranked.append((int(same_category), name_similarity, candidate))
+
+    ranked.sort(key=lambda item: (item[0], item[1], item[2].eventory_available_qty), reverse=True)
+    return [
+        EventoryRentalSuggestion(
+            product_id=candidate.id,
+            sku=candidate.sku,
+            name=candidate.name,
+            category=candidate.category or "",
+            available_quantity=max(int(candidate.eventory_available_qty or 0), 0),
+            external_reference=candidate.external_reference,
+            match_reason="same_category" if same_category else "similar_name",
+        )
+        for same_category, _, candidate in ranked[:3]
+    ]
+
+
+@router.get("/rental-shortages", response_model=list[RentalShortageRead])
+def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRead]:
+    buffers = get_date_buffers(db)
+    pre_days = buffers["pre_days"]
+    post_days = buffers["post_days"]
+    requirement_rows = db.execute(
+        select(Job, JobRequirement, Product)
+        .join(JobRequirement, JobRequirement.job_id == Job.id)
+        .join(Product, Product.id == JobRequirement.product_id)
+        .where(
+            Job.status.notin_(["cancelled", "completed"]),
+            Job.start_date.is_not(None),
+            Job.end_date.is_not(None),
+            Product.is_rental_product.is_(False),
+        )
+        .order_by(Job.start_date, Job.id, Product.name)
+    ).all()
+    eventory_products = list(db.scalars(
+        select(Product)
+        .where(
+            Product.is_rental_product.is_(True),
+            Product.external_reference.is_not(None),
+            (Product.external_source == "eventory") | (Product.external_source.is_(None)),
+        )
+        .order_by(Product.name, Product.id)
+    ).all())
+
+    requirements_by_job: dict[int, tuple[Job, dict[int, tuple[Product, int]]]] = {}
+    for job, requirement, product in requirement_rows:
+        if job.start_date is None or job.end_date is None:
+            continue
+        job_entry = requirements_by_job.setdefault(job.id, (job, {}))
+        existing_product, quantity = job_entry[1].get(product.id, (product, 0))
+        job_entry[1][product.id] = (
+            existing_product,
+            quantity + max(int(requirement.quantity_required or 0), 0),
+        )
+
+    shortages: list[RentalShortageRead] = []
+    for job, grouped_requirements in requirements_by_job.values():
+        if job.start_date is None or job.end_date is None:
+            continue
+        buffered_start = job.start_date - timedelta(days=pre_days)
+        buffered_end = job.end_date + timedelta(days=post_days)
+        availability = calculate_product_availability(
+            db,
+            list(grouped_requirements),
+            buffered_start,
+            buffered_end,
+            buffers=buffers,
+            exclude_job_id=job.id,
+        )
+        availability_by_product = {
+            int(item["product_id"]): int(item["available_quantity"])
+            for item in availability
+        }
+        for product_id, (product, required_quantity) in grouped_requirements.items():
+            available_quantity = (
+                availability_by_product.get(product_id, 0)
+                + accepted_subrental_quantity(db, job.id, product_id)
+            )
+            shortage_quantity = max(required_quantity - available_quantity, 0)
+            if shortage_quantity == 0:
+                continue
+            shortages.append(
+                RentalShortageRead(
+                    job_id=job.id,
+                    job_code=job.job_code,
+                    product_id=product.id,
+                    sku=product.sku,
+                    name=product.name,
+                    category=product.category or "",
+                    required_quantity=required_quantity,
+                    available_quantity=available_quantity,
+                    shortage_quantity=shortage_quantity,
+                    start_date=job.start_date,
+                    end_date=job.end_date,
+                    buffered_start_date=buffered_start,
+                    buffered_end_date=buffered_end,
+                    eventory_suggestions=_eventory_suggestions(product, eventory_products),
+                )
+            )
+    return shortages
 
 
 @router.get("/products/availability")

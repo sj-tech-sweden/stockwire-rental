@@ -5,6 +5,7 @@
     :products="rentalProducts"
     :start-date="startDate"
     :end-date="endDate"
+    :date-buffers="dateBuffers"
     :job-id="jobId"
     :include-rental-products="true"
     @update:model-value="emit('update:modelValue', $event)"
@@ -23,6 +24,7 @@ const props = defineProps({
   products: { type: Array, default: () => [] },
   startDate: { type: String, default: null },
   endDate: { type: String, default: null },
+  dateBuffers: { type: Object, default: () => ({ pre_days: 1, post_days: 1 }) },
   jobId: { type: Number, default: null },
 })
 
