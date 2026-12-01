@@ -19,10 +19,20 @@ def calculate_product_availability(
     product_ids: list[int],
     start_date: date,
     end_date: date,
+    buffers: dict[str, int] | None = None,
 ) -> list[dict[str, int | date]]:
-    """Return each product's minimum available device quantity for an inclusive date range."""
+    """Return each product's minimum available device quantity for an inclusive date range.
+
+    When ``buffers`` is provided, job windows are expanded by those pre/post-day
+    buffers before the overlap sweep, so hand-over days count as contention.
+    Existing callers remain unbuffered unless they opt in.
+    """
     if start_date > end_date:
         raise ValueError("start_date must be on or before end_date")
+
+    active_buffers = buffers or {}
+    pre_days = max(int(active_buffers.get("pre_days", 0)), 0)
+    post_days = max(int(active_buffers.get("post_days", 0)), 0)
 
     existing_ids = set(db.scalars(select(Product.id).where(Product.id.in_(product_ids))).all())
     missing_ids = [product_id for product_id in product_ids if product_id not in existing_ids]
@@ -55,8 +65,8 @@ def calculate_product_availability(
             Job.status.notin_(["cancelled", "completed"]),
             Job.start_date.is_not(None),
             Job.end_date.is_not(None),
-            Job.start_date <= end_date,
-            Job.end_date >= start_date,
+            Job.start_date <= end_date + timedelta(days=pre_days),
+            Job.end_date >= start_date - timedelta(days=post_days),
         )
     ).all()
 
@@ -67,8 +77,12 @@ def calculate_product_availability(
         quantity = max(int(quantity_required or 0), 0)
         if quantity == 0:
             continue
-        overlap_start = max(job_start, start_date)
-        overlap_end = min(job_end, end_date)
+        effective_start = job_start - timedelta(days=pre_days)
+        effective_end = job_end + timedelta(days=post_days)
+        overlap_start = max(effective_start, start_date)
+        overlap_end = min(effective_end, end_date)
+        if overlap_start > overlap_end:
+            continue
         reservation_changes[product_id][overlap_start] += quantity
         reservation_changes[product_id][overlap_end + timedelta(days=1)] -= quantity
 

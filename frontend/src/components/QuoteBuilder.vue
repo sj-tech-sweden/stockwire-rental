@@ -77,6 +77,7 @@
                     :color="row.source === 'rental' ? 'primary' : 'secondary'"
                     :label="row.source === 'rental' ? t('quotes.rental') : t('quotes.purchase')"
                   />
+                  <CaseSuggestionChip :job-id="props.jobId" :product-id="row.product_id" />
                 </div>
                 <div class="col-6 col-md-2">
                   <q-input
@@ -317,6 +318,8 @@ import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -330,6 +333,7 @@ const crewStore = useCrewStore()
 const authStore = useAuthStore()
 const quotesStore = useQuotesStore()
 const autoSaveStore = useAutoSaveStore()
+const caseSuggestionsStore = useCaseSuggestionsStore()
 
 const quoteKey = computed(() => `quote:${props.jobId}`)
 const lineKeys = new Map()
@@ -518,6 +522,7 @@ const itemRows = computed(() => {
       const unitPrice = r.unit_price != null ? Number(r.unit_price) : cost * markupFactor.value
       return {
         id: r.id,
+        product_id: r.product_id,
         source: 'purchase',
         name: vp?.name || `${t('quotes.vendor')} #${r.vendor_product_id}`,
         sku: vp?.sku || '—',
@@ -532,6 +537,7 @@ const itemRows = computed(() => {
     const quantity = Number(r.quantity_required || 0)
     return {
       id: r.id,
+      product_id: r.product_id,
       source: 'rental',
       name: p?.name || `${t('quotes.product')} #${r.product_id}`,
       sku: p?.sku || '—',
@@ -618,6 +624,7 @@ async function load() {
     if (qsRes) quotesSettings.value = qsRes
     crewRows.value = crewRes || []
     job.value = jobRes?.data || null
+    void caseSuggestionsStore.refreshJob(props.jobId)
     await loadReferencedVendorProducts()
     if (!inventoryStore.products || !inventoryStore.products.length) {
       try {

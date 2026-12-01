@@ -211,6 +211,11 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     if (!session || !config) return { ok: false, error: 'No active editor' }
     if (running.has(key)) return running.get(key)
     if (!Object.keys(session.pending).length) return { ok: true, skipped: true }
+    if (config.canSave && !config.canSave()) {
+      // Keep the edits pending without showing an error (e.g. a new record that
+      // still needs its required fields before it can be created).
+      return { ok: true, skipped: true, waiting: true }
+    }
 
     clearTimer(key)
     const fields = Object.keys(session.pending)

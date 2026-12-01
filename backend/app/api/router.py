@@ -9,6 +9,7 @@ from app.domain.customers.router import companies_router, persons_router
 from app.domain.crew.router import router as crew_router
 from app.domain.reports.router import router as reports_router
 from app.domain.finance.router import router as finance_router
+from app.domain.cases.router import router as cases_router
 from app.domain.history.router import router as history_router
 from app.domain.integrations.router import router as integrations_router
 from app.domain.route_planner.router import router as route_planner_router
@@ -49,6 +50,7 @@ api_router.include_router(persons_router)
 api_router.include_router(crew_router)
 api_router.include_router(reports_router)
 api_router.include_router(jobs_router)
+api_router.include_router(cases_router)
 api_router.include_router(history_router)
 api_router.include_router(notifications_router)
 api_router.include_router(purchasing_router)

@@ -1469,9 +1469,24 @@ const autoForm = useAutoSaveForm({
   baseline: () => autoBaseline.value,
   summary: (patch) => changeSummary(t, patch),
   sideEffects: (patch) => ('barcode' in patch ? ['supplier catalog sync'] : []),
-  save: (patch, meta) => {
+  canSave: () => Boolean(
+    productEditing.value?.id || props.product?.id
+    || (String(productForm.value.name || '').trim() && String(productForm.value.sku || '').trim())
+  ),
+  save: async (patch, meta) => {
     const id = productEditing.value?.id || props.product?.id
-    return id ? store.updateProduct(id, patch, { meta }) : Promise.resolve(null)
+    if (id) return store.updateProduct(id, patch, { meta })
+    // A brand-new product has no id yet: create it as soon as the required
+    // fields are present, then switch the editor to that real record so all
+    // subsequent edits auto-save through the normal update endpoint.
+    await persistInlineProductDefaults()
+    const created = await store.createProduct(buildProductPayload(), { meta })
+    if (created?.id) {
+      productEditing.value = created
+      autoBaseline.value = { ...productForm.value }
+      emit('saved', created)
+    }
+    return created
   },
   accept: (patch) => {
     autoBaseline.value = { ...autoBaseline.value, ...patch }
@@ -1479,6 +1494,39 @@ const autoForm = useAutoSaveForm({
   },
   applyPatch: (patch) => { productForm.value = { ...productForm.value, ...patch } },
 })
+
+function buildProductPayload() {
+  const payload = {
+    sku: String(productForm.value.sku || '').trim(),
+    name: String(productForm.value.name || '').trim(),
+    category_id: productForm.value.category_id,
+    supplier_name: productForm.value.supplier_name || null,
+    brand: productForm.value.brand || null,
+    manufacturer: productForm.value.manufacturer || null,
+    product_type: productForm.value.product_type,
+    weight_kg: productForm.value.weight_kg,
+    height_cm: productForm.value.height_cm,
+    width_cm: productForm.value.width_cm,
+    depth_cm: productForm.value.depth_cm,
+    maintenance_interval_days: productForm.value.maintenance_interval_days,
+    power_consumption_watts: productForm.value.power_consumption_watts,
+    daily_rate: Number(productForm.value.daily_rate || 0),
+    replace_cost: Number(productForm.value.replace_cost || 0),
+    min_stock_level: productForm.value.min_stock_level != null ? Number(productForm.value.min_stock_level) : null,
+    min_order_qty: productForm.value.min_order_qty != null ? Number(productForm.value.min_order_qty) : null,
+    is_public: !!productForm.value.is_public,
+    specs: { ...(productForm.value.specs && typeof productForm.value.specs === 'object' ? productForm.value.specs : {}) },
+  }
+  payload.specs = withCalculatedCameraSensorWidth(payload.specs)
+  if (payload.specs.throw_m_manual === true) {
+    if (payload.specs.throw_m == null || payload.specs.throw_m === '') delete payload.specs.throw_m
+  } else {
+    delete payload.specs.throw_m_manual
+    if (calculatedSpeakerThrowM.value === null) delete payload.specs.throw_m
+    else payload.specs.throw_m = calculatedSpeakerThrowM.value
+  }
+  return payload
+}
 
 function requestUndo(entry) {
   if (!entry) return
@@ -2204,58 +2252,20 @@ async function saveProduct() {
     return
   }
 
-  if (productEditing.value?.id) await autoForm.flush('manual-save')
   saving.value = true
   productDialogError.value = ''
   try {
     await persistInlineProductDefaults()
+    const wasNew = !productEditing.value?.id
+    const flushResult = await autoForm.flush('manual-save')
+    if (!flushResult.ok) throw new Error(flushResult.error)
+    const savedProduct = flushResult.result || productEditing.value
+    if (!savedProduct?.id) throw new Error(t('inventory.failedSaveProduct') || 'Failed to save product')
 
-    const payload = {
-      sku: productForm.value.sku.trim(),
-      name: productForm.value.name.trim(),
-      category_id: productForm.value.category_id,
-      supplier_name: productForm.value.supplier_name || null,
-      brand: productForm.value.brand || null,
-      manufacturer: productForm.value.manufacturer || null,
-      product_type: productForm.value.product_type,
-      weight_kg: productForm.value.weight_kg,
-      height_cm: productForm.value.height_cm,
-      width_cm: productForm.value.width_cm,
-      depth_cm: productForm.value.depth_cm,
-      maintenance_interval_days: productForm.value.maintenance_interval_days,
-      power_consumption_watts: productForm.value.power_consumption_watts,
-      daily_rate: Number(productForm.value.daily_rate || 0),
-      replace_cost: Number(productForm.value.replace_cost || 0),
-      min_stock_level: productForm.value.min_stock_level != null ? Number(productForm.value.min_stock_level) : null,
-      min_order_qty: productForm.value.min_order_qty != null ? Number(productForm.value.min_order_qty) : null,
-      is_public: !!productForm.value.is_public,
-      specs: { ...(productForm.value.specs && typeof productForm.value.specs === 'object' ? productForm.value.specs : {}) },
-    }
-    payload.specs = withCalculatedCameraSensorWidth(payload.specs)
-    if (payload.specs.throw_m_manual === true) {
-      if (payload.specs.throw_m === null || payload.specs.throw_m === undefined || payload.specs.throw_m === '') {
-        delete payload.specs.throw_m
-      }
-    } else {
-      delete payload.specs.throw_m_manual
-      if (calculatedSpeakerThrowM.value === null) delete payload.specs.throw_m
-      else payload.specs.throw_m = calculatedSpeakerThrowM.value
-    }
-
-    let savedProduct
-    if (productEditing.value) {
-      savedProduct = await store.updateProduct(productEditing.value.id, payload)
-      await store.updateProductAccessories(productEditing.value.id, productForm.value.accessories || [])
-      await store.updateProductComponents(productEditing.value.id, productForm.value.components || [])
-      await store.updateProductSuppliers(productEditing.value.id, productForm.value.suppliers || [])
-      $q.notify({ type: 'positive', message: 'Product updated' })
-    } else {
-      savedProduct = await store.createProduct(payload)
-      await store.updateProductAccessories(savedProduct.id, productForm.value.accessories || [])
-      await store.updateProductComponents(savedProduct.id, productForm.value.components || [])
-      await store.updateProductSuppliers(savedProduct.id, productForm.value.suppliers || [])
-      $q.notify({ type: 'positive', message: 'Product created' })
-    }
+    await store.updateProductAccessories(savedProduct.id, productForm.value.accessories || [])
+    await store.updateProductComponents(savedProduct.id, productForm.value.components || [])
+    await store.updateProductSuppliers(savedProduct.id, productForm.value.suppliers || [])
+    $q.notify({ type: 'positive', message: wasNew ? 'Product created' : 'Product updated' })
 
     if (savedProduct?.id) {
       await customFieldsStore.saveEntityValues('product', savedProduct.id, productFieldRows.value.map(row => ({

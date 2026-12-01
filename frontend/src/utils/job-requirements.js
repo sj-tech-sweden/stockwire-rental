@@ -11,7 +11,10 @@ export function filterRequirementSourceProducts(products = [], { includeRentalPr
 }
 
 function normalizeRequirementId(value) {
-  return value === undefined || value === null || value === '' ? null : Number(value)
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value === 'number' && Number.isNaN(value)) return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 function normalizeRequirementPrice(value) {

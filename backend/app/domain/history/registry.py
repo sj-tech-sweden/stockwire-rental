@@ -25,6 +25,7 @@ ENTITY_LABELS: dict[str, str] = {
     "crew_role": "Crew role",
     "quote_settings": "Quote settings",
     "company_profile": "Company profile",
+    "case_settings": "Case suggestion settings",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
@@ -114,6 +115,10 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "power_consumption_watts": "power",
         "is_public": "public",
         "supplier_name": "supplier",
+    },
+    "case_settings": {
+        "dateBuffers": "date buffers",
+        "rules": "case rules",
     },
     "company_profile": {
         "company_name": "company name",

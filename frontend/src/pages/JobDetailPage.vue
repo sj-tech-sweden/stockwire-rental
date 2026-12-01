@@ -419,8 +419,9 @@
             <div class="text-h6">{{ t('jobs.productRequirements') }}</div>
             <div class="text-caption text-grey-7">{{ t('jobs.pickList') }}</div>
           </div>
-          <div class="col-auto" v-if="authStore.canEdit">
-            <q-btn color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
+          <div class="col-auto row q-gutter-sm">
+            <q-btn v-if="hasReclaimable" flat dense no-caps color="primary" icon="recycling" :label="isPhone ? undefined : t('cases.reclaimableTitle')" @click="reclaimableDialogOpen = true" />
+            <q-btn v-if="authStore.canEdit" color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
           </div>
         </q-card-section>
 
@@ -463,6 +464,7 @@
                     <div class="row q-gutter-xs q-mt-sm items-center">
                       <q-badge color="primary" text-color="white" :label="`${t('jobs.requiredQty')}: ${Number(row.quantity_required || 0)}`" />
                       <q-badge color="info" text-color="white" :label="`${t('scan.picked')}: ${Number(row.quantity_picked || 0)}`" />
+                      <CaseSuggestionChip :job-id="currentJob?.id || 0" :product-id="row.product_id" />
                     </div>
                   </div>
                   <div class="col-12 col-md-2">
@@ -721,6 +723,8 @@
       @cancel="pendingRedoEntry = null"
       @confirm="confirmRedo"
     />
+
+    <ReclaimableExcessDialog v-model="reclaimableDialogOpen" :job-id="currentJob?.id || 0" />
   </q-page>
 </template>
 
@@ -755,6 +759,9 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import ReclaimableExcessDialog from '../components/ReclaimableExcessDialog.vue'
+import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import JobProductRequirementDialog from '../components/JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from '../components/JobRentalRequirementDialog.vue'
@@ -787,6 +794,7 @@ const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const crewStore = useCrewStore()
 const purchasingStore = usePurchasingStore()
+const caseSuggestionsStore = useCaseSuggestionsStore()
 
 const pageLoading = ref(false)
 const saving = ref(false)
@@ -804,6 +812,7 @@ const customFieldsDialogOpen = ref(false)
 const crewRequirementDialogOpen = ref(false)
 const crewAssignmentDialogOpen = ref(false)
 const showExportDialog = ref(false)
+const reclaimableDialogOpen = ref(false)
 const selectedCrewRequirementId = ref(null)
 const eventorySyncLoading = ref({})
 const eventoryVerified = ref({})
@@ -826,6 +835,9 @@ const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.co
 const currentJobId = computed(() => Number(route.params.jobId || 0))
 const isNewJob = computed(() => route.path.endsWith('/new'))
 const currentJob = computed(() => jobsStore.jobs.find(job => job.id === currentJobId.value) || null)
+
+const hasReclaimable = computed(() => (caseSuggestionsStore.excessByJob[currentJobId.value] || [])
+  .some(row => Number(row.excess_units || 0) > 0 || (row.overlapping_jobs || []).length > 0))
 
 const autoBaseline = ref({})
 const autoHistoryOpen = ref(false)
@@ -1231,20 +1243,40 @@ async function onRequirementsSaved() {
   if (!jobId || !authStore.canEdit) return
 
   try {
+    const allRows = [...requirementRows.value, ...rentalRequirementRows.value]
+    const toId = (value) => {
+      if (value == null || value === '' || (typeof value === 'number' && Number.isNaN(value))) return null
+      const number = Number(value)
+      return Number.isFinite(number) ? number : null
+    }
+    const hasValidReference = (row) => {
+      const productId = toId(row.product_id)
+      const vendorId = toId(row.vendor_product_id)
+      return (productId != null && productId > 0) || (vendorId != null && vendorId > 0)
+    }
+    const validRows = allRows.filter(hasValidReference)
+    const skipped = allRows.length - validRows.length
+    if (!validRows.length) {
+      $q.notify({ type: 'warning', message: t('jobs.unsavedRequirementRows') })
+      return
+    }
     const before = lastSavedRequirementRows.value
     await jobsStore.persistJobRequirements(jobId, [
-      ...requirementRows.value,
-      ...rentalRequirementRows.value,
+      ...validRows,
     ])
     const after = [...requirementRows.value, ...rentalRequirementRows.value]
     await recordRequirementLineHistory(before, after)
     lastSavedRequirementRows.value = JSON.parse(JSON.stringify(after))
     syncRequirementRows(jobId)
+    void caseSuggestionsStore.refreshJob(jobId)
     $q.notify(isOnline()
-      ? { type: 'positive', message: t('app.actions.saved') }
+      ? { type: 'positive', message: t('jobs.requirementsSaved') }
       : { type: 'warning', message: t('app.offlineQueueHint') })
+    if (skipped) {
+      $q.notify({ type: 'warning', message: t('jobs.skippedRequirementRows', { count: skipped }) })
+    }
   } catch (error) {
-    $q.notify({ type: 'negative', message: formatApiError(error) })
+    $q.notify({ type: 'negative', message: t('jobs.requirementSaveFailed', { detail: formatApiError(error) }) })
   }
 }
 
@@ -1637,6 +1669,7 @@ async function loadData() {
       }
     } else {
       syncFromJob(currentJob.value)
+      void caseSuggestionsStore.refreshJob(currentJob.value?.id || 0)
     }
   } finally {
     pageLoading.value = false

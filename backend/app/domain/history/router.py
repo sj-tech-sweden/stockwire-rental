@@ -114,6 +114,13 @@ def _apply_patch(
         from app.domain.jobs.schemas import JobRequirementUpdate
 
         update_requirement(entity_id, JobRequirementUpdate(**patch), db, actor, meta)
+    elif entity_type == "case_settings":
+        if not actor.is_admin:
+            raise HTTPException(status_code=403, detail="Admin role required")
+        from app.domain.cases.router import update_case_settings
+        from app.domain.cases.schemas import CaseSettingsUpdate
+
+        update_case_settings(CaseSettingsUpdate.model_validate(patch), db, actor, meta)
     elif entity_type == "company_profile":
         if not actor.is_admin:
             raise HTTPException(status_code=403, detail="Admin role required")
