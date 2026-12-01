@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -36,6 +36,41 @@ class ConnectResponse(BaseModel):
     api_url: str
 
 
+class AvailabilityRequest(BaseModel):
+    start_date: date
+    end_date: date
+    skus: list[str] = Field(min_length=1, max_length=200)
+
+
+class AvailabilityItem(BaseModel):
+    sku: str
+    available_quantity: int
+    total_quantity: int
+
+
+class PartnerAvailabilityRead(BaseModel):
+    product_id: int
+    remote_product_sku: str
+    available_quantity: int
+    total_quantity: int
+
+
+class CatalogSyncStart(BaseModel):
+    started: bool
+    message: str
+
+
+class CatalogSyncStatus(BaseModel):
+    running: bool
+    started_at: str | None = None
+    finished_at: str | None = None
+    imported: int = 0
+    updated: int = 0
+    skipped: int = 0
+    total: int = 0
+    message: str | None = None
+
+
 class LinkHealthRead(BaseModel):
     instance_id: str
     status: str
@@ -51,6 +86,8 @@ class CatalogProduct(BaseModel):
     brand: str | None = None
     manufacturer: str | None = None
     barcode: str | None = None
+    daily_rate: float | None = None
+    total_quantity: int | None = None
 
 
 class MappingAuto(BaseModel):

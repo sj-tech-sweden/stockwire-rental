@@ -1035,6 +1035,16 @@ export default {
         acceptSubrentJobs: 'Accept subrent job requests from this partner',
         subrentPermissionHint: 'Both instances must permit subrenting. Requests use the configured customer link and an explicit product mapping.',
         subrentBothWays: 'Allow subrenting both ways',
+        catalogSync: {
+          button: 'Sync rental catalog',
+          running: 'Syncing partner catalog...',
+          started: 'Catalog sync started',
+          never: 'Not synced yet',
+          last: 'Last sync {when}: {total} products ({imported} new, {updated} updated, {skipped} skipped)',
+          done: 'Synced {total} partner products ({imported} new).',
+          failed: 'Failed to start the catalog sync',
+          requiresConnection: 'Catalog sync needs a connection. Try again when you are back online.',
+        },
         link: {
           lastContact: 'Last contact: {when}',
           status: {
@@ -1626,6 +1636,16 @@ export default {
     packWith: 'Pack with',
     requiredQty: 'Required qty',
     rentalRequirements: 'Rental requirements',
+    partnerRentals: {
+      title: 'Partner rentals',
+      request: 'Request from {partner}',
+      requested: 'Requested',
+      toRequest: '{count} to request',
+      partnerAvailable: 'Partner available: {count}',
+      requestSuccess: 'Subrental request accepted by {partner}.',
+      requestFailed: 'Failed to request the subrental.',
+      needsConnection: 'Subrental requests need a connection to the partner. Try again when you are back online.',
+    },
     eventorySync: 'Eventory sync',
     eventoryBooked: 'Booked',
     eventoryDeleted: 'Deleted in Eventory',
@@ -2117,6 +2137,7 @@ export default {
     shortageQuantity: 'Short by {quantity}',
     shortageQuantities: 'Required: {required} · available: {available} · buffered period: {start} - {end}',
     subrentalPartners: 'Request missing items from a Stockwire partner',
+    partnerAvailable: 'Partner available: {count}',
     requestSubrental: 'Request from {partner}',
     subrentalRequested: 'Subrental request accepted by {partner}.',
     failedRequestSubrental: 'Failed to request a subrental.',
@@ -5095,6 +5116,14 @@ export default {
               'Open an instance and click Match products. Products with the same SKU or barcode are matched automatically and can be linked all at once. For the rest you get suggestions based on name, brand and category, and you can always link any two products manually.',
               'Links are saved with the integration settings, so remember to save after matching.',
               'Each partner card shows the link status (Connected, Key rejected, Unreachable) and the last successful contact. It is checked when you open Settings, when you click Test connection, and whenever a subrental request goes through or is rejected. If the key is rejected, pair the instances again. The Allow subrenting both ways switch turns both directions on or off at once.',
+            ],
+          },
+          {
+            heading: 'Partner rental catalog',
+            body: [
+              'Click Sync rental catalog on a partner to import its products as rental products, the same way the Eventory sync does. They get an SWP- SKU, show the partner as supplier, and can be added to jobs like any other rental product. Products you have already linked with Match products are skipped, and re-syncing keeps your own daily rate.',
+              'On a job, the Rental requirements section lists a Partner rentals block with the quantity still to request, and what the partner has available for the job dates. Click Request from to send it. The partner creates a confirmed subrent job. If you raise a quantity later, request again and only the difference is sent. Changes and cancellations after a request are made on the partner instance.',
+              'On the Inventory > Rental products tab, each shortage also shows what the partner has available for the shortage dates.',
             ],
           },
           {
