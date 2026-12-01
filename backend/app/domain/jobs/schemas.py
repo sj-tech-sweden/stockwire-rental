@@ -156,6 +156,26 @@ class PartnerSubrentalInboundRequest(BaseModel):
         return self
 
 
+class CreatePartnerSubrentalsRequest(BaseModel):
+    instance_id: str = Field(min_length=1, max_length=100)
+
+
+class PartnerSubrentalItemRead(BaseModel):
+    product_id: int
+    remote_product_sku: str
+    quantity: int
+
+
+class PartnerSubrentalRequestRead(BaseModel):
+    request_key: str
+    direction: str
+    instance_id: str
+    status: str
+    remote_job_id: str | None = None
+    error_message: str | None = None
+    items: list[PartnerSubrentalItemRead]
+
+
 class PartnerSubrentalResponse(BaseModel):
     request_key: str
     job_id: int

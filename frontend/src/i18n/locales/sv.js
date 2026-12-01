@@ -1036,6 +1036,16 @@ export default {
         acceptSubrentJobs: 'Acceptera förfrågningar om subrentjobb från denna partner',
         subrentPermissionHint: 'Båda instanserna måste tillåta subrenting. Förfrågningar använder den konfigurerade kundkopplingen och en explicit produktmappning.',
         subrentBothWays: 'Tillåt subrenting åt båda håll',
+        catalogSync: {
+          button: 'Synka hyreskatalog',
+          running: 'Synkar partnerns katalog...',
+          started: 'Katalogsynkningen startade',
+          never: 'Inte synkad ännu',
+          last: 'Senaste synkning {when}: {total} produkter ({imported} nya, {updated} uppdaterade, {skipped} hoppades över)',
+          done: 'Synkade {total} partnerprodukter ({imported} nya).',
+          failed: 'Kunde inte starta katalogsynkningen',
+          requiresConnection: 'Katalogsynkning kräver anslutning. Försök igen när du är online igen.',
+        },
         link: {
           lastContact: 'Senaste kontakt: {when}',
           status: {
@@ -1622,6 +1632,16 @@ export default {
     packWith: 'Packa med',
     requiredQty: 'Krävd kvantitet',
     rentalRequirements: 'Hyreskrav',
+    partnerRentals: {
+      title: 'Partnerhyror',
+      request: 'Begär från {partner}',
+      requested: 'Begärd',
+      toRequest: '{count} att begära',
+      partnerAvailable: 'Tillgängligt hos partnern: {count}',
+      requestSuccess: 'Subhyresförfrågan godkändes av {partner}.',
+      requestFailed: 'Kunde inte begära subhyran.',
+      needsConnection: 'Subhyresförfrågningar kräver anslutning till partnern. Försök igen när du är online igen.',
+    },
     eventorySync: 'Eventory-synkning',
     eventoryBooked: 'Bokat',
     eventoryDeleted: 'Borttaget i Eventory',
@@ -2111,6 +2131,7 @@ export default {
     shortageQuantity: 'Saknar {quantity}',
     shortageQuantities: 'Behov: {required} · tillgängligt: {available} · buffrad period: {start} - {end}',
     subrentalPartners: 'Begär saknade artiklar från en Stockwire-partner',
+    partnerAvailable: 'Tillgängligt hos partnern: {count}',
     requestSubrental: 'Begär från {partner}',
     subrentalRequested: 'Subhyresförfrågan godkändes av {partner}.',
     failedRequestSubrental: 'Kunde inte begära en subhyra.',
@@ -5084,6 +5105,14 @@ export default {
               'Öppna en instans och klicka på Matcha produkter. Produkter med samma SKU eller streckkod matchas automatiskt och kan kopplas alla på en gång. För resten får du förslag utifrån namn, märke och kategori, och du kan alltid koppla två valfria produkter manuellt.',
               'Kopplingarna sparas tillsammans med integrationsinställningarna, så kom ihåg att spara efter matchningen.',
               'Varje partnerkort visar länkstatus (Ansluten, Nyckeln avvisad, Går inte att nå) och senaste lyckade kontakt. Den kontrolleras när du öppnar Inställningar, när du klickar på Testa anslutning och varje gång en subrentförfrågan går igenom eller avvisas. Om nyckeln avvisas kopplar du ihop instanserna igen. Reglaget Tillåt subrenting åt båda håll slår på eller av båda riktningarna samtidigt.',
+            ],
+          },
+          {
+            heading: 'Partnerns hyreskatalog',
+            body: [
+              'Klicka på Synka hyreskatalog på en partner för att importera dess produkter som hyresprodukter, på samma sätt som Eventory-synkningen. De får ett SKU som börjar på SWP-, visar partnern som leverantör och kan läggas till på jobb som andra hyresprodukter. Produkter du redan kopplat med Matcha produkter hoppas över, och en ny synkning behåller din egen dagshyra.',
+              'På ett jobb visar avsnittet Hyreskrav ett block Partnerhyror med kvantiteten som återstår att begära och vad partnern har tillgängligt för jobbets datum. Klicka på Begär från för att skicka. Partnern skapar ett bekräftat subrentjobb. Höjer du en kvantitet senare begär du igen och endast mellanskillnaden skickas. Ändringar och avbokningar efter en förfrågan görs på partnerinstansen.',
+              'På fliken Lager > Hyresprodukter visar varje brist också vad partnern har tillgängligt för bristens datum.',
             ],
           },
           {

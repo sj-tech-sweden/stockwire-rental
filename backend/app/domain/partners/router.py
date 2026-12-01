@@ -2,8 +2,10 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, update
+from datetime import date
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -11,12 +13,18 @@ from app.db.session import get_db
 from app.domain.auth.deps import require_admin
 from app.domain.auth.models import APIKey
 from app.domain.auth.security import hash_api_key, hash_api_key_lookup
+from app.domain.cases.settings import get_date_buffers
 from app.domain.customers.models import Company
-from app.domain.inventory.models import Product
+from app.domain.inventory.availability import calculate_product_availability
+from app.domain.inventory.models import Device, Product
 from app.domain.partners.matching import compute_mapping_suggestions
 from app.domain.partners.models import PartnerInvite
 from app.domain.partners.schemas import (
+    AvailabilityItem,
+    AvailabilityRequest,
     CatalogProduct,
+    CatalogSyncStart,
+    CatalogSyncStatus,
     ConnectRequest,
     ConnectResponse,
     InviteCreate,
@@ -24,6 +32,7 @@ from app.domain.partners.schemas import (
     LinkHealthRead,
     MappingSuggestionsRead,
     PairRequest,
+    PartnerAvailabilityRead,
     PairResponse,
 )
 from app.domain.partners.service import (
@@ -39,6 +48,14 @@ from app.domain.partners.service import (
     upsert_partner_instance,
     url_host,
     validate_partner_url,
+)
+from app.domain.partners.sync import (
+    CATALOG_SYNC_LOCK,
+    CATALOG_SYNC_RUNNING,
+    _now,
+    remote_sku_of,
+    run_catalog_sync_in_background,
+    set_instance_fields,
 )
 from app.domain.realtime.events import emit_realtime_event
 
@@ -218,6 +235,18 @@ def catalog(
     limit: int = Query(20000, ge=1, le=50000),
 ) -> list[CatalogProduct]:
     products = db.scalars(select(Product).order_by(Product.id).offset(skip).limit(limit)).all()
+    quantities = {
+        product_id: int(count)
+        for product_id, count in db.execute(
+            select(Device.product_id, func.count())
+            .where(
+                Device.product_id.in_([product.id for product in products]),
+                Device.status.in_(["available", "reserved", "in_use"]),
+                (Device.condition.is_(None)) | (Device.condition != "damaged"),
+            )
+            .group_by(Device.product_id)
+        )
+    }
     return [
         CatalogProduct(
             sku=product.sku,
@@ -226,6 +255,8 @@ def catalog(
             brand=product.brand,
             manufacturer=product.manufacturer,
             barcode=product.barcode,
+            daily_rate=float(product.daily_rate or 0),
+            total_quantity=quantities.get(product.id, 0),
         )
         for product in products
     ]
@@ -275,6 +306,149 @@ def check_link(instance_id: str, db: Session = Depends(get_db)) -> LinkHealthRea
         checked_at=refreshed.get("link_checked_at"),
         last_ok_at=refreshed.get("link_last_ok_at"),
     )
+
+
+@partner_router.post("/availability", response_model=list[AvailabilityItem])
+def availability(payload: AvailabilityRequest, db: Session = Depends(get_db)) -> list[AvailabilityItem]:
+    """Quantities of our own products free for a date range (buffers applied); unknown SKUs are omitted."""
+    if payload.start_date > payload.end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+    wanted = {sku.strip().casefold() for sku in payload.skus if sku.strip()}
+    products = [
+        product
+        for product in db.scalars(select(Product).where(func.lower(Product.sku).in_(wanted))).all()
+    ]
+    if not products:
+        return []
+    rows = calculate_product_availability(
+        db,
+        [product.id for product in products],
+        payload.start_date,
+        payload.end_date,
+        buffers=get_date_buffers(db),
+    )
+    by_id = {int(row["product_id"]): row for row in rows}
+    return [
+        AvailabilityItem(
+            sku=product.sku,
+            available_quantity=int(by_id[product.id]["available_quantity"]),
+            total_quantity=int(by_id[product.id]["total_quantity"]),
+        )
+        for product in products
+        if product.id in by_id
+    ]
+
+
+@links_router.post("/{instance_id}/sync-catalog", response_model=CatalogSyncStart)
+def start_catalog_sync(
+    instance_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+) -> CatalogSyncStart:
+    instance = _find_instance(db, instance_id)
+    if not str(instance.get("api_url") or "").strip() or not str(instance.get("api_key") or "").strip():
+        raise HTTPException(status_code=422, detail="Partner needs an API URL and API key")
+    with CATALOG_SYNC_LOCK:
+        if instance_id in CATALOG_SYNC_RUNNING:
+            return CatalogSyncStart(started=False, message="Sync already running for this partner")
+        CATALOG_SYNC_RUNNING.add(instance_id)
+    set_instance_fields(
+        db,
+        instance_id,
+        {
+            "catalog_sync_running": True,
+            "catalog_sync_started_at": _now(),
+            "catalog_sync_finished_at": None,
+            "catalog_sync_message": "Sync started",
+        },
+    )
+    emit_realtime_event("settings.updated", {"entity": "partner", "action": "sync", "id": instance_id})
+    background_tasks.add_task(run_catalog_sync_in_background, instance_id)
+    return CatalogSyncStart(started=True, message="Sync started")
+
+
+@links_router.get("/{instance_id}/sync-catalog", response_model=CatalogSyncStatus)
+def catalog_sync_status(instance_id: str, db: Session = Depends(get_db)) -> CatalogSyncStatus:
+    instance = _find_instance(db, instance_id)
+    return CatalogSyncStatus(
+        running=bool(instance.get("catalog_sync_running")),
+        started_at=instance.get("catalog_sync_started_at"),
+        finished_at=instance.get("catalog_sync_finished_at"),
+        imported=int(instance.get("catalog_last_imported") or 0),
+        updated=int(instance.get("catalog_last_updated") or 0),
+        skipped=int(instance.get("catalog_last_skipped") or 0),
+        total=int(instance.get("catalog_last_total") or 0),
+        message=instance.get("catalog_sync_message"),
+    )
+
+
+def _remote_sku_for(instance: dict, product: Product) -> str | None:
+    instance_id = str(instance.get("id"))
+    synced = remote_sku_of(product, instance_id)
+    if synced:
+        return synced
+    for mapping in instance.get("product_mappings", []):
+        if isinstance(mapping, dict) and str(mapping.get("local_product_id")) == str(product.id):
+            return str(mapping.get("remote_product_sku") or "").strip() or None
+    return None
+
+
+@links_router.get("/{instance_id}/availability", response_model=list[PartnerAvailabilityRead])
+def partner_availability(
+    instance_id: str,
+    start_date: date,
+    end_date: date,
+    product_ids: list[str] = Query(..., description="Product IDs, comma-separated or repeated"),
+    db: Session = Depends(get_db),
+) -> list[PartnerAvailabilityRead]:
+    """What the partner has free for these dates, for our products that are synced from or mapped to it."""
+    instance = _find_instance(db, instance_id)
+    api_url = str(instance.get("api_url") or "").strip()
+    api_key = str(instance.get("api_key") or "").strip()
+    if not api_url or not api_key:
+        raise HTTPException(status_code=422, detail="Partner needs an API URL and API key")
+    try:
+        ids = sorted({int(part) for raw in product_ids for part in raw.split(",") if part.strip()})
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="product_ids must be integers") from exc
+    if not ids or len(ids) > 200:
+        raise HTTPException(status_code=422, detail="Between 1 and 200 product ids are required")
+    if start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+
+    sku_to_product: dict[str, Product] = {}
+    for product in db.scalars(select(Product).where(Product.id.in_(ids))).all():
+        sku = _remote_sku_for(instance, product)
+        if sku:
+            sku_to_product[sku.casefold()] = product
+    if not sku_to_product:
+        return []
+    remote = partner_json_request(
+        "POST",
+        f"{partner_api_base(validate_partner_url(api_url))}/partner/availability",
+        api_key,
+        {
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "skus": [product_sku for product_sku in {_remote_sku_for(instance, p) for p in sku_to_product.values()} if product_sku],
+        },
+    )
+    if not isinstance(remote, list):
+        raise HTTPException(status_code=502, detail="Partner returned an invalid availability response")
+    result = []
+    for row in remote:
+        if not isinstance(row, dict):
+            continue
+        product = sku_to_product.get(str(row.get("sku") or "").casefold())
+        if product is None:
+            continue
+        result.append(
+            PartnerAvailabilityRead(
+                product_id=product.id,
+                remote_product_sku=str(row["sku"]),
+                available_quantity=max(int(row.get("available_quantity") or 0), 0),
+                total_quantity=max(int(row.get("total_quantity") or 0), 0),
+            )
+        )
+    return result
 
 
 @links_router.get("/{instance_id}/mapping-suggestions", response_model=MappingSuggestionsRead)
