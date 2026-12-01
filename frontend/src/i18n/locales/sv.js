@@ -150,13 +150,13 @@ export default {
     addRule: 'Lägg till regel',
     overBy: 'Över med',
     reasonGrouping: 'Täcker {covered} av {needed} behövda {product} från {caseUnits} i {caseName}',
-    reasonExcess: '{count} extra enheter bärs med som återvinningsbart överskott',
-    reclaimableTitle: 'Återvinningsbart överskott',
+    reasonExcess: '{count} extra enheter bärs med som återanvändbart överskott',
+    reclaimableTitle: 'Återanvändbart överskott',
     reclaimableHelp: 'Extra enheter som bärs med i prepackade lådor kan återanvändas för överlappande jobb. Detta blockerar aldrig en bokning.',
-    noReclaimable: 'Inget återvinningsbart överskott för detta jobb.',
+    noReclaimable: 'Inget återanvändbart överskott för detta jobb.',
     carried: 'Buret',
     shortfall: 'Brist',
-    reclaimable: 'Återvinningsbart',
+    reclaimable: 'Återanvändbart',
     saved: 'Lådeinställningar sparade',
   },
   home: {
@@ -4290,14 +4290,14 @@ export default {
       },
       caseSuggestions: {
         title: 'Lådeförslag',
-        summary: 'Icke-blockerande förslag om prepackade lådor och återvinningsbart överskott för jobb.',
+        summary: 'Icke-blockerande förslag om prepackade lådor och återanvändbart överskott för jobb.',
         group: 'operations',
         sections: [
           {
             heading: 'Behövd kvantitet debiteras',
             body: [
               'Ett lådeförslag ändrar aldrig den behövda eller debiterade kvantiteten på en jobbrad. Det visar bara vilken prepackad låda som täcker behovet.',
-              'Om en låda innehåller fler enheter än jobbet behöver visas överskottet som återvinningsbart för överlappande jobb.',
+              'Om en låda innehåller fler enheter än jobbet behöver visas överskottet som återanvändbart för överlappande jobb.',
             ],
           },
           {
@@ -4310,7 +4310,7 @@ export default {
           {
             heading: 'Buffertar och bekräftelse',
             body: [
-              'Inställningar → Lådeförslag ställer in datumbufferten före och efter jobbet som används för överlapp och återvinning; överskott blockerar aldrig en bokning.',
+              'Inställningar → Lådeförslag ställer in datumbufferten före och efter jobbet som används för överlapp och återanvändning; överskott blockerar aldrig en bokning.',
               'Förslag förblir rekommendationer tills packningen, där lådan bekräftas via den vanliga enhets- eller skanningsflödet.',
             ],
           },
