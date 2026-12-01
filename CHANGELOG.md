@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.35.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.34.0...0.35.0) (2026-12-01)
+
+
+### Features
+
+* **autosave:** auto-save with undo/redo and persisted edit history ([#879](https://github.com/sj-tech-sweden/stockwire-rental/issues/879)) ([995067a](https://github.com/sj-tech-sweden/stockwire-rental/commit/995067ab3c66e987d304506802a8e4a9febba626))
+* **cases:** add prepacked case suggestions and reclaimable excess ([#887](https://github.com/sj-tech-sweden/stockwire-rental/issues/887)) ([c994636](https://github.com/sj-tech-sweden/stockwire-rental/commit/c9946360f81e3a3745d89c8346f2aa15afe69e25))
+* **deps:** update dependency @vitejs/plugin-vue to v6.1.0 ([#888](https://github.com/sj-tech-sweden/stockwire-rental/issues/888)) ([68b10ae](https://github.com/sj-tech-sweden/stockwire-rental/commit/68b10aed6f4ba7e6b67a21c63e875735e07b170e))
+* **deps:** update dependency openai to &gt;=3.61.0,&lt;3.62.0 ([#883](https://github.com/sj-tech-sweden/stockwire-rental/issues/883)) ([7d84193](https://github.com/sj-tech-sweden/stockwire-rental/commit/7d84193d9ff8a5ecacda47102a91aef8a19751ab))
+* **deps:** update dependency vue-router to v5.6.0 ([#884](https://github.com/sj-tech-sweden/stockwire-rental/issues/884)) ([461a4c0](https://github.com/sj-tech-sweden/stockwire-rental/commit/461a4c0664b5a7405c08a611bd4eb8488d2463cd))
+* **infra:** add reusable Postgres major-version upgrade tooling ([#882](https://github.com/sj-tech-sweden/stockwire-rental/issues/882)) ([268f5a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/268f5a0ab95893e8bb49939cd2579c527a60ca8e))
+* **inventory:** add structured video specs for stagewire ([#881](https://github.com/sj-tech-sweden/stockwire-rental/issues/881)) ([22e0a96](https://github.com/sj-tech-sweden/stockwire-rental/commit/22e0a962fe72aff3bd82b20d289f0e2a28e9cb59))
+* **partners:** add invite-code pairing and product matching between instances ([b13d8b8](https://github.com/sj-tech-sweden/stockwire-rental/commit/b13d8b8a68eb73fd82709d16fc0532ffbe1c6cce))
+* **partners:** add invite-code pairing and product matching between instances ([288a70d](https://github.com/sj-tech-sweden/stockwire-rental/commit/288a70d67919aaa48d48793497fcc6664490108f))
+* **partners:** add link health status and one-switch subrenting setup ([07c4b69](https://github.com/sj-tech-sweden/stockwire-rental/commit/07c4b692f23c275f6c70e0bfe252fb73aff923aa))
+* **partners:** add periodic rental catalog sync for stockwire partners ([#893](https://github.com/sj-tech-sweden/stockwire-rental/issues/893)) ([58f77cb](https://github.com/sj-tech-sweden/stockwire-rental/commit/58f77cbc407269ac46eb6900480df3a104abd6d7))
+* **partners:** sync partner catalog as rental products and preview partner availability ([4d5b0d8](https://github.com/sj-tech-sweden/stockwire-rental/commit/4d5b0d8c939ed799f05876ac6a9874825584b74d))
+* **partners:** sync partner catalog as rental products and preview partner availability ([5fe41a2](https://github.com/sj-tech-sweden/stockwire-rental/commit/5fe41a2785df751c0d51f6389eea611db4700c3e))
+* **subrentals:** add partner subrental requests and shortage detection ([#889](https://github.com/sj-tech-sweden/stockwire-rental/issues/889)) ([9a1045a](https://github.com/sj-tech-sweden/stockwire-rental/commit/9a1045a3385a1bde288ad4e9dfe3d293578dcac5))
+
+
+### Bug Fixes
+
+* **deps:** update dependency boto3 to v1.44.15 ([#878](https://github.com/sj-tech-sweden/stockwire-rental/issues/878)) ([4b98c6e](https://github.com/sj-tech-sweden/stockwire-rental/commit/4b98c6e53458d8e660f25820a4ad1dc68018acd9))
+* **deps:** update dependency boto3 to v1.44.16 ([#885](https://github.com/sj-tech-sweden/stockwire-rental/issues/885)) ([39b2e47](https://github.com/sj-tech-sweden/stockwire-rental/commit/39b2e47fb864116be0915f0b66fc970a9c569586))
+* **deps:** update dependency boto3 to v1.44.17 ([#895](https://github.com/sj-tech-sweden/stockwire-rental/issues/895)) ([1f4eb4f](https://github.com/sj-tech-sweden/stockwire-rental/commit/1f4eb4f946499cb09280b7124f67b10d2b4a9281))
+* **deps:** update frontend dependencies to v1.65.2 ([#896](https://github.com/sj-tech-sweden/stockwire-rental/issues/896)) ([b434497](https://github.com/sj-tech-sweden/stockwire-rental/commit/b43449724746a68528503755dec4a76223844854))
+
+
+### Miscellaneous
+
+* **deps:** bump the npm_and_yarn group across 2 directories with 1 update ([#886](https://github.com/sj-tech-sweden/stockwire-rental/issues/886)) ([e958e15](https://github.com/sj-tech-sweden/stockwire-rental/commit/e958e154af01b5892bc6ef1235eef39f9fdabee9))
+
 ## [0.34.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.33.0...0.34.0) (2026-11-29)
 
 
