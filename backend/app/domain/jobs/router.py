@@ -223,7 +223,8 @@ def _send_stockwire_subrental(
                 if body:
                     detail = f"{detail}: {body}"
             except OSError:
-                pass
+                # The error body is only extra context; keep the HTTP status detail if it can't be read.
+                detail = f"{detail} (response body unavailable)"
         _record_subrental_failure(db, record, detail)
         raise HTTPException(status_code=502, detail=f"Subrental request failed: {detail}") from exc
     except (URLError, TimeoutError, OSError) as exc:
