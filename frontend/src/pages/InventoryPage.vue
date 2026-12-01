@@ -338,6 +338,18 @@
                   @click="requestSubrental(shortage, partner)"
                 />
               </div>
+              <div class="q-mt-xs">
+                <div
+                  v-for="partner in subrentalPartners(shortage.product_id)"
+                  :key="`avail-${partner.id}`"
+                  class="text-caption"
+                  :class="partnerAvailabilityFor(shortage, partner) != null && partnerAvailabilityFor(shortage, partner) < shortage.shortage_quantity ? 'text-negative' : 'text-grey-7'"
+                >
+                  <template v-if="partnerAvailabilityFor(shortage, partner) != null">
+                    {{ partner.name }}: {{ t('inventory.partnerAvailable', { count: partnerAvailabilityFor(shortage, partner) }) }}
+                  </template>
+                </div>
+              </div>
             </q-card-section>
             <q-card-section v-if="shortage.eventory_suggestions.length" class="q-pt-none">
               <div class="text-caption text-grey-7 q-mb-xs">{{ t('inventory.eventorySuggestions') }}</div>
@@ -1133,6 +1145,7 @@ const rentalShortagesError = ref('')
 const suggestionAddingKey = ref('')
 const subrentalSendingKey = ref('')
 const subrentalRequestKeys = ref({})
+const partnerAvailability = ref({})
 
 const mapHighlightZoneIds = ref([])
 const mapSelectedZoneId = ref(null)
@@ -1941,6 +1954,7 @@ async function fetchRentalShortages() {
     const { data } = await api.get('/api/v1/inventory/rental-shortages')
     if (!Array.isArray(data)) throw new Error(t('inventory.invalidRentalShortageResponse'))
     rentalShortages.value = data
+    void loadPartnerAvailability(data)
   } catch (error) {
     rentalShortagesError.value = error?.response?.data?.detail || error?.message || t('inventory.failedLoadRentalShortages')
   } finally {
@@ -1977,6 +1991,24 @@ async function addEventorySuggestion(shortage, suggestion) {
   } finally {
     suggestionAddingKey.value = ''
   }
+}
+
+function partnerAvailabilityFor(shortage, partner) {
+  return partnerAvailability.value[`${shortage.job_id}:${shortage.product_id}:${partner.id}`] ?? null
+}
+
+// What each partner could supply for the shortage dates. A hint only; the partner validates the request.
+async function loadPartnerAvailability(shortages) {
+  if (!isOnline()) return
+  const next = {}
+  await Promise.allSettled(shortages.flatMap(shortage => subrentalPartners(shortage.product_id).map(async (partner) => {
+    const { data } = await api.get(`/api/v1/partner-links/${encodeURIComponent(partner.id)}/availability`, {
+      params: { start_date: shortage.start_date, end_date: shortage.end_date, product_ids: String(shortage.product_id) },
+    })
+    const row = data.find(item => Number(item.product_id) === Number(shortage.product_id))
+    if (row) next[`${shortage.job_id}:${shortage.product_id}:${partner.id}`] = row.available_quantity
+  })))
+  partnerAvailability.value = next
 }
 
 function subrentalPartners(productId) {

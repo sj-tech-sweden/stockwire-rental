@@ -106,6 +106,18 @@ PRODUCT_DEFAULTS_KEY = "inventory.product_defaults"
 INTEGRATIONS_KEY = "integrations.plugins"
 # Server-maintained partner link health (see app.domain.partners.service).
 LINK_HEALTH_FIELDS = ("link_status", "link_checked_at", "link_last_ok_at", "link_message")
+CATALOG_SYNC_FIELDS = (
+    "catalog_sync_running",
+    "catalog_sync_started_at",
+    "catalog_sync_finished_at",
+    "catalog_sync_message",
+    "catalog_last_sync_at",
+    "catalog_last_imported",
+    "catalog_last_updated",
+    "catalog_last_skipped",
+    "catalog_last_total",
+)
+PARTNER_SERVER_FIELDS = LINK_HEALTH_FIELDS + CATALOG_SYNC_FIELDS
 AUTH_SSO_SETTINGS_KEY = "auth.sso"
 COMPANY_PROFILE_KEY = "company.profile"
 LABEL_TEMPLATES_KEY = "labels.templates"
@@ -484,7 +496,7 @@ def update_integrations(
             "has_api_key": bool(api_key),
             # Managed by partner pairing; never taken from the client.
             "inbound_key_name": persisted_sw.get("inbound_key_name"),
-            **{field: persisted_sw.get(field) for field in LINK_HEALTH_FIELDS},
+            **{field: persisted_sw[field] for field in PARTNER_SERVER_FIELDS if persisted_sw.get(field) is not None},
             "supplier_company_id": sw_instance.supplier_company_id,
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
             "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
@@ -2058,7 +2070,7 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "api_key": str(item.get("api_key") or "").strip() or None,
             "has_api_key": bool(str(item.get("api_key") or "").strip()),
             "inbound_key_name": str(item.get("inbound_key_name") or "").strip() or None,
-            **{field: item.get(field) for field in LINK_HEALTH_FIELDS},
+            **{field: item[field] for field in PARTNER_SERVER_FIELDS if item.get(field) is not None},
             "supplier_company_id": item.get("supplier_company_id"),
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
             "create_subrent_jobs": bool(item.get("create_subrent_jobs")),
@@ -3748,6 +3760,29 @@ def _merge_sync_metadata(current: dict[str, object], previous: dict[str, object]
     return merged
 
 
+def _update_eventory_instance_fields(db: Session, instance_id: str, updates: dict[str, object]) -> None:
+    """Merge ``updates`` into one Eventory instance of the stored integrations.
+
+    Works on the raw stored JSON so every other integration (Stockwire partners,
+    Stagewire, LLM, ...) and any server-managed fields are left untouched.
+    """
+    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
+    try:
+        data = json.loads(setting.value_json or "{}")
+    except (TypeError, ValueError):
+        return
+    instances = data.get("eventory_instances") if isinstance(data, dict) else None
+    if not isinstance(instances, list):
+        return
+    target = str(instance_id or "").strip()
+    for item in instances:
+        if isinstance(item, dict) and str(item.get("id") or "").strip() == target:
+            item.update(updates)
+            setting.value_json = json.dumps(data)
+            db.commit()
+            return
+
+
 def _record_eventory_sync_status(
     db: Session,
     instance_id: str,
@@ -3756,30 +3791,17 @@ def _record_eventory_sync_status(
     skipped: int,
     total: int,
 ) -> None:
-    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
-    parsed = _parse_integrations(setting.value_json)
-    instances = parsed.get("eventory_instances") if isinstance(parsed, dict) else []
-    if not isinstance(instances, list):
-        return
-
-    target = str(instance_id or "").strip()
-    changed = False
-    for item in instances:
-        if not isinstance(item, dict):
-            continue
-        if str(item.get("id") or "").strip() != target:
-            continue
-        item["last_sync_at"] = datetime.utcnow().isoformat() + "Z"
-        item["last_sync_imported"] = max(0, int(imported or 0))
-        item["last_sync_updated"] = max(0, int(updated or 0))
-        item["last_sync_skipped"] = max(0, int(skipped or 0))
-        item["last_sync_total"] = max(0, int(total or 0))
-        changed = True
-        break
-
-    if changed:
-        setting.value_json = json.dumps({"eventory_instances": instances})
-        db.commit()
+    _update_eventory_instance_fields(
+        db,
+        instance_id,
+        {
+            "last_sync_at": datetime.utcnow().isoformat() + "Z",
+            "last_sync_imported": max(0, int(imported or 0)),
+            "last_sync_updated": max(0, int(updated or 0)),
+            "last_sync_skipped": max(0, int(skipped or 0)),
+            "last_sync_total": max(0, int(total or 0)),
+        },
+    )
 
 
 def _set_eventory_sync_runtime_status(
@@ -3787,24 +3809,4 @@ def _set_eventory_sync_runtime_status(
     instance_id: str,
     updates: dict[str, object],
 ) -> None:
-    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
-    parsed = _parse_integrations(setting.value_json)
-    instances = parsed.get("eventory_instances") if isinstance(parsed, dict) else []
-    if not isinstance(instances, list):
-        return
-
-    target = str(instance_id or "").strip()
-    changed = False
-    for item in instances:
-        if not isinstance(item, dict):
-            continue
-        if str(item.get("id") or "").strip() != target:
-            continue
-        for key, value in updates.items():
-            item[key] = value
-        changed = True
-        break
-
-    if changed:
-        setting.value_json = json.dumps({"eventory_instances": instances})
-        db.commit()
+    _update_eventory_instance_fields(db, instance_id, dict(updates))

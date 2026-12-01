@@ -1405,6 +1405,30 @@
                 {{ t('settings.integrations.stockwire.link.lastContact', { when: formatLinkTime(instance.link_last_ok_at) }) }}
               </span>
             </div>
+            <div class="row items-center q-gutter-sm q-mb-sm">
+              <q-btn
+                color="accent"
+                icon="sync"
+                unelevated
+                :label="t('settings.integrations.stockwire.catalogSync.button')"
+                :disable="!instance.has_api_key || !instance.api_url"
+                :loading="!!partnerSyncing[instance.id]"
+                @click="syncPartnerCatalog(instance)"
+              />
+              <span class="text-caption ec-text-muted">
+                <template v-if="partnerSyncing[instance.id]">{{ instance.catalog_sync_message || t('settings.integrations.stockwire.catalogSync.running') }}</template>
+                <template v-else-if="instance.catalog_last_sync_at">
+                  {{ t('settings.integrations.stockwire.catalogSync.last', {
+                    when: formatLinkTime(instance.catalog_last_sync_at),
+                    total: instance.catalog_last_total,
+                    imported: instance.catalog_last_imported,
+                    updated: instance.catalog_last_updated,
+                    skipped: instance.catalog_last_skipped,
+                  }) }}
+                </template>
+                <template v-else>{{ instance.catalog_sync_message || t('settings.integrations.stockwire.catalogSync.never') }}</template>
+              </span>
+            </div>
             <div class="q-mb-sm">
               <div class="text-caption ec-text-muted q-mb-xs">{{ t('settings.integrations.stockwire.searchRemoteCustomers') }}</div>
               <div class="row q-col-gutter-sm">
@@ -3152,6 +3176,64 @@ function stockwireMappingProductOptions(instance, currentMapping) {
     }))
 }
 
+const partnerSyncing = ref({})
+const partnerSyncTimers = {}
+
+function stopPartnerSyncPolling(instanceId) {
+  if (partnerSyncTimers[instanceId]) clearInterval(partnerSyncTimers[instanceId])
+  delete partnerSyncTimers[instanceId]
+}
+
+async function pollPartnerSync(instance, notifyWhenDone) {
+  try {
+    const { data } = await api.get(`/api/v1/partner-links/${encodeURIComponent(instance.id)}/sync-catalog`)
+    instance.catalog_sync_message = data.message
+    if (data.running) return
+    stopPartnerSyncPolling(instance.id)
+    partnerSyncing.value = { ...partnerSyncing.value, [instance.id]: false }
+    instance.catalog_last_sync_at = data.finished_at
+    instance.catalog_last_imported = data.imported
+    instance.catalog_last_updated = data.updated
+    instance.catalog_last_skipped = data.skipped
+    instance.catalog_last_total = data.total
+    await inventoryStore.fetchAll()
+    if (notifyWhenDone) {
+      const failed = String(data.message || '').startsWith('Sync failed')
+      $q.notify({
+        type: failed ? 'negative' : 'positive',
+        message: failed ? data.message : t('settings.integrations.stockwire.catalogSync.done', { total: data.total, imported: data.imported }),
+      })
+    }
+  } catch {
+    stopPartnerSyncPolling(instance.id)
+    partnerSyncing.value = { ...partnerSyncing.value, [instance.id]: false }
+  }
+}
+
+function startPartnerSyncPolling(instance, notifyWhenDone = true) {
+  stopPartnerSyncPolling(instance.id)
+  partnerSyncing.value = { ...partnerSyncing.value, [instance.id]: true }
+  partnerSyncTimers[instance.id] = setInterval(() => pollPartnerSync(instance, notifyWhenDone), 2000)
+}
+
+async function syncPartnerCatalog(instance) {
+  if (!isOnline()) {
+    $q.notify({ type: 'warning', message: t('settings.integrations.stockwire.catalogSync.requiresConnection') })
+    return
+  }
+  try {
+    const { data } = await api.post(`/api/v1/partner-links/${encodeURIComponent(instance.id)}/sync-catalog`)
+    $q.notify({ type: 'info', message: data.started ? t('settings.integrations.stockwire.catalogSync.started') : data.message })
+    startPartnerSyncPolling(instance)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.integrations.stockwire.catalogSync.failed') })
+  }
+}
+
+onBeforeUnmount(() => {
+  Object.keys(partnerSyncTimers).forEach(stopPartnerSyncPolling)
+})
+
 const partnerPairingOpen = ref(false)
 const partnerPairingMode = ref('invite')
 const partnerMappingOpen = ref(false)
@@ -4633,6 +4715,9 @@ onMounted(async () => {
     }
     loadTwentyConfig()
     void checkAllPartnerLinks()
+    for (const instance of integrationsDraft.value.stockwire_instances || []) {
+      if (instance.catalog_sync_running) startPartnerSyncPolling(instance, false)
+    }
     loadTwentySyncStatus()
     applyAuthSsoDraft(settingsStore.authSsoSettings)
     applySmtpDraft(settingsStore.smtpSettings)

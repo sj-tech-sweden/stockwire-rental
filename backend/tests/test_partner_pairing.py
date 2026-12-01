@@ -253,3 +253,30 @@ def test_link_health_survives_settings_save(client, db_session):
     assert stored["link_status"] == "connected"
     assert stored["inbound_key_name"] == "partner:x"
     assert stored["api_key"] == "k" * 30
+
+
+def test_eventory_sync_status_updates_keep_other_integrations(db_session):
+    from app.domain.settings import router as settings_router
+
+    db_session.query(AppSetting).filter_by(key="integrations.plugins").delete()
+    db_session.commit()
+    db_session.add(
+        AppSetting(
+            key="integrations.plugins",
+            value_json=json.dumps(
+                {
+                    "eventory_instances": [{"id": "e1", "name": "E", "enabled": True}],
+                    "stockwire_instances": [
+                        {"id": "p1", "name": "P", "enabled": True, "api_key": "k", "inbound_key_name": "x"}
+                    ],
+                }
+            ),
+        )
+    )
+    db_session.commit()
+    settings_router._record_eventory_sync_status(db_session, "e1", 1, 2, 3, 4)
+    settings_router._set_eventory_sync_runtime_status(db_session, "e1", {"sync_running": True})
+    data = json.loads(db_session.query(AppSetting).filter_by(key="integrations.plugins").one().value_json)
+    assert data["stockwire_instances"][0]["inbound_key_name"] == "x"
+    assert data["eventory_instances"][0]["last_sync_imported"] == 1
+    assert data["eventory_instances"][0]["sync_running"] is True

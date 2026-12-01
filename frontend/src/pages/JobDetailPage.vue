@@ -560,6 +560,50 @@
               </div>
             </div>
           </div>
+          <div v-if="partnerRentalGroups.length" class="q-mt-sm">
+            <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.partnerRentals.title') }}</div>
+            <div v-for="group in partnerRentalGroups" :key="group.instance.id" class="q-mb-sm">
+              <div class="row items-center q-gutter-sm q-mb-xs">
+                <q-badge color="teal" :label="group.instance.name" />
+                <q-badge
+                  v-if="!group.outstandingTotal"
+                  color="positive"
+                  :label="t('jobs.partnerRentals.requested')"
+                />
+                <q-badge
+                  v-else
+                  color="grey"
+                  :label="t('jobs.partnerRentals.toRequest', { count: group.outstandingTotal })"
+                />
+                <q-btn
+                  v-if="authStore.canEdit && group.outstandingTotal"
+                  color="primary"
+                  icon="cloud_upload"
+                  :label="isPhone ? undefined : t('jobs.partnerRentals.request', { partner: group.instance.name })"
+                  :loading="!!partnerRequestLoading[group.instance.id]"
+                  unelevated
+                  dense
+                  no-caps
+                  size="sm"
+                  @click="requestPartnerRentals(group)"
+                />
+              </div>
+              <div v-for="line in group.lines" :key="line.product_id" class="text-caption text-grey-7">
+                {{ productNameForId(line.product_id) }}: {{ line.required }}
+                <template v-if="line.outstanding">
+                  · {{ t('jobs.partnerRentals.toRequest', { count: line.outstanding }) }}
+                  <template v-if="line.available != null">
+                    · <span :class="line.available < line.outstanding ? 'text-negative' : ''">
+                      {{ t('jobs.partnerRentals.partnerAvailable', { count: line.available }) }}
+                    </span>
+                  </template>
+                </template>
+              </div>
+              <div v-for="failed in group.failed" :key="failed.request_key" class="text-caption text-negative">
+                {{ failed.error_message }}
+              </div>
+            </div>
+          </div>
         </q-card-section>
         <q-card-section class="q-pt-none" v-else>
           <div class="text-caption text-grey-7">{{ t('jobs.noRequirements') }}</div>
@@ -919,6 +963,99 @@ const productionPlannerUrl = computed(() => {
   const projectId = currentJob.value?.productionplanner_project_id
   return projectId ? jobsStore.getProductionPlannerUrl(projectId) : null
 })
+
+const partnerSubrentals = ref([])
+const partnerAvailability = ref({})
+const partnerRequestLoading = ref({})
+
+// Rental products synced from a Stockwire partner, grouped per partner, with what is still to request.
+const partnerRentalGroups = computed(() => {
+  const instances = (settingsStore.integrations?.stockwire_instances || []).filter(
+    instance => instance.enabled && instance.create_subrent_jobs && instance.has_api_key,
+  )
+  return instances.map((instance) => {
+    const prefix = `${instance.id}:`
+    const required = new Map()
+    for (const row of rentalRequirementRows.value) {
+      const product = inventoryStore.products.find(p => p.id === row.product_id)
+      if (product?.external_source === 'stockwire' && String(product.external_reference || '').startsWith(prefix)) {
+        required.set(row.product_id, (required.get(row.product_id) || 0) + Number(row.quantity_required || 0))
+      }
+    }
+    const requests = partnerSubrentals.value.filter(r => r.direction === 'outbound' && r.instance_id === instance.id)
+    const requested = new Map()
+    for (const request of requests.filter(r => r.status === 'accepted' || r.status === 'pending')) {
+      for (const item of request.items) requested.set(item.product_id, (requested.get(item.product_id) || 0) + item.quantity)
+    }
+    const lines = [...required].map(([product_id, qty]) => ({
+      product_id,
+      required: qty,
+      outstanding: Math.max(qty - (requested.get(product_id) || 0), 0),
+      available: partnerAvailability.value[`${instance.id}:${product_id}`] ?? null,
+    }))
+    return {
+      instance,
+      lines,
+      outstandingTotal: lines.reduce((sum, line) => sum + line.outstanding, 0),
+      failed: requests.filter(r => r.status === 'failed' && r.error_message).slice(-1),
+    }
+  }).filter(group => group.lines.length)
+})
+
+async function loadPartnerRentals() {
+  const jobId = currentJob.value?.id
+  if (!jobId || !isOnline()) return
+  try {
+    const { data } = await api.get(`/api/v1/jobs/${jobId}/partner-subrentals`)
+    partnerSubrentals.value = data
+  } catch {
+    return
+  }
+  if (!form.value.start_date || !form.value.end_date) return
+  for (const group of partnerRentalGroups.value) {
+    const ids = group.lines.filter(line => line.outstanding).map(line => line.product_id)
+    if (!ids.length) continue
+    try {
+      const { data } = await api.get(`/api/v1/partner-links/${encodeURIComponent(group.instance.id)}/availability`, {
+        params: { start_date: form.value.start_date, end_date: form.value.end_date, product_ids: ids.join(',') },
+      })
+      const next = { ...partnerAvailability.value }
+      for (const row of data) next[`${group.instance.id}:${row.product_id}`] = row.available_quantity
+      partnerAvailability.value = next
+    } catch {
+      // Availability is a hint; the partner still validates the request itself.
+    }
+  }
+}
+
+async function requestPartnerRentals(group) {
+  if (!currentJob.value?.id) return
+  if (!isOnline()) {
+    $q.notify({ type: 'warning', message: t('jobs.partnerRentals.needsConnection') })
+    return
+  }
+  if (!form.value.start_date || !form.value.end_date) {
+    $q.notify({ type: 'warning', message: t('jobs.eventoryDatesRequiredMessage') })
+    return
+  }
+  const id = group.instance.id
+  partnerRequestLoading.value = { ...partnerRequestLoading.value, [id]: true }
+  try {
+    await api.post(`/api/v1/jobs/${currentJob.value.id}/create-stockwire-subrentals`, { instance_id: id })
+    $q.notify({ type: 'positive', message: t('jobs.partnerRentals.requestSuccess', { partner: group.instance.name }) })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('jobs.partnerRentals.requestFailed') })
+  } finally {
+    partnerRequestLoading.value = { ...partnerRequestLoading.value, [id]: false }
+    await loadPartnerRentals()
+  }
+}
+
+watch(
+  () => [currentJob.value?.id, rentalRequirementRows.value, form.value.start_date, form.value.end_date, jobsStore.jobs],
+  () => { void loadPartnerRentals() },
+  { deep: false },
+)
 
 const eventoryInstances = computed(() => settingsStore.integrations?.eventory_instances || [])
 const eventorySyncInstances = computed(() => {

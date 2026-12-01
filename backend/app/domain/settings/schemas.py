@@ -428,6 +428,16 @@ class StockwireInstanceConfig(BaseModel):
     link_checked_at: str | None = None
     link_last_ok_at: str | None = None
     link_message: str | None = None
+    # Rental catalog sync state (see app.domain.partners.sync); server-maintained.
+    catalog_sync_running: bool = False
+    catalog_sync_started_at: str | None = None
+    catalog_sync_finished_at: str | None = None
+    catalog_sync_message: str | None = None
+    catalog_last_sync_at: str | None = None
+    catalog_last_imported: int = 0
+    catalog_last_updated: int = 0
+    catalog_last_skipped: int = 0
+    catalog_last_total: int = 0
     supplier_company_id: int | None = None
     remote_customer_id: str | None = None
     create_subrent_jobs: bool = False
