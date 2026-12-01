@@ -1626,7 +1626,6 @@ export default {
     volumeM3: '{value} m³',
     addedRequirements: 'Tillagda produkter',
     noRequirements: 'Inga produktkrav ännu.',
-    saveChanges: 'Spara ändringar',
     addProductRequirements: 'Lägg till produktkrav',
     manageRequirements: 'Hantera krav',
     pickList: 'Plocklista',

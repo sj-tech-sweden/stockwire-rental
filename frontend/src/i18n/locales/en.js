@@ -1630,7 +1630,6 @@ export default {
     volumeM3: '{value} m³',
     addedRequirements: 'Added products',
     noRequirements: 'No product requirements yet.',
-    saveChanges: 'Save changes',
     addProductRequirements: 'Add product requirements',
     manageRequirements: 'Manage requirements',
     pickList: 'Pick list',
