@@ -1087,8 +1087,20 @@ export const useSettingsStore = defineStore('settings', () => {
         enabled: Boolean(instance.enabled),
         api_url: String(instance.api_url || '').trim() || null,
         api_key: String(instance.api_key || '').trim() || null,
+        subrental_api_key: String(instance.subrental_api_key || '').trim() || null,
+        has_subrental_api_key: Boolean(instance.has_subrental_api_key || instance.subrental_api_key),
         supplier_company_id: instance.supplier_company_id != null ? Number(instance.supplier_company_id) : null,
         remote_customer_id: String(instance.remote_customer_id || '').trim() || null,
+        create_subrent_jobs: Boolean(instance.create_subrent_jobs),
+        accept_subrent_jobs: Boolean(instance.accept_subrent_jobs),
+        product_mappings: Array.isArray(instance.product_mappings)
+          ? instance.product_mappings
+            .filter(mapping => mapping && Number(mapping.local_product_id) > 0 && String(mapping.remote_product_sku || '').trim())
+            .map(mapping => ({
+              local_product_id: Number(mapping.local_product_id),
+              remote_product_sku: String(mapping.remote_product_sku).trim(),
+            }))
+          : [],
       }))
 
     return {
@@ -1113,7 +1125,10 @@ export const useSettingsStore = defineStore('settings', () => {
       eventory_instances: (value.eventory_instances || []).map(instance => ({ ...instance })),
       productionplanner: value.productionplanner ? { ...value.productionplanner } : { ...DEFAULT_INTEGRATIONS.productionplanner },
       llm: value.llm ? { ...value.llm } : { base_url: 'http://localhost:11434/v1', api_key: 'ollama', model: 'qwen2.5-coder' },
-      stockwire_instances: (value.stockwire_instances || []).map(instance => ({ ...instance })),
+      stockwire_instances: (value.stockwire_instances || []).map(instance => ({
+        ...instance,
+        product_mappings: (instance.product_mappings || []).map(mapping => ({ ...mapping })),
+      })),
     }
   }
 

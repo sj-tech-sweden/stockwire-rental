@@ -75,10 +75,12 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
+import { bufferedWindow } from '../utils/date-buffers'
 
 const props = defineProps({
   modelValue: Boolean,
   product: { type: Object, default: null },
+  dateBuffers: { type: Object, default: () => ({ pre_days: 1, post_days: 1 }) },
 })
 
 const emit = defineEmits([
@@ -133,7 +135,8 @@ function eventoryPacklistsForDate(product, dateYmd) {
     const start = normalizeYmd(packlist?.start_date)
     const end = normalizeYmd(packlist?.end_date)
     if (!start || !end) return false
-    return !(dateYmd < start || dateYmd > end)
+    const window = bufferedWindow(start, end, props.dateBuffers)
+    return !!window.start && !!window.end && !(dateYmd < window.start || dateYmd > window.end)
   })
 }
 
@@ -178,7 +181,8 @@ const calendarRows = computed(() => {
       const start = normalizeYmd(job.start_date)
       const end = normalizeYmd(job.end_date)
       if (!start || !end) continue
-      if (dateYmd < start || dateYmd > end) continue
+      const window = bufferedWindow(start, end, props.dateBuffers)
+      if (!window.start || !window.end || dateYmd < window.start || dateYmd > window.end) continue
       reserved += Math.max(Number(req.quantity_required || 0), Number(req.quantity_picked || 0))
     }
 

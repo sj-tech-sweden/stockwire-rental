@@ -223,3 +223,75 @@ def test_configurable_buffers_change_overlap_detection(client, db_session):
         buffers=get_date_buffers(db_session),
     )
     assert with_buffers[0]["max_reserved_quantity"] == 8
+
+
+def test_rental_shortages_exclude_target_job_and_apply_shared_buffers(client, db_session):
+    led = _product(db_session, "SHORT-1", "Profile light")
+    _devices(db_session, led, 4, "SHORT")
+    target = _job(db_session, "SHORT-TARGET", date(2026, 9, 10), date(2026, 9, 10))
+    nearby = _job(db_session, "SHORT-NEARBY", date(2026, 9, 8), date(2026, 9, 8))
+    _requirement(db_session, target, led, 3)
+    _requirement(db_session, nearby, led, 2)
+
+    saved = client.put(
+        "/api/v1/cases/settings",
+        json={"dateBuffers": {"pre_days": 0, "post_days": 2}, "rules": []},
+    )
+    assert saved.status_code == 200, saved.text
+
+    response = client.get("/api/v1/inventory/rental-shortages")
+    assert response.status_code == 200, response.text
+    target_shortage = next(row for row in response.json() if row["job_id"] == target.id)
+    assert target_shortage["required_quantity"] == 3
+    assert target_shortage["available_quantity"] == 2
+    assert target_shortage["shortage_quantity"] == 1
+    assert target_shortage["buffered_start_date"] == "2026-09-10"
+    assert target_shortage["buffered_end_date"] == "2026-09-12"
+
+
+def test_rental_shortages_suggest_eventory_items_by_category_and_name(client, db_session):
+    led = _product(db_session, "SHORT-AUDIO", "Wireless microphone", product_type="equipment")
+    led.category = "Audio"
+    _requirement(
+        db_session,
+        _job(db_session, "SHORT-AUDIO-J", date(2026, 9, 10), date(2026, 9, 11)),
+        led,
+        1,
+    )
+    eventory_item = Product(
+        sku="EV-MIC",
+        name="Wireless mic rental",
+        category="Audio",
+        product_type="rental",
+        is_rental_product=True,
+        external_source="eventory",
+        external_reference="instance-a:mic-1",
+        eventory_available_qty=2,
+    )
+    unrelated_item = Product(
+        sku="EV-LIGHT",
+        name="Stage light",
+        category="Lighting",
+        product_type="rental",
+        is_rental_product=True,
+        external_source="eventory",
+        external_reference="instance-a:light-1",
+        eventory_available_qty=5,
+    )
+    db_session.add_all([eventory_item, unrelated_item])
+    db_session.commit()
+
+    response = client.get("/api/v1/inventory/rental-shortages")
+    assert response.status_code == 200, response.text
+    shortage = response.json()[0]
+    assert shortage["eventory_suggestions"] == [
+        {
+            "product_id": eventory_item.id,
+            "sku": "EV-MIC",
+            "name": "Wireless mic rental",
+            "category": "Audio",
+            "available_quantity": 2,
+            "external_reference": "instance-a:mic-1",
+            "match_reason": "same_category",
+        }
+    ]

@@ -5,7 +5,29 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.inventory.models import Device, Product
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import (
+    Job,
+    JobRequirement,
+    PartnerSubrentalItem,
+    PartnerSubrentalRequest,
+)
+
+
+def accepted_subrental_quantity(db: Session, job_id: int, product_id: int) -> int:
+    quantity = db.scalar(
+        select(func.coalesce(func.sum(PartnerSubrentalItem.quantity), 0))
+        .join(
+            PartnerSubrentalRequest,
+            PartnerSubrentalRequest.id == PartnerSubrentalItem.request_id,
+        )
+        .where(
+            PartnerSubrentalRequest.job_id == job_id,
+            PartnerSubrentalRequest.direction == "outbound",
+            PartnerSubrentalRequest.status == "accepted",
+            PartnerSubrentalItem.product_id == product_id,
+        )
+    )
+    return int(quantity or 0)
 
 
 class MissingProductsError(ValueError):
@@ -20,6 +42,7 @@ def calculate_product_availability(
     start_date: date,
     end_date: date,
     buffers: dict[str, int] | None = None,
+    exclude_job_id: int | None = None,
 ) -> list[dict[str, int | date]]:
     """Return each product's minimum available device quantity for an inclusive date range.
 
@@ -52,7 +75,7 @@ def calculate_product_availability(
         )
     }
 
-    reservations = db.execute(
+    reservation_query = (
         select(
             JobRequirement.product_id,
             Job.start_date,
@@ -68,7 +91,10 @@ def calculate_product_availability(
             Job.start_date <= end_date + timedelta(days=pre_days),
             Job.end_date >= start_date - timedelta(days=post_days),
         )
-    ).all()
+    )
+    if exclude_job_id is not None:
+        reservation_query = reservation_query.where(Job.id != exclude_job_id)
+    reservations = db.execute(reservation_query).all()
 
     reservation_changes: dict[int, dict[date, int]] = defaultdict(lambda: defaultdict(int))
     for product_id, job_start, job_end, quantity_required in reservations:

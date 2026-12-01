@@ -37,7 +37,12 @@ from app.domain.inventory.models import (
     ProductSupplier,
     Zone,
 )
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import (
+    Job,
+    JobRequirement,
+    PartnerSubrentalItem,
+    PartnerSubrentalRequest,
+)
 from app.domain.notifications.models import NotificationLog, NotificationPreference, NotificationTemplate, UserNotificationPreference
 from app.domain.purchasing.models import (
     PurchaseDraft,
@@ -73,6 +78,8 @@ __all__ = [
     "CustomFieldValue",
     "Job",
     "JobRequirement",
+    "PartnerSubrentalRequest",
+    "PartnerSubrentalItem",
     "NotificationTemplate",
     "NotificationPreference",
     "UserNotificationPreference",

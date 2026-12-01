@@ -635,6 +635,7 @@
       :products="inventoryStore.products"
       :start-date="form.start_date"
       :end-date="form.end_date"
+      :date-buffers="caseSuggestionsStore.settings.dateBuffers"
       :job-id="currentJob?.id || null"
       @saved="onRequirementsSaved"
     />
@@ -644,6 +645,7 @@
       :products="inventoryStore.products"
       :start-date="form.start_date"
       :end-date="form.end_date"
+      :date-buffers="caseSuggestionsStore.settings.dateBuffers"
       :job-id="currentJob?.id || null"
       @saved="onRequirementsSaved"
     />

@@ -241,6 +241,33 @@ class ProductAvailabilityRead(ProductRead):
     available_quantity: int
 
 
+class EventoryRentalSuggestion(BaseModel):
+    product_id: int
+    sku: str
+    name: str
+    category: str
+    available_quantity: int
+    external_reference: str | None = None
+    match_reason: str
+
+
+class RentalShortageRead(BaseModel):
+    job_id: int
+    job_code: str
+    product_id: int
+    sku: str
+    name: str
+    category: str
+    required_quantity: int
+    available_quantity: int
+    shortage_quantity: int
+    start_date: date
+    end_date: date
+    buffered_start_date: date
+    buffered_end_date: date
+    eventory_suggestions: list[EventoryRentalSuggestion] = Field(default_factory=list)
+
+
 class DeviceBase(BaseModel):
     product_id: int
     asset_tag: str | None = None

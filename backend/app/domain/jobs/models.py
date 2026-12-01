@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -79,3 +79,44 @@ class JobRequirement(Base):
     job: Mapped[Job] = relationship(back_populates="requirements")
     product: Mapped["Product"] = relationship(back_populates="requirements", overlaps="requirements")
     vendor_product: Mapped["VendorProduct | None"] = relationship("VendorProduct", back_populates="job_requirements")
+
+
+class PartnerSubrentalRequest(Base):
+    __tablename__ = "partner_subrental_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_key: Mapped[str] = mapped_column(String(36), unique=True)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    partner_instance_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    remote_job_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", index=True)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+    items: Mapped[list["PartnerSubrentalItem"]] = relationship(
+        back_populates="request", cascade="all,delete-orphan"
+    )
+    job: Mapped["Job"] = relationship()
+
+
+class PartnerSubrentalItem(Base):
+    __tablename__ = "partner_subrental_items"
+    __table_args__ = (
+        UniqueConstraint("request_id", "product_id", name="uq_partner_subrental_item_product"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("partner_subrental_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    remote_product_sku: Mapped[str] = mapped_column(String(64), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    request: Mapped["PartnerSubrentalRequest"] = relationship(back_populates="items")
+    product: Mapped["Product"] = relationship()

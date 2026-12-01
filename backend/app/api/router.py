@@ -22,7 +22,7 @@ from app.domain.inventory.public_router import stockwire_router
 from app.domain.inventory.vendor_router import plugin_router as vendor_catalog_router
 from app.domain.inventory.vendor_router import router as vendor_products_router
 from app.domain.inventory.vendor_router import sources_router as vendor_sources_router
-from app.domain.jobs.router import router as jobs_router
+from app.domain.jobs.router import partner_subrental_router, router as jobs_router
 from app.domain.notifications.router import router as notifications_router
 from app.domain.purchasing.router import router as purchasing_router
 from app.domain.projects.router import router as projects_router
@@ -50,6 +50,7 @@ api_router.include_router(persons_router)
 api_router.include_router(crew_router)
 api_router.include_router(reports_router)
 api_router.include_router(jobs_router)
+api_router.include_router(partner_subrental_router)
 api_router.include_router(cases_router)
 api_router.include_router(history_router)
 api_router.include_router(notifications_router)

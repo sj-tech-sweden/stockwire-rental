@@ -1303,6 +1303,72 @@
                 />
               </div>
             </div>
+            <div class="row q-col-gutter-sm q-mb-sm">
+              <div class="col-12 col-md-6">
+                <q-input
+                  v-model="instance.subrental_api_key"
+                  :label="t('settings.integrations.stockwire.subrentalApiKey')"
+                  :hint="instance.has_subrental_api_key
+                    ? t('settings.integrations.stockwire.subrentalApiKeyConfigured')
+                    : t('settings.integrations.stockwire.subrentalApiKeyHint')"
+                  outlined
+                  dense
+                  type="password"
+                />
+              </div>
+            </div>
+            <div class="row q-col-gutter-md q-mb-sm">
+              <div class="col-12 col-md-6">
+                <q-toggle v-model="instance.create_subrent_jobs" :label="t('settings.integrations.stockwire.createSubrentJobs')" color="primary" />
+              </div>
+              <div class="col-12 col-md-6">
+                <q-toggle v-model="instance.accept_subrent_jobs" :label="t('settings.integrations.stockwire.acceptSubrentJobs')" color="primary" />
+              </div>
+              <div class="col-12 text-caption ec-text-muted">
+                {{ t('settings.integrations.stockwire.subrentPermissionHint') }}
+              </div>
+            </div>
+            <div class="q-mb-sm">
+              <div class="text-caption ec-text-muted q-mb-xs">{{ t('settings.integrations.stockwire.productMappings') }}</div>
+              <div
+                v-for="(mapping, mappingIndex) in instance.product_mappings"
+                :key="`${instance.id}-mapping-${mappingIndex}`"
+                class="row q-col-gutter-sm items-center q-mb-xs"
+              >
+                <div class="col-12 col-md-5">
+                  <q-select
+                    v-model="mapping.local_product_id"
+                    :options="stockwireMappingProductOptions(instance, mapping)"
+                    :label="t('settings.integrations.stockwire.localProduct')"
+                    outlined
+                    dense
+                    emit-value
+                    map-options
+                    clearable
+                  />
+                </div>
+                <div class="col-10 col-md-5">
+                  <q-input
+                    v-model="mapping.remote_product_sku"
+                    :label="t('settings.integrations.stockwire.remoteRentalSku')"
+                    outlined
+                    dense
+                  />
+                </div>
+                <div class="col-2 col-md-2">
+                  <q-btn flat dense round icon="delete" color="negative" @click="removeStockwireProductMapping(instance, mappingIndex)" />
+                </div>
+              </div>
+              <q-btn
+                flat
+                dense
+                no-caps
+                icon="add"
+                color="secondary"
+                :label="t('settings.integrations.stockwire.addProductMapping')"
+                @click="addStockwireProductMapping(instance)"
+              />
+            </div>
             <div class="row items-center q-gutter-sm q-mb-sm">
               <q-btn
                 color="secondary"
@@ -1372,7 +1438,14 @@
           </div>
 
           <div v-if="integrationsDraft.stockwire_instances.length" class="row justify-end q-mt-sm">
-            <q-btn color="positive" :label="t('settings.integrations.stockwire.save')" unelevated :loading="integrationsSaving" @click="saveStockwireInstances" />
+            <q-btn
+              color="positive"
+              :label="t('settings.integrations.stockwire.save')"
+              unelevated
+              :loading="integrationsSaving"
+              :disable="hasIncompleteStockwireMappings"
+              @click="saveStockwireInstances"
+            />
           </div>
         </q-card>
       </q-tab-panel>
@@ -2043,6 +2116,14 @@ const inventoryStore = useInventoryStore()
 const jobsStore = useJobsStore()
 const settingsStore = useSettingsStore()
 const companiesStore = useCompaniesStore()
+const hasIncompleteStockwireMappings = computed(() => (
+  (integrationsDraft.value.stockwire_instances || []).some(instance => (
+    (instance.product_mappings || []).some(mapping => (
+      !Number(mapping.local_product_id)
+      || !String(mapping.remote_product_sku || '').trim()
+    ))
+  ))
+))
 
 const locationTypeInput = ref('')
 const locationTypeDraft = ref([...DEFAULT_LOCATION_TYPES])
@@ -3007,8 +3088,13 @@ function addStockwireInstance() {
       enabled: false,
       api_url: null,
       api_key: null,
+      subrental_api_key: null,
+      has_subrental_api_key: false,
       supplier_company_id: null,
       remote_customer_id: null,
+      create_subrent_jobs: false,
+      accept_subrent_jobs: false,
+      product_mappings: [],
     },
   ]
 }
@@ -3019,7 +3105,35 @@ function removeStockwireInstance(index) {
   integrationsDraft.value.stockwire_instances = current
 }
 
+function stockwireMappingProductOptions(instance, currentMapping) {
+  const mappedProductIds = new Set(
+    (instance.product_mappings || [])
+      .filter(mapping => mapping !== currentMapping)
+      .map(mapping => Number(mapping.local_product_id))
+      .filter(Boolean),
+  )
+  return inventoryStore.products
+    .filter(product => !mappedProductIds.has(Number(product.id)))
+    .map(product => ({
+      label: `${product.sku} - ${product.name}`,
+      value: product.id,
+    }))
+}
+
+function addStockwireProductMapping(instance) {
+  if (!Array.isArray(instance.product_mappings)) instance.product_mappings = []
+  instance.product_mappings.push({ local_product_id: null, remote_product_sku: '' })
+}
+
+function removeStockwireProductMapping(instance, index) {
+  instance.product_mappings = (instance.product_mappings || []).filter((_, itemIndex) => itemIndex !== index)
+}
+
 async function saveStockwireInstances() {
+  if (hasIncompleteStockwireMappings.value) {
+    $q.notify({ type: 'negative', message: t('settings.integrations.stockwire.incompleteProductMapping') })
+    return
+  }
   integrationsSaving.value = true
   try {
     const stockwireInstances = (integrationsDraft.value.stockwire_instances || []).map(instance => ({
@@ -3028,8 +3142,15 @@ async function saveStockwireInstances() {
       enabled: Boolean(instance.enabled),
       api_url: String(instance.api_url || '').trim() || null,
       api_key: String(instance.api_key || '').trim() || null,
+      subrental_api_key: String(instance.subrental_api_key || '').trim() || null,
       supplier_company_id: instance.supplier_company_id != null ? Number(instance.supplier_company_id) : null,
       remote_customer_id: String(instance.remote_customer_id || '').trim() || null,
+      create_subrent_jobs: Boolean(instance.create_subrent_jobs),
+      accept_subrent_jobs: Boolean(instance.accept_subrent_jobs),
+      product_mappings: (instance.product_mappings || []).map(mapping => ({
+        local_product_id: Number(mapping.local_product_id),
+        remote_product_sku: String(mapping.remote_product_sku || '').trim(),
+      })),
     }))
     const saved = await settingsStore.updateIntegrations({
       eventory_instances: (integrationsDraft.value.eventory_instances || []).map((instance, index) => {

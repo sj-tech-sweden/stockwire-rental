@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -123,6 +124,43 @@ class JobRequirementCreateBody(BaseModel):
         if self.product_id is None and self.vendor_product_id is None and not self.sku:
             raise ValueError("Either product_id, sku, or vendor_product_id must be set")
         return self
+
+
+class PartnerSubrentalCreateRequest(BaseModel):
+    request_key: UUID
+    instance_id: str = Field(min_length=1, max_length=100)
+    product_id: int = Field(gt=0)
+    quantity: int = Field(gt=0)
+
+
+class PartnerSubrentalInboundItem(BaseModel):
+    product_sku: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(gt=0)
+
+
+class PartnerSubrentalInboundRequest(BaseModel):
+    request_key: UUID
+    source_job_code: str = Field(min_length=1, max_length=50)
+    start_date: date
+    end_date: date
+    items: list[PartnerSubrentalInboundItem] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_dates_and_items(self):
+        if self.start_date > self.end_date:
+            raise ValueError("start_date must be on or before end_date")
+        skus = [item.product_sku.casefold() for item in self.items]
+        if len(skus) != len(set(skus)):
+            raise ValueError("Each product SKU may appear only once")
+        return self
+
+
+class PartnerSubrentalResponse(BaseModel):
+    request_key: str
+    job_id: int
+    job_code: str
+    status: str
+    remote_job_id: str | None = None
 
 
 class JobRequirementBulkItem(BaseModel):

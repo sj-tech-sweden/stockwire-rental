@@ -84,7 +84,7 @@ def test_open_outbound_integration_request_validates_url_at_open_time(monkeypatc
     monkeypatch.setattr(
         settings_router,
         "_validate_outbound_integration_url",
-        lambda raw_url: validated.append(raw_url) or raw_url,
+        lambda raw_url, **_kwargs: validated.append(raw_url) or raw_url,
     )
 
     class _DummyOpener:
@@ -101,7 +101,7 @@ def test_open_outbound_integration_request_validates_url_at_open_time(monkeypatc
 
 
 def test_open_outbound_integration_request_uses_no_redirect_handler(monkeypatch):
-    monkeypatch.setattr(settings_router, "_validate_outbound_integration_url", lambda raw_url: raw_url)
+    monkeypatch.setattr(settings_router, "_validate_outbound_integration_url", lambda raw_url, **_kwargs: raw_url)
     captured: dict[str, object] = {}
 
     class _DummyOpener:

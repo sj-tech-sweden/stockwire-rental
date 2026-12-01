@@ -5,6 +5,7 @@ from urllib.error import HTTPError, URLError
 
 from app.config import settings
 from app.domain.settings import router as settings_router
+from app.domain.settings.models import AppSetting
 
 
 def test_auth_crud(client):
@@ -254,7 +255,11 @@ def test_stagewire_device_specs_route_returns_normalized_connector_data(client):
     ]
 
 
-def test_product_availability_uses_peak_overlapping_job_requirements(client):
+def test_product_availability_uses_peak_overlapping_job_requirements(client, db_session):
+    # Availability honours the configurable pre/post-job buffers; use none here
+    # so the expectations below reflect the exact job dates.
+    db_session.add(AppSetting(key="cases.date_buffers", value_json='{"pre_days": 0, "post_days": 0}'))
+    db_session.commit()
     product = client.post(
         "/api/v1/inventory/products",
         json={"sku": "AVAIL-01", "name": "Availability test product"},

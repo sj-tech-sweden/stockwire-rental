@@ -1,22 +1,34 @@
-import re
 import json
-from datetime import date
+import hmac
+import re
+from datetime import date, timedelta
 from urllib.request import Request
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from urllib.error import HTTPError, URLError
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.domain.cases.settings import get_date_buffers
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.audit.service import record_activity
 from app.domain.customers.models import Company
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import (
+    Job,
+    JobRequirement,
+    PartnerSubrentalItem,
+    PartnerSubrentalRequest,
+)
+from app.domain.inventory.availability import (
+    accepted_subrental_quantity,
+    calculate_product_availability,
+)
 from app.domain.inventory.models import Product, VendorProduct
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
@@ -38,8 +50,12 @@ from app.domain.jobs.schemas import (
     JobRequirementRead,
     JobRequirementUpdate,
     JobUpdate,
+    PartnerSubrentalCreateRequest,
+    PartnerSubrentalInboundRequest,
+    PartnerSubrentalResponse,
 )
 from app.domain.projects.models import Project
+from app.domain.settings.models import AppSetting
 from app.domain.shared_schemas import ProductionPlannerSyncResponse
 from app.domain.venues.models import Venue
 from app.services.productionplanner import (
@@ -49,6 +65,7 @@ from app.services.productionplanner import (
 )
 from app.domain.settings.router import (
     _parse_integrations,
+    _validate_outbound_integration_url,
     _fetch_eventory_token,
     _eventory_set_headers,
     _open_outbound_integration_request,
@@ -57,6 +74,7 @@ from app.domain.settings.router import (
 from app.config import settings
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
+partner_subrental_router = APIRouter(prefix="/jobs/subrentals", tags=["partner subrentals"])
 
 
 def _requirement_source(user: User) -> str:
@@ -68,6 +86,444 @@ def _requirement_source(user: User) -> str:
     lines that the UI never had in its local rows.
     """
     return "external" if user.email.startswith("api-key:") else "manual"
+
+
+def _stockwire_instances(db: Session) -> list[dict[str, object]]:
+    setting = db.scalar(select(AppSetting).where(AppSetting.key == INTEGRATIONS_KEY))
+    parsed = _parse_integrations(setting.value_json if setting else "{}")
+    instances = parsed.get("stockwire_instances") if isinstance(parsed, dict) else []
+    return [item for item in instances if isinstance(item, dict)] if isinstance(instances, list) else []
+
+
+def _inbound_subrental_peer(db: Session, shared_key: str) -> dict[str, object]:
+    if not shared_key:
+        raise HTTPException(status_code=401, detail="Subrental credentials are required")
+    matches = [
+        item
+        for item in _stockwire_instances(db)
+        if bool(item.get("enabled"))
+        and str(item.get("subrental_api_key") or "")
+        and hmac.compare_digest(str(item.get("subrental_api_key") or ""), shared_key)
+    ]
+    if len(matches) != 1:
+        raise HTTPException(status_code=401, detail="Invalid subrental credentials")
+    peer = matches[0]
+    if not bool(peer.get("accept_subrent_jobs")):
+        raise HTTPException(status_code=403, detail="Subrental requests are disabled for this partner")
+    return peer
+
+
+def _validate_stockwire_subrental_url(api_url: str, api_key: str) -> str:
+    try:
+        base_url = api_url.strip().rstrip("/")
+        parsed = urlparse(base_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Stockwire API URL is invalid") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise HTTPException(status_code=422, detail="Stockwire API URL must be an absolute http(s) URL")
+    if parsed.query or parsed.fragment:
+        raise HTTPException(status_code=422, detail="Stockwire API URL must not contain a query or fragment")
+    if api_key and parsed.scheme != "https" and not settings.allow_insecure_integration_hosts:
+        raise HTTPException(status_code=422, detail="Stockwire API URL must use HTTPS when a subrental key is configured")
+    _validate_outbound_integration_url(base_url, allow_custom_public_host=True)
+    api_path = parsed.path.rstrip("/")
+    api_prefix = "" if api_path.endswith("/api/v1") else "/api/v1"
+    return f"{base_url}{api_prefix}/jobs/subrentals/incoming"
+
+
+def _subrental_response(record: PartnerSubrentalRequest) -> PartnerSubrentalResponse:
+    return PartnerSubrentalResponse(
+        request_key=record.request_key,
+        job_id=record.job_id,
+        job_code=record.job.job_code,
+        status=record.status,
+        remote_job_id=record.remote_job_id,
+    )
+
+
+def _subrental_payload_json(payload: dict[str, object]) -> str:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def _stockwire_product_mapping(peer: dict[str, object], product_id: int) -> str | None:
+    mappings = peer.get("product_mappings")
+    if not isinstance(mappings, list):
+        return None
+    for mapping in mappings:
+        if not isinstance(mapping, dict):
+            continue
+        try:
+            mapped_product_id = int(mapping.get("local_product_id"))
+        except (TypeError, ValueError):
+            continue
+        sku = str(mapping.get("remote_product_sku") or "").strip()
+        if mapped_product_id == product_id and sku:
+            return sku
+    return None
+
+
+def _record_subrental_failure(db: Session, record: PartnerSubrentalRequest, message: str) -> None:
+    record.status = "failed"
+    record.error_message = message[:2000]
+    db.commit()
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "failed", "id": record.id, "job_id": record.job_id},
+    )
+
+
+def _send_stockwire_subrental(
+    db: Session,
+    record: PartnerSubrentalRequest,
+    endpoint: str,
+    shared_key: str,
+) -> PartnerSubrentalResponse:
+    request = Request(
+        endpoint,
+        data=record.payload_json.encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Stockwire-Subrental-Key": shared_key,
+        },
+        method="POST",
+    )
+    try:
+        with _open_outbound_integration_request(
+            request,
+            timeout=20,
+            allow_custom_public_host=True,
+        ) as response:
+            response_body = response.read(64 * 1024).decode("utf-8")
+            data = json.loads(response_body or "{}")
+    except HTTPError as exc:
+        detail = f"Partner returned HTTP {exc.code}"
+        if exc.fp:
+            try:
+                body = exc.fp.read(2048).decode("utf-8", errors="replace").strip()
+                if body:
+                    detail = f"{detail}: {body}"
+            except OSError:
+                pass
+        _record_subrental_failure(db, record, detail)
+        raise HTTPException(status_code=502, detail=f"Subrental request failed: {detail}") from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        _record_subrental_failure(db, record, "Partner could not be reached")
+        raise HTTPException(status_code=502, detail="Subrental partner could not be reached") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _record_subrental_failure(db, record, "Partner returned an invalid response")
+        raise HTTPException(status_code=502, detail="Subrental partner returned an invalid response") from exc
+
+    if (
+        not isinstance(data, dict)
+        or str(data.get("request_key") or "") != record.request_key
+        or data.get("status") != "accepted"
+        or not data.get("job_id")
+    ):
+        _record_subrental_failure(db, record, "Partner returned an invalid acceptance response")
+        raise HTTPException(status_code=502, detail="Subrental partner returned an invalid acceptance response")
+
+    record.status = "accepted"
+    record.remote_job_id = str(data["job_id"])
+    record.error_message = None
+    db.commit()
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "accepted", "id": record.id, "job_id": record.job_id},
+    )
+    return _subrental_response(record)
+
+
+@partner_subrental_router.post("/incoming", response_model=PartnerSubrentalResponse)
+def create_incoming_subrental(
+    payload: PartnerSubrentalInboundRequest,
+    db: Session = Depends(get_db),
+    shared_key: str = Header(default="", alias="X-Stockwire-Subrental-Key"),
+) -> PartnerSubrentalResponse:
+    peer = _inbound_subrental_peer(db, shared_key)
+    peer_id = str(peer.get("id") or "")
+    company_id = peer.get("supplier_company_id")
+    company = db.get(Company, company_id) if isinstance(company_id, int) else None
+    if company is None:
+        raise HTTPException(status_code=422, detail="A supplier company must be configured for this partner")
+
+    normalized_items = sorted(
+        (item.model_dump(mode="json") for item in payload.items),
+        key=lambda item: str(item["product_sku"]).casefold(),
+    )
+    request_data = payload.model_dump(mode="json", exclude={"items"})
+    request_data["items"] = normalized_items
+    request_json = _subrental_payload_json(request_data)
+    request_key = str(payload.request_key)
+    existing = db.scalar(
+        select(PartnerSubrentalRequest)
+        .where(PartnerSubrentalRequest.request_key == request_key)
+        .with_for_update()
+    )
+    if existing is not None:
+        if (
+            existing.direction != "inbound"
+            or existing.partner_instance_id != peer_id
+            or existing.payload_json != request_json
+        ):
+            raise HTTPException(status_code=409, detail="Subrental request key was already used")
+        return _subrental_response(existing)
+
+    configured_mappings = peer.get("product_mappings")
+    mapping_by_sku: dict[str, int] = {}
+    if isinstance(configured_mappings, list):
+        for mapping in configured_mappings:
+            if not isinstance(mapping, dict):
+                continue
+            try:
+                mapped_product_id = int(mapping.get("local_product_id"))
+            except (TypeError, ValueError):
+                continue
+            mapped_sku = str(mapping.get("remote_product_sku") or "").strip().casefold()
+            if mapped_sku:
+                if mapped_sku in mapping_by_sku and mapping_by_sku[mapped_sku] != mapped_product_id:
+                    raise HTTPException(status_code=409, detail="Partner product mapping is ambiguous")
+                mapping_by_sku[mapped_sku] = mapped_product_id
+
+    mapped_items: list[tuple[Product, int, str]] = []
+    mapped_product_ids: set[int] = set()
+    for item in payload.items:
+        product_id = mapping_by_sku.get(item.product_sku.casefold())
+        if product_id is None:
+            raise HTTPException(status_code=422, detail=f"No local product mapping for SKU {item.product_sku}")
+        if product_id in mapped_product_ids:
+            raise HTTPException(status_code=422, detail="Multiple partner SKUs map to the same local product")
+        mapped_product_ids.add(product_id)
+        product = db.get(Product, product_id)
+        if product is None:
+            raise HTTPException(status_code=422, detail=f"Mapped product for SKU {item.product_sku} no longer exists")
+        mapped_items.append((product, item.quantity, item.product_sku))
+
+    buffers = get_date_buffers(db)
+    buffered_start = payload.start_date - timedelta(days=buffers["pre_days"])
+    buffered_end = payload.end_date + timedelta(days=buffers["post_days"])
+    availability = calculate_product_availability(
+        db,
+        [product.id for product, _, _ in mapped_items],
+        buffered_start,
+        buffered_end,
+        buffers=buffers,
+    )
+    available_by_id = {int(row["product_id"]): int(row["available_quantity"]) for row in availability}
+    for product, quantity, remote_sku in mapped_items:
+        if quantity > available_by_id.get(product.id, 0):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Insufficient availability for partner SKU {remote_sku}",
+            )
+
+    safe_peer_id = re.sub(r"[^A-Za-z0-9]", "", peer_id).upper()[:8] or "PARTNER"
+    job = Job(
+        job_code=_generate_next_job_code(db, f"SUB-{safe_peer_id}-"),
+        company_id=company.id,
+        company_name=company.name,
+        status="confirmed",
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        description=f"Subrental for partner job {payload.source_job_code}",
+        notes=f"Created from Stockwire partner job {payload.source_job_code}",
+        external_source="stockwire_subrental",
+        external_reference=f"{peer_id[:40]}:{request_key}",
+        external_origin=peer_id[:80],
+    )
+    db.add(job)
+    db.flush()
+    for product, quantity, _ in mapped_items:
+        db.add(
+            JobRequirement(
+                job_id=job.id,
+                product_id=product.id,
+                quantity_required=quantity,
+                quantity_picked=0,
+                is_scannable=True,
+                source="external",
+            )
+        )
+
+    record = PartnerSubrentalRequest(
+        request_key=request_key,
+        direction="inbound",
+        partner_instance_id=peer_id,
+        job_id=job.id,
+        status="accepted",
+        payload_json=request_json,
+    )
+    db.add(record)
+    db.flush()
+    for product, quantity, remote_sku in mapped_items:
+        db.add(
+            PartnerSubrentalItem(
+                request_id=record.id,
+                product_id=product.id,
+                remote_product_sku=remote_sku,
+                quantity=quantity,
+            )
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        # A concurrent request with the same key won the race; return its result.
+        db.rollback()
+        existing = db.scalar(
+            select(PartnerSubrentalRequest).where(PartnerSubrentalRequest.request_key == request_key)
+        )
+        if (
+            existing is None
+            or existing.direction != "inbound"
+            or existing.partner_instance_id != peer_id
+            or existing.payload_json != request_json
+        ):
+            raise HTTPException(status_code=409, detail="Subrental request key was already used") from None
+        return _subrental_response(existing)
+    db.refresh(record)
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "accepted", "id": record.id, "job_id": job.id},
+    )
+    return _subrental_response(record)
+
+
+@router.post("/{job_id}/subrentals", response_model=PartnerSubrentalResponse)
+def create_outgoing_subrental(
+    job_id: int,
+    payload: PartnerSubrentalCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> PartnerSubrentalResponse:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status in {"cancelled", "completed"} or not job.start_date or not job.end_date:
+        raise HTTPException(status_code=409, detail="Job must have active rental dates to request a subrental")
+
+    peer = next(
+        (
+            instance
+            for instance in _stockwire_instances(db)
+            if str(instance.get("id") or "") == payload.instance_id
+            and bool(instance.get("enabled"))
+            and bool(instance.get("create_subrent_jobs"))
+        ),
+        None,
+    )
+    if peer is None:
+        raise HTTPException(status_code=403, detail="Subrental job creation is disabled for this partner")
+    shared_key = str(peer.get("subrental_api_key") or "").strip()
+    if not shared_key:
+        raise HTTPException(status_code=422, detail="A subrental API key must be configured for this partner")
+    api_url = str(peer.get("api_url") or "").strip()
+    if not api_url:
+        raise HTTPException(status_code=422, detail="A Stockwire API URL must be configured for this partner")
+    endpoint = _validate_stockwire_subrental_url(api_url, shared_key)
+
+    product = db.get(Product, payload.product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    remote_sku = _stockwire_product_mapping(peer, product.id)
+    if remote_sku is None:
+        raise HTTPException(status_code=422, detail="Product has no mapping for this partner")
+    required_quantity = db.scalar(
+        select(func.coalesce(func.sum(JobRequirement.quantity_required), 0)).where(
+            JobRequirement.job_id == job.id,
+            JobRequirement.product_id == product.id,
+        )
+    )
+    if not required_quantity:
+        raise HTTPException(status_code=422, detail="Product is not a requirement on this job")
+
+    request_key = str(payload.request_key)
+    outbound_payload = {
+        "request_key": request_key,
+        "source_job_code": job.job_code,
+        "start_date": job.start_date.isoformat(),
+        "end_date": job.end_date.isoformat(),
+        "items": [{"product_sku": remote_sku, "quantity": payload.quantity}],
+    }
+    outbound_json = _subrental_payload_json(outbound_payload)
+    record = db.scalar(
+        select(PartnerSubrentalRequest)
+        .where(PartnerSubrentalRequest.request_key == request_key)
+        .with_for_update()
+    )
+    if record is not None:
+        if (
+            record.direction != "outbound"
+            or record.partner_instance_id != payload.instance_id
+            or record.job_id != job.id
+            or record.payload_json != outbound_json
+        ):
+            raise HTTPException(status_code=409, detail="Subrental request key was already used")
+        if record.status != "failed":
+            return _subrental_response(record)
+    else:
+        buffers = get_date_buffers(db)
+        availability = calculate_product_availability(
+            db,
+            [product.id],
+            job.start_date - timedelta(days=buffers["pre_days"]),
+            job.end_date + timedelta(days=buffers["post_days"]),
+            buffers=buffers,
+            exclude_job_id=job.id,
+        )
+        available_quantity = int(availability[0]["available_quantity"])
+        accepted_quantity = accepted_subrental_quantity(db, job.id, product.id)
+        pending_quantity = int(
+            db.scalar(
+                select(func.coalesce(func.sum(PartnerSubrentalItem.quantity), 0))
+                .join(
+                    PartnerSubrentalRequest,
+                    PartnerSubrentalRequest.id == PartnerSubrentalItem.request_id,
+                )
+                .where(
+                    PartnerSubrentalRequest.job_id == job.id,
+                    PartnerSubrentalRequest.direction == "outbound",
+                    PartnerSubrentalRequest.status == "pending",
+                    PartnerSubrentalItem.product_id == product.id,
+                )
+            )
+            or 0
+        )
+        remaining_shortage = max(
+            int(required_quantity) - available_quantity - accepted_quantity - pending_quantity,
+            0,
+        )
+        if payload.quantity > remaining_shortage:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Requested quantity exceeds the remaining shortage of {remaining_shortage}",
+            )
+        record = PartnerSubrentalRequest(
+            request_key=request_key,
+            direction="outbound",
+            partner_instance_id=payload.instance_id,
+            job_id=job.id,
+            status="pending",
+            payload_json=outbound_json,
+        )
+        db.add(record)
+        db.flush()
+        db.add(
+            PartnerSubrentalItem(
+                request_id=record.id,
+                product_id=product.id,
+                remote_product_sku=remote_sku,
+                quantity=payload.quantity,
+            )
+        )
+
+    record.status = "pending"
+    record.error_message = None
+    db.commit()
+    emit_realtime_event(
+        "jobs.updated",
+        {"entity": "subrental_request", "action": "pending", "id": record.id, "job_id": job.id},
+    )
+    return _send_stockwire_subrental(db, record, endpoint, shared_key)
 
 
 @router.get("/bootstrap")
