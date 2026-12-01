@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { createApp } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getMock = vi.fn()
@@ -19,6 +20,7 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
 vi.mock('../../src/utils/runtime-config', () => ({ getApiBaseUrl: () => 'http://test' }))
 
 import { useAutoSaveStore } from '../../src/stores/autoSave'
+import { useAutoSaveForm } from '../../src/composables/useAutoSaveForm'
 
 function register(store, overrides = {}) {
   const baseline = { status: 'draft', notes: 'old' }
@@ -63,6 +65,37 @@ describe('auto-save store', () => {
     expect(save).not.toHaveBeenCalled()
     store.markBlur(key, 'status')
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  })
+
+  it('wires typed form listeners using v-on event names', async () => {
+    const save = vi.fn().mockResolvedValue({ id: 1 })
+    let form
+    let listeners
+    const app = createApp({
+      setup() {
+        form = useAutoSaveForm({
+          entityType: 'product',
+          entityId: 0,
+          baseline: () => ({}),
+          save,
+          accept: vi.fn(),
+        })
+        listeners = form.typed('name')
+        return () => null
+      },
+    })
+    app.use(createPinia())
+    app.mount(document.createElement('div'))
+
+    expect(Object.keys(form.discrete('category_id'))).toEqual(['update:modelValue'])
+    expect(Object.keys(listeners)).toEqual(['update:modelValue', 'blur'])
+    expect(Object.keys(form.textarea('notes'))).toEqual(['update:modelValue', 'blur'])
+    listeners['update:modelValue']('New product')
+    listeners.blur()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0][0]).toEqual({ name: 'New product' })
+
+    app.unmount()
   })
 
   it('keeps edits pending and sets error status when saving fails', async () => {

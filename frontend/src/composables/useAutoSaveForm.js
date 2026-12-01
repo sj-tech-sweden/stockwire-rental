@@ -38,21 +38,21 @@ export function useAutoSaveForm(config) {
 
   function discrete(field) {
     return {
-      'onUpdate:modelValue': (value) => store.markDirty(key.value, field, value, 'discrete', null),
+      'update:modelValue': (value) => store.markDirty(key.value, field, value, 'discrete', null),
     }
   }
 
   function typed(field) {
     return {
-      'onUpdate:modelValue': (value) => store.markDirty(key.value, field, value, 'typed', field),
-      'onBlur': () => store.markBlur(key.value, field),
+      'update:modelValue': (value) => store.markDirty(key.value, field, value, 'typed', field),
+      blur: () => store.markBlur(key.value, field),
     }
   }
 
   function textarea(field) {
     return {
-      'onUpdate:modelValue': (value) => store.markDirty(key.value, field, value, 'textarea', field),
-      'onBlur': () => store.markBlur(key.value, field),
+      'update:modelValue': (value) => store.markDirty(key.value, field, value, 'textarea', field),
+      blur: () => store.markBlur(key.value, field),
     }
   }
 
