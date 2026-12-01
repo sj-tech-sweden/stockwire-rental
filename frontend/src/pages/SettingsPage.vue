@@ -1228,7 +1228,11 @@
          <q-card class="ec-card q-pa-md q-mt-md">
            <div class="row items-center justify-between q-mb-sm">
              <div class="ec-card-title">{{ t('settings.integrations.stockwire.title') }}</div>
-             <q-btn color="secondary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense unelevated @click="addStockwireInstance" />
+             <div class="row q-gutter-xs">
+               <q-btn color="primary" icon="person_add" :label="t('settings.integrations.stockwire.pairing.inviteButton')" dense unelevated no-caps @click="openPairing('invite')" />
+               <q-btn color="primary" outline icon="link" :label="t('settings.integrations.stockwire.pairing.connectButton')" dense no-caps @click="openPairing('connect')" />
+               <q-btn color="secondary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense unelevated @click="addStockwireInstance" />
+             </div>
            </div>
            <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.integrations.stockwire.description') }}</div>
 
@@ -1315,7 +1319,19 @@
               </div>
             </div>
             <div class="q-mb-sm">
-              <div class="text-caption ec-text-muted q-mb-xs">{{ t('settings.integrations.stockwire.productMappings') }}</div>
+              <div class="row items-center q-mb-xs">
+                <div class="text-caption ec-text-muted col">{{ t('settings.integrations.stockwire.productMappings') }}</div>
+                <q-btn
+                  dense
+                  unelevated
+                  no-caps
+                  color="primary"
+                  icon="auto_fix_high"
+                  :disable="!instance.has_api_key || !instance.api_url"
+                  :label="t('settings.integrations.stockwire.mapping.open')"
+                  @click="openMapping(instance)"
+                />
+              </div>
               <div
                 v-for="(mapping, mappingIndex) in instance.product_mappings"
                 :key="`${instance.id}-mapping-${mappingIndex}`"
@@ -1890,6 +1906,18 @@
       @saved="onApiKeySaved"
     />
 
+    <PartnerPairingDialog
+      v-model="partnerPairingOpen"
+      :mode="partnerPairingMode"
+      @connected="onPartnerConnected"
+    />
+
+    <PartnerProductMappingDialog
+      v-model="partnerMappingOpen"
+      :instance="partnerMappingInstance"
+      @update:mappings="onPartnerMappingsChanged"
+    />
+
     <FieldDialog
       v-model="fieldDialogOpen"
       :field="fieldDialogEditing"
@@ -1965,6 +1993,8 @@ import SettingsUserDialog from '../components/SettingsUserDialog.vue'
 import StagewireInstancesCard from '../components/StagewireInstancesCard.vue'
 import SettingsDeleteUserDialog from '../components/SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../components/ApiKeyDialog.vue'
+import PartnerPairingDialog from '../components/PartnerPairingDialog.vue'
+import PartnerProductMappingDialog from '../components/PartnerProductMappingDialog.vue'
 import FieldDialog from '../components/FieldDialog.vue'
 import FxRatesManager from '../components/FxRatesManager.vue'
 import WarehouseLedsSettings from '../components/WarehouseLedsSettings.vue'
@@ -3103,6 +3133,49 @@ function stockwireMappingProductOptions(instance, currentMapping) {
       label: `${product.sku} - ${product.name}`,
       value: product.id,
     }))
+}
+
+const partnerPairingOpen = ref(false)
+const partnerPairingMode = ref('invite')
+const partnerMappingOpen = ref(false)
+const partnerMappingInstance = ref(null)
+
+function openPairing(mode) {
+  partnerPairingMode.value = mode
+  partnerPairingOpen.value = true
+}
+
+// Pairing writes the partner config on the server, so reload the draft from it.
+async function onPartnerConnected() {
+  await settingsStore.fetchIntegrations()
+  integrationsDraft.value = {
+    ...integrationsDraft.value,
+    stockwire_instances: (settingsStore.integrations?.stockwire_instances || []).map(instance => ({ ...instance })),
+  }
+}
+
+// A partner that pairs with us (realtime `settings.updated`) shows up without a reload;
+// existing draft instances are left untouched so unsaved edits aren't lost.
+watch(
+  () => settingsStore.integrations?.stockwire_instances,
+  (instances) => {
+    const known = new Set((integrationsDraft.value.stockwire_instances || []).map(instance => instance.id))
+    const added = (instances || []).filter(instance => !known.has(instance.id))
+    if (!added.length) return
+    integrationsDraft.value = {
+      ...integrationsDraft.value,
+      stockwire_instances: [...integrationsDraft.value.stockwire_instances, ...added.map(instance => ({ ...instance }))],
+    }
+  },
+)
+
+function openMapping(instance) {
+  partnerMappingInstance.value = instance
+  partnerMappingOpen.value = true
+}
+
+function onPartnerMappingsChanged(mappings) {
+  if (partnerMappingInstance.value) partnerMappingInstance.value.product_mappings = mappings
 }
 
 function addStockwireProductMapping(instance) {

@@ -43,6 +43,7 @@ from app.domain.jobs.models import (
     PartnerSubrentalItem,
     PartnerSubrentalRequest,
 )
+from app.domain.partners.models import PartnerInvite
 from app.domain.notifications.models import NotificationLog, NotificationPreference, NotificationTemplate, UserNotificationPreference
 from app.domain.purchasing.models import (
     PurchaseDraft,
@@ -80,6 +81,7 @@ __all__ = [
     "JobRequirement",
     "PartnerSubrentalRequest",
     "PartnerSubrentalItem",
+    "PartnerInvite",
     "NotificationTemplate",
     "NotificationPreference",
     "UserNotificationPreference",

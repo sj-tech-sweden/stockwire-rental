@@ -29,6 +29,7 @@ from app.domain.inventory.availability import (
     calculate_product_availability,
 )
 from app.domain.inventory.models import Product, VendorProduct
+from app.domain.partners.service import url_host
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -98,25 +99,29 @@ def _stockwire_instances(db: Session) -> list[dict[str, object]]:
     return [item for item in instances if isinstance(item, dict)] if isinstance(instances, list) else []
 
 
-def _url_host(raw_url: object) -> str:
-    try:
-        return (urlparse(str(raw_url or "").strip()).hostname or "").rstrip(".").lower()
-    except ValueError:
-        return ""
-
-
-def _inbound_subrental_peer(db: Session, source_url: str | None) -> dict[str, object]:
+def _inbound_subrental_peer(
+    db: Session,
+    source_url: str | None,
+    caller_key_name: str | None = None,
+) -> dict[str, object]:
     """Resolve which configured partner an authenticated subrental request is from.
 
-    The caller is already authenticated with this instance's normal partner API
-    key. Among enabled partners that accept subrentals, the sender's declared
-    ``source_url`` selects the partner; a single candidate needs no declaration.
+    Paired partners are identified by the scoped API key they call with. For
+    manually configured partners, the sender's declared ``source_url`` selects the
+    partner, and a single accepting partner needs no declaration.
     """
     enabled = [item for item in _stockwire_instances(db) if bool(item.get("enabled"))]
     candidates = [item for item in enabled if bool(item.get("accept_subrent_jobs"))]
-    source_host = _url_host(source_url)
-    if source_host:
-        matched = [item for item in enabled if _url_host(item.get("api_url")) == source_host]
+    keyed = [
+        item
+        for item in enabled
+        if caller_key_name and str(item.get("inbound_key_name") or "") == caller_key_name
+    ]
+    source_host = url_host(source_url)
+    if keyed:
+        candidates = keyed
+    elif source_host:
+        matched = [item for item in enabled if url_host(item.get("api_url")) == source_host]
         if len(matched) == 1:
             candidates = matched
         elif len(matched) > 1:
@@ -258,8 +263,11 @@ def _send_stockwire_subrental(
 def create_incoming_subrental(
     payload: PartnerSubrentalInboundRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> PartnerSubrentalResponse:
-    peer = _inbound_subrental_peer(db, payload.source_url)
+    email = str(current_user.email or "")
+    caller_key_name = email.removeprefix("api-key:") if email.startswith("api-key:") else None
+    peer = _inbound_subrental_peer(db, payload.source_url, caller_key_name)
     peer_id = str(peer.get("id") or "")
     company_id = peer.get("supplier_company_id")
     company = db.get(Company, company_id) if isinstance(company_id, int) else None
@@ -288,34 +296,16 @@ def create_incoming_subrental(
             raise HTTPException(status_code=409, detail="Subrental request key was already used")
         return _subrental_response(existing)
 
-    configured_mappings = peer.get("product_mappings")
-    mapping_by_sku: dict[str, int] = {}
-    if isinstance(configured_mappings, list):
-        for mapping in configured_mappings:
-            if not isinstance(mapping, dict):
-                continue
-            try:
-                mapped_product_id = int(mapping.get("local_product_id"))
-            except (TypeError, ValueError):
-                continue
-            mapped_sku = str(mapping.get("remote_product_sku") or "").strip().casefold()
-            if mapped_sku:
-                if mapped_sku in mapping_by_sku and mapping_by_sku[mapped_sku] != mapped_product_id:
-                    raise HTTPException(status_code=409, detail="Partner product mapping is ambiguous")
-                mapping_by_sku[mapped_sku] = mapped_product_id
-
+    # Items carry this instance's own SKUs (the sender maps its products to ours).
     mapped_items: list[tuple[Product, int, str]] = []
     mapped_product_ids: set[int] = set()
     for item in payload.items:
-        product_id = mapping_by_sku.get(item.product_sku.casefold())
-        if product_id is None:
-            raise HTTPException(status_code=422, detail=f"No local product mapping for SKU {item.product_sku}")
-        if product_id in mapped_product_ids:
-            raise HTTPException(status_code=422, detail="Multiple partner SKUs map to the same local product")
-        mapped_product_ids.add(product_id)
-        product = db.get(Product, product_id)
+        product = db.scalar(select(Product).where(func.lower(Product.sku) == item.product_sku.casefold()))
         if product is None:
-            raise HTTPException(status_code=422, detail=f"Mapped product for SKU {item.product_sku} no longer exists")
+            raise HTTPException(status_code=422, detail=f"Unknown product SKU {item.product_sku}")
+        if product.id in mapped_product_ids:
+            raise HTTPException(status_code=422, detail="Multiple SKUs resolve to the same product")
+        mapped_product_ids.add(product.id)
         mapped_items.append((product, item.quantity, item.product_sku))
 
     buffers = get_date_buffers(db)

@@ -81,6 +81,9 @@ class APIKey(Base):
     api_key_hash: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # "full" keys act as admin everywhere; "partner" keys (created by instance
+    # pairing) may only call the partner/subrental endpoints.
+    scope: Mapped[str] = mapped_column(String(20), default="full", server_default="full", nullable=False)
     last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 

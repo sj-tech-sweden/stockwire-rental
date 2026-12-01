@@ -480,6 +480,8 @@ def update_integrations(
             "api_url": api_url or None,
             "api_key": api_key,
             "has_api_key": bool(api_key),
+            # Managed by partner pairing; never taken from the client.
+            "inbound_key_name": persisted_sw.get("inbound_key_name"),
             "supplier_company_id": sw_instance.supplier_company_id,
             "remote_customer_id": str(sw_instance.remote_customer_id or "").strip() or None,
             "create_subrent_jobs": bool(sw_instance.create_subrent_jobs),
@@ -2052,6 +2054,7 @@ def _parse_integrations(raw: str | None) -> dict[str, object]:
             "api_url": str(item.get("api_url") or "").strip() or None,
             "api_key": str(item.get("api_key") or "").strip() or None,
             "has_api_key": bool(str(item.get("api_key") or "").strip()),
+            "inbound_key_name": str(item.get("inbound_key_name") or "").strip() or None,
             "supplier_company_id": item.get("supplier_company_id"),
             "remote_customer_id": str(item.get("remote_customer_id") or "").strip() or None,
             "create_subrent_jobs": bool(item.get("create_subrent_jobs")),
