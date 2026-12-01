@@ -44,6 +44,7 @@ app.add_middleware(
         "Content-Type",
         "X-API-Key",
         "X-Refresh-Token",
+        "X-Auto-Save-Meta",
         "mcp-session-id",
         "mcp-protocol-version",
     ],
