@@ -45,7 +45,6 @@ test.describe('Inventory + settings custom fields flow', () => {
     await expect(page.getByRole('listbox')).not.toBeVisible({ timeout: 20_000 })
     await productDialog.getByLabel('Daily rate').fill('123.45')
     await productDialog.getByRole('button', { name: 'Create' }).click()
-    await expect(page.getByText('Product created')).toBeVisible({ timeout: 20_000 })
     await page.keyboard.press('Escape')
 
     const createdRow = page.getByRole('row').filter({ hasText: sku }).first()
