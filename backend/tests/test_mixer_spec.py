@@ -342,3 +342,69 @@ def test_device_specs_preserves_connector_protocol(client):
     assert by_connector["dante"]["protocol"] == "dante"
     # A connector with no protocol is left without one.
     assert "protocol" not in by_connector["xlr3"]
+
+
+# ---------------------------------------------------------------------------
+# Chained-link capabilities on the public device-specs endpoint
+# ---------------------------------------------------------------------------
+
+
+def test_a_mixer_expansion_port_carries_role_and_cable_limit(client):
+    create = client.post(
+        "/api/v1/inventory/products",
+        json={
+            "sku": "AHO-GLD80-ROLE",
+            "name": "GLD-80 (roles)",
+            "specs": {
+                "mixer": {
+                    "architecture": "digital_bus_pool",
+                    "expansion_ports": [
+                        {
+                            "protocol": "dsnake",
+                            "max_channels_in": 48,
+                            "max_channels_out": 24,
+                            "role": "downlink",
+                            "max_cable_m": 100,
+                        },
+                        {"protocol": "dsnake", "role": "sideways"},
+                    ],
+                }
+            },
+        },
+    )
+    assert create.status_code in (200, 201), create.text
+    body = client.get(f"/api/v1/stockwire/products/{create.json()['id']}/device-specs").json()
+    first, second = body["mixer"]["expansion_ports"]
+    assert first["role"] == "downlink" and first["max_cable_m"] == 100.0
+    assert "role" not in second  # an unknown role is dropped, the port stays
+
+
+def test_device_specs_exports_the_device_class_and_the_stagebox_port_capabilities(client):
+    create = client.post(
+        "/api/v1/inventory/products",
+        json={
+            "sku": "AHO-ME1",
+            "name": "Allen & Heath ME-1",
+            "specs": {
+                "device_class": "personal_monitor",
+                "stagebox": {
+                    "digital_io": [
+                        {"protocol": "dsnake", "channels_in": 40, "role": "uplink", "max_cable_m": 100}
+                    ]
+                },
+            },
+        },
+    )
+    assert create.status_code in (200, 201), create.text
+    body = client.get(f"/api/v1/stockwire/products/{create.json()['id']}/device-specs").json()
+    assert body["device_class"] == "personal_monitor"
+    assert body["stagebox"]["digital_io"][0]["role"] == "uplink"
+
+
+def test_device_class_is_none_when_the_product_does_not_say(client):
+    create = client.post(
+        "/api/v1/inventory/products",
+        json={"sku": "SB-NOCLASS", "name": "Plain box", "specs": {"sb_inputs": 8}},
+    )
+    body = client.get(f"/api/v1/stockwire/products/{create.json()['id']}/device-specs").json()
+    assert body["device_class"] is None

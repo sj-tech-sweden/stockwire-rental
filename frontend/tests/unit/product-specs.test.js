@@ -28,6 +28,12 @@ import {
   updateStageboxDigitalPort,
   removeStageboxDigitalPort,
   describeStageboxSpec,
+  DIGITAL_PORT_ROLES,
+  DEVICE_CLASSES,
+  addMixerSpec,
+  addMixerExpansionPort,
+  updateMixerExpansionPort,
+  getMixerExpansionPorts,
 } from '../../src/utils/productSpecs.js'
 
 describe('speaker product specifications', () => {
@@ -278,14 +284,14 @@ describe('speaker product specifications', () => {
 
       specs = addStageboxDigitalPort(specs)
       expect(getStageboxDigitalPorts(specs)).toEqual([
-        { protocol: 'dsnake', channels_in: null, channels_out: null, name: '' },
+        { protocol: 'dsnake', channels_in: null, channels_out: null, name: '', role: null, max_cable_m: null },
       ])
 
       specs = updateStageboxDigitalPort(specs, 0, 'channels_in', '48')
       specs = updateStageboxDigitalPort(specs, 0, 'channels_out', '24')
       specs = updateStageboxDigitalPort(specs, 0, 'protocol', 'dante')
       expect(getStageboxDigitalPorts(specs)).toEqual([
-        { protocol: 'dante', channels_in: 48, channels_out: 24, name: '' },
+        { protocol: 'dante', channels_in: 48, channels_out: 24, name: '', role: null, max_cable_m: null },
       ])
 
       // Unknown field is ignored (never mutates).
@@ -341,5 +347,44 @@ describe('speaker product specifications', () => {
         value: '1 links: dsnake 48in/24out',
       })
     })
+  })
+})
+
+describe('chained-link capabilities (dSnake role, cable limit, device class)', () => {
+  it('offers exactly the roles and device classes the backend accepts', () => {
+    expect(DIGITAL_PORT_ROLES).toEqual(['uplink', 'downlink', 'monitor'])
+    expect(DEVICE_CLASSES).toEqual(['stagebox', 'mixer', 'personal_monitor'])
+    expect(PRODUCT_SPEC_FIELDS.device_class.options).toEqual(DEVICE_CLASSES)
+  })
+
+  it('lets a stagebox or a mixer product set its device class', () => {
+    const groups = Object.fromEntries(PRODUCT_SPEC_GROUPS.map((g) => [g.key, g.fields]))
+    expect(groups.stagebox).toContain('device_class')
+    expect(groups.mixer).toContain('device_class')
+  })
+
+  it('sets a stagebox port role and a fractional cable limit, and clears the role', () => {
+    let specs = addStageboxDigitalPort(addStageboxSpec({}))
+    specs = updateStageboxDigitalPort(specs, 0, 'role', 'uplink')
+    specs = updateStageboxDigitalPort(specs, 0, 'max_cable_m', '97.5')
+    expect(getStageboxDigitalPorts(specs)[0]).toMatchObject({ role: 'uplink', max_cable_m: 97.5 })
+    // an unknown role is refused (stored as null), an emptied one clears it
+    specs = updateStageboxDigitalPort(specs, 0, 'role', 'boss')
+    expect(getStageboxDigitalPorts(specs)[0].role).toBeNull()
+    specs = updateStageboxDigitalPort(specs, 0, 'role', 'downlink')
+    specs = updateStageboxDigitalPort(specs, 0, 'role', null)
+    expect(getStageboxDigitalPorts(specs)[0].role).toBeNull()
+    specs = updateStageboxDigitalPort(specs, 0, 'max_cable_m', '')
+    expect(getStageboxDigitalPorts(specs)[0].max_cable_m).toBeNull()
+  })
+
+  it('sets a mixer expansion port role and cable limit the same way', () => {
+    let specs = addMixerExpansionPort(addMixerSpec({}))
+    expect(getMixerExpansionPorts(specs)[0]).toMatchObject({ role: null, max_cable_m: null })
+    specs = updateMixerExpansionPort(specs, 0, 'role', 'downlink')
+    specs = updateMixerExpansionPort(specs, 0, 'max_cable_m', '100')
+    expect(getMixerExpansionPorts(specs)[0]).toMatchObject({ role: 'downlink', max_cable_m: 100 })
+    specs = updateMixerExpansionPort(specs, 0, 'role', 'sideways')
+    expect(getMixerExpansionPorts(specs)[0].role).toBeNull()
   })
 })

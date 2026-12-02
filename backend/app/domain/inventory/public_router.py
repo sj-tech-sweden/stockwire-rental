@@ -16,7 +16,7 @@ from app.domain.inventory.models import (
     ProductTypeTranslation,
 )
 from app.domain.inventory.schemas import PublicProductImage, PublicProductRead
-from app.domain.inventory.stagebox_spec import normalize_stagebox_spec
+from app.domain.inventory.stagebox_spec import normalize_device_class, normalize_stagebox_spec
 from app.domain.inventory.video_spec import normalize_video_spec
 from app.domain.settings.models import AppSetting
 from app.domain.storage.models import AssetFile
@@ -472,6 +472,9 @@ def get_stagewire_device_specs(product_id: int, db: Session = Depends(get_db)) -
         "outputs": _normalize_stagewire_outputs(specs),
         "mixer": _normalize_stagewire_mixer(specs),
         "stagebox": _normalize_stagewire_stagebox(specs),
+        # what kind of device this is (stagebox / mixer / personal_monitor), so stagewire need not
+        # guess from the product name; None when the product does not say
+        "device_class": normalize_device_class(specs),
         "weight_kg": _coerce_float(product.weight_kg),
         "power_watts": _coerce_float(product.power_consumption_watts),
     }

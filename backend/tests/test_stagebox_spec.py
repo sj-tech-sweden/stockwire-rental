@@ -126,3 +126,80 @@ def test_digital_protocols_excludes_console_cards():
     assert "io_card" not in DIGITAL_PROTOCOLS
     assert "option_card" not in DIGITAL_PROTOCOLS
     assert "waves" not in DIGITAL_PROTOCOLS
+
+
+# ---------------------------------------------------------------------------
+# Chained-link capabilities: port role, per-hop cable limit, device class
+# ---------------------------------------------------------------------------
+
+
+def test_a_digital_port_keeps_a_known_role_and_a_sane_cable_limit():
+    parsed = parse_stagebox_spec(
+        {
+            "stagebox": {
+                "digital_io": [
+                    {
+                        "protocol": "dsnake",
+                        "channels_in": 24,
+                        "channels_out": 12,
+                        "role": "uplink",
+                        "max_cable_m": 100,
+                    },
+                    {"protocol": "dsnake", "name": "Expander", "role": "downlink"},
+                ]
+            }
+        }
+    )
+    assert parsed is not None
+    first, second = parsed.digital_io
+    assert first.role == "uplink" and first.max_cable_m == 100.0
+    assert second.role == "downlink" and second.max_cable_m is None
+
+
+def test_an_unknown_role_or_a_nonsense_cable_limit_is_dropped_not_fatal():
+    # lenient on purpose: a garbled value must not make the whole stagebox block vanish
+    parsed = parse_stagebox_spec(
+        {
+            "stagebox": {
+                "digital_io": [
+                    {"protocol": "dsnake", "role": "boss", "max_cable_m": -5},
+                    {"protocol": "dsnake", "role": 3, "max_cable_m": "far"},
+                    {"protocol": "dsnake", "max_cable_m": 99999},
+                    {"protocol": "dsnake", "max_cable_m": True},
+                ]
+            }
+        }
+    )
+    assert parsed is not None and len(parsed.digital_io) == 4
+    assert all(p.role is None and p.max_cable_m is None for p in parsed.digital_io)
+
+
+def test_normalized_output_carries_role_and_limit_only_when_set():
+    out = normalize_stagebox_spec(
+        {
+            "stagebox": {
+                "digital_io": [
+                    {"protocol": "dsnake", "role": "monitor", "max_cable_m": 80},
+                    {"protocol": "dante"},
+                ]
+            }
+        }
+    )
+    assert out == {
+        "digital_io": [
+            {"protocol": "dsnake", "role": "monitor", "max_cable_m": 80.0},
+            {"protocol": "dante"},
+        ]
+    }
+
+
+def test_device_class_is_one_of_the_known_classes_or_none():
+    from app.domain.inventory.stagebox_spec import DEVICE_CLASSES, normalize_device_class
+
+    assert DEVICE_CLASSES == {"stagebox", "mixer", "personal_monitor"}
+    for known in DEVICE_CLASSES:
+        assert normalize_device_class({"device_class": known}) == known
+    assert normalize_device_class({"device_class": "toaster"}) is None
+    assert normalize_device_class({"device_class": 4}) is None
+    assert normalize_device_class({}) is None
+    assert normalize_device_class(None) is None
