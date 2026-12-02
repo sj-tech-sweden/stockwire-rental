@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Shared digital-transport vocabulary. Kept identical to stagewire's digital-connector set
 # ({dsnake, dante, aes50, avb, madi}) so import mapping between the two repos is stable.
@@ -29,6 +29,32 @@ from pydantic import BaseModel, ConfigDict, Field
 # here: a stagebox's digital links are point-to-point or network transports, not console cards.
 DIGITAL_PROTOCOLS: frozenset[str] = frozenset({"dsnake", "dante", "aes50", "avb", "madi"})
 DIGITAL_PROTOCOL_OPTIONS: list[str] = ["dsnake", "dante", "aes50", "avb", "madi"]
+
+
+# What a digital link port does in a chain (consumed by stagewire's dSnake chain model, where
+# a cable always joins a box's ``uplink`` to a parent's ``downlink`` or ``monitor`` port):
+#   uplink   attaches the box to its parent (a stagebox's dSNAKE port, a personal monitor's input)
+#   downlink offers a chain downstream (a console's dSNAKE/SLink port, a stagebox's EXPANDER port)
+#   monitor  feeds a personal monitor system (a MONITOR port)
+DIGITAL_PORT_ROLES: frozenset[str] = frozenset({"uplink", "downlink", "monitor"})
+DIGITAL_PORT_ROLE_OPTIONS: list[str] = ["uplink", "downlink", "monitor"]
+# The kind of device a product is for stagewire, so it does not have to guess from the name.
+DEVICE_CLASSES: frozenset[str] = frozenset({"stagebox", "mixer", "personal_monitor"})
+DEVICE_CLASS_OPTIONS: list[str] = ["stagebox", "mixer", "personal_monitor"]
+# A typed cable length above this is a typo, not a long cable (matches stagewire's own bound).
+MAX_CABLE_M = 1000.0
+
+
+def clean_role(value: Any) -> str | None:
+    """A known port role, else ``None``: an unknown or garbled role must not drop the whole port."""
+    return value if isinstance(value, str) and value in DIGITAL_PORT_ROLES else None
+
+
+def clean_cable_m(value: Any) -> float | None:
+    """The per-hop cable length limit in metres, or ``None`` when absent or not a sane number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value <= MAX_CABLE_M else None
 
 
 class StageboxDigitalPort(BaseModel):
@@ -42,6 +68,20 @@ class StageboxDigitalPort(BaseModel):
     # Optional interface name (e.g. "dSnake", "dSnake Expander"). Carried through to stagewire's
     # Port.label so an imported product's channels are labelled instead of a bare connector.
     name: str | None = None
+    # Capabilities for chained links (dSnake): what the port does, and the longest cable the
+    # manufacturer allows on this hop. Both optional; unknown values are dropped, not rejected.
+    role: str | None = None
+    max_cable_m: float | None = None
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _role(cls, value: Any) -> str | None:
+        return clean_role(value)
+
+    @field_validator("max_cable_m", mode="before")
+    @classmethod
+    def _max_cable_m(cls, value: Any) -> float | None:
+        return clean_cable_m(value)
 
 
 class StageboxSpec(BaseModel):
@@ -79,3 +119,11 @@ def normalize_stagebox_spec(specs: Any) -> dict | None:
     if stagebox is None:
         return None
     return stagebox.model_dump(exclude_none=True, mode="json")
+
+
+def normalize_device_class(specs: Any) -> str | None:
+    """``specs.device_class`` when it is one of the known classes, else ``None``."""
+    if not isinstance(specs, dict):
+        return None
+    value = specs.get("device_class")
+    return value if isinstance(value, str) and value in DEVICE_CLASSES else None

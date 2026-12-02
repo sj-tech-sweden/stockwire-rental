@@ -29,6 +29,18 @@ export const STAGEWIRE_CONNECTOR_OPTIONS = [
 // set so import mapping between the two repos is stable.
 export const STAGEWIRE_STAGEBOX_PROTOCOLS = ['dsnake', 'dante', 'aes50', 'avb', 'madi']
 
+// What a digital link port does in a chain (mirrors DIGITAL_PORT_ROLES in backend
+// app/domain/inventory/stagebox_spec.py, which Stagewire's dSnake chain model reads): a cable joins a
+// box's `uplink` to a parent's `downlink` or `monitor` port.
+//   uplink   - attaches the box to its parent (a stagebox's dSNAKE port, a personal monitor's input)
+//   downlink - offers a chain downstream (a console's dSNAKE/SLink port, a stagebox's EXPANDER)
+//   monitor  - feeds a personal monitor system (a MONITOR port)
+export const DIGITAL_PORT_ROLES = ['uplink', 'downlink', 'monitor']
+
+// The kind of device a product is for Stagewire (specs.device_class), so it need not guess from the
+// product name. Mirrors DEVICE_CLASSES in the backend.
+export const DEVICE_CLASSES = ['stagebox', 'mixer', 'personal_monitor']
+
 const CONNECTOR_DIRECTIONS = ['in', 'out', 'both']
 const CONNECTOR_SIGNALS = ['audio', 'video', 'dmx', 'power', 'data']
 
@@ -59,6 +71,8 @@ export const PRODUCT_SPEC_FIELDS = {
   // dedicated editor because the data is nested (protocol + channels_in/out per port),
   // mirroring the mixer expansion-ports model but for stageboxes.
   digital_io: { labelKey: 'inventory.specStageboxDigitalIo', type: 'stagebox_digital_io' },
+  // What kind of device this is for Stagewire (stagebox / mixer / personal monitor).
+  device_class: { labelKey: 'inventory.specDeviceClass', type: 'select', options: ['stagebox', 'mixer', 'personal_monitor'] },
   // Stagewire connector groups: { connector, direction, count, signal? }.
   connectors: { labelKey: 'inventory.specConnectors', type: 'connectors' },
   // Digital / modular console bus-pool model (specs.mixer.*). Edited by a
@@ -140,12 +154,12 @@ export const PRODUCT_SPEC_GROUPS = [
     // inputs/outputs/power_inlet/connectors alongside specs.mixer.
     key: 'mixer',
     labelKey: 'inventory.specGroupMixer',
-    fields: ['inputs', 'outputs', 'power_inlet', 'connectors', 'mixer'],
+    fields: ['inputs', 'outputs', 'power_inlet', 'connectors', 'mixer', 'device_class'],
   },
   {
     key: 'stagebox',
     labelKey: 'inventory.specGroupStagebox',
-    fields: ['sb_inputs', 'sb_outputs', 'sb_aux', 'digital_io'],
+    fields: ['sb_inputs', 'sb_outputs', 'sb_aux', 'digital_io', 'device_class'],
   },
   {
     key: 'speaker',
@@ -662,7 +676,7 @@ export function getMixerExpansionPorts(specs) {
 }
 
 function emptyExpansionPort() {
-  return { protocol: 'dsnake', max_channels_in: null, max_channels_out: null, slots: null, max_channels: null }
+  return { protocol: 'dsnake', max_channels_in: null, max_channels_out: null, slots: null, max_channels: null, role: null, max_cable_m: null }
 }
 
 export function addMixerExpansionPort(specs) {
@@ -674,12 +688,15 @@ export function addMixerExpansionPort(specs) {
 }
 
 export function updateMixerExpansionPort(specs, index, field, value) {
-  const numericFields = ['max_channels_in', 'max_channels_out', 'slots', 'max_channels']
-  if (!['protocol', ...numericFields].includes(field)) return specs || {}
+  // `max_cable_m` is the longest cable allowed on this hop (a length, so it may be fractional).
+  const numericFields = ['max_channels_in', 'max_channels_out', 'slots', 'max_channels', 'max_cable_m']
+  if (!['protocol', 'role', ...numericFields].includes(field)) return specs || {}
   return updateMixerSpec(specs, (m) => {
     const ports = Array.isArray(m.expansion_ports) ? m.expansion_ports : []
     if (!ports[index]) return
     if (numericFields.includes(field)) ports[index][field] = toIntOrNull(value)
+    // a cleared role is stored as null (the select is clearable), never as an empty string
+    else if (field === 'role') ports[index][field] = DIGITAL_PORT_ROLES.includes(value) ? value : null
     else ports[index][field] = value
   })
 }
@@ -763,7 +780,7 @@ export function getStageboxDigitalPorts(specs) {
 }
 
 function emptyStageboxDigitalPort() {
-  return { protocol: 'dsnake', channels_in: null, channels_out: null, name: '' }
+  return { protocol: 'dsnake', channels_in: null, channels_out: null, name: '', role: null, max_cable_m: null }
 }
 
 export function addStageboxDigitalPort(specs) {
@@ -775,14 +792,17 @@ export function addStageboxDigitalPort(specs) {
 }
 
 export function updateStageboxDigitalPort(specs, index, field, value) {
-  const numericFields = ['channels_in', 'channels_out']
+  // `max_cable_m` is the longest cable allowed on this hop (a length, so it may be fractional).
+  const numericFields = ['channels_in', 'channels_out', 'max_cable_m']
   // `name` is the optional interface label (e.g. "dSnake", "dSnake Expander"); it is carried
-  // through to stagewire's Port.label so imported products arrive with named channels.
-  if (!['protocol', 'name', ...numericFields].includes(field)) return specs || {}
+  // through to stagewire's Port.label so imported products arrive with named channels. `role` is
+  // what the port does in a chain (see DIGITAL_PORT_ROLES).
+  if (!['protocol', 'name', 'role', ...numericFields].includes(field)) return specs || {}
   return updateStageboxSpec(specs, (s) => {
     const ports = Array.isArray(s.digital_io) ? s.digital_io : []
     if (!ports[index]) return
     if (numericFields.includes(field)) ports[index][field] = toIntOrNull(value)
+    else if (field === 'role') ports[index][field] = DIGITAL_PORT_ROLES.includes(value) ? value : null
     else ports[index][field] = value
   })
 }

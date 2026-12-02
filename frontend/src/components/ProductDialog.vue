@@ -975,6 +975,30 @@
                                 <q-btn flat round dense icon="close" color="grey-7" :aria-label="t('inventory.specMixerPortRemove')" @click="productForm.specs = removeMixerExpansionPort(productForm.specs, portIndex)" />
                               </div>
                             </div>
+                            <div class="row items-start q-col-gutter-sm q-mt-xs">
+                              <div class="col-6 col-md-3">
+                                <q-select
+                                  :model-value="port.role"
+                                  :options="DIGITAL_PORT_ROLES.map(value => ({ label: t('inventory.specPortRole_' + value), value }))"
+                                  :label="t('inventory.specPortRole')"
+                                  emit-value
+                                  map-options
+                                  clearable
+                                  outlined
+                                  dense
+                                  @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'role', val))"
+                                />
+                              </div>
+                              <div class="col-6 col-md-3">
+                                <q-input
+                                  :model-value="port.max_cable_m"
+                                  :label="t('inventory.specPortMaxCable')"
+                                  type="number" min="0" step="1" suffix="m"
+                                  outlined dense
+                                  @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'max_cable_m', val))"
+                                />
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </template>
@@ -1047,6 +1071,28 @@
                                   outlined
                                   dense
                                   @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'name', val))"
+                                />
+                              </div>
+                              <div class="col-6 col-md-3">
+                                <q-select
+                                  :model-value="port.role"
+                                  :options="DIGITAL_PORT_ROLES.map(value => ({ label: t('inventory.specPortRole_' + value), value }))"
+                                  :label="t('inventory.specPortRole')"
+                                  emit-value
+                                  map-options
+                                  clearable
+                                  outlined
+                                  dense
+                                  @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'role', val))"
+                                />
+                              </div>
+                              <div class="col-6 col-md-3">
+                                <q-input
+                                  :model-value="port.max_cable_m"
+                                  :label="t('inventory.specPortMaxCable')"
+                                  type="number" min="0" step="1" suffix="m"
+                                  outlined dense
+                                  @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'max_cable_m', val))"
                                 />
                               </div>
                             </div>
@@ -1235,6 +1281,7 @@ import {
   MIXER_BUS_ROLES,
   MIXER_EXPANSION_PROTOCOLS,
   STAGEWIRE_STAGEBOX_PROTOCOLS,
+  DIGITAL_PORT_ROLES,
   getMixerSpec,
   addMixerSpec,
   setMixerArchitecture,

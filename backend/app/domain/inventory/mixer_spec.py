@@ -26,7 +26,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domain.inventory.stagebox_spec import clean_cable_m, clean_role
 
 # Bus "type" determines how many pool slots a single mix consumes. Anything not
 # explicitly stereo/lcr is treated as a mono (1-slot) bus.
@@ -82,6 +84,20 @@ class ExpansionPort(BaseModel):
     max_channels_out: int | None = None
     slots: int | None = None
     max_channels: int | None = None
+    # Capabilities for chained links (dSnake), see stagebox_spec: the port's role in a chain (a
+    # console's dSNAKE/SLink port is a "downlink") and the longest allowed cable on this hop.
+    role: str | None = None
+    max_cable_m: float | None = None
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _role(cls, value: Any) -> str | None:
+        return clean_role(value)
+
+    @field_validator("max_cable_m", mode="before")
+    @classmethod
+    def _max_cable_m(cls, value: Any) -> float | None:
+        return clean_cable_m(value)
 
 
 class FixedBuses(BaseModel):
