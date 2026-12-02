@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.36.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.35.0...0.36.0) (2026-12-02)
+
+
+### Features
+
+* **deps:** update dependency openai to &gt;=3.62.2,&lt;3.63.0 ([#898](https://github.com/sj-tech-sweden/stockwire-rental/issues/898)) ([7bd970c](https://github.com/sj-tech-sweden/stockwire-rental/commit/7bd970c2e08d830ec64ef8d198e3174037c5ed84))
+* **inventory:** dSnake link role, cable limit and device class on products ([#903](https://github.com/sj-tech-sweden/stockwire-rental/issues/903)) ([c41a1d1](https://github.com/sj-tech-sweden/stockwire-rental/commit/c41a1d1fd159d84eb282973919690bf53f39ab31))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @vitejs/plugin-vue to v6.1.1 ([#899](https://github.com/sj-tech-sweden/stockwire-rental/issues/899)) ([e926f6d](https://github.com/sj-tech-sweden/stockwire-rental/commit/e926f6dc332455f7e8dbc76eb796624e2049b748))
+* **deps:** update dependency vue-i18n to v11.4.25 ([#902](https://github.com/sj-tech-sweden/stockwire-rental/issues/902)) ([4c12f47](https://github.com/sj-tech-sweden/stockwire-rental/commit/4c12f476dd9209be0062a82da3926b6644ef9a38))
+* **deps:** update dependency vue-router to v5.6.1 ([#904](https://github.com/sj-tech-sweden/stockwire-rental/issues/904)) ([dc495fc](https://github.com/sj-tech-sweden/stockwire-rental/commit/dc495fc90d232b4a0884025e33856025c7776426))
+
+
+### Miscellaneous
+
+* **deps:** bump the npm_and_yarn group across 2 directories with 1 update ([#897](https://github.com/sj-tech-sweden/stockwire-rental/issues/897)) ([9a3291a](https://github.com/sj-tech-sweden/stockwire-rental/commit/9a3291ad054a2c1dad824d789df5c1d680622f4d))
+
 ## [0.35.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.34.0...0.35.0) (2026-12-01)
 
 
