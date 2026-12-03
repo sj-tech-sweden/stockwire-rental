@@ -7,11 +7,12 @@
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-md-4"><q-select v-model="form.status" :options="statusOptions" :label="t('inventory.status')" outlined dense clearable emit-value map-options /></div>
           <div class="col-12 col-md-4"><q-select v-model="form.condition" :options="conditionOptions" :label="t('inventory.condition')" outlined dense clearable emit-value map-options /></div>
-          <div class="col-12 col-md-4"><q-select v-model="form.location_zone_id" :options="locationSelectOptions" :label="t('inventory.location')" outlined dense clearable emit-value map-options /></div>
+          <div class="col-12 col-md-4"><q-select v-model="form.location_zone_id" :options="locationSearch.options.value" :label="t('inventory.location')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="locationSearch.onFilter" /></div>
           <div class="col-12 col-md-6">
             <q-select
               v-model="form.case_device_id"
-              :options="caseDeviceOptions"
+              :options="caseSearch.options.value"
+              @filter="caseSearch.onFilter"
               :label="t('inventory.case')"
               outlined dense clearable emit-value map-options
               use-input input-debounce="0" fill-input
@@ -38,6 +39,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 
 const { t } = useI18n()
@@ -106,8 +108,14 @@ const caseDeviceOptions = computed(() => {
   )
   return (store.devices || [])
     .filter(d => caseProductIds.has(d.product_id))
-    .map(d => ({ label: `${d.asset_tag}${d.serial_number ? ' (' + d.serial_number + ')' : ''}`, value: d.id }))
+    .map(d => {
+      const productName = (store.products || []).find(p => p.id === d.product_id)?.name || t('inventory.case')
+      return { label: `${d.asset_tag} (${productName})${d.serial_number ? ' ' + d.serial_number : ''}`, value: d.id }
+    })
 })
+
+const locationSearch = useSearchableOptions(locationSelectOptions)
+const caseSearch = useSearchableOptions(caseDeviceOptions)
 
 function selectedRowIds(rows) {
   return [...new Set((rows || []).map(row => Number(row?.id || 0)).filter(Boolean))]

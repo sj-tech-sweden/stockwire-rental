@@ -13,7 +13,7 @@
         <q-form ref="deviceFormRef" @submit.prevent="saveDevice">
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-6 row items-center no-wrap">
-              <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productOptions" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
+              <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productSearch.options.value" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options use-input input-debounce="0" @filter="productSearch.onFilter" :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
               <q-img
                 v-if="selectedProductImageUrl"
                 :src="selectedProductImageUrl"
@@ -74,7 +74,7 @@
             <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" v-on="autoForm.discrete('condition')" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4">
-              <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSelectOptions" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable>
+              <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSearch.options.value" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="locationSearch.onFilter">
                 <template #after>
                   <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('location_zone_id', t('inventory.deviceDialog.location'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.scanLocation') }}</q-tooltip>
@@ -85,11 +85,14 @@
                 </template>
               </q-select>
             </div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.case_device_id" v-on="autoForm.discrete('case_device_id')" :options="caseDeviceOptions" :label="t('inventory.deviceDialog.insideCase')" outlined dense emit-value map-options clearable /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.case_device_id" v-on="autoForm.discrete('case_device_id')" :options="caseSearch.options.value" :label="t('inventory.deviceDialog.insideCase')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="caseSearch.onFilter" /></div>
             <div class="col-12 col-md-4">
               <q-select
                 v-model="componentDeviceIds"
-                :options="componentDeviceOptions"
+                :options="componentSearch.options.value"
+                use-input
+                input-debounce="0"
+                @filter="componentSearch.onFilter"
                 :label="t('inventory.deviceDialog.componentDevices')"
                 outlined dense
                 multiple
@@ -176,6 +179,7 @@ import { isRentalProduct } from '../utils/inventory-overview'
 import { useProductImage } from '../composables/useProductImage'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
@@ -375,6 +379,11 @@ const componentDeviceOptions = computed(() => {
       value: d.id,
     }))
 })
+
+const productSearch = useSearchableOptions(productOptions)
+const locationSearch = useSearchableOptions(locationSelectOptions)
+const caseSearch = useSearchableOptions(caseDeviceOptions)
+const componentSearch = useSearchableOptions(componentDeviceOptions)
 
 function loadPrefixMemory() {
   if (typeof window === 'undefined') return
