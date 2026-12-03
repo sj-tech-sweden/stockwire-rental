@@ -44,7 +44,7 @@
         </div>
 
         <div class="text-subtitle2 q-mb-xs">{{ t('inventory.parentZone') }}</div>
-        <q-select v-model="form.parent_id" :options="parentOptions" :label="t('inventory.parentZone')" outlined dense clearable emit-value map-options class="q-mb-sm" />
+        <q-select v-model="form.parent_id" :options="parentSearch.options.value" :label="t('inventory.parentZone')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="parentSearch.onFilter" class="q-mb-sm" />
 
         <q-toggle v-model="form.is_active" :label="t('inventory.active')" color="primary" class="q-mb-sm" />
 
@@ -63,6 +63,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 
 const { t } = useI18n()
@@ -133,6 +134,8 @@ const parentOptions = computed(() => {
   walk(store.zoneTree)
   return flat
 })
+
+const parentSearch = useSearchableOptions(parentOptions)
 
 function applyPreset(w, d, h) {
   form.value.map_width = w
