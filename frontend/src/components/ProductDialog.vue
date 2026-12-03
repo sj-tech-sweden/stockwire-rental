@@ -1503,6 +1503,11 @@ const emptyProductForm = () => ({
 })
 const productForm = ref(emptyProductForm())
 
+// Baselines are deep copies: arrays/objects (specs, suppliers, ...) are edited
+// in place in places, which would otherwise change the baseline with the form.
+function cloneForm(value) {
+  return JSON.parse(JSON.stringify(value ?? {}))
+}
 const autoBaseline = ref({})
 const autoHistoryOpen = ref(false)
 const undoDialogOpen = ref(false)
@@ -1522,25 +1527,96 @@ const autoForm = useAutoSaveForm({
   ),
   save: async (patch, meta) => {
     const id = productEditing.value?.id || props.product?.id
-    if (id) return store.updateProduct(id, patch, { meta })
+    if (id) return saveProductPatch(id, patch, meta)
     // A brand-new product has no id yet: create it as soon as the required
     // fields are present, then switch the editor to that real record so all
     // subsequent edits auto-save through the normal update endpoint.
     await persistInlineProductDefaults()
-    const created = await store.createProduct(buildProductPayload(), { meta })
+    const payload = buildProductPayload()
+    // Snapshot exactly what is being sent so edits made while the request is in
+    // flight are not treated as already saved.
+    const snapshot = cloneForm(productForm.value)
+    const created = await store.createProduct(payload, { meta })
     if (created?.id) {
+      await saveProductRelations(created.id, Object.keys(RELATION_FIELDS))
       productEditing.value = created
-      autoBaseline.value = { ...productForm.value }
+      autoBaseline.value = snapshot
       emit('saved', created)
     }
     return created
   },
   accept: (patch) => {
-    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    autoBaseline.value = { ...autoBaseline.value, ...cloneForm(patch) }
     productForm.value = { ...productForm.value, ...patch }
   },
   applyPatch: (patch) => { productForm.value = { ...productForm.value, ...patch } },
 })
+
+// Fields that live outside the product row: related collections have their own
+// endpoints, brand/manufacturer links are stored in the product defaults.
+const RELATION_FIELDS = {
+  accessories: (id, rows) => store.updateProductAccessories(id, rows),
+  components: (id, rows) => store.updateProductComponents(id, rows),
+  suppliers: (id, rows) => store.updateProductSuppliers(id, rows),
+}
+const DEFAULTS_ONLY_FIELDS = ['brand_url', 'manufacturer_url']
+
+async function saveProductRelations(id, fields) {
+  for (const field of fields) {
+    const rows = productForm.value[field] || []
+    // A new product with nothing linked has nothing to write.
+    if (!rows.length && !productEditing.value?.id && !props.product?.id) continue
+    await RELATION_FIELDS[field](id, rows)
+  }
+}
+
+async function saveProductPatch(id, patch, meta) {
+  const productPatch = { ...patch }
+  const relationFields = Object.keys(RELATION_FIELDS).filter(field => field in productPatch)
+  const touchesDefaults = DEFAULTS_ONLY_FIELDS.some(field => field in productPatch)
+    || 'brand' in productPatch || 'manufacturer' in productPatch
+  for (const field of [...relationFields, ...DEFAULTS_ONLY_FIELDS]) delete productPatch[field]
+  if (productPatch.specs) productPatch.specs = normalizeSpecs(productPatch.specs)
+
+  if (touchesDefaults) await persistInlineProductDefaults()
+  let result = productEditing.value || props.product
+  if (Object.keys(productPatch).length) result = await store.updateProduct(id, productPatch, { meta })
+  if (relationFields.length) await saveProductRelations(id, relationFields)
+  return result
+}
+
+function normalizeSpecs(rawSpecs) {
+  const specs = withCalculatedCameraSensorWidth({ ...(rawSpecs && typeof rawSpecs === 'object' ? rawSpecs : {}) })
+  if (specs.throw_m_manual === true) {
+    if (specs.throw_m == null || specs.throw_m === '') delete specs.throw_m
+  } else {
+    delete specs.throw_m_manual
+    if (calculatedSpeakerThrowM.value === null) delete specs.throw_m
+    else specs.throw_m = calculatedSpeakerThrowM.value
+  }
+  return specs
+}
+
+// Fields edited through helper functions / custom selects rather than a plain
+// input are watched so they reach auto-save too. Text-like values use the idle
+// debounce; discrete choices save immediately.
+const WATCHED_AUTOSAVE_FIELDS = {
+  specs: 'textarea',
+  brand: 'discrete',
+  manufacturer: 'discrete',
+  brand_url: 'textarea',
+  manufacturer_url: 'textarea',
+  min_stock_level: 'textarea',
+  min_order_qty: 'textarea',
+  accessories: 'discrete',
+  components: 'discrete',
+  suppliers: 'discrete',
+}
+for (const [field, kind] of Object.entries(WATCHED_AUTOSAVE_FIELDS)) {
+  watch(() => productForm.value[field], (value) => {
+    autoForm.markDirty(field, value, kind, kind === 'textarea' ? field : null)
+  }, { deep: true })
+}
 
 function buildProductPayload() {
   const payload = {
@@ -1562,15 +1638,7 @@ function buildProductPayload() {
     min_stock_level: productForm.value.min_stock_level != null ? Number(productForm.value.min_stock_level) : null,
     min_order_qty: productForm.value.min_order_qty != null ? Number(productForm.value.min_order_qty) : null,
     is_public: !!productForm.value.is_public,
-    specs: { ...(productForm.value.specs && typeof productForm.value.specs === 'object' ? productForm.value.specs : {}) },
-  }
-  payload.specs = withCalculatedCameraSensorWidth(payload.specs)
-  if (payload.specs.throw_m_manual === true) {
-    if (payload.specs.throw_m == null || payload.specs.throw_m === '') delete payload.specs.throw_m
-  } else {
-    delete payload.specs.throw_m_manual
-    if (calculatedSpeakerThrowM.value === null) delete payload.specs.throw_m
-    else payload.specs.throw_m = calculatedSpeakerThrowM.value
+    specs: normalizeSpecs(productForm.value.specs),
   }
   return payload
 }
@@ -2100,6 +2168,7 @@ function openCreateProduct(presetType) {
   newComponentQty.value = 1
   newComponentScannable.value = false
   createEmptyProductFieldRows()
+  autoBaseline.value = cloneForm(productForm.value)
   generateProductSku()
 }
 
@@ -2175,7 +2244,7 @@ function openEditProduct(product) {
     is_public: product.is_public ?? false,
     specs: product.specs && typeof product.specs === 'object' ? { ...product.specs } : {},
   }
-  autoBaseline.value = { ...productForm.value }
+  autoBaseline.value = cloneForm(productForm.value)
   manualSpecGroups.value = []
   applySkuPrefixForType(productForm.value.product_type)
   productDialogError.value = ''

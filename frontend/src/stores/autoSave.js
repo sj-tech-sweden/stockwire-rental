@@ -138,7 +138,32 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     if (timer) clearTimeout(timer)
     timers.delete(key)
     configs.delete(key)
-    if (sessions[key]) sessions[key].active = false
+    if (sessions[key]) {
+      sessions[key].active = false
+      // Nothing can ever save edits made to a never-created record (id 0), so
+      // don't let them leak into the next new-record editor.
+      if (key.endsWith(':0')) {
+        sessions[key].pending = {}
+        sessions[key].status = 'saved'
+      }
+    }
+  }
+
+  // After a new record is created its editor switches from `<type>:0` to the
+  // real id. Edits made while the create request was in flight are still
+  // pending on the old session; move them over so they are saved.
+  function migratePending(fromKey, toKey) {
+    const from = sessions[fromKey]
+    const to = sessions[toKey]
+    if (!from || !to || fromKey === toKey) return
+    const entries = Object.entries(from.pending || {})
+    if (!entries.length) return
+    for (const [field, entry] of entries) to.pending[field] = { ...entry, coalesceKey: null }
+    from.pending = {}
+    from.status = 'saved'
+    to.status = 'unsaved'
+    clearTimer(fromKey)
+    schedule(toKey, entries.some(([, entry]) => entry.kind === 'textarea') ? 'textarea' : 'discrete')
   }
 
   function getSession(key) {
@@ -170,7 +195,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     if (!config || !session) return
     const baseline = config.baseline() || {}
     const pending = session.pending[field]
-    if (!pending && baseline[field] === value) return
+    if (!pending && sameValue(baseline[field], value)) return
 
     session.pending[field] = {
       value,
@@ -460,6 +485,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     confirmRedoDialog,
     register,
     unregister,
+    migratePending,
     getSession,
     sessionFor,
     markDirty,

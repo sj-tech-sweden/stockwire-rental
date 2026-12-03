@@ -21,9 +21,12 @@ export function useAutoSaveForm(config) {
     watch(getId, async (next, prev) => {
       if (next === prev) return
       await store.flush(key.value, 'navigation')
-      store.unregister(key.value)
+      const previousKey = key.value
+      store.unregister(previousKey)
       key.value = autoSaveKey(config.entityType, next)
       store.register({ ...config, entityId: next })
+      // A record that was just created (id 0 -> real id) keeps its in-flight edits.
+      if (!prev) store.migratePending(previousKey, key.value)
     })
   }
 

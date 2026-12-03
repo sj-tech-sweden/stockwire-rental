@@ -85,7 +85,7 @@
                 </template>
               </q-select>
             </div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.case_device_id" :options="caseDeviceOptions" :label="t('inventory.deviceDialog.insideCase')" outlined dense emit-value map-options clearable /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.case_device_id" v-on="autoForm.discrete('case_device_id')" :options="caseDeviceOptions" :label="t('inventory.deviceDialog.insideCase')" outlined dense emit-value map-options clearable /></div>
             <div class="col-12 col-md-4">
               <q-select
                 v-model="componentDeviceIds"
@@ -105,24 +105,24 @@
                 </template>
               </q-select>
             </div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchase_date" type="date" :label="t('inventory.deviceDialog.purchaseDate')" outlined dense @update:model-value="onPurchaseDateChanged" /></div>
-            <div class="col-12 col-md-4"><q-input v-model.number="deviceForm.purchase_price" type="number" step="0.01" :label="t('inventory.deviceDialog.purchasePrice')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" type="date" :label="t('inventory.deviceDialog.purchaseDate')" outlined dense @update:model-value="onPurchaseDateChanged" /></div>
+            <div class="col-12 col-md-4"><q-input v-model.number="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" type="number" step="0.01" :label="t('inventory.deviceDialog.purchasePrice')" outlined dense /></div>
             <div class="col-12 col-md-4">
               <SupplierPickerInline
-                v-model="deviceForm.supplier_id"
+                v-model="deviceForm.supplier_id" v-on="autoForm.discrete('supplier_id')"
                 :label="t('inventory.deviceDialog.supplier')"
                 supplier-type="product"
                 :product-supplier-ids="selectedProductSupplierIds"
               />
             </div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchased_from" :label="t('inventory.deviceDialog.purchasedFrom')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model.number="deviceForm.sold_price" type="number" step="0.01" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_upto" :label="t('inventory.deviceDialog.financeUpTo')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_company" :label="t('inventory.deviceDialog.financeCompany')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_ref" :label="t('inventory.deviceDialog.financeRef')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.pre_prep" :label="t('inventory.deviceDialog.prePrep')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.warranty_end_date" type="date" :label="t('inventory.deviceDialog.warrantyEnd')" outlined dense @update:model-value="onWarrantyEndDateChanged" /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.retire_date" type="date" :label="t('inventory.deviceDialog.retireDate')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchased_from" v-on="autoForm.typed('purchased_from')" :label="t('inventory.deviceDialog.purchasedFrom')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model.number="deviceForm.sold_price" v-on="autoForm.typed('sold_price')" type="number" step="0.01" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_upto" v-on="autoForm.typed('finance_upto')" :label="t('inventory.deviceDialog.financeUpTo')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_company" v-on="autoForm.typed('finance_company')" :label="t('inventory.deviceDialog.financeCompany')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_ref" v-on="autoForm.typed('finance_ref')" :label="t('inventory.deviceDialog.financeRef')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.pre_prep" v-on="autoForm.typed('pre_prep')" :label="t('inventory.deviceDialog.prePrep')" outlined dense /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.warranty_end_date" v-on="autoForm.typed('warranty_end_date')" type="date" :label="t('inventory.deviceDialog.warrantyEnd')" outlined dense @update:model-value="onWarrantyEndDateChanged" /></div>
+            <div class="col-12 col-md-4"><q-input v-model="deviceForm.retire_date" v-on="autoForm.typed('retire_date')" type="date" :label="t('inventory.deviceDialog.retireDate')" outlined dense /></div>
             <div class="col-12"><q-input v-model="deviceForm.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.deviceDialog.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="deviceDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ deviceDialogError }}</q-banner>
@@ -240,7 +240,12 @@ const autoForm = useAutoSaveForm({
   baseline: () => autoBaseline.value,
   toPatch: (collection) => {
     const patch = Object.fromEntries(Object.entries(collection).map(([field, entry]) => [field, entry.value]))
-    if (patch.purchase_date) patch.purchase_date = normalizeOptionalDate(patch.purchase_date)
+    for (const field of ['purchase_date', 'warranty_end_date', 'retire_date']) {
+      if (field in patch) patch[field] = normalizeOptionalDate(patch[field])
+    }
+    for (const field of ['purchase_price', 'sold_price']) {
+      if (field in patch && (patch[field] === '' || patch[field] === undefined)) patch[field] = null
+    }
     return patch
   },
   summary: (patch) => changeSummary(t, patch),
@@ -605,6 +610,8 @@ function onPurchaseDateChanged(value) {
   const prefetchedWarrantyDate = addYearsToDateString(purchaseDate, 3)
   if (prefetchedWarrantyDate) {
     deviceForm.value.warranty_end_date = prefetchedWarrantyDate
+    // Derived value is set in code, so tell auto-save about it explicitly.
+    autoForm.markDirty('warranty_end_date', prefetchedWarrantyDate, 'discrete', null)
   }
 }
 

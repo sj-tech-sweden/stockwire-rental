@@ -83,7 +83,7 @@
       <q-card class="ec-card">
         <q-card-section>
           <div class="text-subtitle1 q-mb-sm">{{ t('crew.skills') }}</div>
-          <SkillAutocomplete v-if="authStore.canEdit" v-model="form.skills" :label="t('crew.selectSkills')" />
+          <SkillAutocomplete v-if="authStore.canEdit" v-model="form.skills" v-on="autoForm.discrete('skills')" :label="t('crew.selectSkills')" />
           <div v-else-if="member?.skills?.length" class="row q-gutter-xs">
             <q-badge v-for="skill in member.skills" :key="skill.id" color="teal" class="q-pa-xs">
               {{ skill.name }}
@@ -139,7 +139,7 @@
       <q-card class="ec-card">
         <q-card-section>
           <div class="text-subtitle1 q-mb-sm">{{ t('crew.preferredRoles') }}</div>
-          <q-select v-model="form.preferred_role_ids" :options="roleOptions" multiple emit-value map-options outlined dense clearable use-chips :disable="!authStore.canEdit" />
+          <q-select v-model="form.preferred_role_ids" v-on="autoForm.discrete('preferred_role_ids')" :options="roleOptions" multiple emit-value map-options outlined dense clearable use-chips :disable="!authStore.canEdit" />
         </q-card-section>
       </q-card>
 
@@ -262,9 +262,17 @@ const autoForm = useAutoSaveForm({
   baseline: () => autoBaseline.value,
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
-  save: (patch, meta) => crewStore.updateMember(Number(route.params.crewMemberId || 0), patch, { meta }),
+  save: (patch, meta) => {
+    // The API takes skill ids; the form holds full skill objects.
+    const payload = { ...patch }
+    if ('skills' in payload) {
+      payload.skill_ids = (payload.skills || []).map(s => s.id || s.value)
+      delete payload.skills
+    }
+    return crewStore.updateMember(Number(route.params.crewMemberId || 0), payload, { meta })
+  },
   accept: (patch) => {
-    autoBaseline.value = { ...autoBaseline.value, ...patch }
+    autoBaseline.value = { ...autoBaseline.value, ...JSON.parse(JSON.stringify(patch)) }
     form.value = { ...form.value, ...patch }
   },
   applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
@@ -432,7 +440,7 @@ function syncFromMember() {
     })),
     preferred_role_ids: (m.preferred_roles || []).map(r => r.id),
   }
-  autoBaseline.value = { ...form.value }
+  autoBaseline.value = JSON.parse(JSON.stringify(form.value))
 }
 
 async function fetchCrewFeed() {
@@ -573,10 +581,11 @@ async function addCertification() {
   if (!newCertTypeId.value) return
   addingCert.value = true
   try {
-    form.value.certification_items.push({
+    form.value.certification_items = [...form.value.certification_items, {
       certification_id: newCertTypeId.value,
       expiry_date: newCertExpiry.value || null,
-    })
+    }]
+    autoForm.markDirty('certification_items', form.value.certification_items, 'discrete', null)
     cancelCert()
   } catch (err) {
     $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('crew.failedSaveMember') })
@@ -593,6 +602,7 @@ function cancelCert() {
 
 function removeCertification(cert) {
   form.value.certification_items = form.value.certification_items.filter(c => c.certification_id !== (cert.certification?.id || cert.certification_id))
+  autoForm.markDirty('certification_items', form.value.certification_items, 'discrete', null)
 }
 
 function uploadCertDocument(cert) {
