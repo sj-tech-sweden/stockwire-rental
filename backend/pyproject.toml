@@ -22,7 +22,7 @@ dependencies = [
   "redis==8.2.0",
   "structlog==26.1.0",
   "PyJWT[crypto]==2.15.1",
-  "passlib[bcrypt]==1.9.5",
+  "passlib[bcrypt]==1.9.6",
   "python3-saml==1.16.0",
   "python-multipart==0.0.34",
   "httpx==0.29.0",
@@ -30,7 +30,7 @@ dependencies = [
   "boto3==1.44.18",
   "prometheus-fastapi-instrumentator==8.1.0",
   "icalendar==7.3.2",
-  "openai>=3.62.2,<3.63.0",
+  "openai>=3.63.0,<3.64.0",
   # MCP server exposing the assistant tools to outside agents.
   # v2 high-level API (MCPServer). No upper bound: v3+ allowed; any API drift
   # (e.g. import path / tool() signature) will be fixed when we bump.
