@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.37.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.36.0...0.37.0) (2026-12-03)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#912](https://github.com/sj-tech-sweden/stockwire-rental/issues/912)) ([407c8a8](https://github.com/sj-tech-sweden/stockwire-rental/commit/407c8a87ba18450def506bc6cfb5c4bea8567342))
+* **deps:** update dependency axios to v1.22.0 ([#906](https://github.com/sj-tech-sweden/stockwire-rental/issues/906)) ([32e9a00](https://github.com/sj-tech-sweden/stockwire-rental/commit/32e9a009931fd20936009cd51d364d4cfd8a30f3))
+* **inventory:** searchable product, location and case dropdowns in device dialogs ([#910](https://github.com/sj-tech-sweden/stockwire-rental/issues/910)) ([81282d5](https://github.com/sj-tech-sweden/stockwire-rental/commit/81282d5295dff88fc19f29d27c0a89c09dfd45b3))
+
+
+### Bug Fixes
+
+* **deps:** update dependency boto3 to v1.44.18 ([#905](https://github.com/sj-tech-sweden/stockwire-rental/issues/905)) ([cd71962](https://github.com/sj-tech-sweden/stockwire-rental/commit/cd7196245886a63906284db19b598f8276d06dc5))
+* **deps:** update dependency vue to v3.5.47 ([#911](https://github.com/sj-tech-sweden/stockwire-rental/issues/911)) ([e47a76e](https://github.com/sj-tech-sweden/stockwire-rental/commit/e47a76eb2998393d5a79c77e9401fe31b07e89f5))
+* **inventory:** autosave specs, brand, vendors and other untracked fields ([#909](https://github.com/sj-tech-sweden/stockwire-rental/issues/909)) ([fa2686f](https://github.com/sj-tech-sweden/stockwire-rental/commit/fa2686f6a4bd2fdb7b4ced9769facaaa6af93526))
+
 ## [0.36.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.35.0...0.36.0) (2026-12-02)
 
 
