@@ -2322,6 +2322,8 @@ export default {
     specSpkMaxSpl: 'Max SPL (dB)',
     specSpkTargetSpl: 'Target SPL (dB)',
     specSpkDispersionH: 'Horizontal dispersion (°)',
+    specSpkDispersionV: 'Vertical dispersion (°)',
+    specSpkSensitivity: 'Sensitivity (dB SPL, 1 W / 1 m)',
     specSpkThrowM: 'Throw length (m)',
     specSpkThrowManual: 'Set throw length manually',
     specSpkThrowManualHelp: 'Enter a throw length, or turn manual entry off to use the calculated value.',

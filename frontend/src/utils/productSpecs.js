@@ -89,6 +89,10 @@ export const PRODUCT_SPEC_FIELDS = {
   spk_max_spl_db: { labelKey: 'inventory.specSpkMaxSpl', type: 'number', min: 0, step: 0.1, unit: 'dB' },
   target_spl_db: { labelKey: 'inventory.specSpkTargetSpl', type: 'number', min: 0, step: 0.1, unit: 'dB' },
   dispersion_h_deg: { labelKey: 'inventory.specSpkDispersionH', type: 'number', min: 0, max: 360, step: 1, unit: '°' },
+  // Vertical coverage angle and sensitivity (dB SPL at 1 W / 1 m). Stagewire combines them with
+  // spk_power_w and dispersion_h_deg to estimate the speaker's level over the audience.
+  dispersion_v_deg: { labelKey: 'inventory.specSpkDispersionV', type: 'number', min: 0, max: 360, step: 1, unit: '°' },
+  spk_sensitivity_db: { labelKey: 'inventory.specSpkSensitivity', type: 'number', min: 0, max: 140, step: 0.1, unit: 'dB' },
   throw_m: { labelKey: 'inventory.specSpkThrowM', type: 'number', min: 0, step: 0.1, unit: 'm' },
   spk_impedance_ohm: { labelKey: 'inventory.specSpkImpedance', type: 'number', min: 0, step: 0.1, unit: 'Ω' },
   spk_driver_config: {
@@ -167,8 +171,10 @@ export const PRODUCT_SPEC_GROUPS = [
     fields: [
       'spk_power_w',
       'spk_max_spl_db',
+      'spk_sensitivity_db',
       'target_spl_db',
       'dispersion_h_deg',
+      'dispersion_v_deg',
       'throw_m',
       'spk_impedance_ohm',
       'spk_driver_config',
