@@ -2309,6 +2309,8 @@ export default {
     specSpkMaxSpl: 'Max SPL (dB)',
     specSpkTargetSpl: 'Önskad ljudnivå (dB SPL)',
     specSpkDispersionH: 'Horisontell spridning (°)',
+    specSpkDispersionV: 'Vertikal spridning (°)',
+    specSpkSensitivity: 'Känslighet (dB SPL, 1 W / 1 m)',
     specSpkThrowM: 'Kastavstånd (m)',
     specSpkThrowManual: 'Ange kastavstånd manuellt',
     specSpkThrowManualHelp: 'Ange ett kastavstånd eller stäng av manuell inmatning för att använda det beräknade värdet.',

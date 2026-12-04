@@ -14,6 +14,7 @@ import {
   removeConnectorGroup,
   removeFixtureChannelMode,
   removeSpecGroup,
+  populatedSpecGroups,
   setSpeakerThrowManualMode,
   updateConnectorGroup,
   updateFixtureChannelMode,
@@ -45,6 +46,23 @@ describe('speaker product specifications', () => {
     expect(speakerFields).toContain('target_spl_db')
     expect(PRODUCT_SPEC_FIELDS.dispersion_h_deg.unit).toBe('°')
     expect(PRODUCT_SPEC_FIELDS.throw_m.unit).toBe('m')
+  })
+
+  it('exposes the acoustic fields Stagewire needs for its speaker level estimate', () => {
+    const speakerFields = PRODUCT_SPEC_GROUPS.find((group) => group.key === 'speaker').fields
+
+    // vertical dispersion and sensitivity are new; the power it is driven with is spk_power_w
+    expect(speakerFields).toEqual(expect.arrayContaining([
+      'dispersion_v_deg', 'spk_sensitivity_db', 'spk_power_w', 'dispersion_h_deg',
+    ]))
+    expect(PRODUCT_SPEC_FIELDS.dispersion_v_deg).toMatchObject({ type: 'number', max: 360, unit: '°' })
+    expect(PRODUCT_SPEC_FIELDS.spk_sensitivity_db).toMatchObject({ type: 'number', min: 0, unit: 'dB' })
+  })
+
+  it('shows and removes the new fields with the speaker group', () => {
+    const specs = { dispersion_v_deg: 40, spk_sensitivity_db: 99.5 }
+    expect(populatedSpecGroups(specs).map((group) => group.key)).toEqual(['speaker'])
+    expect(removeSpecGroup({ ...specs, spk_power_w: 800 }, 'speaker')).toEqual({})
   })
 
   describe('Stagewire connector specifications', () => {
