@@ -86,8 +86,11 @@ services:
       PROMETHEUS_ENABLED: true
       PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER:-prometheus}
       PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD:-metrics}
+      STORAGE_LOCAL_PATH: /app/data/uploads
     ports:
       - "8000:8000"
+    volumes:
+      - stockwire-rental-uploads:/app/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,6 +147,7 @@ services:
 volumes:
   stockwire-rental-postgres18-data:
   stockwire-rental-valkey9-data:
+  stockwire-rental-uploads:
   prometheus-data:
   grafana-data:
   mosquitto-data:

@@ -64,10 +64,38 @@ Set these variables in backend runtime environment.
 
 - `STORAGE_LOCAL_PATH=./data/uploads`
 
+The backend resolves this relative to its working directory (`/app` in the
+shipped image), so the on-disk location is `/app/data/uploads`.
+
+**Docker Compose (persistent volume)**
+
+The `backend` service mounts a named volume at this path so uploads survive
+container recreation. No extra config is needed — the compose files already set
+`STORAGE_LOCAL_PATH=/app/data/uploads` and declare the `stockwire-rental-uploads`
+volume:
+
+```yaml
+services:
+  backend:
+    environment:
+      STORAGE_LOCAL_PATH: /app/data/uploads
+    volumes:
+      - stockwire-rental-uploads:/app/data/uploads
+volumes:
+  stockwire-rental-uploads:
+```
+
 Notes:
 
-- In containers, mount this path to a persistent volume.
-- Avoid ephemeral container filesystems for persistent uploads.
+- In containers, mount the resolved path (`/app/data/uploads`) to a persistent
+  volume (named volume or host bind mount). Without this, uploads live in the
+  ephemeral container filesystem and are lost on every redeploy.
+- The container runs as a non-root user and the storage layer creates the
+  directory with `mkdir(parents=True, exist_ok=True)`, so the volume needs no
+  manual `chown`.
+- Back up the volume (or use `s3`) before deleting it.
+- For a single-node or dev setup you can also point `STORAGE_LOCAL_PATH` at a
+  host bind mount instead of a named volume.
 
 ### S3 backend
 
