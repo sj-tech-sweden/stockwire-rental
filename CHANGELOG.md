@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.38.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.37.0...0.38.0) (2026-12-05)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#917](https://github.com/sj-tech-sweden/stockwire-rental/issues/917)) ([bbb831d](https://github.com/sj-tech-sweden/stockwire-rental/commit/bbb831de7a0060fa093e955f265c07e2cb00a08e))
+* **inventory:** add vertical dispersion and sensitivity to speaker specs ([#915](https://github.com/sj-tech-sweden/stockwire-rental/issues/915)) ([5372ff6](https://github.com/sj-tech-sweden/stockwire-rental/commit/5372ff6f7e815a827dff855ef643b52f962a345c))
+
+
+### Bug Fixes
+
+* **deps:** update backend dependencies ([#913](https://github.com/sj-tech-sweden/stockwire-rental/issues/913)) ([930ee94](https://github.com/sj-tech-sweden/stockwire-rental/commit/930ee940b88a67472a2318070e487ed6f3697e15))
+* **deps:** update dependency fake-indexeddb to v6.2.9 ([#916](https://github.com/sj-tech-sweden/stockwire-rental/issues/916)) ([5649e04](https://github.com/sj-tech-sweden/stockwire-rental/commit/5649e04631745fe89312d1fa052ff7ac912f3697))
+* **deps:** update dependency fastapi to v0.165.2 ([#919](https://github.com/sj-tech-sweden/stockwire-rental/issues/919)) ([91a9b52](https://github.com/sj-tech-sweden/stockwire-rental/commit/91a9b521da59d33ca5bee0020518969ca4d5e9ee))
+
 ## [0.37.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.36.0...0.37.0) (2026-12-03)
 
 
