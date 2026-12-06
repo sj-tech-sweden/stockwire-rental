@@ -62,10 +62,12 @@ services:
       REDIS_URL: redis://valkey:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:9000,http://localhost:3000}
       PROMETHEUS_ENABLED: true
+      STORAGE_LOCAL_PATH: /app/data/uploads
     ports:
       - "8000:8000"
     volumes:
       - ../../backend:/app:delegated
+      - stockwire-rental-uploads:/app/data/uploads
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     depends_on:
       postgres:
@@ -94,3 +96,4 @@ services:
 volumes:
   stockwire-rental-postgres18-data:
   stockwire-rental-valkey9-data:
+  stockwire-rental-uploads:

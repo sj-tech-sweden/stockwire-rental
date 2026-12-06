@@ -125,6 +125,8 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up 
 - API Docs: http://localhost:8000/docs
 - Frontend: http://localhost:9000
 
+> **Uploads & documents:** the backend stores file uploads (logos, job/product/device documents) on its local disk at `/app/data/uploads` (configurable via `STORAGE_LOCAL_PATH`). The compose files mount a persistent named volume `stockwire-rental-uploads` there so files survive container recreation. To switch to S3 object storage or tune the path, see [Storage & Files](docs/STORAGE_FILES_GUIDE.md).
+
 ## Local Dev Workflow
 
 Use `infra/compose/docker-compose.dev.yml` for Quasar dev server with HMR:
