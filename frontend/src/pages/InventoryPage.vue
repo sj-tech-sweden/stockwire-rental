@@ -137,6 +137,18 @@
             <q-select v-model="productManufacturerFilter" :options="productManufacturerOptions" :label="t('inventory.manufacturer')" outlined dense clearable emit-value map-options />
           </div>
           <div class="col-12 col-md-3">
+            <q-select v-model="productOwnerFilter" :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter" :label="t('inventory.owner')" outlined dense clearable emit-value map-options>
+              <template #option="{ opt }">
+                <q-item v-bind="opt.itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ opt.label }}</q-item-label>
+                    <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </div>
+          <div class="col-12 col-md-3">
             <q-select v-model="productSort" :options="productSortOptions" :label="t('inventory.sort')" outlined dense emit-value map-options />
           </div>
         </div>
@@ -202,6 +214,12 @@
                 {{ props.row.manufacturer || '—' }}
               </a>
               <span v-else>{{ props.row.manufacturer || '—' }}</span>
+            </q-td>
+          </template>
+          <template #body-cell-owner="props">
+            <q-td :props="props">
+              <span v-if="props.row.owner">{{ props.row.owner.name }}</span>
+              <span v-else class="text-grey-6">—</span>
             </q-td>
           </template>
           <template #body-cell-availability_now="props">
@@ -567,6 +585,22 @@
           <div class="col-12 col-md-3">
             <q-select v-model="deviceLocationFilter" :options="locationSelectOptions" :label="t('inventory.columnLocation')" outlined dense clearable clear-value="undefined" emit-value map-options />
           </div>
+          <div class="col-12 col-md-3">
+            <q-select
+              v-model="deviceOwnerFilter"
+              :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
+              :label="t('inventory.owner')" outlined dense clearable emit-value map-options
+            >
+              <template #option="{ opt }">
+                <q-item v-bind="opt.itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ opt.label }}</q-item-label>
+                    <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </div>
         </div>
 
         <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
@@ -603,6 +637,17 @@
           <template #body-cell-current_job_code="props">
             <q-td :props="props">
               <q-badge v-if="props.row.current_job_code" color="info" text-color="white" :label="props.row.current_job_code" />
+              <span v-else class="text-grey-6">-</span>
+            </q-td>
+          </template>
+          <template #body-cell-owner="props">
+            <q-td :props="props">
+              <template v-if="props.row.effective_owner">
+                <q-badge color="deep-purple" text-color="white" :label="props.row.effective_owner.name">
+                  <q-tooltip v-if="props.row.owner_source === 'product'">{{ t('inventory.ownerInheritedFromProduct') }}</q-tooltip>
+                  <q-tooltip v-else-if="props.row.owner_source === 'device'">{{ t('inventory.ownerSetOnDevice') }}</q-tooltip>
+                </q-badge>
+              </template>
               <span v-else class="text-grey-6">-</span>
             </q-td>
           </template>
@@ -1037,7 +1082,9 @@ import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useJobsStore } from '../stores/jobs'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
+import { useCrewStore } from '../stores/crew'
 import { useSettingsStore } from '../stores/settings'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import ProductDialog from '../components/ProductDialog.vue'
@@ -1097,8 +1144,18 @@ const store = useInventoryStore()
 const customFieldsStore = useCustomFieldsStore()
 const jobsStore = useJobsStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
+const crewStore = useCrewStore()
 const settingsStore = useSettingsStore()
 const compactGrid = useCompactGrid(1024)
+
+const ownerCrewOptions = computed(() =>
+  (crewStore.members || []).map(m => ({
+    label: m.name || `#${m.id}`,
+    value: m.id,
+    company: m.company_name || null,
+  }))
+)
+const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
 const currencyHelperText = computed(() => `${t('settings.company.currencyIso')}: ${activeCurrencyCode.value}`)
 
@@ -1122,12 +1179,14 @@ const productCategoryFilter = ref(null)
 const productTypeFilter = ref(null)
 const productBrandFilter = ref(null)
 const productManufacturerFilter = ref(null)
+const productOwnerFilter = ref(null)
 const productSort = ref('name_asc')
 const deviceSearch = ref('')
 const deviceProductFilter = ref(null)
 const deviceStatusFilter = ref(null)
 const deviceConditionFilter = ref(null)
 const deviceLocationFilter = ref(undefined)
+const deviceOwnerFilter = ref(null)
 const deviceZoneFilter = ref(null)
 const selectedProducts = ref([])
 const selectedDevices = ref([])
@@ -1184,6 +1243,7 @@ const productColumns = [
   { name: 'name', label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
   { name: 'brand', label: t('inventory.columnBrand'), field: 'brand', sortable: true, align: 'left' },
   { name: 'manufacturer', label: t('inventory.columnManufacturer'), field: 'manufacturer', sortable: true, align: 'left' },
+  { name: 'owner', label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
   { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', sortable: false, align: 'left' },
   { name: 'product_type', label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
   { name: 'category', label: t('inventory.columnCategory'), field: 'category', sortable: true, align: 'left' },
@@ -1242,6 +1302,7 @@ const deviceColumns = [
   { name: 'status', label: t('inventory.columnStatus'), field: 'status', sortable: true, align: 'left' },
   { name: 'condition', label: t('inventory.columnCondition'), field: 'condition', sortable: true, align: 'left' },
   { name: 'current_job_code', label: t('inventory.columnCurrentJob'), field: 'current_job_code', sortable: true, align: 'left' },
+  { name: 'owner', label: t('inventory.owner'), field: row => row.effective_owner?.name || '', sortable: true, align: 'left' },
   { name: 'location_zone_id', label: t('inventory.columnLocation'), field: 'location_zone_id', sortable: true, align: 'left' },
   { name: 'usage_hours', label: t('inventory.columnHours'), field: 'usage_hours', sortable: true, align: 'left' },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
@@ -1255,6 +1316,7 @@ const filteredProducts = computed(() => {
     if (productTypeFilter.value && String(product.product_type || '') !== String(productTypeFilter.value)) return false
     if (productBrandFilter.value && String(product.brand || '') !== String(productBrandFilter.value)) return false
     if (productManufacturerFilter.value && String(product.manufacturer || '') !== String(productManufacturerFilter.value)) return false
+    if (productOwnerFilter.value != null && (product.owner?.id ?? null) !== productOwnerFilter.value) return false
     if (!needle) return true
     return [product.sku, product.name, product.brand, product.manufacturer, product.category]
       .filter(Boolean)
@@ -1477,6 +1539,7 @@ const filteredDevices = computed(() => {
     if (deviceStatusFilter.value != null && device.status !== deviceStatusFilter.value) return false
     if (deviceConditionFilter.value != null && device.condition !== deviceConditionFilter.value) return false
     if (deviceLocationFilter.value !== undefined && device.location_zone_id !== deviceLocationFilter.value) return false
+    if (deviceOwnerFilter.value != null && (device.effective_owner?.id ?? null) !== deviceOwnerFilter.value) return false
     if (zoneIds && !zoneIds.includes(device.zone_id)) return false
     if (!needle) return true
     const productName = productById.value.get(device.product_id)?.name || ''
@@ -1941,6 +2004,7 @@ async function loadAll() {
       settingsStore.fetchIntegrations(),
       settingsStore.fetchCompanyProfile(),
       customFieldsStore.fetchDefinitions('product'),
+      crewStore.fetchMembers().catch(() => {}),
     ])
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Failed to load inventory' })

@@ -418,6 +418,18 @@
 
         <q-card-section class="q-pt-none">
           <div class="text-subtitle2 q-mb-sm">{{ t('jobs.requirementsSummary') }}</div>
+          <div v-if="ownerBreakdown.length" class="q-mb-md">
+            <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.ownerBreakdown') }}</div>
+            <div class="row q-gutter-xs">
+              <q-badge
+                v-for="item in ownerBreakdown"
+                :key="item.ownerId || 'none'"
+                color="deep-purple"
+                text-color="white"
+                :label="`${item.name}: ${item.quantity}`"
+              />
+            </div>
+          </div>
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-sm-6 col-lg-3">
               <q-card flat bordered class="ec-card q-pa-sm">
@@ -456,6 +468,12 @@
                       <q-badge color="primary" text-color="white" :label="`${t('jobs.requiredQty')}: ${Number(row.quantity_required || 0)}`" />
                       <q-badge color="info" text-color="white" :label="`${t('scan.picked')}: ${Number(row.quantity_picked || 0)}`" />
                       <CaseSuggestionChip :job-id="currentJob?.id || 0" :product-id="row.product_id" />
+                      <q-badge
+                        v-if="ownerNameById(row.snapshot_owner_crew_id)"
+                        color="deep-purple"
+                        text-color="white"
+                        :label="`${t('inventory.ownedBy')}: ${ownerNameById(row.snapshot_owner_crew_id)}`"
+                      />
                     </div>
                   </div>
                   <div class="col-12 col-md-2">
@@ -1615,6 +1633,34 @@ const jobRequirementRows = computed(() => (
     .sort((a, b) => String(a.product?.name || '').localeCompare(String(b.product?.name || '')))
 ))
 
+const crewMemberById = computed(() => {
+  const map = new Map()
+  for (const member of crewStore.members || []) map.set(member.id, member)
+  return map
+})
+function ownerNameById(id) {
+  if (id == null) return null
+  return crewMemberById.value.get(id)?.name || null
+}
+
+// Per-rental owner breakdown: aggregate required quantities by effective owner
+// captured as a snapshot when each requirement was saved.
+const ownerBreakdown = computed(() => {
+  const totals = new Map()
+  for (const row of jobRequirementRows.value) {
+    const qty = Math.max(0, Number(row.quantity_required || 0))
+    if (qty <= 0) continue
+    const ownerId = row.snapshot_owner_crew_id ?? null
+    const key = ownerId ?? 0
+    totals.set(key, (totals.get(key) || 0) + qty)
+  }
+  return [...totals.entries()].map(([ownerId, quantity]) => ({
+    ownerId: ownerId || null,
+    name: ownerId ? ownerNameById(ownerId) : t('inventory.noOwner'),
+    quantity,
+  }))
+})
+
 const summaryTotals = computed(() => {
   const startDate = normalizeDate(form.value.start_date || currentJob.value?.start_date)
   const endDate = normalizeDate(form.value.end_date || currentJob.value?.end_date)
@@ -2069,6 +2115,7 @@ onMounted(() => {
 
 onMounted(async () => {
   await loadData()
+  if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
 })
 
 // Persist a pending requirement auto-save before the page goes away so an edit

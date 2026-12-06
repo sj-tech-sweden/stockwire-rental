@@ -5,6 +5,7 @@
         <div class="text-h6">{{ t(deviceEditing ? 'inventory.deviceDialog.edit' : 'inventory.deviceDialog.new') }}</div>
         <q-space />
         <template v-if="deviceEditing?.id">
+          <q-btn flat dense no-caps color="primary" icon="tune" :label="t('inventory.customFields')" @click="deviceCustomFieldsOpen = true" />
           <AutoSaveStatus :session-key="autoForm.key.value" />
           <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
         </template>
@@ -118,6 +119,24 @@
                 :product-supplier-ids="selectedProductSupplierIds"
               />
             </div>
+            <div class="col-12 col-md-4">
+              <q-select
+                v-model="deviceForm.owner_crew_id" v-on="autoForm.discrete('owner_crew_id')"
+                :label="t('inventory.deviceDialog.ownerCrew')"
+                :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
+                outlined dense clearable emit-value map-options
+                :hint="deviceForm.owner_crew_id ? '' : t('inventory.deviceDialog.ownerInheritsFromProduct')"
+              >
+                <template #option="{ opt }">
+                  <q-item v-bind="opt.itemProps">
+                    <q-item-section>
+                      <q-item-label>{{ opt.label }}</q-item-label>
+                      <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
+            </div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchased_from" v-on="autoForm.typed('purchased_from')" :label="t('inventory.deviceDialog.purchasedFrom')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model.number="deviceForm.sold_price" v-on="autoForm.typed('sold_price')" type="number" step="0.01" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_upto" v-on="autoForm.typed('finance_upto')" :label="t('inventory.deviceDialog.financeUpTo')" outlined dense /></div>
@@ -160,6 +179,11 @@
     :device="deviceEditing"
   />
 
+  <DeviceCustomFieldsDialog
+    v-model="deviceCustomFieldsOpen"
+    :device-id="deviceEditing?.id || null"
+  />
+
   <template v-if="deviceEditing?.id">
     <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
     <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndo" direction="undo" @cancel="pendingUndo = null" @confirm="confirmUndo" />
@@ -172,6 +196,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
+import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
 import { useSettingsStore } from '../stores/settings'
 import SupplierPickerInline from './SupplierPickerInline.vue'
@@ -187,6 +212,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
+import DeviceCustomFieldsDialog from './DeviceCustomFieldsDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -198,6 +224,7 @@ const emit = defineEmits(['update:modelValue', 'saved', 'deleted'])
 const $q = useQuasar()
 const { t } = useI18n()
 const store = useInventoryStore()
+const crewStore = useCrewStore()
 const settingsStore = useSettingsStore()
 
 const saving = ref(false)
@@ -223,11 +250,13 @@ const { imageUrl: selectedProductImageUrl, fetchImage: fetchProductImageForDevic
 const deviceFieldCaptureLabel = ref('')
 const deviceFieldCaptureInitialValue = ref('')
 const locateDeviceMapOpen = ref(false)
+const deviceCustomFieldsOpen = ref(false)
 
 const emptyDeviceForm = () => ({
   product_id: null, asset_tag: '', serial_number: '', barcode: '', qr_code: '', rfid: '',
   location_zone_id: null, case_device_id: null, status: 'available', condition: 'good',
   purchase_date: '', purchase_price: null, supplier_id: null, purchased_from: '', sold_price: null, finance_upto: '', finance_company: '', finance_ref: '', pre_prep: '', warranty_end_date: '', retire_date: '', usage_hours: null, notes: '',
+  owner_crew_id: null,
 })
 const deviceForm = ref(emptyDeviceForm())
 
@@ -385,6 +414,15 @@ const locationSearch = useSearchableOptions(locationSelectOptions)
 const caseSearch = useSearchableOptions(caseDeviceOptions)
 const componentSearch = useSearchableOptions(componentDeviceOptions)
 
+const ownerCrewOptions = computed(() =>
+  (crewStore.members || []).map(m => ({
+    label: m.name || `#${m.id}`,
+    value: m.id,
+    company: m.company_name || null,
+  }))
+)
+const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
+
 function loadPrefixMemory() {
   if (typeof window === 'undefined') return
   try {
@@ -444,6 +482,7 @@ function openCreateDevice() {
   applyAssetPrefixForType('')
   warrantyManuallyEdited.value = false
   deviceDialogError.value = ''
+  if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
 }
 
 function openEditDevice(device) {
@@ -472,12 +511,14 @@ function openEditDevice(device) {
     retire_date: device.retire_date || '',
     usage_hours: device.usage_hours ?? null,
     notes: device.notes ?? '',
+    owner_crew_id: device.owner_crew_id ?? null,
   }
   autoBaseline.value = { ...deviceForm.value }
   applyAssetPrefixForType(getProductTypeForDeviceProductId(device.product_id))
   warrantyManuallyEdited.value = true
   deviceDialogError.value = ''
   loadComponentDevices(device.id)
+  if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
 }
 
 function loadComponentDevices(deviceId) {
@@ -581,6 +622,7 @@ async function saveDevice() {
       retire_date: normalizeOptionalDate(deviceForm.value.retire_date),
       usage_hours: deviceForm.value.usage_hours,
       notes: deviceForm.value.notes || null,
+      owner_crew_id: deviceForm.value.owner_crew_id ?? null,
     }
 
     let savedDevice
