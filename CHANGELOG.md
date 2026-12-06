@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.38.0...0.38.1) (2026-12-06)
+
+
+### Miscellaneous
+
+* **infra:** persist backend uploads via named volume and document it ([#920](https://github.com/sj-tech-sweden/stockwire-rental/issues/920)) ([95a96c2](https://github.com/sj-tech-sweden/stockwire-rental/commit/95a96c2a52eccd24ac30418b9bfa6276c22cd54a))
+
 ## [0.38.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.37.0...0.38.0) (2026-12-05)
 
 
