@@ -9,6 +9,7 @@ export const CUSTOM_FIELD_ENTITY_TYPES = [
   { label: 'Jobs', value: 'job' },
   { label: 'Companies', value: 'company' },
   { label: 'Venues', value: 'venue' },
+  { label: 'Devices', value: 'device' },
 ]
 
 export const CUSTOM_FIELD_VALUE_TYPES = [

@@ -42,6 +42,8 @@ from app.domain.inventory.availability import (
     calculate_product_availability,
 )
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.crew.models import CrewMember
+from app.domain.crew.schemas import to_crew_summary
 from app.domain.customers.models import Company
 from app.domain.custom_fields.models import CustomFieldDefinition, CustomFieldValue
 from app.domain.purchasing.models import PurchaseOrder
@@ -987,10 +989,13 @@ def list_products(
     min_outputs: int | None = Query(None, description="Minimum mixer output/bus count (from specs.outputs)"),
     mixer_architecture: str | None = Query(None, description="Filter by mixer architecture (from specs.mixer.architecture)"),
     min_bus_slots: int | None = Query(None, description="Minimum bus-pool slot count (from specs.mixer.bus_pool.total_slots)"),
+    owner_crew_id: int | None = Query(None, description="Filter by default owner (crew member)"),
 ) -> PaginatedResponse[ProductRead]:
     stmt = select(Product)
     if exclude_rental:
         stmt = stmt.where(Product.is_rental_product.is_(False))
+    if owner_crew_id is not None:
+        stmt = stmt.where(Product.owner_crew_id == owner_crew_id)
     if search:
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(Product.name.ilike(like), Product.sku.ilike(like)))
@@ -1446,6 +1451,7 @@ def list_products_with_availability(
         # the Query object (which is not None) and break the filters below.
         mixer_architecture=None,
         min_bus_slots=None,
+        owner_crew_id=None,
     )
     product_availability = (
         _calculate_product_availability(
@@ -1974,8 +1980,13 @@ def create_devices_for_product(
 def list_devices(
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
+    effective_owner_crew_id: int | None = Query(default=None, description="Filter by effective owner (device owner overrides product owner)"),
 ) -> PaginatedResponse[DeviceRead]:
     stmt = select(Device).order_by(Device.id)
+    if effective_owner_crew_id is not None:
+        stmt = stmt.join(Product, Product.id == Device.product_id).where(
+            func.coalesce(Device.owner_crew_id, Product.owner_crew_id) == effective_owner_crew_id
+        )
     rows, total = paginate_query(db, stmt, pagination.skip, pagination.limit)
     if not rows:
         return PaginatedResponse(items=[], total=total, skip=pagination.skip, limit=pagination.limit, has_more=False)
@@ -2019,8 +2030,10 @@ def list_devices(
             job_cache = {j.id: {"job_code": j.job_code} for j in jobs}
 
     results = []
+    product_cache: dict[int, Product] = {}
+    crew_cache: dict[int, CrewMember] = {}
     for device in rows:
-        results.append(_to_device_read(db, device, device_cache, job_cache))
+        results.append(_to_device_read(db, device, device_cache, job_cache, product_cache, crew_cache))
 
     return PaginatedResponse(
         items=results,
@@ -4699,9 +4712,20 @@ def _to_product_accessory_read(db: Session, row: ProductAccessory, product_cache
     )
 
 
-def _to_device_read(db: Session, device: Device, device_cache: dict[int, Device] | None = None, job_cache: dict[int, dict] | None = None) -> DeviceRead:
+def _to_device_read(
+    db: Session,
+    device: Device,
+    device_cache: dict[int, Device] | None = None,
+    job_cache: dict[int, dict] | None = None,
+    product_cache: dict[int, Product] | None = None,
+    crew_cache: dict[int, CrewMember] | None = None,
+) -> DeviceRead:
     if device_cache is None:
         device_cache = {}
+    if product_cache is None:
+        product_cache = {}
+    if crew_cache is None:
+        crew_cache = {}
 
     case_asset_tag = None
     if device.case_device_id:
@@ -4745,6 +4769,32 @@ def _to_device_read(db: Session, device: Device, device_cache: dict[int, Device]
                 job_info = {"job_code": job.job_code if job else None}
             current_job_code = job_info["job_code"]
 
+    # Effective owner: an explicit device owner overrides the product owner; if
+    # neither is set the device is unowned. Mirrors COALESCE(device.owner_crew_id,
+    # product.owner_crew_id) at the query layer.
+    effective_owner_id = device.owner_crew_id
+    if effective_owner_id is not None:
+        owner_source = "device"
+    else:
+        product = product_cache.get(device.product_id) if device.product_id in product_cache else None
+        if product is None and device.product_id is not None:
+            product = db.get(Product, device.product_id)
+            product_cache[device.product_id] = product
+        if product is not None and product.owner_crew_id is not None:
+            effective_owner_id = product.owner_crew_id
+            owner_source = "product"
+        else:
+            owner_source = "none"
+
+    effective_owner = None
+    if effective_owner_id is not None:
+        crew_member = crew_cache.get(effective_owner_id) if effective_owner_id in crew_cache else None
+        if crew_member is None:
+            crew_member = db.get(CrewMember, effective_owner_id)
+            crew_cache[effective_owner_id] = crew_member
+        if crew_member is not None:
+            effective_owner = to_crew_summary(crew_member)
+
     return DeviceRead.model_validate(
         {
             "id": device.id,
@@ -4776,6 +4826,9 @@ def _to_device_read(db: Session, device: Device, device_cache: dict[int, Device]
             "created_at": device.created_at,
             "current_job_id": current_job_id,
             "current_job_code": current_job_code,
+            "owner_crew_id": device.owner_crew_id,
+            "effective_owner": effective_owner,
+            "owner_source": owner_source,
         }
     )
 
@@ -5018,6 +5071,10 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             created_at=sr.created_at,
         ))
 
+    owner = None
+    if product.owner_crew_id is not None and product.owner is not None:
+        owner = to_crew_summary(product.owner)
+
     return ProductRead.model_validate(
         {
             "id": product.id,
@@ -5060,6 +5117,8 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "accessories": [_to_product_accessory_read(db, row) for row in accessories],
             "components": [_to_product_component_read(db, row) for row in components],
             "suppliers": suppliers_list,
+            "owner_crew_id": product.owner_crew_id,
+            "owner": owner,
         }
     )
 

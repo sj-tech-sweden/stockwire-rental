@@ -90,6 +90,11 @@ class Product(Base):
     # Structured product specifications, e.g. mixer I/O counts used by Stagewire
     # to suggest a model from a channel list: {"inputs": 16, "outputs": 6, "aux": 4, "matrix": 0}
     specs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Default owner for devices of this product. Devices without their own
+    # explicit owner inherit this crew member (see effective-owner resolution).
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
     category_node: Mapped["InventoryCategory | None"] = relationship(back_populates="products")
@@ -129,6 +134,9 @@ class Product(Base):
         back_populates="product",
         cascade="all, delete-orphan",
     )
+    owner: Mapped["CrewMember | None"] = relationship(
+        "CrewMember", foreign_keys=[owner_crew_id]
+    )
 
 
 class Device(Base):
@@ -151,6 +159,11 @@ class Device(Base):
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     purchased_from: Mapped[str | None] = mapped_column(String(255), nullable=True)
     supplier_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Explicit owner for this device. When null, the device inherits the parent
+    # product's owner (see effective-owner resolution in the inventory schemas).
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     sold_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     finance_upto: Mapped[str | None] = mapped_column(String(255), nullable=True)
     finance_company: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -164,6 +177,9 @@ class Device(Base):
 
     product: Mapped[Product] = relationship(back_populates="devices")
     supplier: Mapped["Company | None"] = relationship("Company", foreign_keys=[supplier_id])
+    owner: Mapped["CrewMember | None"] = relationship(
+        "CrewMember", foreign_keys=[owner_crew_id]
+    )
     location_zone: Mapped["Zone | None"] = relationship(back_populates="devices")
     case_device: Mapped["Device | None"] = relationship(
         "Device",

@@ -47,6 +47,32 @@
             <div class="col-12 col-md-4">
               <q-input v-model="productForm.supplier_name" v-on="autoForm.typed('supplier_name')" :label="t('customers.supplier')" outlined dense />
             </div>
+            <div class="col-12 col-md-4">
+              <q-select
+                v-model="productForm.owner_crew_id" v-on="autoForm.discrete('owner_crew_id')"
+                :label="t('inventory.owner')"
+                :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
+                outlined dense clearable emit-value map-options
+                :hint="t('inventory.ownerHint')"
+              >
+                <template #option="{ opt }">
+                  <q-item v-bind="opt.itemProps">
+                    <q-item-section>
+                      <q-item-label>{{ opt.label }}</q-item-label>
+                      <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
+            </div>
+            <div class="col-12" v-if="productDeviceOwnershipSummary">
+              <div class="text-caption text-grey-7">
+                <span v-if="productDeviceOwnershipSummary.inherited">{{ t('inventory.ownershipSummaryInherited') }}: {{ productDeviceOwnershipSummary.inherited }}</span>
+                <span v-if="productDeviceOwnershipSummary.inherited && productDeviceOwnershipSummary.custom"> · </span>
+                <span v-if="productDeviceOwnershipSummary.custom">{{ t('inventory.ownershipSummaryCustom') }}: {{ productDeviceOwnershipSummary.custom }}</span>
+                <span v-if="!productDeviceOwnershipSummary.inherited && !productDeviceOwnershipSummary.custom">{{ t('inventory.noOwner') }}</span>
+              </div>
+            </div>
           </div>
 
           <div class="row items-center q-col-gutter-sm q-my-md">
@@ -1248,9 +1274,11 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useCompaniesStore } from '../stores/companies'
+import { useCrewStore } from '../stores/crew'
 import { useSettingsStore } from '../stores/settings'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { usePurchasingStore } from '../stores/purchasing'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { translateCategory } from '../utils/translate-helpers'
@@ -1339,9 +1367,30 @@ const $q = useQuasar()
 const { t } = useI18n()
 const store = useInventoryStore()
 const companiesStore = useCompaniesStore()
+const crewStore = useCrewStore()
 const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const purchasingStore = usePurchasingStore()
+
+const ownerCrewOptions = computed(() =>
+  (crewStore.members || []).map(m => ({
+    label: m.name || `#${m.id}`,
+    value: m.id,
+    company: m.company_name || null,
+  }))
+)
+const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
+
+// Devices owned through this product (effective owner resolved by the backend).
+const productDeviceOwnershipSummary = computed(() => {
+  const pid = productEditing.value?.id || props.product?.id
+  if (!pid) return null
+  const devices = (store.devices || []).filter(d => d.product_id === pid)
+  if (!devices.length) return null
+  const inherited = devices.filter(d => d.owner_source === 'product').length
+  const custom = devices.filter(d => d.owner_source === 'device').length
+  return { inherited, custom, total: devices.length }
+})
 
 function customFieldLabel(label) {
   return translateMaybePrefillCustomFieldLabel(label, t)
@@ -1499,6 +1548,7 @@ const emptyProductForm = () => ({
   min_stock_level: null,
   min_order_qty: null,
   is_public: false,
+  owner_crew_id: null,
   specs: {},
 })
 const productForm = ref(emptyProductForm())
@@ -1638,6 +1688,7 @@ function buildProductPayload() {
     min_stock_level: productForm.value.min_stock_level != null ? Number(productForm.value.min_stock_level) : null,
     min_order_qty: productForm.value.min_order_qty != null ? Number(productForm.value.min_order_qty) : null,
     is_public: !!productForm.value.is_public,
+    owner_crew_id: productForm.value.owner_crew_id ?? null,
     specs: normalizeSpecs(productForm.value.specs),
   }
   return payload
@@ -2161,6 +2212,7 @@ function openCreateProduct(presetType) {
   customFieldsExpanded.value = !isPhone.value
   newAccessoryProductId.value = null
   newAccessoryQty.value = 1
+  if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
   newAccessoryRequired.value = false
   newAccessoryScannable.value = true
   componentsExpanded.value = !isPhone.value
@@ -2242,6 +2294,7 @@ function openEditProduct(product) {
     min_stock_level: product.min_stock_level ?? null,
     min_order_qty: product.min_order_qty ?? null,
     is_public: product.is_public ?? false,
+    owner_crew_id: product.owner_crew_id ?? null,
     specs: product.specs && typeof product.specs === 'object' ? { ...product.specs } : {},
   }
   autoBaseline.value = cloneForm(productForm.value)
@@ -2255,6 +2308,7 @@ function openEditProduct(product) {
   newAccessoryQty.value = 1
   newAccessoryRequired.value = false
   componentsExpanded.value = !isPhone.value
+  if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
   newComponentProductId.value = null
   newComponentQty.value = 1
   loadProductFieldRows(product.id)

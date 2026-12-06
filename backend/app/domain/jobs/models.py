@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Session
 
 from app.db.base import Base
 
@@ -75,10 +76,19 @@ class JobRequirement(Base):
     source: Mapped[str] = mapped_column(
         String(32), nullable=False, default="manual", server_default="manual"
     )
+    # Historical owner snapshot: the effective owner (crew member) of the linked
+    # product at the time this requirement was last saved. Captured so completed
+    # jobs keep their original ownership attribution even if ownership changes later.
+    snapshot_owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     job: Mapped[Job] = relationship(back_populates="requirements")
     product: Mapped["Product"] = relationship(back_populates="requirements", overlaps="requirements")
     vendor_product: Mapped["VendorProduct | None"] = relationship("VendorProduct", back_populates="job_requirements")
+    snapshot_owner: Mapped["CrewMember | None"] = relationship(
+        "CrewMember", foreign_keys=[snapshot_owner_crew_id]
+    )
 
 
 class PartnerSubrentalRequest(Base):
@@ -120,3 +130,24 @@ class PartnerSubrentalItem(Base):
 
     request: Mapped["PartnerSubrentalRequest"] = relationship(back_populates="items")
     product: Mapped["Product"] = relationship()
+
+
+@event.listens_for(Session, "before_flush")
+def _capture_requirement_owner_snapshot(session, flush_context, instances):
+    """Snapshot the linked product's owner onto each requirement at save time.
+
+    JobRequirement is product-scoped (not device-scoped), so the historical owner
+    recorded here is the product's effective owner. Capturing it at flush time keeps
+    completed jobs' ownership attribution accurate even after product ownership
+    changes later.
+    """
+
+    from app.domain.inventory.models import Product
+
+    for obj in session.new | session.dirty:
+        if not isinstance(obj, JobRequirement) or obj.product_id is None:
+            continue
+        product = session.get(Product, obj.product_id)
+        snapshot = product.owner_crew_id if product is not None else None
+        if obj.snapshot_owner_crew_id != snapshot:
+            obj.snapshot_owner_crew_id = snapshot
