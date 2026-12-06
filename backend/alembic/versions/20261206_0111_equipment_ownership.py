@@ -32,9 +32,10 @@ def upgrade() -> None:
             sa.Integer(),
             sa.ForeignKey("crew_members.id", ondelete="SET NULL"),
             nullable=True,
-            index=True,
         ),
     )
+    op.create_index("ix_products_owner_crew_id", "products", ["owner_crew_id"])
+
     op.add_column(
         "devices",
         sa.Column(
@@ -42,9 +43,10 @@ def upgrade() -> None:
             sa.Integer(),
             sa.ForeignKey("crew_members.id", ondelete="SET NULL"),
             nullable=True,
-            index=True,
         ),
     )
+    op.create_index("ix_devices_owner_crew_id", "devices", ["owner_crew_id"])
+
     op.add_column(
         "job_requirements",
         sa.Column(
@@ -52,12 +54,19 @@ def upgrade() -> None:
             sa.Integer(),
             sa.ForeignKey("crew_members.id", ondelete="SET NULL"),
             nullable=True,
-            index=True,
         ),
+    )
+    op.create_index(
+        "ix_job_requirements_snapshot_owner_crew_id",
+        "job_requirements",
+        ["snapshot_owner_crew_id"],
     )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_job_requirements_snapshot_owner_crew_id", table_name="job_requirements")
     op.drop_column("job_requirements", "snapshot_owner_crew_id")
+    op.drop_index("ix_devices_owner_crew_id", table_name="devices")
     op.drop_column("devices", "owner_crew_id")
+    op.drop_index("ix_products_owner_crew_id", table_name="products")
     op.drop_column("products", "owner_crew_id")
