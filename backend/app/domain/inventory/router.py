@@ -1451,6 +1451,7 @@ def list_products_with_availability(
         # the Query object (which is not None) and break the filters below.
         mixer_architecture=None,
         min_bus_slots=None,
+        owner_crew_id=None,
     )
     product_availability = (
         _calculate_product_availability(

@@ -1639,7 +1639,6 @@ const crewMemberById = computed(() => {
   return map
 })
 function ownerNameById(id) {
-  if (id == null) return null
   return crewMemberById.value.get(id)?.name || null
 }
 
