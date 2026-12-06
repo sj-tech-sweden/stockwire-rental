@@ -20,13 +20,18 @@ export function useAutoSaveForm(config) {
   if (isRef(config.entityId) || typeof config.entityId === 'function') {
     watch(getId, async (next, prev) => {
       if (next === prev) return
-      await store.flush(key.value, 'navigation')
       const previousKey = key.value
-      store.unregister(previousKey)
+      // Register the new session first so there is somewhere to move the edits.
       key.value = autoSaveKey(config.entityType, next)
       store.register({ ...config, entityId: next })
-      // A record that was just created (id 0 -> real id) keeps its in-flight edits.
+      // A record that was just created (id 0 -> real id) keeps its in-flight
+      // edits. Migrate them BEFORE unregister(): unregister() clears the :0
+      // session's pending map, and while the create request is still in flight
+      // flush() short-circuits on `running`, so those edits would otherwise be
+      // lost with nothing left to re-save.
       if (!prev) store.migratePending(previousKey, key.value)
+      await store.flush(previousKey, 'navigation')
+      store.unregister(previousKey)
     })
   }
 
