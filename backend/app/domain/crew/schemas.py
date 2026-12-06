@@ -331,3 +331,29 @@ class JobComplianceResult(BaseModel):
     job_id: int
     is_compliant: bool
     warnings: list[ComplianceWarning] = Field(default_factory=list)
+
+
+class CrewSummary(BaseModel):
+    """Compact crew reference used for ownership display (id + name + company)."""
+
+    id: int
+    name: str
+    company: str | None = None
+
+    model_config = {"from_attributes": True}
+
+
+def to_crew_summary(member: "CrewMember") -> CrewSummary:
+    """Build a CrewSummary from a CrewMember ORM instance.
+
+    `name` is a property (person/user full name) and `company` is derived from
+    the linked person's company, mirroring CrewMemberRead assembly.
+    """
+
+    company = None
+    person = getattr(member, "person", None)
+    if person is not None:
+        company_obj = getattr(person, "company", None)
+        if company_obj is not None:
+            company = getattr(company_obj, "name", None)
+    return CrewSummary(id=member.id, name=member.name, company=company)

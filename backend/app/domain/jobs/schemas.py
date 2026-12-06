@@ -97,6 +97,7 @@ class JobRequirementUpdate(BaseModel):
 class JobRequirementRead(JobRequirementBase):
     id: int
     source: str = "manual"
+    snapshot_owner_crew_id: int | None = None
 
     model_config = {"from_attributes": True}
 

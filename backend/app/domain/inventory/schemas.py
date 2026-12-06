@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.domain.crew.schemas import CrewSummary
+
 
 class InventoryCategoryBase(BaseModel):
     name: str
@@ -93,6 +95,7 @@ class ProductBase(BaseModel):
     crew_hourly_rate: Decimal | None = None
     is_public: bool = False
     specs: dict | list[object] | None = None
+    owner_crew_id: int | None = None
 
 
 class ProductCreate(ProductBase):
@@ -138,6 +141,7 @@ class ProductUpdate(BaseModel):
     crew_hourly_rate: Decimal | None = None
     is_public: bool | None = None
     specs: dict | list[object] | None = None
+    owner_crew_id: int | None = None
 
 
 class ProductBulkUpdateRequest(BaseModel):
@@ -229,6 +233,8 @@ class ProductRead(ProductBase):
     accessories: list["ProductAccessoryRead"] = Field(default_factory=list)
     components: list["ProductComponentRead"] = Field(default_factory=list)
     suppliers: list["ProductSupplierRead"] = Field(default_factory=list)
+    owner_crew_id: int | None = None
+    owner: CrewSummary | None = None
 
     model_config = {"from_attributes": True}
 
@@ -293,6 +299,7 @@ class DeviceBase(BaseModel):
     retire_date: date | None = None
     usage_hours: Decimal | None = None
     notes: str | None = None
+    owner_crew_id: int | None = None
 
 
 class DeviceCreate(DeviceBase):
@@ -335,6 +342,7 @@ class DeviceUpdate(BaseModel):
     retire_date: date | None = None
     usage_hours: Decimal | None = None
     notes: str | None = None
+    owner_crew_id: int | None = None
 
 
 class DeviceBulkUpdateRequest(BaseModel):
@@ -356,6 +364,9 @@ class DeviceRead(DeviceBase):
     current_job_id: int | None = None
     current_job_code: str | None = None
     supplier_name: str | None = None
+    owner_crew_id: int | None = None
+    effective_owner: CrewSummary | None = None
+    owner_source: str | None = None
 
     model_config = {"from_attributes": True}
 

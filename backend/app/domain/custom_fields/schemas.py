@@ -8,8 +8,9 @@ class CustomFieldEntityTypes:
     JOB = "job"
     CUSTOMER = "customer"
     VENUE = "venue"
+    DEVICE = "device"
 
-    ALL = {PRODUCT, JOB, CUSTOMER, VENUE}
+    ALL = {PRODUCT, JOB, CUSTOMER, VENUE, DEVICE}
 
 
 class CustomFieldValueTypes:
