@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.40.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.39.0...0.40.0) (2026-12-07)
+
+
+### Features
+
+* **inventory:** fix owner dropdown clicks and add bulk owner edit ([#929](https://github.com/sj-tech-sweden/stockwire-rental/issues/929)) ([21822df](https://github.com/sj-tech-sweden/stockwire-rental/commit/21822df49ee23df541086261ce3483cc30168734))
+* **inventory:** surface product images for rental products ([#927](https://github.com/sj-tech-sweden/stockwire-rental/issues/927)) ([51837bd](https://github.com/sj-tech-sweden/stockwire-rental/commit/51837bd6c7969f253934e10a8f1743c46a9db635))
+
 ## [0.39.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.38.0...0.39.0) (2026-12-07)
 
 
