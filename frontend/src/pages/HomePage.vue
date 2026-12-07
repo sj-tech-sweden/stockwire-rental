@@ -1,466 +1,461 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('home.title') }}</div>
-      <q-btn color="primary" icon="refresh" :label="t('home.refresh')" unelevated :loading="loading" @click="loadDashboard" />
-    </div>
-
-    <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openSettingsPage">
-          <div class="ec-metric-label">{{ t('home.backendHealth') }}</div>
-          <div class="ec-metric-value">{{ status }}</div>
-        </q-card>
+    <div class="row items-center q-mb-md q-col-gutter-sm">
+      <div class="col-12 col-md">
+        <div class="ec-page-title">{{ t('warehouse.title') }}</div>
+        <div class="text-caption text-grey-7">{{ t('warehouse.subtitle', { date: todayLabel }) }}</div>
       </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryTab('products')">
-          <div class="ec-metric-label">{{ t('home.products') }}</div>
-          <div class="ec-metric-value">{{ store.products.length }}</div>
-        </q-card>
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryDevices()">
-          <div class="ec-metric-label">{{ t('home.devices') }}</div>
-          <div class="ec-metric-value">{{ store.devices.length }}</div>
-        </q-card>
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryDevices('in_use')">
-          <div class="ec-metric-label">{{ t('home.checkedOutDevices') }}</div>
-          <div class="ec-metric-value">{{ store.checkedOutDevices.length }}</div>
-        </q-card>
+      <div class="col-auto row items-center q-gutter-sm">
+        <q-badge
+          :color="onlineStatus ? 'positive' : 'warning'"
+          :label="onlineStatus ? t('warehouse.online') : t('warehouse.offlineCached')"
+        />
+        <q-badge v-if="pendingCount > 0" color="info" :label="t('warehouse.pendingSync', { count: pendingCount })" />
+        <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.presets.button')" @click="openPresets" />
+        <q-btn flat color="primary" icon="tune" :label="t('warehouse.customize')" @click="layoutOpen = true" />
+        <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" unelevated :loading="store.loading" @click="refreshAll" />
       </div>
     </div>
 
-    <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryDevices('available')">
-          <div class="ec-metric-label">{{ t('home.availableDevices') }}</div>
-          <div class="ec-metric-value ec-text-success">{{ availableDevices }}</div>
-        </q-card>
+    <q-card class="ec-card q-pa-sm q-mb-md">
+      <div class="row q-col-gutter-sm items-center">
+        <div class="col-12 col-md-4">
+          <q-input
+            :model-value="search"
+            dense
+            outlined
+            clearable
+            :label="t('warehouse.filters.search')"
+            :placeholder="t('warehouse.filters.searchHint')"
+            @update:model-value="onSearchInput"
+          />
+        </div>
+        <div class="col-12 col-md-3">
+          <q-select
+            :model-value="statuses"
+            :options="statusOptions"
+            :label="t('warehouse.filters.statuses')"
+            multiple
+            dense
+            outlined
+            emit-value
+            map-options
+            clearable
+            :hint="t('warehouse.filters.statusesHint')"
+            @update:model-value="onStatusesInput"
+          />
+        </div>
+        <div class="col-12 col-md-3">
+          <q-select
+            :model-value="activeFilterId"
+            :options="filterOptions"
+            :label="t('warehouse.filters.saved')"
+            dense
+            outlined
+            emit-value
+            map-options
+            clearable
+            @update:model-value="selectSavedFilter"
+          />
+        </div>
+        <div class="col-12 col-md-2 row q-gutter-xs no-wrap">
+          <q-btn flat dense color="primary" icon="bookmark_add" :label="t('warehouse.filters.save')" @click="openSaveFilter" />
+          <q-btn
+            v-if="activeFilterId"
+            flat
+            dense
+            color="negative"
+            icon="delete"
+            :aria-label="t('warehouse.filters.delete')"
+            @click="deleteActiveFilter"
+          />
+        </div>
       </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryDevices('in_use')">
-          <div class="ec-metric-label">{{ t('home.inUseDevices') }}</div>
-          <div class="ec-metric-value ec-text-info">{{ inUseDevices }}</div>
-        </q-card>
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openInventoryDevices('maintenance')">
-          <div class="ec-metric-label">{{ t('home.maintenanceDevices') }}</div>
-          <div class="ec-metric-value ec-text-danger">{{ maintenanceDevices }}</div>
-        </q-card>
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-card class="ec-card q-pa-md cursor-pointer" clickable @click="openJobsPage()">
-          <div class="ec-metric-label">{{ t('home.activeJobs') }}</div>
-          <div class="ec-metric-value ec-text-warning">{{ activeJobs }}</div>
-        </q-card>
+    </q-card>
+
+    <div class="row q-col-gutter-md">
+      <div v-for="item in visibleWidgets" :key="item.id" :class="SPAN_CLASSES[item.span] || SPAN_CLASSES.compact">
+        <component :is="WIDGETS[item.id]" v-bind="widgetProps(item.id)" />
       </div>
     </div>
 
-    <div class="row q-col-gutter-sm q-mb-md">
-      <!-- Warehouse snapshot -->
-      <div class="col-12 col-md-4">
-        <q-card class="ec-card q-pa-md full-height cursor-pointer" :class="{ 'ec-card--active': activeHighlights.length }" clickable @click="openWarehouseLedsPage()">
-          <div class="row items-center q-mb-sm">
-            <div class="text-subtitle1 col">{{ t('home.warehouseSnapshot') }}</div>
-            <q-badge :color="onlineControllers > 0 ? 'positive' : 'grey'" text-color="white" :label="String(onlineControllers)" />
-          </div>
-          <q-list v-if="activeHighlights.length" dense separator>
-            <q-item v-for="(highlight, idx) in activeHighlights" :key="idx">
-              <q-item-section avatar>
-                <q-badge rounded :style="{ backgroundColor: highlight.color }" class="q-mr-sm">&nbsp;</q-badge>
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ highlight.label }}</q-item-label>
-                <q-item-label caption>{{ highlight.controllerId }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-          <div v-else class="ec-empty-state q-pa-md">
-            <div class="ec-empty-state__text">{{ t('home.noActiveHighlights') }}</div>
-          </div>
-        </q-card>
-      </div>
+    <q-inner-loading :showing="store.loading && !store.dashboard" />
 
-      <!-- Offline queue status -->
-      <div class="col-12 col-md-4">
-        <q-card class="ec-card q-pa-md full-height cursor-pointer" :class="{ 'ec-card--active': offlineQueueAttention }" clickable @click="openOfflineQueuePage()">
-          <div class="row items-center q-mb-sm">
-            <div class="text-subtitle1 col">{{ t('home.offlineQueue') }}</div>
-            <q-badge :color="onlineStatus ? 'positive' : 'warning'" :label="onlineStatus ? t('home.online') : t('home.offline')" />
-          </div>
-          <div class="ec-metric-value">{{ pendingMutationCount }}</div>
-          <div class="ec-metric-label">{{ t('home.pendingOperations') }}</div>
-          <div v-if="!onlineStatus" class="text-caption ec-text-warning q-mt-sm">{{ t('home.offlineQueueHint') }}</div>
-        </q-card>
-      </div>
+    <WarehouseLayoutDialog
+      v-model="layoutOpen"
+      :layout="layout"
+      @save="saveLayout"
+    />
 
-      <!-- Today's crew availability -->
-      <div class="col-12 col-md-4">
-        <q-card class="ec-card q-pa-md full-height cursor-pointer" clickable @click="openCrewPage()">
-          <div class="row items-center q-mb-sm">
-            <div class="text-subtitle1 col">{{ t('home.crewAvailability') }}</div>
-            <q-badge color="info" text-color="white" :label="String(activeCrewMembers.length)" />
+    <q-dialog v-model="presetsOpen">
+      <q-card class="ec-card" style="min-width: 360px; max-width: 620px; width: 100%">
+        <q-card-section class="row items-center">
+          <div class="text-h6 col">{{ t('warehouse.presets.title') }}</div>
+          <q-btn flat dense round icon="close" @click="presetsOpen = false" />
+        </q-card-section>
+        <q-card-section class="q-gutter-md">
+          <div class="text-caption text-grey-7">{{ t('warehouse.presets.applyHint') }}</div>
+          <div class="row q-col-gutter-sm items-center">
+            <div class="col">
+              <q-select
+                v-model="presetChoice"
+                :options="presetChoices"
+                :label="t('warehouse.presets.choose')"
+                dense
+                outlined
+                emit-value
+                map-options
+              />
+            </div>
+            <div class="col-auto">
+              <q-btn unelevated color="primary" :label="t('warehouse.presets.apply')" :disable="!presetChoice" :loading="applyingPreset" @click="applyPreset" />
+            </div>
           </div>
-          <q-list v-if="activeCrewSample.length" dense separator>
-            <q-item v-for="member in activeCrewSample" :key="member.id" clickable @click.stop="router.push(`/crew/${member.id}`)">
-              <q-item-section>
-                <q-item-label>{{ member.name }}</q-item-label>
-                <q-item-label v-if="member.skills?.length" caption>
-                  <q-badge v-for="skill in member.skills.slice(0, 2)" :key="skill.id || skill" color="teal" class="q-mr-xs" :label="skill.name || skill" />
-                  <span v-if="member.skills.length > 2" class="ec-text-muted">+{{ member.skills.length - 2 }}</span>
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-          <div v-else class="ec-empty-state q-pa-md">
-            <div class="ec-empty-state__text">{{ t('home.noActiveCrew') }}</div>
+          <q-separator />
+          <div class="text-caption text-grey-7">{{ t('warehouse.presets.saveHint') }}</div>
+          <div class="row q-col-gutter-sm items-center">
+            <div class="col">
+              <q-input v-model="newPresetName" dense outlined :label="t('warehouse.presets.name')" @keyup.enter="saveCurrentAsPreset" />
+            </div>
+            <div class="col-auto">
+              <q-btn flat color="primary" :label="t('warehouse.presets.saveAsPreset')" :disable="!newPresetName.trim()" :loading="savingPreset" @click="saveCurrentAsPreset" />
+            </div>
           </div>
-        </q-card>
-      </div>
-    </div>
+          <q-separator />
+          <PresetManager />
+        </q-card-section>
+      </q-card>
+    </q-dialog>
 
-    <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-md-6">
-        <q-card class="ec-card q-pa-md full-height">
-          <div class="row items-center q-mb-sm">
-            <div class="text-subtitle1 col">{{ t('home.lowAvailabilityProducts') }}</div>
-            <q-badge color="negative" text-color="white" :label="String(lowAvailabilityProducts.length)" />
-          </div>
-          <q-list dense separator>
-            <q-item v-for="item in lowAvailabilityProducts" :key="item.id" clickable @click="openProduct(item.id)">
-              <q-item-section>
-                <q-item-label>{{ item.sku || `Product #${item.id}` }} · {{ item.name || '-' }}</q-item-label>
-                <q-item-label caption>
-                  {{ t('home.availableOfTotal', { available: item.available, total: item.operationalTotal, threshold: item.threshold }) }}
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-            <q-item v-if="!lowAvailabilityProducts.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('home.noLowAvailability') }}</div>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card>
-      </div>
-
-      <div class="col-12 col-md-6">
-        <q-card class="ec-card q-pa-md full-height">
-          <div class="row items-center q-mb-sm">
-            <div class="text-subtitle1 col">{{ t('home.jobsStartingThisWeek') }}</div>
-            <q-badge color="warning" text-color="black" :label="String(jobsStartingThisWeek.length)" />
-          </div>
-          <q-list dense separator>
-            <q-item v-for="job in jobsStartingThisWeek" :key="job.id" clickable @click="openJob(job.id)">
-              <q-item-section>
-                <q-item-label>{{ job.job_code || `Job #${job.id}` }}</q-item-label>
-                <q-item-label caption>{{ job.start_date || '-' }} · {{ job.status || '-' }}</q-item-label>
-              </q-item-section>
-            </q-item>
-            <q-item v-if="!jobsStartingThisWeek.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('home.noJobsThisWeek') }}</div>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card>
-      </div>
-    </div>
-
-    <div class="row q-col-gutter-sm">
-      <div class="col-12 col-md-6">
-        <q-card class="ec-card q-pa-md full-height cursor-pointer" clickable @click="openJobsPage()">
-          <div class="text-subtitle1 q-mb-sm">{{ t('home.jobsOverview') }}</div>
-          <div class="row q-col-gutter-sm">
-            <div class="col-6"><q-badge class="cursor-pointer" color="grey-7" text-color="white" :label="t('home.jobStateDraft', { count: draftJobs })" @click.stop="openJobsPage('draft')" /></div>
-            <div class="col-6"><q-badge class="cursor-pointer" color="info" text-color="white" :label="t('home.jobStateConfirmed', { count: confirmedJobs })" @click.stop="openJobsPage('confirmed')" /></div>
-            <div class="col-6"><q-badge class="cursor-pointer" color="warning" text-color="black" :label="t('home.jobStateInProgress', { count: inProgressJobs })" @click.stop="openJobsPage('in_progress')" /></div>
-            <div class="col-6"><q-badge class="cursor-pointer" color="positive" text-color="white" :label="t('home.jobStateCompleted', { count: completedJobs })" @click.stop="openJobsPage('completed')" /></div>
-          </div>
-
-          <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('home.upcomingJobs') }}</div>
-          <q-list dense separator>
-            <q-item v-for="job in upcomingJobs" :key="job.id" clickable @click.stop="openJob(job.id)">
-              <q-item-section>
-                <q-item-label>{{ job.job_code || `Job #${job.id}` }}</q-item-label>
-                <q-item-label caption>
-                  {{ job.start_date || '-' }} to {{ job.end_date || '-' }} · {{ job.status || '-' }}
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-            <q-item v-if="!upcomingJobs.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('home.noUpcomingJobs') }}</div>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card>
-      </div>
-
-      <div class="col-12 col-md-6">
-        <q-card class="ec-card q-pa-md full-height">
-          <div class="text-subtitle1 q-mb-sm">{{ t('home.recentScanActivity') }}</div>
-          <q-list dense separator>
-            <q-item v-for="item in recentScanActivity" :key="item.id" clickable @click="openScanActivityTarget(item)">
-              <q-item-section>
-                <q-item-label>{{ item.message || item.action }}</q-item-label>
-                <q-item-label caption>
-                  {{ item.action }} · {{ item.scan_code || t('home.manual') }} · {{ formatDateTime(item.created_at) }}
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <q-badge :color="item.success ? 'positive' : 'negative'" :label="item.success ? t('home.ok') : t('home.failed')" />
-              </q-item-section>
-            </q-item>
-            <q-item v-if="!recentScanActivity.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('home.noRecentScanActivity') }}</div>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card>
-      </div>
-    </div>
+    <q-dialog v-model="saveFilterOpen">
+      <q-card class="ec-card" style="min-width: 320px">
+        <q-card-section class="text-h6">{{ t('warehouse.filters.saveTitle') }}</q-card-section>
+        <q-card-section>
+          <q-input v-model="newFilterName" dense outlined autofocus :label="t('warehouse.filters.name')" @keyup.enter="confirmSaveFilter" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat :label="t('warehouse.layout.cancel')" @click="saveFilterOpen = false" />
+          <q-btn unelevated color="primary" :label="t('warehouse.filters.save')" :disable="!newFilterName.trim()" @click="confirmSaveFilter" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
 
+import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'
+import CrewAvailabilityWidget from '../components/warehouse/CrewAvailabilityWidget.vue'
+import InventoryCountsWidget from '../components/warehouse/InventoryCountsWidget.vue'
+import JobsOverviewWidget from '../components/warehouse/JobsOverviewWidget.vue'
+import LedSnapshotWidget from '../components/warehouse/LedSnapshotWidget.vue'
+import LiveActivityWidget from '../components/warehouse/LiveActivityWidget.vue'
+import LowAvailabilityWidget from '../components/warehouse/LowAvailabilityWidget.vue'
+import OfflineQueueWidget from '../components/warehouse/OfflineQueueWidget.vue'
+import PackingTodayWidget from '../components/warehouse/PackingTodayWidget.vue'
+import ReturnsDueWidget from '../components/warehouse/ReturnsDueWidget.vue'
+import ShortagesWidget from '../components/warehouse/ShortagesWidget.vue'
+import SystemHealthWidget from '../components/warehouse/SystemHealthWidget.vue'
+import ThisWeekWidget from '../components/warehouse/ThisWeekWidget.vue'
+import PresetManager from '../components/warehouse/PresetManager.vue'
+import WarehouseLayoutDialog from '../components/warehouse/WarehouseLayoutDialog.vue'
 import { api } from '../boot/axios'
+import { isOnline, listQueuedMutations } from '../services/offline/orbitSync'
+import { useCrewStore } from '../stores/crew'
+import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
-import { useCrewStore } from '../stores/crew'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
-import { isOnline, listQueuedMutations } from '../services/offline/orbitSync'
-import { dashboardJobRoute, dashboardProductRoute, dashboardScanRoute } from '../utils/dashboard-links'
+import { useWarehouseStore } from '../stores/warehouse'
+import {
+  inventoryCounts,
+  jobCounts,
+  ledHighlights,
+  lowAvailabilityProducts,
+  onlineControllerCount,
+} from '../utils/warehouse-legacy'
+import {
+  DASHBOARD_STATUS_OPTIONS,
+  DEFAULT_LAYOUT,
+  formatDay,
+  layoutFromPreset,
+  newFilterId,
+  presetFromLayout,
+  SPAN_CLASSES,
+  toYmd,
+  visibleLayout,
+  WIDGET_IDS,
+} from '../utils/warehouse-dashboard'
+
+const WIDGETS = {
+  packing_today: PackingTodayWidget,
+  this_week: ThisWeekWidget,
+  case_alerts: CaseAlertsWidget,
+  returns_due: ReturnsDueWidget,
+  shortages: ShortagesWidget,
+  live_activity: LiveActivityWidget,
+  system_health: SystemHealthWidget,
+  inventory_counts: InventoryCountsWidget,
+  jobs_overview: JobsOverviewWidget,
+  low_availability: LowAvailabilityWidget,
+  led_snapshot: LedSnapshotWidget,
+  crew_availability: CrewAvailabilityWidget,
+  offline_queue: OfflineQueueWidget,
+}
+
+const SEARCH_DEBOUNCE_MS = 350
 
 const { t } = useI18n()
-const router = useRouter()
-const status = ref('unknown')
-const loading = ref(false)
-const store = useInventoryStore()
+const $q = useQuasar()
+const store = useWarehouseStore()
+const inventory = useInventoryStore()
 const jobsStore = useJobsStore()
 const crewStore = useCrewStore()
 const ledsStore = useWarehouseLedsStore()
-const queuedMutations = ref([])
+const backendStatus = ref('unknown')
+
+const search = ref('')
+const statuses = ref([])
+const activeFilterId = ref(null)
+const layoutOpen = ref(false)
+const saveFilterOpen = ref(false)
+const newFilterName = ref('')
 const onlineStatus = ref(true)
+const presetsStore = useDashboardPresetsStore()
+const presetsOpen = ref(false)
+const presetChoice = ref(null)
+const applyingPreset = ref(false)
+const newPresetName = ref('')
+const savingPreset = ref(false)
+const pendingCount = ref(0)
 
-const availableDevices = computed(() => store.devices.filter(item => String(item.status || '').toLowerCase() === 'available').length)
-const inUseDevices = computed(() => store.devices.filter(item => String(item.status || '').toLowerCase() === 'in_use').length)
-const maintenanceDevices = computed(() => store.devices.filter(item => String(item.status || '').toLowerCase() === 'maintenance').length)
+let reloadTimer = null
 
-const activeJobs = computed(() => jobsStore.jobs.filter(item => {
-  const statusValue = String(item.status || '').toLowerCase()
-  return statusValue === 'confirmed' || statusValue === 'in_progress'
-}).length)
+const layout = computed(() => store.preferences?.layout ?? DEFAULT_LAYOUT)
+const visibleWidgets = computed(() => visibleLayout(layout.value))
+const savedFilters = computed(() => store.preferences?.saved_filters ?? [])
+const filterOptions = computed(() => savedFilters.value.map(item => ({ label: item.name, value: item.id })))
+const statusOptions = computed(() => DASHBOARD_STATUS_OPTIONS.map(value => ({
+  value,
+  label: t(`warehouse.statuses.${value}`),
+})))
+const todayLabel = computed(() => formatDay(toYmd(new Date())))
 
-const draftJobs = computed(() => jobsStore.jobs.filter(item => String(item.status || '').toLowerCase() === 'draft').length)
-const confirmedJobs = computed(() => jobsStore.jobs.filter(item => String(item.status || '').toLowerCase() === 'confirmed').length)
-const inProgressJobs = computed(() => jobsStore.jobs.filter(item => String(item.status || '').toLowerCase() === 'in_progress').length)
-const completedJobs = computed(() => jobsStore.jobs.filter(item => String(item.status || '').toLowerCase() === 'completed').length)
-
-const lowAvailabilityProducts = computed(() => {
-  const byProduct = new Map()
-
-  for (const device of store.devices || []) {
-    const productId = device.product_id
-    if (!productId) continue
-    if (!byProduct.has(productId)) {
-      byProduct.set(productId, { operationalTotal: 0, available: 0 })
-    }
-    const counters = byProduct.get(productId)
-    const condition = String(device.condition || '').toLowerCase()
-    const statusValue = String(device.status || '').toLowerCase()
-    const retired = Boolean(device.retire_date) && normalizeYmd(device.retire_date) <= toYmd(new Date())
-
-    if (retired || condition === 'damaged' || statusValue === 'maintenance') continue
-    counters.operationalTotal += 1
-    if (statusValue === 'available') counters.available += 1
+const legacy = computed(() => {
+  const devices = inventory.devices || []
+  const products = inventory.products || []
+  const checkedOutDevices = inventory.checkedOutDevices || []
+  const activeCrew = (crewStore.members || []).filter(member => member.is_active !== false)
+  return {
+    counts: inventoryCounts({ devices, products, checkedOutDevices }),
+    jobs: jobCounts(jobsStore.jobs || []),
+    lowAvailability: lowAvailabilityProducts({ devices, products }),
+    highlights: ledHighlights(ledsStore.statuses || []),
+    onlineControllers: onlineControllerCount(ledsStore.statuses || []),
+    activeCrew,
   }
-
-  return store.products
-    .map(product => {
-      const counters = byProduct.get(product.id) || { operationalTotal: 0, available: 0 }
-      const threshold = Math.max(1, Math.floor(Number(counters.operationalTotal || 0) * 0.2))
-      return {
-        id: product.id,
-        sku: product.sku,
-        name: product.name,
-        available: Number(counters.available || 0),
-        operationalTotal: Number(counters.operationalTotal || 0),
-        threshold,
-      }
-    })
-    .filter(item => item.operationalTotal > 0 && item.available <= item.threshold)
-    .sort((a, b) => (a.available - b.available) || (a.operationalTotal - b.operationalTotal) || String(a.sku || '').localeCompare(String(b.sku || '')))
-    .slice(0, 8)
 })
 
-const jobsStartingThisWeek = computed(() => {
-  const now = new Date()
-  const start = startOfWeek(now)
-  const end = new Date(start)
-  end.setDate(start.getDate() + 6)
-  const startYmd = toYmd(start)
-  const endYmd = toYmd(end)
+const data = computed(() => store.dashboard || {})
 
-  return [...jobsStore.jobs]
-    .filter(job => {
-      const startDate = normalizeYmd(job.start_date)
-      if (!startDate) return false
-      return startDate >= startYmd && startDate <= endYmd
-    })
-    .sort((a, b) => String(a.start_date || '').localeCompare(String(b.start_date || '')))
-    .slice(0, 8)
-})
+function widgetProps(id) {
+  const value = data.value
+  switch (id) {
+    case 'packing_today': return { jobs: value.packing_today || [] }
+    case 'this_week': return { jobs: value.this_week || [] }
+    case 'case_alerts': return { alerts: value.case_alerts || [] }
+    case 'returns_due': return { jobs: value.returns_due || [] }
+    case 'shortages': return { items: value.shortages || [] }
+    case 'live_activity': return { items: value.live_activity || [] }
+    case 'system_health': return { status: backendStatus.value }
+    case 'inventory_counts': return { counts: legacy.value.counts }
+    case 'jobs_overview': return { counts: legacy.value.jobs }
+    case 'low_availability': return { items: legacy.value.lowAvailability }
+    case 'led_snapshot': return { highlights: legacy.value.highlights, onlineControllers: legacy.value.onlineControllers }
+    case 'crew_availability': return { members: legacy.value.activeCrew.slice(0, 5), total: legacy.value.activeCrew.length }
+    case 'offline_queue': return { online: onlineStatus.value, pendingCount: pendingCount.value }
+    default: return {}
+  }
+}
 
-const upcomingJobs = computed(() => {
-  const today = new Date()
-  const todayYmd = toYmd(today)
-  return [...jobsStore.jobs]
-    .filter(item => {
-      const start = normalizeYmd(item.start_date)
-      return start && start >= todayYmd
-    })
-    .sort((a, b) => String(a.start_date || '').localeCompare(String(b.start_date || '')))
-    .slice(0, 6)
-})
-
-const recentScanActivity = computed(() => {
-  return (store.auditLogs || [])
-    .filter(item => Boolean(item.scan_code) || ['lookup', 'move', 'job_in', 'job_out', 'maintenance'].includes(String(item.action || '').toLowerCase()))
-    .slice(0, 8)
-})
-
-const activeCrewMembers = computed(() => (crewStore.members || []).filter(m => m.is_active !== false))
-const activeCrewSample = computed(() => activeCrewMembers.value.slice(0, 5))
-
-const onlineControllers = computed(() => (ledsStore.statuses || []).filter(s => s.status === 'online').length)
-const activeHighlights = computed(() => {
-  return (ledsStore.statuses || []).flatMap(s => {
-    const highlights = s.highlighted_zones || s.highlighted_bins || s.highlighted || []
-    return highlights.map(h => ({
-      controllerId: s.controller_id,
-      label: h.bin_label || h.zone_code || h.label || String(h.id || ''),
-      color: h.color || s.color || '#3F873F',
-    }))
-  }).slice(0, 6)
-})
-
-const pendingMutationCount = computed(() => queuedMutations.value.length)
-const offlineQueueAttention = computed(() => pendingMutationCount.value > 0 || !onlineStatus.value)
-
-async function loadHealth() {
+async function loadBackendStatus() {
   try {
     const response = await api.get('/api/v1/health/live')
-    status.value = response.data.status || 'ok'
+    backendStatus.value = response.data.status || 'ok'
   } catch {
-    status.value = t('home.unreachable')
+    backendStatus.value = t('home.unreachable')
   }
 }
 
-function normalizeYmd(value) {
-  if (!value) return ''
-  return String(value).slice(0, 10)
+async function loadLegacyData() {
+  await Promise.allSettled([
+    loadBackendStatus(),
+    inventory.fetchAll(),
+    jobsStore.fetchAll(),
+    inventory.fetchCheckedOutDevices(),
+    crewStore.fetchMembers(),
+    ledsStore.fetchStatuses(),
+  ])
 }
 
-function toYmd(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function startOfWeek(date) {
-  const result = new Date(date)
-  const day = result.getDay()
-  const diff = day === 0 ? -6 : 1 - day
-  result.setHours(0, 0, 0, 0)
-  result.setDate(result.getDate() + diff)
-  return result
-}
-
-function formatDateTime(value) {
-  if (!value) return '-'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return String(value)
-  return parsed.toLocaleString()
-}
-
-async function openSettingsPage() {
-  await router.push({ path: '/settings' })
-}
-
-async function openInventoryTab(tab) {
-  await router.push({ path: '/inventory', query: { tab } })
-}
-
-async function openInventoryDevices(deviceStatus = '') {
-  const query = { tab: 'devices' }
-  if (deviceStatus) query.deviceStatus = deviceStatus
-  await router.push({ path: '/inventory', query })
-}
-
-async function openJobsPage(status = '') {
-  const query = {}
-  if (status) query.status = status
-  await router.push({ path: '/jobs', query })
-}
-
-async function openJob(jobId) {
-  const route = dashboardJobRoute(jobId)
-  if (!route) return
-  await router.push(route)
-}
-
-async function openProduct(productId) {
-  const route = dashboardProductRoute(productId)
-  if (!route) return
-  await router.push(route)
-}
-
-async function openScanActivityTarget(item) {
-  await router.push(dashboardScanRoute(item))
-}
-
-async function openWarehouseLedsPage() {
-  await router.push({ path: '/warehouse-leds' })
-}
-
-async function openOfflineQueuePage() {
-  await router.push({ path: '/settings', query: { tab: 'offline-queue' } })
-}
-
-async function openCrewPage() {
-  await router.push({ path: '/crew' })
-}
-
-async function loadDashboard() {
-  loading.value = true
+async function reload() {
   try {
-    await Promise.all([
-      loadHealth(),
-      store.fetchAll(),
-      jobsStore.fetchAll(),
-      store.fetchCheckedOutDevices(),
-      store.fetchAuditLogs(80),
-      crewStore.fetchMembers(),
-      ledsStore.fetchStatuses(),
-    ])
-    onlineStatus.value = isOnline()
-    queuedMutations.value = await listQueuedMutations()
+    await store.fetchDashboard({
+      today: toYmd(new Date()),
+      search: search.value.trim(),
+      statuses: statuses.value,
+    })
   } catch (error) {
-    console.error('Failed to load dashboard:', error)
+    console.error('Failed to load warehouse dashboard:', error)
   } finally {
-    loading.value = false
+    await refreshPending()
   }
 }
 
-onMounted(loadDashboard)
+async function refreshAll() {
+  await Promise.allSettled([reload(), loadLegacyData()])
+}
+
+function scheduleReload() {
+  if (reloadTimer) clearTimeout(reloadTimer)
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null
+    reload()
+  }, SEARCH_DEBOUNCE_MS)
+}
+
+function onSearchInput(value) {
+  search.value = value || ''
+  activeFilterId.value = null
+}
+
+function onStatusesInput(value) {
+  statuses.value = value || []
+  activeFilterId.value = null
+}
+
+watch([search, statuses], scheduleReload)
+
+function applyFilter(filter) {
+  search.value = filter?.search || ''
+  statuses.value = [...(filter?.statuses || [])]
+}
+
+function selectSavedFilter(id) {
+  activeFilterId.value = id || null
+  const filter = savedFilters.value.find(item => item.id === id)
+  if (filter) applyFilter(filter)
+  persistPreferences({ active_filter_id: activeFilterId.value })
+}
+
+async function persistPreferences(patch = {}) {
+  const current = store.preferences || { layout: DEFAULT_LAYOUT, saved_filters: [], active_filter_id: null }
+  await store.savePreferences({
+    layout: patch.layout ?? current.layout,
+    saved_filters: patch.saved_filters ?? current.saved_filters,
+    active_filter_id: 'active_filter_id' in patch ? patch.active_filter_id : current.active_filter_id,
+  })
+}
+
+const presetChoices = computed(() => presetsStore.presets.map(preset => ({ label: preset.name, value: preset.id })))
+
+async function openPresets() {
+  presetsOpen.value = true
+  await presetsStore.fetchPresets()
+}
+
+async function applyPreset() {
+  const preset = presetsStore.presets.find(item => item.id === presetChoice.value)
+  if (!preset) return
+  applyingPreset.value = true
+  try {
+    await persistPreferences({ layout: layoutFromPreset(preset.layout, WIDGET_IDS) })
+    $q.notify({ type: 'positive', message: t('warehouse.presets.applied', { name: preset.name }), position: 'top' })
+  } finally {
+    applyingPreset.value = false
+  }
+}
+
+async function saveCurrentAsPreset() {
+  const name = newPresetName.value.trim()
+  if (!name) return
+  savingPreset.value = true
+  try {
+    await presetsStore.createPreset({ name, layout: presetFromLayout(layout.value) })
+    newPresetName.value = ''
+    $q.notify({ type: 'positive', message: t('warehouse.presets.saved'), position: 'top' })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message, position: 'top' })
+  } finally {
+    savingPreset.value = false
+  }
+}
+
+async function saveLayout(next) {
+  await persistPreferences({ layout: next })
+}
+
+function openSaveFilter() {
+  newFilterName.value = ''
+  saveFilterOpen.value = true
+}
+
+async function confirmSaveFilter() {
+  const name = newFilterName.value.trim()
+  if (!name) return
+  const filter = {
+    id: newFilterId(),
+    name,
+    search: search.value.trim(),
+    statuses: [...statuses.value],
+  }
+  await persistPreferences({
+    saved_filters: [...savedFilters.value, filter],
+    active_filter_id: filter.id,
+  })
+  activeFilterId.value = filter.id
+  saveFilterOpen.value = false
+}
+
+async function deleteActiveFilter() {
+  const id = activeFilterId.value
+  if (!id) return
+  await persistPreferences({
+    saved_filters: savedFilters.value.filter(item => item.id !== id),
+    active_filter_id: null,
+  })
+  activeFilterId.value = null
+}
+
+function handleConnectivity() {
+  onlineStatus.value = isOnline()
+}
+
+async function refreshPending() {
+  try {
+    pendingCount.value = (await listQueuedMutations()).length
+  } catch {
+    pendingCount.value = 0
+  }
+}
+
+onMounted(async () => {
+  handleConnectivity()
+  window.addEventListener('online', handleConnectivity)
+  window.addEventListener('offline', handleConnectivity)
+  await store.fetchPreferences()
+  const activeId = store.preferences?.active_filter_id ?? null
+  activeFilterId.value = activeId
+  applyFilter(savedFilters.value.find(item => item.id === activeId))
+  await refreshAll()
+})
+
+onBeforeUnmount(() => {
+  if (reloadTimer) clearTimeout(reloadTimer)
+  window.removeEventListener('online', handleConnectivity)
+  window.removeEventListener('offline', handleConnectivity)
+})
 </script>

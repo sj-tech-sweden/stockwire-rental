@@ -6,6 +6,7 @@ import { useJobsStore } from '../stores/jobs'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useRoutePlannerStore } from '../stores/routePlanner'
 import { useVenuesStore } from '../stores/venues'
+import { useWarehouseStore } from '../stores/warehouse'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { useNotificationsStore } from '../stores/notifications'
 import { useFinanceStore } from '../stores/finance'
@@ -18,7 +19,8 @@ import { useSettingsStore } from '../stores/settings'
 import { useAutoSaveStore } from '../stores/autoSave'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useStorageStore } from '../stores/storage'
-import { startRealtime, subscribeRealtime } from '../services/realtime/client'
+import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
+import { flushQueue } from './orbit-sync'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
 function debounce(fn, waitMs = 350) {
@@ -35,9 +37,11 @@ function debounce(fn, waitMs = 350) {
 export default ({ store }) => {
   const apiBase = getApiBaseUrl()
 
+  // Room-scoped packing and display events reach clients that join the warehouse room.
+  subscribeRoom('warehouse')
   startRealtime({
     apiBase,
-    tokenProvider: () => localStorage.getItem('sw_token') || '',
+    tokenProvider: () => localStorage.getItem('sw_token') || localStorage.getItem('sw_display_token') || '',
   })
 
   const inventoryStore = useInventoryStore(store)
@@ -58,6 +62,7 @@ export default ({ store }) => {
   const settingsStore = useSettingsStore(store)
   const storageStore = useStorageStore(store)
   const activityStore = useActivityStore(store)
+  const warehouseStore = useWarehouseStore(store)
   const autoSaveStore = useAutoSaveStore(store)
   const caseSuggestionsStore = useCaseSuggestionsStore(store)
 
@@ -94,6 +99,12 @@ export default ({ store }) => {
       warehouseLedsStore.fetchControllers(),
       warehouseLedsStore.fetchMappings(),
     ])
+  })
+
+  // The Warehouse Dashboard reads jobs, stock and case data, so it refreshes on
+  // those topics as well as on its own "warehouse.updated" preference changes.
+  const refreshWarehouse = debounce(async () => {
+    await warehouseStore.refresh()
   })
 
   const refreshNotifications = debounce(async () => {
@@ -185,9 +196,17 @@ export default ({ store }) => {
   subscribeRealtime((event) => {
     const topic = String(event?.topic || '')
     if (!topic) return
+    // Paired displays run without a user session; they manage their own data.
+    if (window.location.pathname.startsWith('/display')) return
 
-    if (topic.startsWith('inventory.')) { refreshInventory(); refreshCaseSuggestions() }
-    if (topic.startsWith('jobs.')) { refreshJobs(); refreshCaseSuggestions() }
+    if (topic.startsWith('inventory.')) { refreshInventory(); refreshCaseSuggestions(); refreshWarehouse() }
+    if (topic.startsWith('jobs.')) { refreshJobs(); refreshCaseSuggestions(); refreshWarehouse() }
+    if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
+    // After a reconnect, replay queued offline scans and re-read the dashboard snapshot.
+    if (topic === 'realtime.connected' && event?.payload?.reconnected) {
+      void flushQueue()
+      refreshWarehouse()
+    }
     if (topic.startsWith('companies.')) refreshCompanies()
     if (topic.startsWith('venues.')) refreshVenues()
     if (topic.startsWith('crew.')) refreshCrew()
@@ -202,7 +221,7 @@ export default ({ store }) => {
     if (topic.startsWith('calendar_feeds.')) refreshCalendarFeeds()
     if (topic.startsWith('storage.')) refreshStorage()
     if (topic.startsWith('history.')) autoSaveStore.applyRemoteRevision(event?.payload)
-    if (topic.startsWith('cases.')) refreshCaseSuggestions()
+    if (topic.startsWith('cases.')) { refreshCaseSuggestions(); refreshWarehouse() }
     if (topic.startsWith('settings.') && event?.payload?.entity === 'partner') refreshPartners()
     if (
       topic.startsWith('activity.')

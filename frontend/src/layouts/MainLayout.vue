@@ -375,6 +375,7 @@ const navGroups = [
       { icon: 'folder', labelKey: 'app.nav.projects', to: '/projects' },
       { icon: 'payments', labelKey: 'app.nav.finance', to: '/finance' },
       { icon: 'alt_route', labelKey: 'app.nav.routePlanner', to: '/route-planner' },
+      { icon: 'tv', labelKey: 'app.nav.displays', to: '/displays' },
     ],
   },
   {

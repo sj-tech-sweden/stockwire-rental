@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.models import User
+from app.domain.jobs.models import Job
+from app.domain.realtime.events import emit_realtime_event
+from app.domain.warehouse.packing import (
+    broadcast_session,
+    build_snapshot,
+    close_session,
+    get_or_create_session,
+    get_snapshot,
+    list_active_sessions,
+    record_presence,
+    submit_scan,
+)
+from app.domain.warehouse.models import PackingSession
+from app.domain.warehouse.schemas import (
+    ActivePackingSession,
+    PackingPresenceRequest,
+    PackingScanRequest,
+    PackingScanResult,
+    PackingSnapshot,
+    WarehouseDashboardRead,
+    WarehousePreferencesRead,
+    WarehousePreferencesUpdate,
+)
+from app.domain.warehouse.service import build_dashboard, get_preferences, save_preferences
+
+router = APIRouter(prefix="/warehouse", tags=["warehouse"], dependencies=[Depends(get_current_user)])
+
+
+@router.get("/dashboard", response_model=WarehouseDashboardRead)
+def get_warehouse_dashboard(
+    today: date | None = Query(default=None, description="Client-local date; defaults to server date"),
+    search: str | None = Query(default=None, max_length=200),
+    status: list[str] | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> WarehouseDashboardRead:
+    return build_dashboard(db, today or date.today(), search=search, statuses=status)
+
+
+@router.get("/preferences", response_model=WarehousePreferencesRead)
+def read_warehouse_preferences(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WarehousePreferencesRead:
+    return get_preferences(db, current_user.id)
+
+
+@router.put("/preferences", response_model=WarehousePreferencesRead)
+def update_warehouse_preferences(
+    payload: WarehousePreferencesUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WarehousePreferencesRead:
+    result = save_preferences(db, current_user.id, payload)
+    db.commit()
+    emit_realtime_event("warehouse.updated", {"entity": "preferences", "action": "update", "id": current_user.id})
+    return result
+
+
+@router.get("/packing/active", response_model=list[ActivePackingSession])
+def list_packing_sessions(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[ActivePackingSession]:
+    return list_active_sessions(db)
+
+
+@router.post("/packing/jobs/{job_id}/session", response_model=PackingSnapshot)
+def open_packing_session(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> PackingSnapshot:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    existing = db.scalar(
+        select(PackingSession.id).where(PackingSession.job_id == job.id, PackingSession.status == "active")
+    )
+    session = get_or_create_session(db, job, current_user)
+    snapshot = build_snapshot(db, session, job)
+    db.commit()
+    if existing is None:
+        broadcast_session(session, "open")
+    return snapshot
+
+
+@router.get("/packing/sessions/{session_id}", response_model=PackingSnapshot)
+def read_packing_session(session_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> PackingSnapshot:
+    return get_snapshot(db, session_id)
+
+
+@router.post("/packing/sessions/{session_id}/scans", response_model=PackingScanResult)
+def submit_packing_scan(
+    session_id: int,
+    payload: PackingScanRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> PackingScanResult:
+    return submit_scan(db, session_id, payload, current_user)
+
+
+@router.post("/packing/sessions/{session_id}/presence", response_model=list[str])
+def packing_presence(
+    session_id: int,
+    payload: PackingPresenceRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[str]:
+    return record_presence(db, session_id, payload.client_id)
+
+
+@router.post("/packing/sessions/{session_id}/close", response_model=PackingSnapshot)
+def close_packing_session(
+    session_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+) -> PackingSnapshot:
+    pending: list = []
+    snapshot = close_session(db, session_id, pending)
+    db.commit()
+    for session, action in pending:
+        broadcast_session(session, action)
+    return snapshot

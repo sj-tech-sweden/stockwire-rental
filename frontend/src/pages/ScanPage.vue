@@ -1,6 +1,58 @@
 <template>
   <q-page class="scan-page q-pa-md">
     <div class="scan-shell">
+      <q-card v-if="packingLink" class="ec-card q-pa-md q-mb-md packing-link-card">
+        <div class="row items-center q-col-gutter-sm">
+          <div class="col-12 col-md">
+            <div class="text-subtitle1">
+              <q-icon name="inventory_2" class="q-mr-xs" />{{ t('scan.packingLinkedTo', { job: packingLink.jobCode }) }}
+            </div>
+            <div class="text-caption text-grey-6">{{ t('scan.packingLinkHint') }}</div>
+          </div>
+          <div class="col-auto row items-center q-gutter-sm">
+            <q-toggle v-model="packingCompact" dense :label="t('scan.packingCompact')" />
+            <q-btn flat dense color="primary" icon="swap_horiz" :label="t('scan.packingSwitchJob')" @click="packingPickerOpen = true" />
+            <q-btn flat dense color="negative" icon="link_off" :label="t('scan.packingUnlink')" @click="unlinkPacking" />
+          </div>
+        </div>
+      </q-card>
+      <q-card v-else-if="packing.activeSessions.length" class="ec-card q-pa-md q-mb-md packing-link-card">
+        <div class="row items-center q-gutter-sm">
+          <div class="col text-subtitle2">{{ t('scan.packingAvailable', { count: packing.activeSessions.length }) }}</div>
+          <q-btn flat dense color="primary" icon="link" :label="t('scan.packingFollow')" @click="packingPickerOpen = true" />
+        </div>
+      </q-card>
+
+      <q-dialog v-model="packingPickerOpen">
+        <q-card class="ec-card" style="min-width: 320px">
+          <q-card-section class="text-h6">{{ t('scan.packingPickTitle') }}</q-card-section>
+          <q-card-section>
+            <q-list>
+              <q-item
+                v-for="session in packing.activeSessions"
+                :key="session.session_id"
+                clickable
+                @click="linkPackingSession(session); packingPickerOpen = false"
+              >
+                <q-item-section>
+                  <q-item-label>{{ session.job_code }}</q-item-label>
+                  <q-item-label caption>{{ t('scan.packingSessionVersion', { version: session.version }) }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-icon v-if="packingLink && packingLink.sessionId === session.session_id" name="check" color="positive" />
+                </q-item-section>
+              </q-item>
+              <q-item v-if="!packing.activeSessions.length">
+                <q-item-section class="ec-empty-state__text">{{ t('scan.packingNoSession') }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat :label="t('scan.packingClose')" @click="packingPickerOpen = false" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+
       <q-card class="scanner-card q-pa-lg q-mb-md">
         <ScannerTarget
           class="q-mb-md"
@@ -10,7 +62,7 @@
           :feedback="scannerFeedback"
         />
 
-        <div class="row q-mb-md">
+        <div v-if="!packingCompact" class="row q-mb-md">
           <q-btn-toggle
             :model-value="scanActionGroup"
             toggle-color="primary"
@@ -25,7 +77,7 @@
           />
         </div>
 
-        <div v-if="scanActionVariantButtons.length" class="row q-gutter-sm q-mb-md justify-center">
+        <div v-if="scanActionVariantButtons.length && !packingCompact" class="row q-gutter-sm q-mb-md justify-center">
           <q-btn-toggle
             :model-value="scanAction"
             toggle-color="primary"
@@ -452,7 +504,7 @@
         </q-card>
       </q-card>
 
-      <q-card class="ec-card q-pa-md" v-if="activeWorkflowJob">
+      <q-card class="ec-card q-pa-md" v-if="activeWorkflowJob && !packingCompact">
         <div class="row items-start justify-between q-col-gutter-sm q-mb-sm">
           <div class="col-12 col-md">
             <div class="text-subtitle1">
@@ -1015,6 +1067,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../boot/axios'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
+import { usePackingStore } from '../stores/packing'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import { useProductImage } from '../composables/useProductImage'
@@ -1038,6 +1091,7 @@ import {
 
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
+const packing = usePackingStore()
 const warehouseLedsStore = useWarehouseLedsStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 const $q = useQuasar()
@@ -1057,6 +1111,10 @@ const scanJobCode = ref('')
 const scanJobId = ref(null)
 const globalCheckin = ref(false)
 const activeJobCode = ref('')
+const PACKING_LINK_KEY = 'sw_packing_link'
+const packingLink = ref(readPackingLink())
+const packingCompact = ref(false)
+const packingPickerOpen = ref(false)
 const activeJobId = ref(null)
 
 const scanResultMessage = ref('')
@@ -2393,6 +2451,13 @@ async function scanSelectedWorkflowDevice(row) {
   if (workflowActionLoadingProductId.value !== null) return
   if (scanToLocationMode.value && pendingLocationForDevice.value) return
   const selectedDeviceId = workflowDeviceSelections.value[row.product_id]
+  if (isPackingJobOut() && selectedDeviceId) {
+    const device = (store.devices || []).find(item => item.id === Number(selectedDeviceId))
+    if (device?.asset_tag) {
+      await submitThroughPacking(device.asset_tag)
+      return
+    }
+  }
   const jobCode = activeJobCode.value || selectedOrTypedJobCode()
   if (!selectedDeviceId) {
     scanResultMessage.value = t('scan.selectDeviceToAdd')
@@ -2512,6 +2577,71 @@ async function scheduleMaintenanceFromLookup() {
   } finally {
     saving.value = false
   }
+}
+
+function readPackingLink() {
+  try {
+    return JSON.parse(window.localStorage.getItem(PACKING_LINK_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function writePackingLink(value) {
+  packingLink.value = value
+  if (value) window.localStorage.setItem(PACKING_LINK_KEY, JSON.stringify(value))
+  else window.localStorage.removeItem(PACKING_LINK_KEY)
+}
+
+function linkPackingSession(session) {
+  writePackingLink({ sessionId: session.session_id, jobId: session.job_id, jobCode: session.job_code })
+  const job = jobsStore.jobs.find(item => item.id === session.job_id)
+  if (job) setActiveJob(job, { showMessage: false })
+  scanResultMessage.value = t('scan.packingLinked', { jobCode: session.job_code })
+  scanResultSuccess.value = true
+}
+
+function unlinkPacking() {
+  writePackingLink(null)
+  packingCompact.value = false
+}
+
+async function submitThroughPacking(code) {
+  saving.value = true
+  try {
+    const outcome = await packing.submitScan(packingLink.value.sessionId, code)
+    if (outcome.queued) {
+      scanResultMessage.value = t('warehouse.packing.savedOffline')
+      scanResultSuccess.value = true
+    } else {
+      const result = outcome.result
+      if (result.duplicate) scanResultMessage.value = t('scan.packingDuplicate')
+      else if (result.result === 'already_packed') scanResultMessage.value = t('scan.packingAlreadyPacked')
+      else if (result.result === 'rejected') scanResultMessage.value = result.message
+      else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: result.message })
+      else scanResultMessage.value = t('scan.packingPacked', { message: result.message })
+      scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
+    }
+    scanCode.value = ''
+  } catch (error) {
+    const status = error?.response?.status
+    if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
+      writePackingLink(null)
+      scanResultMessage.value = t('scan.packingSessionEnded')
+    } else {
+      scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+    }
+    scanResultSuccess.value = false
+  } finally {
+    saving.value = false
+    focusScanCodeInput()
+  }
+}
+
+function isPackingJobOut() {
+  return Boolean(packingLink.value)
+    && scanAction.value === 'job_out'
+    && activeJobCode.value === packingLink.value.jobCode
 }
 
 async function runScanAction() {
@@ -2678,6 +2808,11 @@ async function runScanAction() {
       : t('scan.scanOrTypeDeviceCodeFirst')
     scanResultSuccess.value = false
     focusScanCodeInput()
+    return
+  }
+
+  if (isPackingJobOut()) {
+    await submitThroughPacking(code)
     return
   }
 
@@ -2914,6 +3049,14 @@ onMounted(async () => {
     inputMode.value = 'keyboard'
   }
   await loadData()
+  await packing.loadActiveSessions()
+  // A link to a session that has since closed would fail every job-out scan, so drop it.
+  if (packingLink.value && packing.sessionsLoaded && !packing.activeSessions.some(item => item.session_id === packingLink.value.sessionId)) {
+    writePackingLink(null)
+  }
+  const followJobId = Number(firstQueryValue(route.query.packingJob) || 0)
+  const session = packing.activeSessions.find(item => item.job_id === followJobId)
+  if (session) linkPackingSession(session)
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onGlobalScanHotkey)
   }

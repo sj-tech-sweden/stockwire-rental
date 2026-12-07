@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import uuid
-from dataclasses import dataclass
 from typing import Any
 
 from fastapi import WebSocket
@@ -18,11 +17,6 @@ REALTIME_CHANNEL = "stockwire:realtime"
 INSTANCE_ID = uuid.uuid4().hex
 
 
-@dataclass
-class RealtimeConnection:
-    websocket: WebSocket
-
-
 class RealtimeHub:
     """Broadcasts events to local sockets and fans them out over Valkey.
 
@@ -34,20 +28,30 @@ class RealtimeHub:
     """
 
     def __init__(self) -> None:
-        self._connections: set[WebSocket] = set()
+        self._connections: dict[WebSocket, set[str]] = {}
         self._lock = asyncio.Lock()
         self._redis: aioredis.Redis | None = None
         self._pubsub: Any = None
         self._listener_task: asyncio.Task | None = None
 
-    async def connect(self, websocket: WebSocket) -> None:
+    async def connect(self, websocket: WebSocket, rooms: set[str] | None = None) -> None:
         await websocket.accept()
         async with self._lock:
-            self._connections.add(websocket)
+            self._connections[websocket] = set(rooms or ())
 
     async def disconnect(self, websocket: WebSocket) -> None:
         async with self._lock:
-            self._connections.discard(websocket)
+            self._connections.pop(websocket, None)
+
+    async def subscribe(self, websocket: WebSocket, room: str) -> None:
+        async with self._lock:
+            if websocket in self._connections:
+                self._connections[websocket].add(room)
+
+    async def unsubscribe(self, websocket: WebSocket, room: str) -> None:
+        async with self._lock:
+            if websocket in self._connections:
+                self._connections[websocket].discard(room)
 
     async def broadcast(self, event: dict[str, Any]) -> None:
         outgoing = dict(event)
@@ -56,8 +60,12 @@ class RealtimeHub:
         await self._publish(outgoing)
 
     async def _broadcast_local(self, event: dict[str, Any]) -> None:
+        rooms = set(event.get("rooms") or ())
         async with self._lock:
-            sockets = list(self._connections)
+            if rooms:
+                sockets = [ws for ws, subscribed in self._connections.items() if subscribed & rooms]
+            else:
+                sockets = list(self._connections)
 
         client_event = {key: value for key, value in event.items() if key != "_origin"}
         stale: list[WebSocket] = []
@@ -70,7 +78,7 @@ class RealtimeHub:
         if stale:
             async with self._lock:
                 for ws in stale:
-                    self._connections.discard(ws)
+                    self._connections.pop(ws, None)
 
     async def _publish(self, event: dict[str, Any]) -> None:
         if self._redis is None:

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { api } from '../boot/axios'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { reconnectRealtime } from '../services/realtime/client'
 
 const publicApi = axios.create({
   baseURL: getApiBaseUrl(),
@@ -53,12 +54,14 @@ export const useAuthStore = defineStore('auth', () => {
     if (data.refresh_token) {
       _storeRefreshToken(data.refresh_token)
     }
+    reconnectRealtime()
   }
 
   function _setToken(accessToken) {
     token.value = accessToken
     localStorage.setItem('sw_token', accessToken)
     api.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
+    reconnectRealtime()
   }
 
   function _setUser(data) {
@@ -84,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('sw_user')
     localStorage.removeItem('sw_refresh_token')
     delete api.defaults.headers.common['Authorization']
+    reconnectRealtime()
   }
 
   async function login(email, password) {

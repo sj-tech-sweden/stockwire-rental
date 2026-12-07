@@ -101,3 +101,53 @@ def client(test_engine) -> Generator[TestClient, None, None]:
         test_client.headers.update({"Authorization": f"Bearer {token}"})
         yield test_client
     app.dependency_overrides.clear()
+
+
+class FakeValkey:
+    """In-memory stand-in for the subset of Valkey commands the warehouse code uses."""
+
+    def __init__(self):
+        self.values = {}
+        self.hashes = {}
+
+    def ping(self):
+        return True
+
+    def set(self, key, value, nx=False, ex=None):
+        if nx and key in self.values:
+            return None
+        self.values[key] = str(value)
+        return True
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def delete(self, *keys):
+        for key in keys:
+            self.values.pop(key, None)
+            self.hashes.pop(key, None)
+
+    def hset(self, key, field=None, value=None, mapping=None):
+        bucket = self.hashes.setdefault(key, {})
+        if mapping:
+            bucket.update({k: str(v) for k, v in mapping.items()})
+        if field is not None:
+            bucket[field] = str(value)
+        return 1
+
+    def hgetall(self, key):
+        return dict(self.hashes.get(key, {}))
+
+    def expire(self, key, seconds):
+        return True
+
+
+@pytest.fixture()
+def valkey_fake():
+    """An in-memory Valkey double shared by warehouse tests, installed for the test's duration."""
+    from app.domain.warehouse.valkey import override_valkey
+
+    fake = FakeValkey()
+    override_valkey(fake)
+    yield fake
+    override_valkey(None)

@@ -1,0 +1,327 @@
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.domain.auth.models import User
+from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_excess
+from app.domain.cases.settings import get_case_rules, get_date_buffers
+from app.domain.inventory.models import Product
+from app.domain.inventory.router import process_scan
+from app.domain.inventory.schemas import InventoryScanRequest
+from app.domain.jobs.models import Job, JobRequirement
+from app.domain.realtime.events import emit_realtime_event
+from app.domain.warehouse.models import PackingScan, PackingSession
+from app.domain.warehouse.schemas import (
+    ActivePackingSession,
+    PackingLine,
+    PackingScanRecord,
+    PackingScanRequest,
+    PackingScanResult,
+    PackingSessionRead,
+    PackingSnapshot,
+)
+from app.domain.warehouse.valkey import active_presence, claim_scan_lock, touch_presence
+
+logger = logging.getLogger(__name__)
+
+RESULT_PACKED = "packed"
+RESULT_ALREADY_PACKED = "already_packed"
+RESULT_REJECTED = "rejected"
+RESULT_PENDING = "pending"
+RECENT_SCAN_LIMIT = 10
+
+
+def room_names(job_id: int) -> list[str]:
+    return [f"job:{job_id}", "warehouse"]
+
+
+def _session_read(session: PackingSession, job: Job) -> PackingSessionRead:
+    return PackingSessionRead(
+        id=session.id,
+        job_id=job.id,
+        job_code=job.job_code,
+        status=session.status,
+        version=session.version,
+        created_at=session.created_at,
+        closed_at=session.closed_at,
+    )
+
+
+def broadcast_session(session: PackingSession, action: str) -> None:
+    """Announce a session change. Call only after the change is committed."""
+    emit_realtime_event(
+        "packing.updated",
+        {
+            "entity": "session",
+            "action": action,
+            "id": session.id,
+            "job_id": session.job_id,
+            "version": session.version,
+        },
+        rooms=room_names(session.job_id),
+    )
+
+
+def get_or_create_session(db: Session, job: Job, user: User) -> PackingSession:
+    session = db.scalar(
+        select(PackingSession)
+        .where(PackingSession.job_id == job.id, PackingSession.status == "active")
+        .order_by(PackingSession.id.desc())
+    )
+    if session is not None:
+        return session
+    session = PackingSession(job_id=job.id, status="active", version=0, created_by_user_id=user.id)
+    db.add(session)
+    db.flush()
+    return session
+
+
+def list_active_sessions(db: Session) -> list[ActivePackingSession]:
+    sessions = db.scalars(
+        select(PackingSession).where(PackingSession.status == "active").order_by(PackingSession.id)
+    ).all()
+    result: list[ActivePackingSession] = []
+    for session in sessions:
+        job = db.get(Job, session.job_id)
+        if job is None:
+            continue
+        last = db.scalar(
+            select(PackingScan.created_at)
+            .where(PackingScan.session_id == session.id)
+            .order_by(PackingScan.created_at.desc())
+            .limit(1)
+        )
+        result.append(
+            ActivePackingSession(
+                session_id=session.id,
+                job_id=job.id,
+                job_code=job.job_code,
+                version=session.version,
+                updated_at=last or session.created_at,
+            )
+        )
+    return result
+
+
+def _load_job(db: Session, job_id: int) -> Job:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+def _load_session(db: Session, session_id: int) -> tuple[PackingSession, Job]:
+    session = db.get(PackingSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Packing session not found")
+    return session, _load_job(db, session.job_id)
+
+
+def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
+    requirements = db.scalars(
+        select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
+    ).all()
+    lines: list[PackingLine] = []
+    for requirement in requirements:
+        if int(requirement.quantity_required or 0) <= 0:
+            continue
+        product = db.get(Product, requirement.product_id) if requirement.product_id else None
+        needed = int(requirement.quantity_required or 0)
+        packed = int(requirement.quantity_picked or 0)
+        lines.append(
+            PackingLine(
+                requirement_id=requirement.id,
+                product_id=requirement.product_id,
+                product_name=product.name if product else (requirement.label or "Unknown product"),
+                sku=product.sku if product else None,
+                needed=needed,
+                packed=packed,
+                remaining=max(needed - packed, 0),
+                over=max(packed - needed, 0),
+                complete=packed >= needed,
+            )
+        )
+
+    job_line_rows = job_lines(db, job.id)
+    suggestions = build_suggestions(db, job, job_line_rows, get_case_rules(db)) if job_line_rows else []
+    reclaim = (
+        reclaimable_excess(db, job, job_line_rows, suggestions, get_date_buffers(db))
+        if job_line_rows
+        else []
+    )
+
+    recent = db.scalars(
+        select(PackingScan)
+        .where(PackingScan.session_id == session.id)
+        .order_by(PackingScan.created_at.desc(), PackingScan.id.desc())
+        .limit(RECENT_SCAN_LIMIT)
+    ).all()
+
+    return PackingSnapshot(
+        session=_session_read(session, job),
+        venue_name=job.venue_name,
+        description=job.description,
+        start_date=job.start_date,
+        end_date=job.end_date,
+        lines=lines,
+        units_needed=sum(line.needed for line in lines),
+        units_packed=sum(min(line.packed, line.needed) for line in lines),
+        lines_complete=sum(1 for line in lines if line.complete),
+        lines_total=len(lines),
+        suggestions=[item.model_dump(mode="json") for item in suggestions],
+        reclaimable=[item.model_dump(mode="json") for item in reclaim],
+        presence=active_presence(session.id),
+        recent_scans=[
+            PackingScanRecord(
+                id=row.id,
+                scan_id=row.scan_id,
+                scan_code=row.scan_code,
+                result=row.result,
+                message=row.message,
+                device_id=row.device_id,
+                product_id=row.product_id,
+                created_at=row.created_at,
+            )
+            for row in recent
+        ],
+    )
+
+
+def get_snapshot(db: Session, session_id: int) -> PackingSnapshot:
+    session, job = _load_session(db, session_id)
+    return build_snapshot(db, session, job)
+
+
+def record_presence(db: Session, session_id: int, client_id: str) -> list[str]:
+    session, _ = _load_session(db, session_id)
+    touch_presence(session.id, client_id)
+    return active_presence(session.id)
+
+
+def close_session(db: Session, session_id: int, pending_broadcast: list | None = None) -> PackingSnapshot:
+    session, job = _load_session(db, session_id)
+    if session.status != "closed":
+        session.status = "closed"
+        session.closed_at = datetime.now(UTC)
+        session.version += 1
+        db.flush()
+        if pending_broadcast is not None:
+            pending_broadcast.append((session, "close"))
+    return build_snapshot(db, session, job)
+
+
+def _duplicate_result(db: Session, session: PackingSession, job: Job, row: PackingScan) -> PackingScanResult:
+    warnings = ["duplicate"] if row.result != RESULT_REJECTED else []
+    return PackingScanResult(
+        scan_id=row.scan_id,
+        result=row.result,
+        duplicate=True,
+        message="This scan was already processed",
+        warnings=warnings,
+        snapshot=build_snapshot(db, session, job),
+    )
+
+
+def _over_pack_warning(db: Session, job: Job, device_product_id: int | None) -> list[str]:
+    if device_product_id is None:
+        return []
+    requirement = db.scalar(
+        select(JobRequirement).where(
+            JobRequirement.job_id == job.id,
+            JobRequirement.product_id == device_product_id,
+        )
+    )
+    if requirement is None:
+        return []
+    if int(requirement.quantity_picked or 0) > int(requirement.quantity_required or 0):
+        return ["over_pack"]
+    return []
+
+
+def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user: User) -> PackingScanResult:
+    session, job = _load_session(db, session_id)
+    if session.status != "active":
+        raise HTTPException(status_code=409, detail="Packing session is closed")
+
+    existing = db.scalar(select(PackingScan).where(PackingScan.scan_id == payload.scan_id))
+    if existing is not None:
+        return _duplicate_result(db, session, job, existing)
+
+    if claim_scan_lock(payload.scan_id) is False:
+        raise HTTPException(status_code=409, detail="Scan is already being processed, retry shortly")
+
+    row = PackingScan(
+        scan_id=payload.scan_id,
+        session_id=session.id,
+        user_id=user.id,
+        scan_code=payload.scan_code.strip(),
+        result=RESULT_PENDING,
+        message="",
+    )
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(PackingScan).where(PackingScan.scan_id == payload.scan_id))
+        session, job = _load_session(db, session_id)
+        if existing is not None:
+            return _duplicate_result(db, session, job, existing)
+        raise HTTPException(status_code=409, detail="Scan is already being processed, retry shortly") from None
+
+    row_id = row.id
+    result = RESULT_REJECTED
+    message = ""
+    device_id: int | None = None
+    product_id: int | None = None
+    warnings: list[str] = []
+    try:
+        response = process_scan(
+            InventoryScanRequest(scan_code=payload.scan_code.strip(), action="job_out", job_code=job.job_code),
+            db,
+            user,
+        )
+        if response.success:
+            result = RESULT_PACKED
+            message = response.message
+            device_id = response.device_id
+            product_id = response.product_id
+            warnings = _over_pack_warning(db, job, product_id)
+        else:
+            message = response.message
+    except HTTPException as exc:
+        db.rollback()
+        if exc.status_code == 409:
+            result = RESULT_ALREADY_PACKED
+            warnings = ["already_packed"]
+        message = str(exc.detail)
+    except Exception:  # a bad scan must not break the queue
+        db.rollback()
+        logger.exception("Packing scan failed for session %s", session_id)
+        message = "Scan could not be processed"
+
+    row = db.get(PackingScan, row_id)
+    session, job = _load_session(db, session_id)
+    if row is not None:
+        row.result = result
+        row.message = message[:500]
+        row.device_id = device_id
+        row.product_id = product_id
+    session.version += 1
+    db.commit()
+    broadcast_session(session, "scan")
+
+    return PackingScanResult(
+        scan_id=payload.scan_id,
+        result=result,
+        duplicate=False,
+        message=message,
+        warnings=warnings,
+        snapshot=build_snapshot(db, session, job),
+    )
