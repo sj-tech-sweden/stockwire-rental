@@ -9,7 +9,6 @@ from starlette.websockets import WebSocketDisconnect
 from app.domain.jobs.models import Job
 from app.domain.realtime.hub import RealtimeHub
 from app.domain.warehouse.valkey import override_valkey
-from tests.test_warehouse_packing import FakeValkey
 
 
 class FakeWebSocket:
@@ -54,8 +53,8 @@ def test_subscribe_and_unsubscribe_change_delivery():
     assert len(socket.messages) == 1
 
 
-def test_websocket_ping_and_room_subscription_over_a_display_token(client, db_session):
-    override_valkey(FakeValkey())
+def test_websocket_ping_and_room_subscription_over_a_display_token(client, db_session, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         job = Job(job_code="WS-JOB", start_date=date(2026, 12, 10), end_date=date(2026, 12, 11), status="confirmed")
         db_session.add(job)
@@ -88,8 +87,8 @@ def test_websocket_ping_and_room_subscription_over_a_display_token(client, db_se
         override_valkey(None)
 
 
-def test_revoking_a_display_closes_its_open_socket(client, db_session):
-    override_valkey(FakeValkey())
+def test_revoking_a_display_closes_its_open_socket(client, db_session, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         pairing = client.post("/api/v1/displays/pairings").json()
         display = client.post("/api/v1/displays/claim", json={"code": pairing["code"], "name": "Open"}).json()
@@ -110,8 +109,8 @@ def test_revoking_a_display_closes_its_open_socket(client, db_session):
         override_valkey(None)
 
 
-def test_websocket_rejects_a_revoked_display_token(client, db_session):
-    override_valkey(FakeValkey())
+def test_websocket_rejects_a_revoked_display_token(client, db_session, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         pairing = client.post("/api/v1/displays/pairings").json()
         display = client.post("/api/v1/displays/claim", json={"code": pairing["code"], "name": "Gone"}).json()

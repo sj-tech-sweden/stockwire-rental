@@ -3,7 +3,6 @@ from datetime import date
 
 from app.domain.inventory.models import Device, Product
 from app.domain.warehouse.valkey import override_valkey
-from tests.test_warehouse_packing import FakeValkey
 
 
 def _pair_display(client, name="Lager TV"):
@@ -19,8 +18,8 @@ def _widgets(layout):
     return [item["id"] for item in layout]
 
 
-def test_claimed_display_gets_the_standard_preset(client):
-    override_valkey(FakeValkey())
+def test_claimed_display_gets_the_standard_preset(client, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         display, token = _pair_display(client)
         assert display["preset_name"] == "Standard"
@@ -31,8 +30,8 @@ def test_claimed_display_gets_the_standard_preset(client):
         override_valkey(None)
 
 
-def test_presets_can_be_created_assigned_and_edited_live(client):
-    override_valkey(FakeValkey())
+def test_presets_can_be_created_assigned_and_edited_live(client, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         display, token = _pair_display(client)
 
@@ -63,8 +62,8 @@ def test_presets_can_be_created_assigned_and_edited_live(client):
         override_valkey(None)
 
 
-def test_preset_names_are_unique_and_in_use_presets_cannot_be_deleted(client):
-    override_valkey(FakeValkey())
+def test_preset_names_are_unique_and_in_use_presets_cannot_be_deleted(client, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         display, _ = _pair_display(client)
         duplicate = client.post("/api/v1/displays/presets", json={"name": "Standard"})
@@ -80,8 +79,8 @@ def test_preset_names_are_unique_and_in_use_presets_cannot_be_deleted(client):
         override_valkey(None)
 
 
-def test_list_presets_reports_how_many_displays_use_each(client):
-    override_valkey(FakeValkey())
+def test_list_presets_reports_how_many_displays_use_each(client, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         display, _ = _pair_display(client)
         presets = client.get("/api/v1/displays/presets").json()
@@ -92,8 +91,8 @@ def test_list_presets_reports_how_many_displays_use_each(client):
         override_valkey(None)
 
 
-def test_display_dashboard_carries_data_for_every_widget(client, db_session):
-    override_valkey(FakeValkey())
+def test_display_dashboard_carries_data_for_every_widget(client, db_session, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         product = Product(sku="DD-1", name="Dashboard cable", product_type="equipment")
         db_session.add(product)
@@ -133,8 +132,8 @@ def test_display_token_header_is_allowed_cross_origin(client):
     assert "x-display-token" in allowed, allowed
 
 
-def test_heartbeat_marks_the_display_online(client):
-    override_valkey(FakeValkey())
+def test_heartbeat_marks_the_display_online(client, valkey_fake):
+    override_valkey(valkey_fake)
     try:
         display, token = _pair_display(client)
         assert display["last_seen_at"] is None
@@ -147,11 +146,11 @@ def test_heartbeat_marks_the_display_online(client):
         override_valkey(None)
 
 
-def test_crew_is_hidden_from_displays_unless_enabled_for_that_display(client, db_session):
+def test_crew_is_hidden_from_displays_unless_enabled_for_that_display(client, db_session, valkey_fake):
     from app.domain.crew.models import CrewMember
     from app.domain.customers.models import Person
 
-    override_valkey(FakeValkey())
+    override_valkey(valkey_fake)
     try:
         person = Person(first_name="Ada", last_name="Crew")
         db_session.add(person)
