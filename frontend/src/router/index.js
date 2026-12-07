@@ -12,6 +12,11 @@ const routes = [
     redirect: '/settings?tab=auth',
   },
   {
+    path: '/display',
+    component: () => import('../pages/DisplayPage.vue'),
+    meta: { public: true }
+  },
+  {
     path: '/login',
     component: AuthLayout,
     meta: { public: true },
@@ -49,6 +54,8 @@ const routes = [
       { path: 'receive', component: () => import('../pages/ReceivePage.vue') },
       { path: 'labels', component: () => import('../pages/LabelsPage.vue') },
       { path: 'scan', component: () => import('../pages/ScanPage.vue') },
+      { path: 'packing/:jobId', component: () => import('../pages/PackingModePage.vue') },
+      { path: 'displays', component: () => import('../pages/DisplaysPage.vue') },
       { path: 'maintenance', component: () => import('../pages/MaintenancePage.vue') },
       { path: 'defects', redirect: '/maintenance' },
       { path: 'activity', component: () => import('../pages/ActivityPage.vue') },

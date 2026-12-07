@@ -7,7 +7,7 @@ import {
   setBackendReachable,
 } from '../services/offline/orbitSync'
 
-async function flushQueue() {
+export async function flushQueue() {
   if (!isOnline()) return
   const token = typeof window !== 'undefined' ? window.localStorage.getItem('sw_token') : null
   if (token && !api.defaults.headers.common['Authorization']) {

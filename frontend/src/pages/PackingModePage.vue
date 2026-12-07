@@ -1,0 +1,238 @@
+<template>
+  <q-page class="q-pa-md ec-page packing-mode">
+    <div class="row items-center q-mb-md q-col-gutter-sm">
+      <div class="col-auto">
+        <q-btn flat round icon="arrow_back" :aria-label="t('warehouse.packing.back')" @click="goBack" />
+      </div>
+      <div class="col text-h6">{{ t('warehouse.packing.title') }}</div>
+      <div class="col-auto row q-gutter-sm">
+        <q-btn flat color="primary" icon="devices" :label="t('warehouse.packing.openScanPage')" @click="openScanPage" />
+        <q-btn flat color="negative" icon="stop_circle" :label="t('warehouse.packing.closeSession')" :disable="!sessionId || closing" @click="confirmClose" />
+      </div>
+    </div>
+
+    <q-inner-loading :showing="packing.loading && !packing.snapshot" />
+
+    <q-card v-if="loadError" class="ec-card q-pa-md">
+      <div class="ec-empty-state__text">{{ loadError }}</div>
+      <q-btn class="q-mt-md" color="primary" unelevated :label="t('warehouse.packing.retry')" @click="start" />
+    </q-card>
+
+    <q-card class="ec-card q-pa-md q-mb-md">
+      <PackingBoard
+        :snapshot="packing.snapshot"
+        :connected="connected"
+        :pending-count="packing.pendingScans.length"
+        :highlight-product-id="lastProductId"
+      />
+    </q-card>
+
+    <q-card class="ec-card q-pa-sm packing-mode__scanbar" flat bordered>
+      <div class="row q-col-gutter-sm items-center no-wrap">
+        <div class="col">
+          <q-input
+            ref="scanInputRef"
+            v-model="scanInput"
+            dense
+            outlined
+            autofocus
+            :disable="!sessionId"
+            :label="t('warehouse.packing.scanLabel')"
+            :placeholder="t('warehouse.packing.scanPlaceholder')"
+            @keyup.enter="submitTyped"
+          />
+        </div>
+        <div class="col-auto">
+          <q-btn unelevated color="primary" icon="photo_camera" :label="t('warehouse.packing.camera')" :disable="!sessionId" @click="captureOpen = true" />
+        </div>
+      </div>
+    </q-card>
+
+    <FieldScanDialog
+      v-model="captureOpen"
+      :field-label="t('warehouse.packing.scanLabel')"
+      @captured="submitCode"
+    />
+  </q-page>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useQuasar } from 'quasar'
+import { useRoute, useRouter } from 'vue-router'
+
+import FieldScanDialog from '../components/FieldScanDialog.vue'
+import PackingBoard from '../components/warehouse/PackingBoard.vue'
+import { flushQueue } from '../boot/orbit-sync'
+import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
+import { usePackingStore } from '../stores/packing'
+
+const PRESENCE_INTERVAL_MS = 20000
+const SESSION_KEY = jobId => `sw_packing_session_${jobId}`
+
+const { t } = useI18n()
+const $q = useQuasar()
+const route = useRoute()
+const router = useRouter()
+const packing = usePackingStore()
+
+const jobId = computed(() => Number(route.params.jobId))
+const sessionId = computed(() => packing.snapshot?.session?.id ?? null)
+const connected = ref(isRealtimeOpen())
+const scanInput = ref('')
+const scanInputRef = ref(null)
+const captureOpen = ref(false)
+const closing = ref(false)
+const loadError = ref('')
+const lastProductId = ref(null)
+
+let unsubscribeRoom = null
+let unsubscribeRealtime = null
+let presenceTimer = null
+
+async function start() {
+  loadError.value = ''
+  try {
+    await packing.openJob(jobId.value)
+  } catch (error) {
+    const cached = window.localStorage.getItem(SESSION_KEY(jobId.value))
+    if (cached) {
+      await packing.loadSnapshot(Number(cached)).catch(() => {})
+    }
+    if (!packing.snapshot) {
+      loadError.value = error?.response?.data?.detail || t('warehouse.packing.loadFailed')
+      return
+    }
+  }
+  if (sessionId.value) {
+    window.localStorage.setItem(SESSION_KEY(jobId.value), String(sessionId.value))
+    await packing.refreshPending(sessionId.value)
+    void packing.postPresence(sessionId.value)
+  }
+}
+
+async function resync() {
+  if (!sessionId.value) return
+  await packing.loadSnapshot(sessionId.value).catch(() => {})
+  await packing.refreshPending(sessionId.value)
+}
+
+function onRealtime(event) {
+  if (event.topic === 'realtime.connected') {
+    connected.value = true
+    if (event.payload?.reconnected) {
+      void flushQueue()
+      void resync()
+    }
+    return
+  }
+  if (event.topic === 'realtime.disconnected') {
+    connected.value = false
+    return
+  }
+  if (event.topic !== 'packing.updated' || Number(event.payload?.job_id) !== jobId.value) return
+  const current = Number(packing.snapshot?.session?.version ?? -1)
+  if (Number(event.payload?.version ?? 0) > current) {
+    void packing.loadSnapshot(sessionId.value).catch(() => {})
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return
+  reconnectRealtime()
+  void resync()
+}
+
+function notifyForResult(result) {
+  if (result.duplicate) {
+    $q.notify({ type: 'warning', message: t('warehouse.packing.alreadyProcessed'), position: 'top' })
+    return
+  }
+  if (result.result === 'already_packed') {
+    $q.notify({ type: 'warning', message: t('warehouse.packing.alreadyPacked'), position: 'top' })
+    return
+  }
+  if (result.result === 'rejected') {
+    $q.notify({ type: 'negative', message: result.message, position: 'top' })
+    return
+  }
+  if (result.warnings?.includes('over_pack')) {
+    $q.notify({ type: 'warning', message: t('warehouse.packing.overPackWarning'), position: 'top' })
+    return
+  }
+  $q.notify({ type: 'positive', message: t('warehouse.packing.packed', { code: result.snapshot?.recent_scans?.[0]?.scan_code || '' }), position: 'top' })
+}
+
+async function submitCode(code) {
+  if (!sessionId.value || !String(code || '').trim()) return
+  try {
+    const outcome = await packing.submitScan(sessionId.value, code)
+    if (outcome.queued) {
+      $q.notify({ type: 'info', message: t('warehouse.packing.savedOffline'), position: 'top' })
+      return
+    }
+    const result = outcome.result
+    const record = result.snapshot.recent_scans.find(item => item.scan_id === result.scan_id)
+    if (record?.product_id) lastProductId.value = record.product_id
+    notifyForResult(result)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message, position: 'top' })
+  }
+}
+
+async function submitTyped() {
+  const code = scanInput.value
+  scanInput.value = ''
+  await submitCode(code)
+  scanInputRef.value?.focus?.()
+}
+
+function confirmClose() {
+  $q.dialog({
+    title: t('warehouse.packing.closeSession'),
+    message: t('warehouse.packing.closeConfirm'),
+    cancel: true,
+    persistent: true,
+  }).onOk(async () => {
+    closing.value = true
+    try {
+      await packing.closeSession(sessionId.value)
+      window.localStorage.removeItem(SESSION_KEY(jobId.value))
+      $q.notify({ type: 'positive', message: t('warehouse.packing.closed'), position: 'top' })
+      await router.push({ path: '/' })
+    } catch (error) {
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message, position: 'top' })
+    } finally {
+      closing.value = false
+    }
+  })
+}
+
+async function openScanPage() {
+  await router.push({ path: '/scan', query: { packingJob: String(jobId.value) } })
+}
+
+async function goBack() {
+  await router.push({ path: '/' })
+}
+
+onMounted(async () => {
+  await start()
+  unsubscribeRoom = subscribeRoom(`job:${jobId.value}`)
+  unsubscribeRealtime = subscribeRealtime(onRealtime)
+  presenceTimer = setInterval(() => {
+    if (sessionId.value) void packing.postPresence(sessionId.value)
+  }, PRESENCE_INTERVAL_MS)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pageshow', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  if (unsubscribeRoom) unsubscribeRoom()
+  if (unsubscribeRealtime) unsubscribeRealtime()
+  if (presenceTimer) clearInterval(presenceTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pageshow', onVisibilityChange)
+})
+</script>

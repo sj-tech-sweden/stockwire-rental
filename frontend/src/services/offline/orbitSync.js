@@ -288,7 +288,8 @@ export async function flushQueuedMutations(executor) {
       if (row?.id) {
         failedIds.push(row.id)
       }
-      if (Number(error?.response?.status || 0) === 401) {
+      // Ordered rows (such as packing scans) must not be overtaken by later rows.
+      if (replayMutation?.ordered || Number(error?.response?.status || 0) === 401) {
         break
       }
     }

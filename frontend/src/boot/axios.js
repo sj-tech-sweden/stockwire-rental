@@ -2,6 +2,7 @@ import axios from 'axios'
 import { Notify } from 'quasar'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useAuthStore } from '../stores/auth'
+import { reconnectRealtime } from '../services/realtime/client'
 
 const apiBaseUrl = getApiBaseUrl()
 
@@ -27,6 +28,7 @@ function clearSession() {
   localStorage.removeItem('sw_user')
   localStorage.removeItem('sw_refresh_token')
   delete api.defaults.headers.common['Authorization']
+  reconnectRealtime()
 }
 
 function redirectToLogin() {
@@ -47,6 +49,8 @@ function shouldHandleUnauthorized(error) {
   // Never auto-refresh on auth endpoints — a 401 here means invalid credentials / expired state,
   // not a stale access token that can be refreshed.
   if (url.startsWith('/api/v1/auth/')) return false
+  // Paired displays authenticate with their own token and handle 401 themselves.
+  if (url.startsWith('/api/v1/displays/')) return false
   return true
 }
 
@@ -123,6 +127,7 @@ async function refreshAccessToken() {
     const newToken = data.access_token
     api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`
     localStorage.setItem('sw_token', newToken)
+    reconnectRealtime()
     if (data.user) {
       localStorage.setItem('sw_user', JSON.stringify(data.user))
     }
