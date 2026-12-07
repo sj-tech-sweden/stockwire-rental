@@ -381,8 +381,10 @@ def reclaimable_excess(
             ]
             if not other_lines:
                 continue
+            # Exclude the overlapping job's own demand: the shortfall is what it
+            # cannot get from units held by other jobs, not from itself.
             availability = calculate_product_availability(
-                db, [product_id], other.start_date, other.end_date, buffers=buffers
+                db, [product_id], other.start_date, other.end_date, buffers=buffers, exclude_job_id=other.id
             )
             available = int(availability[0]["available_quantity"]) if availability else 0
             for requirement in other_lines:

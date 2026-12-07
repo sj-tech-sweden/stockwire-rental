@@ -161,7 +161,9 @@ def test_four_jobs_two_cases_flags_reclaimable_excess_without_blocking(client, d
     case_a = _case(db_session, "CASE-A", [(led, 8)])
     case_b = _case(db_session, "CASE-B", [(led, 8)])
     assert case_a.id != case_b.id
-    _devices(db_session, led, 16, "LEDX")
+    # 12 units for 16 needed: each job reserves 4, so the three overlapping jobs
+    # are each 4 units short and can reclaim job A's excess.
+    _devices(db_session, led, 12, "LEDX")
 
     jobs = [
         _job(db_session, f"CASE-{index}", date(2026, 9, 10), date(2026, 9, 12))
@@ -184,7 +186,8 @@ def test_four_jobs_two_cases_flags_reclaimable_excess_without_blocking(client, d
     entry = excess.json()[0]
     assert entry["excess_units"] == 4
     assert len(entry["overlapping_jobs"]) == 3
-    assert all(item["reclaimable_units"] > 0 for item in entry["overlapping_jobs"])
+    assert all(item["shortfall"] == 4 for item in entry["overlapping_jobs"])
+    assert all(item["reclaimable_units"] == 4 for item in entry["overlapping_jobs"])
 
     availability = client.get(
         "/api/v1/inventory/products/availability",
