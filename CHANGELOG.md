@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.39.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.38.0...0.39.0) (2026-12-07)
+
+
+### Features
+
+* **deps:** update dependency pypdf to &gt;=7,&lt;7.4 ([#924](https://github.com/sj-tech-sweden/stockwire-rental/issues/924)) ([6cd6ae2](https://github.com/sj-tech-sweden/stockwire-rental/commit/6cd6ae231bb9f57ef85d183731db5a7446fd7842))
+* **ownership:** equipment ownership tracking + device custom fields ([#908](https://github.com/sj-tech-sweden/stockwire-rental/issues/908)) ([#922](https://github.com/sj-tech-sweden/stockwire-rental/issues/922)) ([dfee45f](https://github.com/sj-tech-sweden/stockwire-rental/commit/dfee45fbdcd64c0c656036525f58bc89a77ff509))
+* **warehouse:** dashboard, packing mode, paired displays and presets ([#926](https://github.com/sj-tech-sweden/stockwire-rental/issues/926)) ([8a5f3f5](https://github.com/sj-tech-sweden/stockwire-rental/commit/8a5f3f5ccc80984aa28209998979235f4effd65c))
+
+
+### Bug Fixes
+
+* **autosave:** preserve in-flight edits when a new record gets its id ([#925](https://github.com/sj-tech-sweden/stockwire-rental/issues/925)) ([aed367c](https://github.com/sj-tech-sweden/stockwire-rental/commit/aed367c670b83c5f750ad694e632a16930f28a97))
+* **deps:** update dependency vue-i18n to v11.4.26 ([#923](https://github.com/sj-tech-sweden/stockwire-rental/issues/923)) ([c231cef](https://github.com/sj-tech-sweden/stockwire-rental/commit/c231cef63f461995090df1bf154c908fbab4d0a8))
+
+
+### Miscellaneous
+
+* **infra:** persist backend uploads via named volume and document it ([#920](https://github.com/sj-tech-sweden/stockwire-rental/issues/920)) ([95a96c2](https://github.com/sj-tech-sweden/stockwire-rental/commit/95a96c2a52eccd24ac30418b9bfa6276c22cd54a))
+
 ## [0.38.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.37.0...0.38.0) (2026-12-05)
 
 
