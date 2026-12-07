@@ -55,8 +55,8 @@
                 outlined dense clearable emit-value map-options
                 :hint="t('inventory.ownerHint')"
               >
-                <template #option="{ opt }">
-                  <q-item v-bind="opt.itemProps">
+                <template #option="{ itemProps, opt }">
+                  <q-item v-bind="itemProps">
                     <q-item-section>
                       <q-item-label>{{ opt.label }}</q-item-label>
                       <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>

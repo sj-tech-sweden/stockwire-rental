@@ -138,8 +138,8 @@
           </div>
           <div class="col-12 col-md-3">
             <q-select v-model="productOwnerFilter" :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter" :label="t('inventory.owner')" outlined dense clearable emit-value map-options>
-              <template #option="{ opt }">
-                <q-item v-bind="opt.itemProps">
+              <template #option="{ itemProps, opt }">
+                <q-item v-bind="itemProps">
                   <q-item-section>
                     <q-item-label>{{ opt.label }}</q-item-label>
                     <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
@@ -591,8 +591,8 @@
               :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
               :label="t('inventory.owner')" outlined dense clearable emit-value map-options
             >
-              <template #option="{ opt }">
-                <q-item v-bind="opt.itemProps">
+              <template #option="{ itemProps, opt }">
+                <q-item v-bind="itemProps">
                   <q-item-section>
                     <q-item-label>{{ opt.label }}</q-item-label>
                     <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
