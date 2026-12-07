@@ -2116,6 +2116,8 @@ export default {
     isPrivate: 'Privat',
     public: 'Offentlig',
     leaveUnchanged: 'Lämna oförändrat',
+    setOwner: 'Ange ägare',
+    clearOwner: 'Rensa ägare',
     publicBulkHint: 'Endast produkter du väljer att göra publika visas i den publika katalogen.',
     weight: 'Vikt ({unit})',
     height: 'Höjd ({unit})',
@@ -4206,6 +4208,13 @@ export default {
             body: [
               'Lägg till en produktbild när du skapar eller redigerar en produkt. Egna produkter och hyresprodukter använder samma bildfält.',
               'Ladda upp en bild per produkt. En ny bild ersätter den gamla, och rensa-knappen tar bort den. Bilden visas i produktens infodialog och, för publika produkter, i den publika katalogen.',
+            ],
+          },
+          {
+            heading: 'Massredigering',
+            body: [
+              'Markera flera produkter i Inventariet och använd Massredigera för att ändra kategori, typ, varumärke, tillverkare, underhållsintervall, dagspris, publik synlighet eller ägare.',
+              'För ägare väljer du Lämna oförändrat, Ange ägare eller Rensa ägare. Ange ägare tilldelar den valda crew-medlemmen till alla markerade produkter; Rensa ägare tar bort standardägaren från dem.',
             ],
           },
         ],
