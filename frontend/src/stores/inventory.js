@@ -256,6 +256,20 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function bulkUpdateProducts(ids, patch) {
+    if (!isOnline()) {
+      await queueMutation({
+        method: 'post',
+        url: '/api/v1/inventory/products/bulk-update',
+        data: { ids, patch },
+        conflictPolicy: 'lww',
+      })
+      const idSet = new Set((ids || []).map(id => Number(id)))
+      products.value = products.value.map(product => (
+        idSet.has(Number(product.id)) ? { ...product, ...patch } : product
+      ))
+      await persistFetchAllSnapshot()
+      return { updated: idSet.size, skipped: 0 }
+    }
     const { data } = await api.post('/api/v1/inventory/products/bulk-update', { ids, patch })
     await fetchAll()
     return data

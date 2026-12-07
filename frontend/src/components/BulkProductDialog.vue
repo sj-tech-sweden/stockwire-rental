@@ -64,6 +64,45 @@
           </div>
           <div class="col-12">
             <q-btn-toggle
+              v-model="form.owner_mode"
+              spread
+              no-caps
+              unelevated
+              toggle-color="primary"
+              :options="[
+                { label: t('inventory.leaveUnchanged'), value: 'keep' },
+                { label: t('inventory.setOwner'), value: 'set' },
+                { label: t('inventory.clearOwner'), value: 'clear' },
+              ]"
+            />
+            <q-select
+              v-if="form.owner_mode === 'set'"
+              v-model="form.owner_crew_id"
+              class="q-mt-sm"
+              :options="ownerCrewSearch.options.value"
+              :label="t('inventory.owner')"
+              :hint="t('inventory.ownerHint')"
+              outlined
+              dense
+              clearable
+              use-input
+              input-debounce="0"
+              emit-value
+              map-options
+              @filter="ownerCrewSearch.onFilter"
+            >
+              <template #option="{ itemProps, opt }">
+                <q-item v-bind="itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ opt.label }}</q-item-label>
+                    <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </div>
+          <div class="col-12">
+            <q-btn-toggle
               v-model="form.is_public"
               spread
               no-caps
@@ -94,6 +133,8 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
+import { useCrewStore } from '../stores/crew'
+import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { translateCategory } from '../utils/translate-helpers'
 
@@ -101,6 +142,7 @@ const { t } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
 const settingsStore = useSettingsStore()
+const crewStore = useCrewStore()
 
 const props = defineProps({
   modelValue: Boolean,
@@ -115,6 +157,8 @@ const dialog = computed({
 })
 
 const emptyForm = () => ({
+  owner_mode: 'keep',
+  owner_crew_id: null,
   category_id: null,
   product_type: null,
   brand: '',
@@ -130,6 +174,7 @@ watch(() => props.modelValue, (val) => {
   if (val) {
     form.value = emptyForm()
     error.value = ''
+    if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
   }
 })
 
@@ -145,6 +190,15 @@ const productTypeOptions = [
   { label: t('inventory.productTypeConsumable'), value: 'consumable' },
   { label: t('inventory.productTypeCase'), value: 'case' },
 ]
+
+const ownerCrewOptions = computed(() =>
+  (crewStore.members || []).map(m => ({
+    label: m.name || `#${m.id}`,
+    value: m.id,
+    company: m.company_name || null,
+  }))
+)
+const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 
 const brandOptions = computed(() => settingsStore.brandOptions.map(value => ({ label: value, value })))
 const manufacturerOptions = computed(() => settingsStore.manufacturerOptions.map(value => ({ label: value, value })))
@@ -187,6 +241,11 @@ async function save() {
   if (form.value.maintenance_interval_days != null) patch.maintenance_interval_days = form.value.maintenance_interval_days
   if (form.value.daily_rate != null) patch.daily_rate = form.value.daily_rate
   if (form.value.is_public !== null) patch.is_public = form.value.is_public
+  if (form.value.owner_mode === 'set' && form.value.owner_crew_id != null) {
+    patch.owner_crew_id = form.value.owner_crew_id
+  } else if (form.value.owner_mode === 'clear') {
+    patch.owner_crew_id = null
+  }
   if (!Object.keys(patch).length) {
     error.value = 'Choose at least one field to update'
     return

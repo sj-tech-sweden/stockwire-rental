@@ -2118,6 +2118,8 @@ export default {
     isPrivate: 'Private',
     public: 'Public',
     leaveUnchanged: 'Leave unchanged',
+    setOwner: 'Set owner',
+    clearOwner: 'Clear owner',
     publicBulkHint: 'Only products you choose to make public are shown in the public catalog.',
     weight: 'Weight ({unit})',
     height: 'Height ({unit})',
@@ -4217,6 +4219,13 @@ export default {
             body: [
               'Add a product image when you create or edit a product. Owned products and rental products use the same image field.',
               'Upload one image per product. Choosing a new image replaces the old one, and the clear button removes it. The image appears in the product info dialog and, for public products, in the public catalog.',
+            ],
+          },
+          {
+            heading: 'Bulk edits',
+            body: [
+              'Select several products in Inventory and use Bulk edit to change their category, type, brand, manufacturer, maintenance interval, daily rate, public visibility, or owner.',
+              'For the owner, choose Leave unchanged, Set owner, or Clear owner. Set owner applies the chosen crew member to every selected product; Clear owner removes the default owner from them.',
             ],
           },
         ],

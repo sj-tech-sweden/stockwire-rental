@@ -1615,6 +1615,10 @@ def update_product(product_id: int, payload: ProductUpdate, db: Session = Depend
     if "product_type" in updates:
         _validate_product_type(updates.get("product_type"))
 
+    if "owner_crew_id" in updates and updates["owner_crew_id"] is not None:
+        if db.get(CrewMember, updates["owner_crew_id"]) is None:
+            raise HTTPException(status_code=404, detail="Owner not found")
+
     if "category_id" in updates and updates["category_id"] is not None:
         category = db.get(InventoryCategory, updates["category_id"])
         if category is None:
@@ -1662,6 +1666,10 @@ def bulk_update_products(
 
     if "product_type" in updates:
         _validate_product_type(updates.get("product_type"))
+
+    if "owner_crew_id" in updates and updates["owner_crew_id"] is not None:
+        if db.get(CrewMember, updates["owner_crew_id"]) is None:
+            raise HTTPException(status_code=404, detail="Owner not found")
 
     if "category_id" in updates and updates["category_id"] is not None:
         category = db.get(InventoryCategory, updates["category_id"])
