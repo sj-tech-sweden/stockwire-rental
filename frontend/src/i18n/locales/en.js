@@ -4212,6 +4212,13 @@ export default {
               'Keep one product per rentable item and link it to the correct catalog item, rather than duplicating supplier data across products.',
             ],
           },
+          {
+            heading: 'Product images',
+            body: [
+              'Add a product image when you create or edit a product. Owned products and rental products use the same image field.',
+              'Upload one image per product. Choosing a new image replaces the old one, and the clear button removes it. The image appears in the product info dialog and, for public products, in the public catalog.',
+            ],
+          },
         ],
       },
       jobs: {

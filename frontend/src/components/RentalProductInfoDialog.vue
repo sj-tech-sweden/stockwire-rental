@@ -2,6 +2,22 @@
   <q-dialog :model-value="modelValue" :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
     <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 860px; max-width: 96vw'" class="ec-card">
       <q-card-section class="row items-start no-wrap">
+        <q-img
+          v-if="productImageUrl"
+          :src="productImageUrl"
+          style="width: 80px; height: 80px; border-radius: 8px"
+          fit="cover"
+          class="q-mr-md"
+        >
+          <template #error>
+            <div class="absolute-full flex flex-center bg-grey-3">
+              <q-icon name="broken_image" color="grey-6" size="24px" />
+            </div>
+          </template>
+        </q-img>
+        <q-avatar v-else color="grey-3" text-color="grey-6" size="80px" class="q-mr-md">
+          <q-icon name="inventory_2" size="36px" />
+        </q-avatar>
         <div>
           <div class="text-h6">{{ t('inventory.rentalInfoTitle', { sku: product?.sku || '-' }) }}</div>
           <div class="text-caption text-grey-7">{{ product?.name || '-' }}</div>
@@ -101,6 +117,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { useJobsStore } from '../stores/jobs'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
+import { useProductImage } from '../composables/useProductImage'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -120,6 +137,7 @@ const companiesStore = useCompaniesStore()
 const jobsStore = useJobsStore()
 
 const isPhone = computed(() => $q.screen.lt.md)
+const { imageUrl: productImageUrl, fetchImage: fetchProductImage, cleanup: cleanupProductImage } = useProductImage()
 
 function findEventoryInstanceById(instanceId) {
   const key = String(instanceId || '').trim()
@@ -192,8 +210,13 @@ const linkedJobs = computed(() => {
 })
 
 watch(() => props.modelValue, (open) => {
-  if (open && !companiesStore.companies.length) {
-    companiesStore.fetchAll().catch(() => {})
+  if (open) {
+    if (!companiesStore.companies.length) {
+      companiesStore.fetchAll().catch(() => {})
+    }
+    fetchProductImage(props.product?.id)
+  } else {
+    cleanupProductImage()
   }
 })
 </script>
