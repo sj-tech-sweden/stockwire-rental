@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+WIDGET_IDS = (
+    "packing_today",
+    "this_week",
+    "case_alerts",
+    "returns_due",
+    "shortages",
+    "live_activity",
+    "system_health",
+    "inventory_counts",
+    "jobs_overview",
+    "low_availability",
+    "led_snapshot",
+    "crew_availability",
+    "offline_queue",
+)
+WidgetId = Literal[
+    "packing_today",
+    "this_week",
+    "case_alerts",
+    "returns_due",
+    "shortages",
+    "live_activity",
+    "system_health",
+    "inventory_counts",
+    "jobs_overview",
+    "low_availability",
+    "led_snapshot",
+    "crew_availability",
+    "offline_queue",
+]
+WidgetSpan = Literal["compact", "wide", "full"]
+
+
+class WidgetLayoutItem(BaseModel):
+    id: WidgetId
+    visible: bool = True
+    span: WidgetSpan = "compact"
+
+
+class SavedFilter(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=80)
+    search: str = Field(default="", max_length=200)
+    statuses: list[str] = Field(default_factory=list, max_length=10)
+
+
+class WarehousePreferencesRead(BaseModel):
+    layout: list[WidgetLayoutItem]
+    saved_filters: list[SavedFilter] = Field(default_factory=list)
+    active_filter_id: str | None = None
+    updated_at: datetime | None = None
+
+
+class WarehousePreferencesUpdate(BaseModel):
+    layout: list[WidgetLayoutItem]
+    saved_filters: list[SavedFilter] = Field(default_factory=list, max_length=20)
+    active_filter_id: str | None = None
+
+    @field_validator("layout")
+    @classmethod
+    def _unique_widgets(cls, value: list[WidgetLayoutItem]) -> list[WidgetLayoutItem]:
+        ids = [item.id for item in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Each widget may appear only once in the layout")
+        return value
+
+
+class JobProgress(BaseModel):
+    job_id: int
+    job_code: str
+    description: str | None = None
+    venue_name: str | None = None
+    status: str
+    start_date: date
+    end_date: date
+    buffered_start: date
+    buffered_end: date
+    lines_total: int
+    lines_complete: int
+    units_needed: int
+    units_packed: int
+
+
+class CaseAlertOverlap(BaseModel):
+    job_id: int
+    job_code: str
+    needed: int
+    shortfall: int
+    reclaimable_units: int
+
+
+class CaseAlert(BaseModel):
+    job_id: int
+    job_code: str
+    product_id: int
+    product_name: str
+    excess_units: int
+    carried_units: int
+    overlapping_jobs: list[CaseAlertOverlap]
+
+
+class ReturnDue(BaseModel):
+    job_id: int
+    job_code: str
+    description: str | None = None
+    venue_name: str | None = None
+    status: str
+    end_date: date
+    buffered_end: date
+    units_out: int
+    lines_out: int
+
+
+class ShortageItem(BaseModel):
+    job_id: int
+    job_code: str
+    start_date: date
+    product_id: int
+    product_name: str
+    needed: int
+    available: int
+    shortfall: int
+
+
+class ActivityItem(BaseModel):
+    id: int
+    created_at: datetime
+    action: str
+    success: bool
+    message: str
+    scan_code: str | None = None
+    job_id: int | None = None
+    job_code: str | None = None
+
+
+class WarehouseDashboardRead(BaseModel):
+    today: date
+    week_start: date
+    week_end: date
+    buffers: dict[str, int]
+    generated_at: datetime
+    packing_today: list[JobProgress]
+    this_week: list[JobProgress]
+    case_alerts: list[CaseAlert]
+    returns_due: list[ReturnDue]
+    shortages: list[ShortageItem]
+    live_activity: list[ActivityItem]
+
+
+class PackingScanRequest(BaseModel):
+    scan_id: str = Field(min_length=8, max_length=64)
+    scan_code: str = Field(min_length=1, max_length=255)
+    client_id: str | None = Field(default=None, max_length=64)
+
+
+class PackingPresenceRequest(BaseModel):
+    client_id: str = Field(min_length=1, max_length=64)
+
+
+class PackingLine(BaseModel):
+    requirement_id: int
+    product_id: int | None
+    product_name: str
+    sku: str | None = None
+    needed: int
+    packed: int
+    remaining: int
+    over: int
+    complete: bool
+
+
+class PackingScanRecord(BaseModel):
+    id: int
+    scan_id: str
+    scan_code: str
+    result: str
+    message: str
+    device_id: int | None = None
+    product_id: int | None = None
+    created_at: datetime
+
+
+class PackingSessionRead(BaseModel):
+    id: int
+    job_id: int
+    job_code: str
+    status: str
+    version: int
+    created_at: datetime
+    closed_at: datetime | None = None
+
+
+class PackingSnapshot(BaseModel):
+    session: PackingSessionRead
+    venue_name: str | None = None
+    description: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    lines: list[PackingLine]
+    units_needed: int
+    units_packed: int
+    lines_complete: int
+    lines_total: int
+    suggestions: list[dict]
+    reclaimable: list[dict]
+    presence: list[str]
+    recent_scans: list[PackingScanRecord]
+
+
+class PackingScanResult(BaseModel):
+    scan_id: str
+    result: str
+    duplicate: bool = False
+    message: str
+    warnings: list[str] = Field(default_factory=list)
+    snapshot: PackingSnapshot
+
+
+class ActivePackingSession(BaseModel):
+    session_id: int
+    job_id: int
+    job_code: str
+    version: int
+    updated_at: datetime | None = None

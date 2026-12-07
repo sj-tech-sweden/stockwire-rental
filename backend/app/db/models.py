@@ -21,6 +21,7 @@ from app.domain.finance.models import FinancialTransaction
 from app.domain.history.models import EntityEditHistory, EntityEditState
 from app.domain.integrations.models import TwentyConfig, TwentySyncLog
 from app.domain.route_planner.models import DeliveryRoute, RouteStop, RouteVehicle, Vehicle
+from app.domain.warehouse.models import DashboardPreset, Display, PackingScan, PackingSession, UserWarehousePreference
 from app.domain.warehouse_leds.models import LEDBinMapping, LEDController, LEDControllerZone
 from app.domain.inventory.models import (
     DefectComment,
