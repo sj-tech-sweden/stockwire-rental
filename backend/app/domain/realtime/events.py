@@ -9,12 +9,19 @@ import anyio
 from app.domain.realtime.hub import realtime_hub
 
 
-def emit_realtime_event(topic: str, payload: dict[str, Any] | None = None) -> None:
+def emit_realtime_event(
+    topic: str,
+    payload: dict[str, Any] | None = None,
+    rooms: list[str] | None = None,
+) -> None:
     event = {
         "topic": topic,
         "payload": payload or {},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    if rooms:
+        # Room-scoped events reach only sockets subscribed to one of these rooms.
+        event["rooms"] = list(rooms)
 
     try:
         anyio.from_thread.run(realtime_hub.broadcast, event)
