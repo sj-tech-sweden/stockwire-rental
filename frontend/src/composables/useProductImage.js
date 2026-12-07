@@ -44,6 +44,9 @@ export function useProductImage({ productId } = {}) {
   }
 
   function cleanup() {
+    // Invalidate an in-flight fetch: a dialog closing or a new selection must
+    // not be overwritten by a response that arrives later.
+    currentRequestId.value += 1
     if (imageUrl.value && imageUrl.value.startsWith('blob:')) {
       URL.revokeObjectURL(imageUrl.value)
     }
