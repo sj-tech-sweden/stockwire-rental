@@ -4201,6 +4201,13 @@ export default {
               'Håll en produkt per hyrbar artikel och koppla den till rätt katalogpost, i stället för att duplicera leverantörsdata över produkter.',
             ],
           },
+          {
+            heading: 'Produktbilder',
+            body: [
+              'Lägg till en produktbild när du skapar eller redigerar en produkt. Egna produkter och hyresprodukter använder samma bildfält.',
+              'Ladda upp en bild per produkt. En ny bild ersätter den gamla, och rensa-knappen tar bort den. Bilden visas i produktens infodialog och, för publika produkter, i den publika katalogen.',
+            ],
+          },
         ],
       },
       jobs: {

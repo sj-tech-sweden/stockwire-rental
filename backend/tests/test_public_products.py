@@ -19,14 +19,15 @@ def _make_category(db, name="Lighting", en="Lighting", sv="Belysning", parent_id
     return cat
 
 
-def _make_product(db, category, product_type="equipment", is_public=True):
+def _make_product(db, category, product_type="equipment", is_public=True, is_rental_product=False, sku="SKU-LOCAL-1"):
     product = Product(
-        sku="SKU-LOCAL-1",
+        sku=sku,
         name="Pro Light",
         category="general",
         category_id=category.id,
         product_type=product_type,
         is_public=is_public,
+        is_rental_product=is_rental_product,
         daily_rate=10,
         rental_price=20,
     )
@@ -200,3 +201,23 @@ def test_public_product_free_text_category_translated(client, db_session):
     resp_en = client.get(f"/api/v1/public/products/{product.id}?locale=en")
     assert resp_en.status_code == 200
     assert resp_en.json()["category"] == "Speakers > Microphones"
+
+
+def test_public_rental_product_surfaces_attached_image(client, db_session):
+    category = _make_category(db_session)
+    product = _make_product(
+        db_session,
+        category,
+        is_rental_product=True,
+        sku="SKU-RENTAL-1",
+    )
+    image = _make_image(db_session, product)
+
+    listed = client.get("/api/v1/public/products")
+    assert listed.status_code == 200
+    item = next(row for row in listed.json()["items"] if row["id"] == product.id)
+    assert item["images"][0]["url"] == f"/api/v1/storage/public/product-image/{image.id}"
+
+    detail = client.get(f"/api/v1/public/products/{product.id}")
+    assert detail.status_code == 200
+    assert detail.json()["images"][0]["id"] == image.id
