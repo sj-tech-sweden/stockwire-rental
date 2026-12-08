@@ -378,9 +378,10 @@
     <BulkMaintenanceDialog v-model="bulkMaintenanceDialogOpen" :selected-tasks="selectedMaintenance" @saved="onBulkMaintenanceSaved" />
     <BulkScheduleDialog v-model="bulkScheduleDialogOpen" :selected-schedules="selectedSchedules" @saved="onBulkSchedulesSaved" />
 
-    <ProductInfoDialog v-model="productInfoDialogOpen" :product="productInfoTarget" @edit-product="openProductEdit(productInfoTarget)" @view-device="(id) => openDeviceInfo(id)" />
+    <ProductInfoDialog v-model="productInfoDialogOpen" :product="productInfoTarget" @edit-product="openProductEdit(productInfoTarget)" @view-device="(id) => openDeviceInfo(id)" @edit-device="openDeviceEdit" />
     <ProductDialog v-model="productDialogOpen" :product="productEditing" @saved="onProductDialogSaved" />
-    <DeviceInfoDialog v-model="deviceInfoDialogOpen" :device="deviceInfoTarget" @edit-device="(id) => openDeviceInfo(id)" @view-device="(id) => openDeviceInfo(id)" />
+    <DeviceInfoDialog v-model="deviceInfoDialogOpen" :device="deviceInfoTarget" @edit-device="openDeviceEdit" @edit-product="openProductEditById" @view-device="(id) => openDeviceInfo(id)" />
+    <DeviceDialog v-model="deviceDialogOpen" :device="deviceEditing" @saved="onProductDialogSaved" @deleted="onProductDialogSaved" />
     <DefectReportDialog v-model="defectDialogOpen" @success="onDefectCreated" />
   </q-page>
 </template>
@@ -398,6 +399,7 @@ import BulkMaintenanceDialog from '../components/BulkMaintenanceDialog.vue'
 import BulkScheduleDialog from '../components/BulkScheduleDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ProductDialog from '../components/ProductDialog.vue'
+import DeviceDialog from '../components/DeviceDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 
@@ -414,6 +416,8 @@ const productInfoDialogOpen = ref(false)
 const productInfoTarget = ref(null)
 const productDialogOpen = ref(false)
 const productEditing = ref(null)
+const deviceDialogOpen = ref(false)
+const deviceEditing = ref(null)
 const deviceInfoDialogOpen = ref(false)
 const deviceInfoTarget = ref(null)
 
@@ -778,6 +782,28 @@ async function openProductInfo(row) {
 }
 
 function openProductEdit(product) { productEditing.value = product; productDialogOpen.value = true }
+async function openDeviceEdit(id) {
+  const targetId = Number(id || 0)
+  if (!targetId) return
+  let device = store.devices.find(d => d.id === targetId)
+  if (!device) {
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/devices/${targetId}`); device = data } catch { return }
+  }
+  deviceInfoDialogOpen.value = false
+  productInfoDialogOpen.value = false
+  deviceEditing.value = device
+  deviceDialogOpen.value = true
+}
+async function openProductEditById(id) {
+  const targetId = Number(id || 0)
+  if (!targetId) return
+  let product = store.products.find(p => p.id === targetId)
+  if (!product) {
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/products/${targetId}`); product = data } catch { return }
+  }
+  deviceInfoDialogOpen.value = false
+  openProductEdit(product)
+}
 function onProductDialogSaved() { refresh() }
 
 function onDefectCreated() {
