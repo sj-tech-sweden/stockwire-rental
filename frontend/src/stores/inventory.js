@@ -264,8 +264,13 @@ export const useInventoryStore = defineStore('inventory', () => {
         conflictPolicy: 'lww',
       })
       const idSet = new Set((ids || []).map(id => Number(id)))
+      const localPatch = { ...patch }
+      if (patch.category_id != null) {
+        const category = categories.value.find(c => Number(c.id) === Number(patch.category_id))
+        if (category?.name) localPatch.category = category.name
+      }
       products.value = products.value.map(product => (
-        idSet.has(Number(product.id)) ? { ...product, ...patch } : product
+        idSet.has(Number(product.id)) ? { ...product, ...localPatch } : product
       ))
       await persistFetchAllSnapshot()
       return { updated: idSet.size, skipped: 0 }

@@ -241,7 +241,11 @@ async function save() {
   if (form.value.maintenance_interval_days != null) patch.maintenance_interval_days = form.value.maintenance_interval_days
   if (form.value.daily_rate != null) patch.daily_rate = form.value.daily_rate
   if (form.value.is_public !== null) patch.is_public = form.value.is_public
-  if (form.value.owner_mode === 'set' && form.value.owner_crew_id != null) {
+  if (form.value.owner_mode === 'set' && form.value.owner_crew_id == null) {
+    error.value = t('inventory.bulkOwnerRequired')
+    return
+  }
+  if (form.value.owner_mode === 'set') {
     patch.owner_crew_id = form.value.owner_crew_id
   } else if (form.value.owner_mode === 'clear') {
     patch.owner_crew_id = null
