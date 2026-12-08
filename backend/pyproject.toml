@@ -27,10 +27,10 @@ dependencies = [
   "python-multipart==0.0.34",
   "httpx==0.29.0",
   "paho-mqtt==2.2.0",
-  "boto3==1.44.19",
+  "boto3==1.44.20",
   "prometheus-fastapi-instrumentator==8.1.0",
   "icalendar==7.3.2",
-  "openai>=3.65.0,<3.66.0",
+  "openai>=3.66.0,<3.67.0",
   # MCP server exposing the assistant tools to outside agents.
   # v2 high-level API (MCPServer). No upper bound: v3+ allowed; any API drift
   # (e.g. import path / tool() signature) will be fixed when we bump.
