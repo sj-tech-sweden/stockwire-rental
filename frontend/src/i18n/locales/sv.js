@@ -4183,7 +4183,7 @@ export default {
             heading: 'Infodialoger och redigering',
             body: [
               'Öppna infodialogen för en produkt eller en enhet för att se allt om den på ett ställe. Använd knappen Redigera i detaljkortet för att öppna redigeringsdialogen; från en enhet kan du även redigera dess produkt, och från en produkt kan du redigera eller öppna någon av dess enheter.',
-              'Samma infodialoger öppnas från Inventarie, Defekter och Underhåll, och knapparna Redigera fungerar från alla. Från en enhet kan du även rapportera en defekt, skapa en underhållsuppgift eller ett schema, öppna jobbet den ligger på, skapa en rapport eller ta bort den.',
+              'Samma infodialoger öppnas från Lager, Defekter och Underhåll, och knapparna Redigera fungerar från alla. Från en enhet kan du även rapportera en defekt, skapa en underhållsuppgift eller ett schema, öppna jobbet den ligger på, skapa en rapport eller ta bort den.',
               'Om en skannad streckkod eller ett serienummer blivit lite fel kan du rätta det i redigeringsdialogen. Skannade värden sparas direkt, och Spara behåller alltid det du skrev sist.',
             ],
           },
@@ -4446,7 +4446,7 @@ export default {
             heading: 'Arbeta utifrån en enhet',
             body: [
               'Klicka på en produkt eller enhet i Defekter eller Underhåll för att öppna dess infodialog. Från en enhet kan du rapportera en defekt, skapa en underhållsuppgift eller ett schema, redigera eller slutföra dess nästa uppgift, öppna dess jobb eller öppna redigeringsdialogen med Redigera.',
-              'Från sidorna Inventarie eller Defekter tar underhållsknapparna dig till Underhåll med rätt dialog redan öppen.',
+              'Från sidorna Lager eller Defekter tar underhållsknapparna dig till Underhåll med rätt dialog redan öppen.',
             ],
           },
         ],
