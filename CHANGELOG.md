@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.41.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.40.0...0.41.0) (2026-12-08)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#932](https://github.com/sj-tech-sweden/stockwire-rental/issues/932)) ([ed903f5](https://github.com/sj-tech-sweden/stockwire-rental/commit/ed903f52f0ee5d35aceea07523965c7aa3dd8cc0))
+* **deps:** update dependency uvicorn to v0.56.0 ([#930](https://github.com/sj-tech-sweden/stockwire-rental/issues/930)) ([d5aab7a](https://github.com/sj-tech-sweden/stockwire-rental/commit/d5aab7ab1ea6895c4cd4e793deeed92e04d15f3c))
+* **inventory:** bulk edit product owner and open edit dialogs from info dialogs ([#933](https://github.com/sj-tech-sweden/stockwire-rental/issues/933)) ([644ce70](https://github.com/sj-tech-sweden/stockwire-rental/commit/644ce7024ea21a7480df2a32cbb7e1c78391c670))
+
+
+### Bug Fixes
+
+* **deps:** update dependency icalendar to v7.3.3 ([#934](https://github.com/sj-tech-sweden/stockwire-rental/issues/934)) ([f149d7f](https://github.com/sj-tech-sweden/stockwire-rental/commit/f149d7fc23882fbaab62a4a5c96c1adbcfb369e8))
+* **deps:** update dependency vue-i18n to v11.4.27 ([#935](https://github.com/sj-tech-sweden/stockwire-rental/issues/935)) ([6b0a4e1](https://github.com/sj-tech-sweden/stockwire-rental/commit/6b0a4e193c04b5a984ce5a99b86a177c57e0f7e8))
+* **inventory:** serialize device auto-save and wire device info dialog actions ([#936](https://github.com/sj-tech-sweden/stockwire-rental/issues/936)) ([972a03b](https://github.com/sj-tech-sweden/stockwire-rental/commit/972a03b9a217ec8b1a2d7dedaa527c44a56416e7))
+
 ## [0.40.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.39.0...0.40.0) (2026-12-07)
 
 
