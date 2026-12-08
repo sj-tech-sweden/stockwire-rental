@@ -59,8 +59,8 @@
         </div>
 
         <div class="row q-gutter-xs q-mb-md">
-          <q-btn flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id)" />
-          <q-btn flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id)" />
+          <q-btn flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id, 'task')" />
+          <q-btn flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id, 'schedule')" />
           <q-btn
             color="warning"
             icon="warning"

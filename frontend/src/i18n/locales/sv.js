@@ -2216,6 +2216,8 @@ export default {
     damagedLabelCount: 'Skadade: {count}',
     totalLabelCount: 'Totalt: {count}',
     infoDialogs: {
+      failedLoadDevice: 'Det gick inte att ladda enheten. Kontrollera anslutningen och försök igen.',
+      failedLoadProduct: 'Det gick inte att ladda produkten. Kontrollera anslutningen och försök igen.',
       deviceTitle: 'Enhetsinfo · {assetTag}',
       productTitle: 'Produktinfo · {sku}',
       available: 'Tillgängliga: {count}',
@@ -4177,6 +4179,14 @@ export default {
               'Flytta en enhet mellan platser när den plockas, levereras eller lämnas tillbaka; platshistoriken är en del av dess post.',
             ],
           },
+          {
+            heading: 'Infodialoger och redigering',
+            body: [
+              'Öppna infodialogen för en produkt eller en enhet för att se allt om den på ett ställe. Använd knappen Redigera i detaljkortet för att öppna redigeringsdialogen; från en enhet kan du även redigera dess produkt, och från en produkt kan du redigera eller öppna någon av dess enheter.',
+              'Samma infodialoger öppnas från Lager, Defekter och Underhåll, och knapparna Redigera fungerar från alla. Från en enhet kan du även rapportera en defekt, skapa en underhållsuppgift eller ett schema, öppna jobbet den ligger på, skapa en rapport eller ta bort den.',
+              'Om en skannad streckkod eller ett serienummer blivit lite fel kan du rätta det i redigeringsdialogen. Skannade värden sparas direkt, och Spara behåller alltid det du skrev sist.',
+            ],
+          },
         ],
       },
       products: {
@@ -4430,6 +4440,13 @@ export default {
             body: [
               'Registrera en defekt så snart du märker ett fel, ange en allvarlighetsgrad och notera ett förfallodatum så att den finns med i planeringen före nästa uthyrning.',
               'När enheten går till service, byt till underhåll; när den är reparerad, sätt tillbaka den som tillgänglig så att den kan hyras igen.',
+            ],
+          },
+          {
+            heading: 'Arbeta utifrån en enhet',
+            body: [
+              'Klicka på en produkt eller enhet i Defekter eller Underhåll för att öppna dess infodialog. Från en enhet kan du rapportera en defekt, skapa en underhållsuppgift eller ett schema, redigera eller slutföra dess nästa uppgift, öppna dess jobb eller öppna redigeringsdialogen med Redigera.',
+              'Från sidorna Lager eller Defekter tar underhållsknapparna dig till Underhåll med rätt dialog redan öppen.',
             ],
           },
         ],

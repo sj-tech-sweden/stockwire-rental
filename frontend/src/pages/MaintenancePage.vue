@@ -22,7 +22,7 @@
         <q-input v-model="defectSearch" dense outlined clearable :placeholder="t('maintenance.searchDefects')" class="col">
           <template #prepend><q-icon name="search" /></template>
         </q-input>
-        <q-btn class="q-ml-sm" color="negative" icon="report_problem" :label="t('maintenance.createDefect')" unelevated @click="defectDialogOpen = true" />
+        <q-btn class="q-ml-sm" color="negative" icon="report_problem" :label="t('maintenance.createDefect')" unelevated @click="openDefectForDevice(null)" />
       </div>
       <div class="row q-col-gutter-sm q-mb-sm">
         <div class="col-12 col-md-3">
@@ -380,9 +380,9 @@
 
     <ProductInfoDialog v-model="productInfoDialogOpen" :product="productInfoTarget" @edit-product="openProductEdit(productInfoTarget)" @view-device="(id) => openDeviceInfo(id)" @edit-device="openDeviceEdit" />
     <ProductDialog v-model="productDialogOpen" :product="productEditing" @saved="onProductDialogSaved" />
-    <DeviceInfoDialog v-model="deviceInfoDialogOpen" :device="deviceInfoTarget" @edit-device="openDeviceEdit" @edit-product="openProductEditById" @view-device="(id) => openDeviceInfo(id)" />
+    <DeviceInfoDialog v-model="deviceInfoDialogOpen" :device="deviceInfoTarget" @edit-device="openDeviceEdit" @edit-product="openProductEditById" @view-device="(id) => openDeviceInfo(id)" @report-defect="openDefectForDevice" @create-maintenance="onInfoCreateMaintenance" @edit-maintenance="onInfoEditMaintenance" @complete-maintenance="onInfoCompleteMaintenance" @open-job="openJob" @delete-device="onDeviceInfoDeleted" />
     <DeviceDialog v-model="deviceDialogOpen" :device="deviceEditing" @saved="onProductDialogSaved" @deleted="onProductDialogSaved" />
-    <DefectReportDialog v-model="defectDialogOpen" @success="onDefectCreated" />
+    <DefectReportDialog v-model="defectDialogOpen" :device-id="defectDeviceId" @success="onDefectCreated" />
   </q-page>
 </template>
 
@@ -390,6 +390,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import { useRoute, useRouter } from 'vue-router'
+import { parseMaintenanceQuery } from '../utils/maintenance-links'
 import { useInventoryStore } from '../stores/inventory'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import MaintenanceDialog from '../components/MaintenanceDialog.vue'
@@ -406,6 +408,8 @@ import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 const { t } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
+const route = useRoute()
+const router = useRouter()
 const compactGrid = useCompactGrid(1024)
 
 const tab = ref('defects')
@@ -452,6 +456,7 @@ const expandedDefectId = ref(null)
 const expandedDefectComments = ref([])
 const newDefectComment = ref('')
 const defectDialogOpen = ref(false)
+const defectDeviceId = ref(null)
 
 const defectStatusOptions = [
   { label: t('maintenance.defectStatusOpen'), value: 'open' },
@@ -760,12 +765,16 @@ async function runBulkDeleteSchedules() {
 }
 
 // ==================== INFO DIALOGS ====================
+function notifyLoadFailed(key) {
+  $q.notify({ type: 'warning', message: t(`inventory.infoDialogs.${key}`) })
+}
+
 async function openDeviceInfo(deviceId) {
   const targetId = Number(deviceId || 0)
   if (!targetId) return
   let device = store.devices.find(d => d.id === targetId)
   if (!device) {
-    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/devices/${targetId}`); device = data } catch { return }
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/devices/${targetId}`); device = data } catch { notifyLoadFailed('failedLoadDevice'); return }
   }
   deviceInfoTarget.value = device
   deviceInfoDialogOpen.value = true
@@ -775,7 +784,7 @@ async function openProductInfo(row) {
   if (!row?.product_id) return
   let product = store.products.find(p => p.id === row.product_id)
   if (!product) {
-    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/products/${row.product_id}`); product = data } catch { return }
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/products/${row.product_id}`); product = data } catch { notifyLoadFailed('failedLoadProduct'); return }
   }
   productInfoTarget.value = product
   productInfoDialogOpen.value = true
@@ -787,7 +796,7 @@ async function openDeviceEdit(id) {
   if (!targetId) return
   let device = store.devices.find(d => d.id === targetId)
   if (!device) {
-    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/devices/${targetId}`); device = data } catch { return }
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/devices/${targetId}`); device = data } catch { notifyLoadFailed('failedLoadDevice'); return }
   }
   deviceInfoDialogOpen.value = false
   productInfoDialogOpen.value = false
@@ -799,12 +808,55 @@ async function openProductEditById(id) {
   if (!targetId) return
   let product = store.products.find(p => p.id === targetId)
   if (!product) {
-    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/products/${targetId}`); product = data } catch { return }
+    try { const { data } = await (await import('../boot/axios')).api.get(`/api/v1/inventory/products/${targetId}`); product = data } catch { notifyLoadFailed('failedLoadProduct'); return }
   }
   deviceInfoDialogOpen.value = false
   openProductEdit(product)
 }
 function onProductDialogSaved() { refresh() }
+
+// Actions coming from the device info dialog.
+function openDefectForDevice(deviceId) {
+  defectDeviceId.value = deviceId || null
+  defectDialogOpen.value = true
+}
+function onInfoCreateMaintenance(deviceId, mode) {
+  deviceInfoDialogOpen.value = false
+  openCreateMaintenance(mode, deviceId)
+}
+function onInfoEditMaintenance(item) {
+  deviceInfoDialogOpen.value = false
+  openEditMaintenance(item)
+}
+function onInfoCompleteMaintenance(item) {
+  deviceInfoDialogOpen.value = false
+  completeMaintenanceRow(item)
+}
+function openJob(jobId) {
+  const id = Number(jobId || 0)
+  if (!id) return
+  router.push({ path: '/jobs', query: { focusJobId: String(id) } })
+}
+function onDeviceInfoDeleted() {
+  deviceInfoDialogOpen.value = false
+  deviceInfoTarget.value = null
+  refresh()
+}
+
+// Deep links from other pages (?create=task&device=1, ?edit=2, ?complete=3).
+async function applyMaintenanceQuery() {
+  const parsed = parseMaintenanceQuery(route.query)
+  if (!parsed) return
+  router.replace({ path: route.path, query: {} })
+  if (parsed.action === 'create') {
+    openCreateMaintenance(parsed.mode, parsed.deviceId)
+    return
+  }
+  const item = store.maintenances.find(m => Number(m.id) === parsed.id)
+  if (!item) return
+  if (parsed.action === 'edit') openEditMaintenance(item)
+  else completeMaintenanceRow(item)
+}
 
 function onDefectCreated() {
   defectDialogOpen.value = false
@@ -828,7 +880,10 @@ async function refresh() {
   } finally { loading.value = false }
 }
 
-onMounted(refresh)
+onMounted(async () => {
+  await refresh()
+  await applyMaintenanceQuery()
+})
 </script>
 
 <style lang="scss" scoped>
