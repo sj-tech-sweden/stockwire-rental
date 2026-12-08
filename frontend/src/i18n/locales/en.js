@@ -2421,6 +2421,7 @@ export default {
     apply: 'Apply',
     bulkEditProducts: 'Bulk edit products',
     updatingProductsCount: 'Updating {count} products.',
+    bulkOwnerRequired: 'Choose an owner or change the owner option',
     bulkEditDevices: 'Bulk edit devices',
     updatingDevicesCount: 'Updating {count} devices.',
     bulkEditMaintenanceTasks: 'Bulk edit maintenance tasks',

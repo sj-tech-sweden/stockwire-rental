@@ -2410,6 +2410,7 @@ export default {
     apply: 'Tillämpa',
     bulkEditProducts: 'Massredigera produkter',
     updatingProductsCount: 'Uppdaterar {count} produkter.',
+    bulkOwnerRequired: 'Välj en ägare eller ändra ägaralternativet',
     bulkEditDevices: 'Massredigera enheter',
     updatingDevicesCount: 'Uppdaterar {count} enheter.',
     bulkEditMaintenanceTasks: 'Massredigera underhallsuppgifter',

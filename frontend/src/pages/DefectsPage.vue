@@ -222,6 +222,7 @@
       :product="productInfoTarget"
       @edit-product="openProductEdit(productInfoTarget)"
       @view-device="(id) => openDeviceInfo(id)"
+      @edit-device="openDeviceEdit"
     />
     <ProductDialog
       v-model="productDialogOpen"
@@ -231,8 +232,15 @@
     <DeviceInfoDialog
       v-model="deviceInfoDialogOpen"
       :device="deviceInfoTarget"
-      @edit-device="(id) => openDeviceInfo(id)"
+      @edit-device="openDeviceEdit"
+      @edit-product="openProductEditById"
       @view-device="(id) => openDeviceInfo(id)"
+    />
+    <DeviceDialog
+      v-model="deviceDialogOpen"
+      :device="deviceEditing"
+      @saved="onProductDialogSaved"
+      @deleted="onProductDialogSaved"
     />
   </q-page>
 </template>
@@ -245,6 +253,7 @@ import { api } from '../boot/axios'
 import { useInventoryStore } from '../stores/inventory'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import ProductDialog from '../components/ProductDialog.vue'
+import DeviceDialog from '../components/DeviceDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 
@@ -259,6 +268,9 @@ const productInfoTarget = ref(null)
 
 const productDialogOpen = ref(false)
 const productEditing = ref(null)
+
+const deviceDialogOpen = ref(false)
+const deviceEditing = ref(null)
 
 const deviceInfoDialogOpen = ref(false)
 const deviceInfoTarget = ref(null)
@@ -427,6 +439,44 @@ async function openProductInfo(defect) {
 function openProductEdit(product) {
   productEditing.value = product
   productDialogOpen.value = true
+}
+
+async function findDevice(id) {
+  const targetId = Number(id || 0)
+  if (!targetId) return null
+  const cached = inventoryStore.devices.find(d => d.id === targetId)
+  if (cached) return cached
+  try {
+    const { data } = await api.get(`/api/v1/inventory/devices/${targetId}`)
+    return data
+  } catch {
+    return null
+  }
+}
+
+async function openDeviceEdit(id) {
+  const device = await findDevice(id)
+  if (!device) return
+  deviceInfoDialogOpen.value = false
+  productInfoDialogOpen.value = false
+  deviceEditing.value = device
+  deviceDialogOpen.value = true
+}
+
+async function openProductEditById(id) {
+  const targetId = Number(id || 0)
+  if (!targetId) return
+  let product = inventoryStore.products.find(p => p.id === targetId)
+  if (!product) {
+    try {
+      const { data } = await api.get(`/api/v1/inventory/products/${targetId}`)
+      product = data
+    } catch {
+      return
+    }
+  }
+  deviceInfoDialogOpen.value = false
+  openProductEdit(product)
 }
 
 function onProductDialogSaved() {
