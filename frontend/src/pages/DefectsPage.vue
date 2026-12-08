@@ -235,6 +235,17 @@
       @edit-device="openDeviceEdit"
       @edit-product="openProductEditById"
       @view-device="(id) => openDeviceInfo(id)"
+      @report-defect="openDefectForDevice"
+      @create-maintenance="(id, mode) => goToMaintenance('create', { deviceId: id, mode })"
+      @edit-maintenance="(item) => goToMaintenance('edit', { id: item?.id })"
+      @complete-maintenance="(item) => goToMaintenance('complete', { id: item?.id })"
+      @open-job="openJob"
+      @delete-device="onDeviceInfoDeleted"
+    />
+    <DefectReportDialog
+      v-model="defectDialogOpen"
+      :device-id="defectDeviceId"
+      @success="refresh"
     />
     <DeviceDialog
       v-model="deviceDialogOpen"
@@ -254,6 +265,9 @@ import { useInventoryStore } from '../stores/inventory'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import ProductDialog from '../components/ProductDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
+import DefectReportDialog from '../components/DefectReportDialog.vue'
+import { useRouter } from 'vue-router'
+import { maintenanceLocation } from '../utils/maintenance-links'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 
@@ -269,6 +283,9 @@ const productInfoTarget = ref(null)
 const productDialogOpen = ref(false)
 const productEditing = ref(null)
 
+const router = useRouter()
+const defectDialogOpen = ref(false)
+const defectDeviceId = ref(null)
 const deviceDialogOpen = ref(false)
 const deviceEditing = ref(null)
 
@@ -414,6 +431,7 @@ async function openDeviceInfo(deviceId) {
       const { data } = await api.get(`/api/v1/inventory/devices/${targetId}`)
       device = data
     } catch {
+      notifyLoadFailed('failedLoadDevice')
       return
     }
   }
@@ -429,6 +447,7 @@ async function openProductInfo(defect) {
       const { data } = await api.get(`/api/v1/inventory/products/${defect.product_id}`)
       product = data
     } catch {
+      notifyLoadFailed('failedLoadProduct')
       return
     }
   }
@@ -441,6 +460,32 @@ function openProductEdit(product) {
   productDialogOpen.value = true
 }
 
+function notifyLoadFailed(key) {
+  $q.notify({ type: 'warning', message: t(`inventory.infoDialogs.${key}`) })
+}
+
+function openDefectForDevice(deviceId) {
+  defectDeviceId.value = deviceId || null
+  defectDialogOpen.value = true
+}
+
+function goToMaintenance(action, payload) {
+  deviceInfoDialogOpen.value = false
+  router.push(maintenanceLocation(action, payload))
+}
+
+function openJob(jobId) {
+  const id = Number(jobId || 0)
+  if (!id) return
+  router.push({ path: '/jobs', query: { focusJobId: String(id) } })
+}
+
+function onDeviceInfoDeleted() {
+  deviceInfoDialogOpen.value = false
+  deviceInfoTarget.value = null
+  refresh()
+}
+
 async function findDevice(id) {
   const targetId = Number(id || 0)
   if (!targetId) return null
@@ -450,6 +495,7 @@ async function findDevice(id) {
     const { data } = await api.get(`/api/v1/inventory/devices/${targetId}`)
     return data
   } catch {
+    notifyLoadFailed('failedLoadDevice')
     return null
   }
 }
@@ -472,6 +518,7 @@ async function openProductEditById(id) {
       const { data } = await api.get(`/api/v1/inventory/products/${targetId}`)
       product = data
     } catch {
+      notifyLoadFailed('failedLoadProduct')
       return
     }
   }
