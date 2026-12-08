@@ -2222,6 +2222,8 @@ export default {
     damagedLabelCount: 'Damaged: {count}',
     totalLabelCount: 'Total: {count}',
     infoDialogs: {
+      failedLoadDevice: 'Could not load the device. Check your connection and try again.',
+      failedLoadProduct: 'Could not load the product. Check your connection and try again.',
       deviceTitle: 'Device Info · {assetTag}',
       productTitle: 'Product Info · {sku}',
       available: 'Available: {count}',
@@ -4188,6 +4190,14 @@ export default {
               'Move a unit between locations when it is picked, delivered, or returned; the location history is part of its record.',
             ],
           },
+          {
+            heading: 'Info dialogs and editing',
+            body: [
+              'Open the info dialog for a product or a device to see everything about it in one place. Use the Edit button in the details card to open the edit dialog; from a device you can also edit its product, and from a product you can edit or open any of its devices.',
+              'The same info dialogs open from Inventory, Defects and Maintenance, and the Edit buttons work from all of them. From a device you can also report a defect, create a maintenance task or schedule, open the job it is on, generate a report, or delete it.',
+              'If a scanned barcode or serial number is slightly off, correct it in the edit dialog. Scanned values are saved straight away, and Save always keeps what you typed last.',
+            ],
+          },
         ],
       },
       products: {
@@ -4441,6 +4451,13 @@ export default {
             body: [
               'Log a defect the moment you notice a fault, set a severity, and note a due date so it is on the radar before the next rental.',
               'When the unit goes to service, switch it to maintenance; when it is fixed, return it to available so it can be rented again.',
+            ],
+          },
+          {
+            heading: 'Working from a device',
+            body: [
+              'Click a product or device in Defects or Maintenance to open its info dialog. From a device you can report a defect, create a maintenance task or schedule, edit or complete its next task, open its job, or open the edit dialog with Edit.',
+              'From the Inventory or Defects pages, the maintenance buttons take you to Maintenance with the right dialog already open.',
             ],
           },
         ],

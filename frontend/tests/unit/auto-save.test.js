@@ -134,6 +134,29 @@ describe('auto-save store', () => {
     expect(Object.keys(session.pending).length).toBe(0)
   })
 
+  it('flush waits for an in-flight save and then saves edits made meanwhile', async () => {
+    const store = useAutoSaveStore()
+    const saved = []
+    let releaseFirst
+    const save = vi.fn((patch) => {
+      saved.push(patch.notes)
+      if (saved.length === 1) return new Promise(resolve => { releaseFirst = () => resolve({ id: 1 }) })
+      return Promise.resolve({ id: 1 })
+    })
+    const key = register(store, { save })
+    store.markDirty(key, 'notes', 'abc', 'typed')
+    const first = store.flush(key, 'blur')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    // the user keeps typing while the first request is still in flight
+    store.markDirty(key, 'notes', 'abcdef-full-value', 'typed')
+    const manual = store.flush(key, 'manual-save')
+    releaseFirst()
+    await first
+    await manual
+    expect(saved).toEqual(['abc', 'abcdef-full-value'])
+    expect(Object.keys(store.getSession(key).pending).length).toBe(0)
+  })
+
   it('sends revision with undo and applies the before values locally', async () => {
     const store = useAutoSaveStore()
     const applyPatch = vi.fn()

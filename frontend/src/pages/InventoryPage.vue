@@ -934,6 +934,9 @@
       @view-device="openDeviceInfoFromLink"
       @open-job="openJobFromLink"
       @report-defect="(id) => openDefectDialog(id)"
+      @create-maintenance="(id, mode) => goToMaintenance('create', { deviceId: id, mode })"
+      @edit-maintenance="(item) => goToMaintenance('edit', { id: item?.id })"
+      @complete-maintenance="(item) => goToMaintenance('complete', { id: item?.id })"
       @delete-device="onDeviceInfoDeleted"
     />
 
@@ -1091,6 +1094,7 @@ import ProductDialog from '../components/ProductDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
+import { maintenanceLocation } from '../utils/maintenance-links'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { enrichInventoryExportRows, serializeRowsToCsv, serializeRowsToJson } from '../utils/export-data'
 
@@ -1663,6 +1667,13 @@ async function openDeviceInfoFromLink(deviceId) {
   }
   deviceInfoTarget.value = device
   deviceInfoDialogOpen.value = true
+}
+
+function goToMaintenance(action, payload) {
+  const context = getActiveInfoContext()
+  if (context?.type && context?.id) rememberReturnInfoContext(context)
+  deviceInfoDialogOpen.value = false
+  router.push(maintenanceLocation(action, payload))
 }
 
 async function openJobFromLink(jobId) {

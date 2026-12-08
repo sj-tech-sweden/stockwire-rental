@@ -268,6 +268,8 @@ export const useInventoryStore = defineStore('inventory', () => {
       if (patch.category_id != null) {
         const category = categories.value.find(c => Number(c.id) === Number(patch.category_id))
         if (category?.name) localPatch.category = category.name
+      } else if ('category_id' in patch) {
+        localPatch.category = null
       }
       products.value = products.value.map(product => (
         idSet.has(Number(product.id)) ? { ...product, ...localPatch } : product
