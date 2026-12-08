@@ -590,6 +590,17 @@ async function generateDeviceAssetTag() {
   }
 }
 
+const VERIFIED_TEXT_FIELDS = ['asset_tag', 'serial_number', 'barcode', 'qr_code', 'rfid', 'notes']
+
+function savedMismatch(saved, payload) {
+  if (!saved) return false
+  const norm = (value) => {
+    if (typeof value === 'string') return value.trim() || null
+    return value ?? null
+  }
+  return VERIFIED_TEXT_FIELDS.some(field => norm(saved[field]) !== norm(payload[field]))
+}
+
 async function saveDevice() {
   const valid = await deviceFormRef.value?.validate()
   if (!valid) return
@@ -628,6 +639,11 @@ async function saveDevice() {
     let savedDevice
     if (deviceEditing.value) {
       savedDevice = await store.updateDevice(deviceEditing.value.id, payload)
+      // Verify the server really stored what was typed; retry once if not.
+      if (savedMismatch(savedDevice, payload)) {
+        savedDevice = await store.updateDevice(deviceEditing.value.id, payload)
+        if (savedMismatch(savedDevice, payload)) throw new Error(t('inventory.deviceDialog.failedSaveDevice'))
+      }
       $q.notify({ type: 'positive', message: t('inventory.deviceDialog.deviceUpdated') })
     } else {
       savedDevice = await store.createDevice(payload)
@@ -640,7 +656,7 @@ async function saveDevice() {
     emit('update:modelValue', false)
     emit('saved', savedDevice)
   } catch (error) {
-    deviceDialogError.value = error?.response?.data?.detail || t('inventory.deviceDialog.failedSaveDevice')
+    deviceDialogError.value = error?.response?.data?.detail || error?.message || t('inventory.deviceDialog.failedSaveDevice')
   } finally {
     saving.value = false
   }
@@ -697,11 +713,15 @@ function setCapturedDeviceFieldValue(field, value) {
       return
     }
     deviceForm.value.location_zone_id = zoneId
+    autoForm.markDirty('location_zone_id', zoneId, 'discrete', null)
     $q.notify({ type: 'positive', message: t('inventory.deviceDialog.fieldCaptured', { field: deviceFieldCaptureLabel.value || '' }) })
     return
   }
   if (!Object.prototype.hasOwnProperty.call(deviceForm.value, field)) return
   deviceForm.value[field] = normalized
+  // Set in code, so v-model never fires: tell auto-save explicitly, otherwise a
+  // scanned value is invisible to it and can be overwritten by a stale save.
+  autoForm.markDirty(field, normalized, 'discrete', null)
   $q.notify({ type: 'positive', message: t('inventory.deviceDialog.fieldCaptured', { field: deviceFieldCaptureLabel.value || '' }) })
 }
 

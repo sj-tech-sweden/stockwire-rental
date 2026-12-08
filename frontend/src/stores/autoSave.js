@@ -234,7 +234,16 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     const session = sessions[key]
     const config = configs.get(key)
     if (!session || !config) return { ok: false, error: 'No active editor' }
-    if (running.has(key)) return running.get(key)
+    if (running.has(key)) {
+      // Writes for one record must be serialized: wait for the in-flight save,
+      // then save whatever was edited meanwhile, so callers (manual save,
+      // unmount, navigation) never proceed while newer edits are unsaved and
+      // an older request can't land after a newer one.
+      const current = await running.get(key)
+      const latest = sessions[key]
+      if (current?.ok && latest && Object.keys(latest.pending).length) return flush(key, reason)
+      return current
+    }
     if (!Object.keys(session.pending).length) return { ok: true, skipped: true }
     if (config.canSave && !config.canSave()) {
       // Keep the edits pending without showing an error (e.g. a new record that
