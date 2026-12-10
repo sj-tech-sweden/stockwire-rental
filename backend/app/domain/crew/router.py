@@ -3,12 +3,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
     get_autosave_meta,
+    record_action,
     track_update,
 )
 from app.domain.crew.models import (
@@ -234,7 +235,7 @@ def list_crew_roles(db: Session = Depends(get_db)) -> list[CrewRoleRead]:
 
 
 @router.post("/roles", response_model=CrewRoleRead, status_code=status.HTTP_201_CREATED)
-def create_crew_role(payload: CrewRoleCreate, db: Session = Depends(get_db)) -> CrewRoleRead:
+def create_crew_role(payload: CrewRoleCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> CrewRoleRead:
     existing = db.scalar(select(CrewRole).where(CrewRole.name == payload.name.strip()))
     if existing:
         raise HTTPException(status_code=409, detail="Crew role with this name already exists")
@@ -253,7 +254,7 @@ def create_crew_role(payload: CrewRoleCreate, db: Session = Depends(get_db)) -> 
 
 @router.put("/roles/{role_id}", response_model=CrewRoleRead)
 def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depends(get_db),
-                     current_user: User = Depends(get_current_user),
+                     current_user: User = Depends(require_editor),
                      meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewRoleRead:
     role = db.get(CrewRole, role_id)
     if not role:
@@ -291,7 +292,7 @@ def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depend
 
 
 @router.delete("/roles/{role_id}")
-def delete_crew_role(role_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_crew_role(role_id: int, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> dict:
     role = db.get(CrewRole, role_id)
     if not role:
         raise HTTPException(status_code=404, detail="Crew role not found")
@@ -344,7 +345,7 @@ def create_skill(payload: CrewSkillCreate, db: Session = Depends(get_db)) -> Cre
 
 
 @router.delete("/skills/{skill_id}")
-def delete_skill(skill_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_skill(skill_id: int, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> dict:
     skill = db.get(CrewSkill, skill_id)
     if not skill:
         raise HTTPException(status_code=404, detail="Skill not found")
@@ -389,7 +390,7 @@ def create_certification(payload: CrewCertificationCreate, db: Session = Depends
 
 
 @router.delete("/certifications/{cert_id}")
-def delete_certification(cert_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_certification(cert_id: int, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> dict:
     cert = db.get(CrewCertification, cert_id)
     if not cert:
         raise HTTPException(status_code=404, detail="Certification not found")
@@ -454,7 +455,7 @@ def get_crew_member(member_id: int, db: Session = Depends(get_db)) -> CrewMember
 
 
 @router.post("/members", response_model=CrewMemberRead, status_code=status.HTTP_201_CREATED)
-def create_crew_member(payload: CrewMemberCreate, db: Session = Depends(get_db)) -> CrewMemberRead:
+def create_crew_member(payload: CrewMemberCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> CrewMemberRead:
     _ensure_default_roles(db)
     member = CrewMember(
         user_id=payload.user_id,
@@ -495,7 +496,7 @@ def create_crew_member(payload: CrewMemberCreate, db: Session = Depends(get_db))
 
 @router.put("/members/{member_id}", response_model=CrewMemberRead)
 def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = Depends(get_db),
-                       current_user: User = Depends(get_current_user),
+                       current_user: User = Depends(require_editor),
                        meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> CrewMemberRead:
     member = db.get(CrewMember, member_id)
     if not member:
@@ -560,7 +561,7 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
 
 
 @router.delete("/members/{member_id}")
-def delete_crew_member(member_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_crew_member(member_id: int, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> dict:
     member = db.get(CrewMember, member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Crew member not found")
@@ -615,7 +616,8 @@ def _seed_role_default_rate(db: Session, req: JobCrewRequirement) -> None:
 
 @router.post("/jobs/{job_id}/crew-requirements", response_model=JobCrewRequirementRead, status_code=status.HTTP_201_CREATED)
 def create_job_crew_requirement(
-    job_id: int, payload: JobCrewRequirementCreate, db: Session = Depends(get_db)
+    job_id: int, payload: JobCrewRequirementCreate, db: Session = Depends(get_db), user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> JobCrewRequirementRead:
     job = db.get(Job, job_id)
     if not job:
@@ -647,6 +649,16 @@ def create_job_crew_requirement(
             db.add(JobRequiredSkill(job_crew_requirement_id=req.id, skill_id=skill_id))
 
     db.commit()
+    record_action(
+        db,
+        entity_type="job_crew_requirement",
+        entity_id=req.id,
+        action="create",
+        payload=payload.model_dump(mode="json"),
+        actor=user,
+        meta=meta,
+    )
+    db.commit()
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "create", "id": req.id})
     db.refresh(req)
     return _to_job_crew_requirement_read(db, req)
@@ -656,7 +668,7 @@ def create_job_crew_requirement(
 # req_id and every bulk save fails with 422 (#943).
 @router.put("/jobs/{job_id}/crew-requirements/bulk", response_model=list[JobCrewRequirementRead])
 def bulk_upsert_job_crew_requirements(
-    job_id: int, payload: JobCrewRequirementBulkUpsert, db: Session = Depends(get_db)
+    job_id: int, payload: JobCrewRequirementBulkUpsert, db: Session = Depends(get_db), _editor: User = Depends(require_editor)
 ) -> list[JobCrewRequirementRead]:
     job = db.get(Job, job_id)
     if not job:
@@ -732,7 +744,7 @@ def bulk_upsert_job_crew_requirements(
 @router.put("/jobs/{job_id}/crew-requirements/{req_id}", response_model=JobCrewRequirementRead)
 def update_job_crew_requirement(
     job_id: int, req_id: int, payload: JobCrewRequirementUpdate, db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user), meta: AutoSaveMeta | None = Depends(get_autosave_meta),
+    current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta),
 ) -> JobCrewRequirementRead:
     req = db.get(JobCrewRequirement, req_id)
     if not req or req.job_id != job_id:
@@ -780,7 +792,10 @@ def update_job_crew_requirement(
 
 
 @router.delete("/jobs/{job_id}/crew-requirements/{req_id}")
-def delete_job_crew_requirement(job_id: int, req_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_job_crew_requirement(
+    job_id: int, req_id: int, db: Session = Depends(get_db), user: User = Depends(require_editor),
+    meta: AutoSaveMeta | None = Depends(get_autosave_meta),
+) -> Response:
     req = db.get(JobCrewRequirement, req_id)
     if not req or req.job_id != job_id:
         raise HTTPException(status_code=404, detail="Crew requirement not found")
@@ -792,7 +807,18 @@ def delete_job_crew_requirement(job_id: int, req_id: int, db: Session = Depends(
             status_code=409,
             detail=f"Crew requirement has {in_use} assignment(s). Remove them first.",
         )
+    payload = capture_before(req, req.__table__.columns.keys())
     db.delete(req)
+    db.commit()
+    record_action(
+        db,
+        entity_type="job_crew_requirement",
+        entity_id=req_id,
+        action="delete",
+        payload=payload,
+        actor=user,
+        meta=meta,
+    )
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "delete", "id": req_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -827,7 +853,7 @@ def list_job_crew_assignments(job_id: int, db: Session = Depends(get_db)) -> lis
 
 
 @router.post("/assignments", response_model=JobCrewAssignmentRead, status_code=status.HTTP_201_CREATED)
-def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depends(get_db)) -> JobCrewAssignmentRead:
+def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> JobCrewAssignmentRead:
     req = db.get(JobCrewRequirement, payload.job_crew_requirement_id)
     if not req:
         raise HTTPException(status_code=404, detail="Crew requirement not found")
@@ -873,7 +899,7 @@ def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depen
 
 @router.put("/assignments/{assignment_id}", response_model=JobCrewAssignmentRead)
 def update_crew_assignment(
-    assignment_id: int, payload: JobCrewAssignmentUpdate, db: Session = Depends(get_db)
+    assignment_id: int, payload: JobCrewAssignmentUpdate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)
 ) -> JobCrewAssignmentRead:
     assignment = db.get(JobCrewAssignment, assignment_id)
     if not assignment:
@@ -891,7 +917,7 @@ def update_crew_assignment(
 
 
 @router.delete("/assignments/{assignment_id}")
-def delete_crew_assignment(assignment_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_crew_assignment(assignment_id: int, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> dict:
     assignment = db.get(JobCrewAssignment, assignment_id)
     if not assignment:
         raise HTTPException(status_code=404, detail="Crew assignment not found")
@@ -1238,7 +1264,7 @@ def list_equipment_required_certs(
 def set_equipment_required_certs(
     product_id: int,
     cert_ids: list[int] = Body(..., embed=True),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(EquipmentRequiredCertification).where(EquipmentRequiredCertification.product_id == product_id))
     for cert_id in cert_ids:
@@ -1272,7 +1298,7 @@ def list_role_required_certs(
 def set_role_required_certs(
     role_id: int,
     cert_ids: list[int] = Body(..., embed=True),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(JobRoleRequiredCertification).where(JobRoleRequiredCertification.job_role_id == role_id))
     for cert_id in cert_ids:
