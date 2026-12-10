@@ -1385,8 +1385,14 @@ async def get_job_productionplanner_info(
 
 
 @router.get("/requirements", response_model=list[JobRequirementRead])
-def list_requirements(db: Session = Depends(get_db)) -> list[JobRequirement]:
-    return list(db.scalars(select(JobRequirement).order_by(JobRequirement.id)).all())
+def list_requirements(
+    db: Session = Depends(get_db),
+    job_id: int | None = Query(default=None, description="Only this job's requirements"),
+) -> list[JobRequirement]:
+    stmt = select(JobRequirement).order_by(JobRequirement.id)
+    if job_id is not None:
+        stmt = stmt.where(JobRequirement.job_id == job_id)
+    return list(db.scalars(stmt).all())
 
 
 @router.post("/requirements", response_model=JobRequirementRead)

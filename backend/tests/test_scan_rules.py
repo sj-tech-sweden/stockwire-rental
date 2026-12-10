@@ -193,3 +193,182 @@ def test_packing_a_device_out_on_another_job_is_rejected_not_already_packed(clie
     assert response.status_code == 200, response.text
     assert response.json()["result"] == "rejected"
     assert response.json()["message"] == "SR-1 is out on job SR-A"
+
+
+def test_job_scans_report_every_device_they_changed(client, db_session, valkey_fake):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    inside = _device(db_session, product, "SR-IN-1", case_device_id=case_device.id)
+
+    out = _scan(client, "SR-CASE-1", "job_out", "SR-A").json()
+    assert sorted(out["affected_device_ids"]) == sorted([case_device.id, inside.id])
+
+    back = _scan(client, "SR-CASE-1", "job_in", "SR-A").json()
+    assert sorted(back["affected_device_ids"]) == sorted([case_device.id, inside.id])
+
+    session = client.post(f"/api/v1/warehouse/packing/jobs/{job_a.id}/session").json()["session"]
+    packed = client.post(
+        f"/api/v1/warehouse/packing/sessions/{session['id']}/scans",
+        json={"scan_id": "scan-rules-ids-01", "scan_code": "SR-CASE-1", "client_id": "phone-a"},
+    ).json()
+    assert sorted(packed["device_ids"]) == sorted([case_device.id, inside.id])
+
+
+def test_scan_event_lists_the_case_contents(client, db_session, monkeypatch):
+    product, case, _jobs = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    inside = _device(db_session, product, "SR-IN-1", case_device_id=case_device.id)
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+
+    assert _scan(client, "SR-CASE-1", "job_out", "SR-A").json()["success"]
+
+    scan_events = [payload for topic, payload in events if topic == "inventory.scan"]
+    assert len(scan_events) == 1
+    assert sorted(scan_events[0]["device_ids"]) == sorted([case_device.id, inside.id])
+
+
+def test_devices_and_requirements_can_be_fetched_for_just_what_changed(client, db_session):
+    product, _case, (_job_a, job_b) = _seed(db_session)
+    first = _device(db_session, product, "SR-1")
+    _device(db_session, product, "SR-2")
+    third = _device(db_session, product, "SR-3")
+
+    devices = client.get("/api/v1/inventory/devices", params={"ids": f"{first.id},{third.id}"}).json()["items"]
+    assert sorted(d["id"] for d in devices) == sorted([first.id, third.id])
+
+    rows = client.get("/api/v1/jobs/requirements", params={"job_id": job_b.id}).json()
+    assert {row["job_id"] for row in rows} == {job_b.id}
+
+
+def test_audit_log_returns_only_newer_rows(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    for index in range(5):
+        _device(db_session, product, f"SR-{index}")
+        assert _scan(client, f"SR-{index}", "job_out", "SR-A").json()["success"]
+    latest = client.get("/api/v1/inventory/audit", params={"limit": 100}).json()
+    assert [row["job_code"] for row in latest[:5]] == ["SR-A"] * 5
+    newest_id = latest[1]["id"]
+
+    newer = client.get("/api/v1/inventory/audit", params={"limit": 100, "after_id": newest_id}).json()
+    assert [row["id"] for row in newer] == [latest[0]["id"]]
+
+
+
+def test_audit_log_loads_referenced_rows_in_batches(client, db_session):
+    _seed(db_session)
+    for index in range(8):
+        product = Product(sku=f"SR-P{index}", name=f"Product {index}", product_type="equipment")
+        db_session.add(product)
+        db_session.commit()
+        _device(db_session, product, f"SR-B{index}")
+        assert _scan(client, f"SR-B{index}", "job_out", "SR-A").json()["success"]
+    statements = []
+
+    def count(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        rows = client.get("/api/v1/inventory/audit", params={"limit": 100}).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert {row["product_name"] for row in rows[:8]} == {f"Product {i}" for i in range(8)}
+    # Auth, the log rows and one query per referenced table, not one per row.
+    assert len(statements) <= 6, statements
+
+
+def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session, monkeypatch):
+    product, case, (job_a, job_b) = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    in_a = _device(db_session, product, "SR-IN-A")
+    in_b = _device(db_session, product, "SR-IN-B")
+    assert _scan(client, "SR-CASE-1", "job_out", "SR-A").json()["success"]
+    assert _scan(client, "SR-IN-A", "job_out", "SR-A").json()["success"]
+    assert _scan(client, "SR-IN-B", "job_out", "SR-B").json()["success"]
+    # Both devices end up packed in the case while out on different jobs.
+    db_session.expire_all()
+    for device in (in_a, in_b):
+        db_session.get(Device, device.id).case_device_id = case_device.id
+    db_session.commit()
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+
+    response = _scan(client, "SR-CASE-1", "job_in", "SR-A").json()
+
+    assert response["success"], response
+    assert response["affected_job_ids"] == sorted([job_a.id, job_b.id])
+    job_events = sorted(payload["id"] for topic, payload in events if topic == "jobs.updated")
+    assert job_events == sorted([job_a.id, job_b.id])
+    assert _picked(db_session, job_b, product) == 0
+
+
+def test_products_can_be_fetched_by_id(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    items = client.get("/api/v1/inventory/products", params={"ids": str(product.id)}).json()["items"]
+    assert [item["id"] for item in items] == [product.id]
+
+
+def test_a_code_shared_by_several_devices_is_refused_not_guessed(client, db_session):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    first = _device(db_session, product, "SR-1", serial_number="0001")
+    second = _device(db_session, case, "SR-2", serial_number="0001")
+
+    response = _scan(client, "0001", "job_out", "SR-A").json()
+
+    assert response["success"] is False
+    assert "SR-1" in response["message"] and "SR-2" in response["message"]
+    assert [(c["device_id"], c["asset_tag"], c["product_name"], c["status"]) for c in response["candidates"]] == [
+        (first.id, "SR-1", "Cable", "available"),
+        (second.id, "SR-2", "Cable case", "available"),
+    ]
+    db_session.expire_all()
+    assert {db_session.get(Device, d.id).status for d in (first, second)} == {"available"}
+    assert _picked(db_session, job_a, product) == 0
+    # The asset tag still identifies the device.
+    assert _scan(client, "SR-1", "job_out", "SR-A").json()["success"]
+
+
+def test_an_asset_tag_wins_over_another_devices_serial(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    tagged = _device(db_session, product, "SR-7")
+    _device(db_session, product, "SR-8", serial_number="SR-7")
+
+    response = _scan(client, "SR-7", "lookup").json()
+
+    assert response["success"] and response["device_id"] == tagged.id
+
+
+def test_packing_offers_the_devices_a_shared_code_matches(client, db_session):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    _device(db_session, product, "SR-1", serial_number="0001")
+    _device(db_session, case, "SR-2", serial_number="0001")
+    session = client.post(f"/api/v1/warehouse/packing/jobs/{job_a.id}/session").json()["session"]
+
+    result = client.post(
+        f"/api/v1/warehouse/packing/sessions/{session['id']}/scans",
+        json={"scan_id": "scan-rules-ambiguous-01", "scan_code": "0001", "client_id": "phone-a"},
+    ).json()
+
+    assert result["result"] == "rejected"
+    assert [c["asset_tag"] for c in result["candidates"]] == ["SR-1", "SR-2"]
+
+
+def test_defect_and_maintenance_events_name_the_device(client, db_session, monkeypatch):
+    product, _case, _jobs = _seed(db_session)
+    device = _device(db_session, product, "SR-1")
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append(payload))
+
+    report = client.post("/api/v1/inventory/defect-reports", json={"device_id": device.id, "title": "Broken"})
+    assert report.status_code in (200, 201), report.text
+    record = client.post(
+        "/api/v1/inventory/maintenance",
+        json={"device_id": device.id, "maintenance_type": "inspection", "scheduled_date": "2026-12-20"},
+    )
+    assert record.status_code in (200, 201), record.text
+
+    by_entity = {payload["entity"]: payload for payload in events if payload and payload.get("entity") in ("defect_report", "maintenance")}
+    assert by_entity["defect_report"]["device_id"] == device.id
+    assert by_entity["maintenance"]["device_id"] == device.id

@@ -25,6 +25,7 @@ import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
+import { setBackendReachable } from '../services/offline/orbitSync'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
 function debounce(fn, waitMs = 350) {
@@ -78,6 +79,15 @@ export default ({ store }) => {
     await caseSuggestionsStore.refreshAll()
   })
 
+  // A scan only affects the scanned job's case suggestions; reloading every
+  // job viewed this session on each scan cost two requests per job.
+  const pendingSuggestionJobs = new Set()
+  const refreshScannedJobSuggestions = debounce(async () => {
+    const ids = [...pendingSuggestionJobs].filter(id => caseSuggestionsStore.suggestionsByJob[id])
+    pendingSuggestionJobs.clear()
+    await Promise.allSettled(ids.map(id => caseSuggestionsStore.fetchSuggestions(id)))
+  })
+
   const refreshCrew = debounce(async () => {
     // Crew has no single fetchAll(); re-fetch every collection that the
     // `crew.updated` event may have changed, then bump the revision so
@@ -113,6 +123,13 @@ export default ({ store }) => {
   // those topics as well as on its own "warehouse.updated" preference changes.
   const refreshWarehouse = debounce(async () => {
     await warehouseStore.refresh()
+  })
+
+  // Stock and job changes only matter to the dashboard once it has been
+  // opened, and they never change its preferences.
+  const refreshWarehouseDashboard = debounce(async () => {
+    if (!warehouseStore.dashboard) return
+    await Promise.allSettled([warehouseStore.fetchDashboard()])
   })
 
   const refreshNotifications = debounce(async () => {
@@ -223,8 +240,159 @@ export default ({ store }) => {
     await Promise.allSettled([jobsStore.fetchAll()])
   })
 
+  // Scans are by far the most frequent events. Instead of reloading every
+  // product, device, job and requirement on every open screen, refresh only
+  // the scanned devices and the scanned job's requirements.
+  const SCAN_DEVICE_ACTIONS = new Set(['job_out', 'job_in', 'move', 'assign_component'])
+  const pendingScanDevices = new Set()
+  const refreshScannedDevices = debounce(async () => {
+    const ids = [...pendingScanDevices]
+    pendingScanDevices.clear()
+    await Promise.allSettled([
+      ids.length ? inventoryStore.refreshDevicesAndProducts(ids) : null,
+      inventoryStore.fetchNewAuditLogs(80),
+      // A scan page showing a job's checked-out devices keeps that list current.
+      inventoryStore.refreshCheckedOutDevices(),
+    ])
+  })
+  const pendingRequirementJobs = new Set()
+  const refreshScannedJobs = debounce(async () => {
+    const ids = [...pendingRequirementJobs]
+    pendingRequirementJobs.clear()
+    await Promise.allSettled(ids.map(id => jobsStore.fetchRequirementsForJob(id)))
+  })
+
+  // Other single-record changes: refresh just those records. Events without
+  // an id (bulk edits, imports) still reload everything.
+  const pendingDevices = new Set()
+  const pendingProducts = new Set()
+  const pendingLists = new Set()
+  const LIST_REFRESHERS = {
+    zones: () => inventoryStore.fetchZones(),
+    categories: () => inventoryStore.fetchCategories(),
+    maintenance: () => inventoryStore.refreshMaintenanceLists(),
+    defects: () => inventoryStore.fetchDefectReports(),
+  }
+  const refreshChangedInventory = debounce(async () => {
+    const deviceIds = [...pendingDevices]
+    const productIds = [...pendingProducts]
+    const lists = [...pendingLists]
+    pendingDevices.clear()
+    pendingProducts.clear()
+    pendingLists.clear()
+    await Promise.allSettled([
+      deviceIds.length ? inventoryStore.refreshDevicesAndProducts(deviceIds) : null,
+      productIds.length ? inventoryStore.refreshProductsByIds(productIds) : null,
+      ...lists.map(name => LIST_REFRESHERS[name]()),
+      inventoryStore.fetchNewAuditLogs(80),
+    ])
+  })
+
+  const SINGLE_RECORD_ACTIONS = new Set(['create', 'update', 'delete', 'sync', 'complete', 'move', 'layout_update', 'upsert'])
+
+  // Returns false when the event has to fall back to a full reload.
+  // `availability` is true when the change can affect what is free to pack,
+  // which is what case suggestions depend on.
+  function planInventoryRefresh(payload) {
+    const entity = payload?.entity
+    const action = payload?.action
+    const id = Number(payload?.id || 0)
+    const single = SINGLE_RECORD_ACTIONS.has(action)
+    const deviceId = Number(payload?.device_id || 0)
+    const productId = Number(payload?.product_id || 0)
+    if (entity === 'device' && single && id) return { devices: [id], availability: true }
+    if (entity === 'device_component' && deviceId) return { devices: [deviceId], availability: true }
+    if (entity === 'product' && single && id) return { products: [id], availability: true }
+    if ((entity === 'product_component' || entity === 'product_accessory') && productId) return { products: [productId], availability: true }
+    if (entity === 'defect_report' && single) return { lists: ['defects'], devices: deviceId ? [deviceId] : [], availability: Boolean(deviceId) }
+    if (entity === 'defect_comment') return { lists: ['defects'] }
+    if (entity === 'maintenance' && single && deviceId) return { lists: ['maintenance'], devices: [deviceId], availability: true }
+    if (entity === 'maintenance' && /schedule/.test(String(action || ''))) return { lists: ['maintenance'] }
+    if (entity === 'maintenance_comment') return { lists: ['maintenance'] }
+    if (entity === 'zone' && !/delete/.test(String(action || ''))) return { lists: ['zones'] }
+    if (entity === 'category' && single) return { lists: ['categories'] }
+    return false
+  }
+
+  function onInventoryEvent(topic, payload) {
+    if (topic === 'inventory.scan') {
+      // A failed scan or a lookup changes nothing.
+      if (!payload?.success || payload?.action === 'lookup') return
+      const ids = [...(payload.device_ids || []), payload.device_id].map(Number).filter(id => id > 0)
+      if (SCAN_DEVICE_ACTIONS.has(payload.action) && ids.length) {
+        ids.forEach(id => pendingScanDevices.add(id))
+        refreshScannedDevices()
+        // A case going out or in, or a device moving into a case, changes
+        // which cases other jobs can be offered; a single device only
+        // changes the scanned job's suggestions.
+        if (ids.length > 1 || payload.action === 'move' || payload.action === 'assign_component') {
+          refreshCaseSuggestions()
+        } else if (payload.job_id) {
+          pendingSuggestionJobs.add(Number(payload.job_id))
+          refreshScannedJobSuggestions()
+        }
+        refreshWarehouseDashboard()
+        return
+      }
+    }
+    const plan = topic === 'inventory.updated' ? planInventoryRefresh(payload) : false
+    if (plan) {
+      ;(plan.devices || []).forEach(id => pendingDevices.add(id))
+      ;(plan.products || []).forEach(id => pendingProducts.add(id))
+      ;(plan.lists || []).forEach(name => pendingLists.add(name))
+      refreshChangedInventory()
+      if (plan.availability) {
+        refreshCaseSuggestions()
+        refreshWarehouseDashboard()
+      }
+      return
+    }
+    refreshInventory()
+    refreshCaseSuggestions()
+    refreshWarehouseDashboard()
+  }
+
+  const pendingJobs = new Set()
+  const refreshChangedJobs = debounce(async () => {
+    const ids = [...pendingJobs]
+    pendingJobs.clear()
+    await Promise.allSettled(ids.map(id => jobsStore.refreshJob(id)))
+  })
+
+  function onJobsEvent(payload) {
+    // Scans only change one job's picked counts.
+    if (payload?.entity === 'job_requirement' && ['scan_out', 'scan_in'].includes(payload?.action) && payload?.id) {
+      pendingRequirementJobs.add(Number(payload.id))
+      refreshScannedJobs()
+      refreshWarehouseDashboard()
+      return
+    }
+    const entity = payload?.entity
+    const jobId = Number(payload?.job_id || 0)
+    // A job's own fields changed, or it was created or deleted.
+    if (entity === 'job' && ['create', 'update', 'delete'].includes(payload?.action) && payload?.id) {
+      pendingJobs.add(Number(payload.id))
+      refreshChangedJobs()
+      refreshCaseSuggestions()
+      refreshWarehouseDashboard()
+      return
+    }
+    // A requirement (or the subrentals behind it) changed on one job.
+    if ((entity === 'requirement' || entity === 'subrental_request') && jobId) {
+      pendingRequirementJobs.add(jobId)
+      refreshScannedJobs()
+      refreshCaseSuggestions()
+      refreshWarehouseDashboard()
+      return
+    }
+    refreshJobs()
+    refreshCaseSuggestions()
+    refreshWarehouseDashboard()
+  }
+
   const refreshActivity = debounce(async () => {
-    await Promise.allSettled([activityStore.fetchLogs(120)])
+    // Only screens that have the activity log open reload it.
+    await Promise.allSettled([activityStore.refreshLoaded()])
   })
 
   const refreshQuotes = debounce(async () => {
@@ -253,12 +421,22 @@ export default ({ store }) => {
     // Paired displays run without a user session; they manage their own data.
     if (window.location.pathname.startsWith('/display')) return
 
-    if (topic.startsWith('inventory.')) { refreshInventory(); refreshCaseSuggestions(); refreshWarehouse() }
-    if (topic.startsWith('jobs.')) { refreshJobs(); refreshCaseSuggestions(); refreshWarehouse() }
+    if (topic.startsWith('inventory.')) onInventoryEvent(topic, event?.payload)
+    if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
-    // After a reconnect, replay queued offline scans and re-read the dashboard snapshot.
-    if (topic === 'realtime.connected' && event?.payload?.reconnected) {
+    // After a reconnect, replay queued offline scans and re-read what may have
+    // changed while the socket was down (events sent then were missed; the
+    // server drops sockets that are too slow to keep up).
+    // A live socket proves the server is reachable: lift a stale "offline"
+    // verdict and send what was saved meanwhile, on the first connect too.
+    if (topic === 'realtime.connected') {
+      setBackendReachable(true)
       void flushQueue()
+    }
+    if (topic === 'realtime.connected' && event?.payload?.reconnected) {
+      refreshInventory()
+      refreshJobs()
+      refreshCaseSuggestions()
       refreshWarehouse()
     }
     if (topic.startsWith('companies.')) refreshCompanies()

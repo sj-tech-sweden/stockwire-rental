@@ -105,9 +105,9 @@ const page = readFileSync(resolve(process.cwd(), 'src/pages/ScanPage.vue'), 'utf
 
 describe('ScanPage scan reliability', () => {
   it('does not show a saved scan as failed when the job refresh fails', () => {
-    // The only direct awaited call is inside refreshJobsQuietly.
-    expect(page.match(/^\s+await jobsStore\.fetchAll\(\)$/gm)).toHaveLength(1)
-    expect(page).toMatch(/async function refreshJobsQuietly\(\) \{\s+try \{\s+await jobsStore\.fetchAll\(\)/)
+    // Job progress refreshes in the background, never awaited before the result shows.
+    expect(page).not.toMatch(/^\s+await (jobsStore\.fetchAll|refreshJobsQuietly)\(/m)
+    expect(page).toMatch(/async function refreshJobsQuietly\(jobIds = null\) \{\s+try \{/)
   })
 
   it('shows a localized message for scans saved offline', () => {
@@ -123,5 +123,19 @@ describe('ScanPage scan reliability', () => {
     expect(page).not.toContain('label="Check"')
     expect(page).toContain('packing.postPresence(sessionId)')
     expect(page).toMatch(/onBeforeUnmount\(\(\) => \{[\s\S]*?stopPackingPresence\(\)/)
+  })
+})
+
+describe('choosing between devices that share a scanned code', () => {
+  const page = readFileSync(resolve(__dirname, '../../src/pages/ScanPage.vue'), 'utf8')
+
+  it('offers the matching devices on a failed scan, both direct and while packing', () => {
+    expect(page).toContain('if (!response.success) offerScanCandidates(code, response.candidates)')
+    expect(page).toMatch(/result\.result === 'rejected'\) \{\s+scanResultMessage\.value = result\.message\s+offerScanCandidates\(code, result\.candidates\)/)
+  })
+
+  it('redoes the scan with the chosen device\'s asset tag', () => {
+    expect(page).toMatch(/async function chooseScanCandidate\(candidate\) \{\s+ambiguousScan\.value = null\s+scanCode\.value = candidate\.asset_tag\s+await runScanAction\(\)/)
+    expect(page).toContain('@click="chooseScanCandidate(candidate)"')
   })
 })

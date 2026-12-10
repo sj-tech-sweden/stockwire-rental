@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.domain.inventory.schemas import ScanCandidate
+
 WIDGET_IDS = (
     "packing_today",
     "this_week",
@@ -220,6 +222,10 @@ class PackingScanResult(BaseModel):
     duplicate: bool = False
     message: str
     warnings: list[str] = Field(default_factory=list)
+    # Devices the scan changed, so clients refresh just those.
+    device_ids: list[int] = Field(default_factory=list)
+    # Devices an ambiguous code matched; pack again with one's asset tag.
+    candidates: list[ScanCandidate] = Field(default_factory=list)
     snapshot: PackingSnapshot
 
 

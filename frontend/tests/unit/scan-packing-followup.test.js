@@ -19,11 +19,13 @@ describe('ScanPage packing scans', () => {
   it('re-reads devices, checked-out rows and job progress after a packing scan', () => {
     const refresh = body('refreshAfterPackingScan')
     expect(refresh).toContain('Promise.allSettled')
-    for (const call of ['store.fetchAll()', 'store.fetchCheckedOutDevices(', 'store.fetchAuditLogs(', 'jobsStore.fetchAll()']) {
+    // Only the packed devices and the job's progress, not the whole inventory.
+    for (const call of ['store.refreshDevicesAndProducts(deviceIds)', 'store.fetchCheckedOutDevices(', 'store.fetchNewAuditLogs(', 'refreshJobsQuietly(']) {
       expect(refresh).toContain(call)
     }
     const submit = body('submitThroughPacking')
-    expect(submit).toMatch(/if \(!outcome\.queued\) await refreshAfterPackingScan\(/)
+    // In the background, so the next scan doesn't wait.
+    expect(submit).toMatch(/if \(!outcome\.queued\) void refreshAfterPackingScan\(/)
   })
 
   it('clears the previous result first so a repeated message still gives feedback', () => {

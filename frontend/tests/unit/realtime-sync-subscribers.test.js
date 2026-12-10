@@ -118,4 +118,100 @@ describe('realtime subscribers (#956)', () => {
     await emit('settings.updated', { entity: 'integration', action: 'eventory_sync_status' })
     expect(store('settings').fetchIntegrations).not.toHaveBeenCalled()
   })
+
+  it('refreshes only the scanned devices and job on a scan, not everything', async () => {
+    store('warehouse').dashboard = null
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, job_id: 9 })
+    await emit('jobs.updated', { entity: 'job_requirement', action: 'scan_out', id: 9 })
+
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([4])
+    expect(store('inventory').refreshCheckedOutDevices).toHaveBeenCalled()
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+    expect(store('jobs').fetchRequirementsForJob).toHaveBeenCalledWith(9)
+    expect(store('jobs').fetchAll).not.toHaveBeenCalled()
+    expect(store('caseSuggestions').refreshAll).not.toHaveBeenCalled()
+    // The dashboard is not open on this screen.
+    expect(store('warehouse').fetchDashboard).not.toHaveBeenCalled()
+  })
+
+  it('refreshes all case suggestions when a case or a move is scanned', async () => {
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, device_ids: [4, 5], job_id: 9 })
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([4, 5])
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(1)
+    await emit('inventory.scan', { action: 'move', success: true, device_id: 6 })
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores lookups and failed scans', async () => {
+    await emit('inventory.scan', { action: 'lookup', success: true, device_id: 4 })
+    await emit('inventory.scan', { action: 'job_out', success: false, device_id: 4 })
+
+    expect(store('inventory').refreshDevicesAndProducts).not.toHaveBeenCalled()
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+  })
+
+  it('still reloads fully for bulk changes and events without an id', async () => {
+    store('warehouse').dashboard = { packing_today: [] }
+    await emit('inventory.updated', { entity: 'product', action: 'bulk_update', count: 12 })
+    await emit('jobs.updated', { action: 'updated' })
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('jobs').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('warehouse').fetchDashboard).toHaveBeenCalled()
+    expect(store('warehouse').fetchPreferences).not.toHaveBeenCalled()
+  })
+
+  it('refreshes only the device or product that changed', async () => {
+    await emit('inventory.updated', { entity: 'product', action: 'update', id: 1 })
+    await emit('inventory.updated', { entity: 'device', action: 'delete', id: 4 })
+    await emit('inventory.updated', { entity: 'device_component', action: 'update', device_id: 6 })
+    expect(store('inventory').refreshProductsByIds).toHaveBeenCalledWith([1])
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([4])
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([6])
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalled()
+  })
+
+  it('refreshes only the list a defect, maintenance, zone or category change touches', async () => {
+    await emit('inventory.updated', { entity: 'defect_report', action: 'create', id: 3, device_id: 7 })
+    expect(store('inventory').fetchDefectReports).toHaveBeenCalledTimes(1)
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([7])
+    await emit('inventory.updated', { entity: 'defect_comment', action: 'create', id: 9 })
+    await emit('inventory.updated', { entity: 'maintenance_comment', action: 'create', id: 2 })
+    await emit('inventory.updated', { entity: 'zone', action: 'update', id: 5 })
+    await emit('inventory.updated', { entity: 'category', action: 'update', id: 8 })
+    expect(store('inventory').fetchDefectReports).toHaveBeenCalledTimes(2)
+    expect(store('inventory').refreshMaintenanceLists).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchZones).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchCategories).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+    // Comments, zones and categories don't change what is free to pack.
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('still reloads everything when a zone is deleted, since devices may lose their location', async () => {
+    await emit('inventory.updated', { entity: 'zone', action: 'bulk_delete', count: 2 })
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes only the job, or the one job\'s requirements, that changed', async () => {
+    await emit('jobs.updated', { entity: 'job', action: 'update', id: 2 })
+    await emit('jobs.updated', { entity: 'requirement', action: 'create', id: 11, job_id: 5 })
+    await emit('jobs.updated', { entity: 'subrental_request', action: 'sync', job_id: 6 })
+    expect(store('jobs').refreshJob).toHaveBeenCalledWith(2)
+    expect(store('jobs').fetchRequirementsForJob).toHaveBeenCalledWith(5)
+    expect(store('jobs').fetchRequirementsForJob).toHaveBeenCalledWith(6)
+    expect(store('jobs').fetchAll).not.toHaveBeenCalled()
+  })
+
+  it('reloads the activity log only where it is open, with the same filter', async () => {
+    await emit('inventory.updated', { entity: 'device', action: 'update', id: 1 })
+    expect(store('activity').refreshLoaded).toHaveBeenCalled()
+    expect(store('activity').fetchLogs).not.toHaveBeenCalled()
+  })
+
+  it('reloads inventory and jobs after reconnecting, since events were missed', async () => {
+    await emit('realtime.connected', { reconnected: true })
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('jobs').fetchAll).toHaveBeenCalledTimes(1)
+  })
 })

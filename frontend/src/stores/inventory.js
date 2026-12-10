@@ -868,16 +868,99 @@ export const useInventoryStore = defineStore('inventory', () => {
       if (error?.response || (payload?.action || 'lookup') === 'lookup') throw error
       return queueScan(payload)
     }
-    // The scan is saved at this point. A failed refresh must not turn it into
-    // an error, or the user rescans and gets "already scanned out".
-    const JOB_ACTIONS = ['job_in', 'job_out', 'rental_job_in', 'rental_job_out']
-    const refreshes = [fetchAll(), fetchAuditLogs(100)]
-    if (JOB_ACTIONS.includes(payload?.action)) refreshes.push(fetchCheckedOutDevices(payload?.job_code || null))
-    await Promise.allSettled(refreshes)
+    // The scan is saved at this point: show its result right away and refresh
+    // in the background. A failed refresh must not turn it into an error, or
+    // the user rescans and gets "already scanned out".
+    void refreshAfterScan(payload, data)
     return data
   }
 
+  // Reload only what a scan can have changed. A full fetchAll pages through
+  // every product and device and was the slowest part of each scan.
+  async function refreshAfterScan(payload, data) {
+    const action = payload?.action || 'lookup'
+    const JOB_ACTIONS = ['job_in', 'job_out', 'rental_job_in', 'rental_job_out']
+    const tasks = [fetchNewAuditLogs(100)]
+    if (action !== 'lookup') {
+      const ids = data?.affected_device_ids?.length
+        ? data.affected_device_ids
+        : (JOB_ACTIONS.includes(action) && data?.device_id ? [data.device_id] : [])
+      tasks.push(ids.length ? refreshDevicesAndProducts(ids) : fetchAll())
+      if (JOB_ACTIONS.includes(action)) tasks.push(fetchCheckedOutDevices(payload?.job_code || null))
+    }
+    await Promise.allSettled(tasks)
+  }
+
+  // Products carry server-computed counts (in store / on site) that change
+  // when their devices do; refresh the products of the changed devices too.
+  async function refreshDevicesAndProducts(ids) {
+    const wanted = new Set((ids || []).map(Number))
+    // Remember the products of devices that may turn out deleted.
+    const before = devices.value.filter(device => wanted.has(device.id)).map(device => device.product_id)
+    const fresh = await refreshDevicesByIds(ids)
+    await refreshProductsByIds([...before, ...fresh.map(device => device.product_id)])
+  }
+
+  async function refreshProductsByIds(ids) {
+    const unique = [...new Set((ids || []).map(Number).filter(id => id > 0))].slice(0, 500)
+    if (!unique.length) return
+    await ensureHydrated()
+    const { data } = await api.get('/api/v1/inventory/products', { params: { ids: unique.join(','), limit: unique.length } })
+    const fresh = data?.items ?? []
+    const byId = new Map(fresh.map(product => [product.id, product]))
+    // A requested id the server no longer returns was deleted, with its devices.
+    const gone = new Set(unique.filter(id => !byId.has(id)))
+    const known = new Set(products.value.map(product => product.id))
+    products.value = [
+      ...products.value.filter(product => !gone.has(product.id)).map(product => byId.get(product.id) || product),
+      ...fresh.filter(product => !known.has(product.id)),
+    ]
+    if (gone.size) devices.value = devices.value.filter(device => !gone.has(device.product_id))
+    try {
+      await persistFetchAllSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
+  }
+
+  async function refreshMaintenanceLists() {
+    await Promise.all([fetchMaintenance(), fetchMaintenanceSchedules()])
+  }
+
+  // Replace the given devices with their current server copies.
+  async function refreshDevicesByIds(ids) {
+    const unique = [...new Set((ids || []).map(Number).filter(id => id > 0))].slice(0, 500)
+    if (!unique.length) return []
+    await ensureHydrated()
+    const { data } = await api.get('/api/v1/inventory/devices', { params: { ids: unique.join(','), limit: unique.length } })
+    const fresh = data?.items ?? []
+    const byId = new Map(fresh.map(device => [device.id, device]))
+    const known = new Set(devices.value.map(device => device.id))
+    // A requested id the server no longer returns was deleted.
+    const gone = new Set(unique.filter(id => !byId.has(id)))
+    devices.value = [
+      ...devices.value.filter(device => !gone.has(device.id)).map(device => byId.get(device.id) || device),
+      ...fresh.filter(device => !known.has(device.id)),
+    ]
+    try {
+      await persistFetchAllSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
+    return fresh
+  }
+
+  // The last checked-out list a page asked for (undefined: none), so a
+  // realtime scan can refresh the same list.
+  let checkedOutJobCode
+
+  async function refreshCheckedOutDevices() {
+    if (checkedOutJobCode === undefined) return
+    await fetchCheckedOutDevices(checkedOutJobCode)
+  }
+
   async function fetchCheckedOutDevices(jobCode = null) {
+    checkedOutJobCode = jobCode || null
     const query = jobCode ? { params: { job_code: jobCode } } : undefined
     const { data } = await api.get('/api/v1/inventory/checked-out-devices', query)
     checkedOutDevices.value = Array.isArray(data) ? data : []
@@ -887,6 +970,23 @@ export const useInventoryStore = defineStore('inventory', () => {
   async function fetchAuditLogs(limit = 100) {
     const { data } = await api.get('/api/v1/inventory/audit', { params: { limit } })
     auditLogs.value = Array.isArray(data) ? data : []
+    return auditLogs.value
+  }
+
+  // After a scan only a few rows are new; fetch just those and keep the rest.
+  async function fetchNewAuditLogs(limit = 100) {
+    const newestId = Math.max(0, ...auditLogs.value.map(row => Number(row.id) || 0))
+    if (!newestId) return fetchAuditLogs(limit)
+    const { data } = await api.get('/api/v1/inventory/audit', { params: { limit, after_id: newestId } })
+    const fresh = Array.isArray(data) ? data : []
+    if (fresh.length >= limit) {
+      auditLogs.value = fresh
+    } else if (fresh.length) {
+      // Overlapping refreshes can return the same rows; keep each id once.
+      const freshIds = new Set(fresh.map(row => row.id))
+      auditLogs.value = [...fresh, ...auditLogs.value.filter(row => !freshIds.has(row.id))]
+        .slice(0, Math.max(limit, auditLogs.value.length))
+    }
     return auditLogs.value
   }
 
@@ -1177,6 +1277,12 @@ export const useInventoryStore = defineStore('inventory', () => {
     updateMaintenanceSchedule,
     processScan,
     fetchCheckedOutDevices,
+    refreshDevicesByIds,
+    refreshDevicesAndProducts,
+    refreshProductsByIds,
+    refreshMaintenanceLists,
+    refreshCheckedOutDevices,
+    fetchNewAuditLogs,
     fetchAuditLogs,
     fetchDeviceAuditLogs,
     createZone,

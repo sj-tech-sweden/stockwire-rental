@@ -1720,6 +1720,7 @@
             <template #body-cell-status="props">
               <q-td :props="props">
                 <q-badge :color="props.value === 'failed' ? 'negative' : props.value === 'blocked' ? 'deep-orange' : 'grey-7'" :label="props.value" />
+                <div v-if="props.row.rejected?.detail" class="text-caption text-negative">{{ props.row.rejected.detail }}</div>
               </q-td>
             </template>
             <template #body-cell-createdAt="props">
@@ -4584,7 +4585,7 @@ async function loadOfflineQueue() {
   offlineQueueDeferredIds.value = offlineQueueDeferredIds.value.filter(id => existingIds.has(id))
   offlineQueueRows.value = rows.map(row => ({
     ...row,
-    status: offlineQueueFailedIdSet.value.has(row.id)
+    status: row.rejected || offlineQueueFailedIdSet.value.has(row.id)
       ? 'failed'
       : offlineQueueDeferredIdSet.value.has(row.id)
         ? 'blocked'

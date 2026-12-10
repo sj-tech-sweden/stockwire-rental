@@ -110,6 +110,7 @@ from app.domain.inventory.schemas import (
     CloneProduct,
     InventoryScanRequest,
     InventoryScanResponse,
+    ScanCandidate,
     InventoryCheckedOutDeviceRead,
     ProductAccessoryRead,
     ProductAccessoryUpsertRequest,
@@ -999,8 +1000,12 @@ def list_products(
     mixer_architecture: str | None = Query(None, description="Filter by mixer architecture (from specs.mixer.architecture)"),
     min_bus_slots: int | None = Query(None, description="Minimum bus-pool slot count (from specs.mixer.bus_pool.total_slots)"),
     owner_crew_id: int | None = Query(None, description="Filter by default owner (crew member)"),
+    ids: str | None = Query(None, description="Comma-separated product ids; refresh only these products"),
 ) -> PaginatedResponse[ProductRead]:
     stmt = select(Product)
+    if ids:
+        id_list = [int(part) for part in ids.split(",") if part.strip().isdigit()][:500]
+        stmt = stmt.where(Product.id.in_(id_list))
     if exclude_rental:
         stmt = stmt.where(Product.is_rental_product.is_(False))
     if owner_crew_id is not None:
@@ -1461,6 +1466,7 @@ def list_products_with_availability(
         mixer_architecture=None,
         min_bus_slots=None,
         owner_crew_id=None,
+        ids=None,
     )
     product_availability = (
         _calculate_product_availability(
@@ -1998,8 +2004,12 @@ def list_devices(
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     effective_owner_crew_id: int | None = Query(default=None, description="Filter by effective owner (device owner overrides product owner)"),
+    ids: str | None = Query(default=None, description="Comma-separated device ids; refresh only these devices"),
 ) -> PaginatedResponse[DeviceRead]:
     stmt = select(Device).order_by(Device.id)
+    if ids:
+        id_list = [int(part) for part in ids.split(",") if part.strip().isdigit()][:500]
+        stmt = stmt.where(Device.id.in_(id_list))
     if effective_owner_crew_id is not None:
         stmt = stmt.join(Product, Product.id == Device.product_id).where(
             func.coalesce(Device.owner_crew_id, Product.owner_crew_id) == effective_owner_crew_id
@@ -2374,7 +2384,7 @@ def create_maintenance(payload: DeviceMaintenanceCreate, db: Session = Depends(g
     db.add(record)
     db.commit()
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "create", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "create", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2411,7 +2421,7 @@ def update_maintenance(
         meta=meta,
     )
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "update", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "update", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2433,7 +2443,7 @@ def complete_maintenance(
 
     db.commit()
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "complete", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "complete", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2791,7 +2801,7 @@ def create_defect_report(
     _update_device_on_defect_change(db, data["device_id"])
     db.commit()
     db.refresh(report)
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
     return _to_defect_report_read(db, report)
 
 
@@ -2845,7 +2855,7 @@ def update_defect_report(
         meta=meta,
     )
     db.refresh(report)
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "update", "id": report.id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "update", "id": report.id, "device_id": report.device_id})
     return _to_defect_report_read(db, report)
 
 
@@ -2862,7 +2872,7 @@ def delete_defect_report(
     db.delete(report)
     _update_device_on_defect_change(db, device_id)
     db.commit()
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "delete", "id": report_id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "delete", "id": report_id, "device_id": device_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -3116,9 +3126,18 @@ def process_scan(
 
             return response
 
-        device = _find_device_by_scan_code(db, scan_code)
+        candidates: list[ScanCandidate] = []
+        try:
+            device = _find_device_by_scan_code(db, scan_code)
+            not_found_message = "Device not found"
+        except AmbiguousScanCodeError as exc:
+            device = None
+            not_found_message = str(exc)
+            candidates = _scan_candidates(db, exc.devices)
         if device is None:
-            response = InventoryScanResponse(success=False, message="Device not found", action=action)
+            response = InventoryScanResponse(
+                success=False, message=not_found_message, action=action, candidates=candidates
+            )
             _record_scan_audit(
                 db,
                 action=action,
@@ -3290,7 +3309,7 @@ def process_scan(
             _update_device_on_defect_change(db, device.id)
             db.commit()
             db.refresh(report)
-            emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id})
+            emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
             response = _scan_response(action, device, product, "Defect reported")
             _record_scan_audit(
                 db,
@@ -3365,6 +3384,8 @@ def process_scan(
                 if skipped_devices:
                     message += f" ({len(skipped_devices)} inside skipped: already out or in maintenance)"
                 response = _scan_response(action, device, product, message, job_id=job.id)
+                response.affected_device_ids = [target.id for target in target_devices]
+                response.affected_job_ids = [job.id]
                 _record_scan_audit(
                     db,
                     action=action,
@@ -3459,6 +3480,11 @@ def process_scan(
                 ),
                 job_id=job.id if job is not None else None,
             )
+            response.affected_device_ids = [target.id for target in target_devices]
+            response.affected_job_ids = sorted(
+                {target_job_id for (target_job_id, _product_id) in decremented}
+                | ({job.id} if job is not None else set())
+            )
             _record_scan_audit(
                 db,
                 action=action,
@@ -3491,8 +3517,10 @@ def process_scan(
                     suppress_event=True,
                 )
             db.commit()
-            if job is not None:
-                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_in", "id": job.id})
+            # A case can hold devices that went out on different jobs; every
+            # job whose picked count changed must refresh on other clients.
+            for affected_job_id in response.affected_job_ids:
+                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_in", "id": affected_job_id})
             return response
 
         raise HTTPException(status_code=400, detail="Unsupported scan action")
@@ -3518,18 +3546,36 @@ def process_scan(
 def list_inventory_audit_logs(
     limit: int = 100,
     device_id: int | None = None,
+    after_id: int | None = None,
     db: Session = Depends(get_db),
 ) -> list[InventoryAuditRead]:
     safe_limit = min(max(limit, 1), 500)
     query = select(InventoryAuditLog).order_by(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc())
     if device_id is not None:
         query = query.where(InventoryAuditLog.device_id == device_id)
+    if after_id is not None:
+        # Clients that already hold the log ask only for newer rows.
+        query = query.where(InventoryAuditLog.id > after_id)
     rows = list(
         db.scalars(
             query.limit(safe_limit)
         ).all()
     )
-    return [_to_inventory_audit_read(db, row) for row in rows]
+    # Load referenced products, locations and jobs in three queries; the
+    # per-row db.get() calls below then hit the session instead of the
+    # database (up to three queries per row before).
+    loaded = [
+        db.scalars(select(model).where(model.id.in_(ids))).all()
+        for model, ids in (
+            (Product, {row.product_id for row in rows if row.product_id}),
+            (Zone, {row.zone_id for row in rows if row.zone_id}),
+            (Job, {row.job_id for row in rows if row.job_id}),
+        )
+        if ids
+    ]
+    result = [_to_inventory_audit_read(db, row) for row in rows]
+    del loaded
+    return result
 
 
 def _apply_effective_zone_coords(zone: Zone) -> None:
@@ -4419,15 +4465,49 @@ def _find_device_by_scan_code(db: Session, scan_code: str) -> Device | None:
     code = (scan_code or "").strip()
     if not code:
         return None
-    return db.scalar(
-        select(Device).where(
-            (Device.asset_tag == code)
-            | (Device.barcode == code)
+    # Asset tags are unique; the other codes are not (serial numbers repeat
+    # across manufacturers, imports only dedupe per product). Never act on an
+    # arbitrary one of several matches: that scans the wrong device out or in.
+    by_tag = db.scalar(select(Device).where(Device.asset_tag == code))
+    if by_tag is not None:
+        return by_tag
+    matches = db.scalars(
+        select(Device)
+        .where(
+            (Device.barcode == code)
             | (Device.qr_code == code)
             | (Device.rfid == code)
             | (Device.serial_number == code)
         )
-    )
+        .order_by(Device.id)
+        .limit(5)
+    ).all()
+    if len(matches) > 1:
+        tags = ", ".join(device.asset_tag for device in matches)
+        raise AmbiguousScanCodeError(
+            f"Code {code} matches several devices ({tags}); choose one or scan its asset tag",
+            matches,
+        )
+    return matches[0] if matches else None
+
+
+class AmbiguousScanCodeError(ValueError):
+    """A scanned code that is not an asset tag matched more than one device."""
+
+    def __init__(self, message: str, devices: list[Device]):
+        super().__init__(message)
+        self.devices = devices
+
+
+def _scan_candidates(db: Session, devices: list[Device]) -> list[ScanCandidate]:
+    names = {
+        product.id: product.name
+        for product in db.scalars(select(Product).where(Product.id.in_({d.product_id for d in devices}))).all()
+    }
+    return [
+        ScanCandidate(device_id=d.id, asset_tag=d.asset_tag, product_name=names.get(d.product_id), status=d.status)
+        for d in devices
+    ]
 
 
 def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | None:
@@ -5010,6 +5090,8 @@ def _record_scan_audit(
                 "product_id": product_id,
                 "zone_id": zone_id,
                 "job_id": job_id,
+                # A case scan changes its contents too; clients refresh just these.
+                "device_ids": list((details or {}).get("affected_device_ids") or []),
             }
         )
 

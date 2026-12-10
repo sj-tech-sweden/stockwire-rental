@@ -53,6 +53,34 @@
         </q-card>
       </q-dialog>
 
+      <q-dialog v-model="ambiguousScanOpen">
+        <q-card class="ec-card" style="min-width: 320px">
+          <q-card-section class="text-h6">{{ t('scan.ambiguousCodeTitle') }}</q-card-section>
+          <q-card-section class="q-pt-none text-body2">
+            {{ t('scan.ambiguousCodeHint', { code: ambiguousScan?.code }) }}
+          </q-card-section>
+          <q-list separator>
+            <q-item
+              v-for="candidate in ambiguousScan?.candidates || []"
+              :key="candidate.device_id"
+              clickable
+              @click="chooseScanCandidate(candidate)"
+            >
+              <q-item-section>
+                <q-item-label>{{ candidate.asset_tag }}</q-item-label>
+                <q-item-label caption>{{ candidate.product_name }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-item-label caption>{{ DEVICE_STATUS_LABEL_KEYS[candidate.status] ? t(DEVICE_STATUS_LABEL_KEYS[candidate.status]) : candidate.status }}</q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+          <q-card-actions align="right">
+            <q-btn flat :label="t('common.cancel')" @click="ambiguousScan = null" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+
       <q-card class="scanner-card q-pa-lg q-mb-md">
         <ScannerTarget
           class="q-mb-md"
@@ -1901,7 +1929,7 @@ const workflowRequirements = computed(() => {
     const rentalFlow = rentalFlowCountsByProduct.value.get(item.product_id) || { received: 0, job_out: 0, job_in: 0, returned: 0 }
     const available = isRental
       ? Math.max(rentalFlow.received + rentalFlow.job_in - rentalFlow.job_out - rentalFlow.returned, 0)
-      : store.devices.filter(device => device.product_id === item.product_id && device.status === 'available').length
+      : (availableWorkflowDevicesByProduct.value.get(item.product_id) || []).length
     const required = Number(item.quantity_required || 0)
     const picked = Number(item.quantity_picked || 0)
     const checkedOut = isRental
@@ -2113,6 +2141,26 @@ const workflowDeviceOptionsByProduct = computed(() => {
 
   return map
 })
+
+// A scanned code (serial, barcode, ...) that several devices share: the server
+// returns them so the user can say which one it was, and the scan is redone
+// with that device's asset tag.
+const ambiguousScan = ref(null)
+const ambiguousScanOpen = computed({
+  get: () => Boolean(ambiguousScan.value),
+  set: (open) => { if (!open) ambiguousScan.value = null },
+})
+
+function offerScanCandidates(code, candidates) {
+  if (!Array.isArray(candidates) || candidates.length < 2) return
+  ambiguousScan.value = { code, candidates }
+}
+
+async function chooseScanCandidate(candidate) {
+  ambiguousScan.value = null
+  scanCode.value = candidate.asset_tag
+  await runScanAction()
+}
 
 const caseScanLoadingDeviceId = ref(null)
 const DEVICE_STATUS_LABEL_KEYS = {
@@ -2546,9 +2594,10 @@ async function scanSelectedWorkflowDevice(row) {
     if (device?.asset_tag) {
       workflowActionLoadingProductId.value = row.product_id
       try {
-        await submitThroughPacking(device.asset_tag)
-        // The packed device leaves the list, so don't keep it selected for the next pick.
-        updateWorkflowDeviceSelection(row.product_id, null)
+        const outcome = await submitThroughPacking(device.asset_tag)
+        // A packed device leaves the list, so don't keep it selected for the
+        // next pick. Keep the selection after a rejection so it can be retried.
+        if (outcome?.result?.result === 'packed' || outcome?.queued) updateWorkflowDeviceSelection(row.product_id, null)
       } finally {
         workflowActionLoadingProductId.value = null
       }
@@ -2588,7 +2637,7 @@ async function scanSelectedWorkflowDevice(row) {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
       maybeSetPendingLocation(response, scanCodeValue, response.asset_tag || scanCodeValue)
     }
-    await refreshJobsQuietly()
+    void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
     updateWorkflowDeviceSelection(row.product_id, null)
@@ -2606,11 +2655,16 @@ function scanResponseMessage(response, fallbackKey) {
   return response?.message || t(fallbackKey)
 }
 
-// The scan is already saved when this runs; a failed job refresh must not
-// replace the scan result with an error.
-async function refreshJobsQuietly() {
+// Reload the progress of the jobs a scan changed, in the background. The scan
+// is already saved; neither the wait nor a failed refresh may hold up the next
+// scan or replace its result with an error. Only those jobs' requirements are
+// fetched (a case scan-in can return devices from several jobs).
+async function refreshJobsQuietly(jobIds = null) {
   try {
-    await jobsStore.fetchAll()
+    const ids = [...new Set([jobIds].flat().map(Number).filter(id => id > 0))]
+    if (!ids.length && activeJobId.value) ids.push(Number(activeJobId.value))
+    if (ids.length) await Promise.all(ids.map(id => jobsStore.fetchRequirementsForJob(id)))
+    else await jobsStore.fetchAll()
   } catch {
     // realtime jobs.updated or the next load brings progress up to date
   }
@@ -2652,7 +2706,7 @@ async function checkInCheckedOutDevice(row) {
     })
     lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
     maybeSetPendingLocation(response, scanCodeValue, row.asset_tag)
-    await refreshJobsQuietly()
+    void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
   } catch (error) {
@@ -2680,7 +2734,6 @@ async function scheduleMaintenanceFromLookup() {
       interval_mode: scanIntervalMode.value,
       interval_value: scanIntervalValue.value,
     })
-    await refreshJobsQuietly()
     scanResultMessage.value = scanResponseMessage(response, 'scan.maintenanceScheduled')
     scanResultSuccess.value = !!response.success
   } catch (error) {
@@ -2722,22 +2775,23 @@ function unlinkPacking() {
 // packing response only carries the packing snapshot. Re-read what this page
 // shows, as processScan does for direct scans. A failed refresh must not turn a
 // successful pack into an error.
-async function refreshAfterPackingScan(jobCode) {
+async function refreshAfterPackingScan(jobCode, deviceIds = []) {
   await Promise.allSettled([
-    store.fetchAll(),
+    deviceIds.length ? store.refreshDevicesAndProducts(deviceIds) : store.fetchAll(),
     store.fetchCheckedOutDevices(jobCode || null),
-    store.fetchAuditLogs(100),
-    jobsStore.fetchAll(),
+    store.fetchNewAuditLogs(100),
+    refreshJobsQuietly(packingLink.value?.jobId),
   ])
 }
 
 async function submitThroughPacking(code) {
   saving.value = true
+  let outcome = null
   // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    const outcome = await packing.submitScan(packingLink.value.sessionId, code)
+    outcome = await packing.submitScan(packingLink.value.sessionId, code)
     if (outcome.queued) {
       scanResultMessage.value = t('warehouse.packing.savedOffline')
       scanResultSuccess.value = true
@@ -2745,13 +2799,17 @@ async function submitThroughPacking(code) {
       const result = outcome.result
       if (result.duplicate) scanResultMessage.value = t('scan.packingDuplicate')
       else if (result.result === 'already_packed') scanResultMessage.value = t('scan.packingAlreadyPacked')
-      else if (result.result === 'rejected') scanResultMessage.value = result.message
+      else if (result.result === 'rejected') {
+        scanResultMessage.value = result.message
+        offerScanCandidates(code, result.candidates)
+      }
       else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: result.message })
       else scanResultMessage.value = t('scan.packingPacked', { message: result.message })
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
-    if (!outcome.queued) await refreshAfterPackingScan(packingLink.value?.jobCode)
+    // In the background, so the next scan doesn't wait for the refresh.
+    if (!outcome.queued) void refreshAfterPackingScan(packingLink.value?.jobCode, outcome.result?.device_ids || [])
   } catch (error) {
     const status = error?.response?.status
     if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
@@ -2765,6 +2823,7 @@ async function submitThroughPacking(code) {
     saving.value = false
     focusScanCodeInput()
   }
+  return outcome
 }
 
 function isPackingJobOut() {
@@ -2956,6 +3015,7 @@ async function runScanAction() {
         ? null
         : activeJobCode.value,
     })
+    if (!response.success) offerScanCandidates(code, response.candidates)
     if (response.success) {
       lastLookupCode.value = response.asset_tag || code
       lastLookupResult.value = response
@@ -2966,7 +3026,7 @@ async function runScanAction() {
       maybeSetPendingLocation(response, code, response.asset_tag)
     }
     if (scanAction.value === 'job_out' || scanAction.value === 'rental_job_out' || scanAction.value === 'job_in' || scanAction.value === 'rental_job_in') {
-      await refreshJobsQuietly()
+      void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     }
     const knownScanErrors = {
       'Device not found': t('scan.deviceNotFound'),
