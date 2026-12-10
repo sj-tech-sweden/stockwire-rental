@@ -585,7 +585,7 @@
           <q-list bordered separator class="rounded-borders">
             <q-item v-for="row in pendingInspectionRequirements" :key="`insp-${row.product_id}`">
               <q-item-section avatar>
-                <q-badge color="warning" text-color="white" label="Check" />
+                <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" />
               </q-item-section>
               <q-item-section>
                 <q-item-label>{{ row.product_name }}</q-item-label>
@@ -619,7 +619,7 @@
                     <div class="col text-subtitle2">{{ props.row.product_name }}</div>
                     <div class="col-auto">
                       <q-badge v-if="props.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-mr-xs" />
-                      <q-badge v-else color="warning" text-color="white" label="Check" class="q-mr-xs" />
+                      <q-badge v-else color="warning" text-color="white" :label="t('jobs.inspection')" class="q-mr-xs" />
                       <q-btn flat dense round color="primary" icon="place" size="sm" @click="openWorkflowProductLocationMap(props.row)">
                         <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                       </q-btn>
@@ -663,7 +663,7 @@
                       <q-separator class="q-my-xs" />
                       <div class="text-caption text-grey-6 q-mb-xs">{{ t('scan.includes') }}</div>
                       <div v-for="child in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`" class="row items-center q-gutter-xs q-mb-xs">
-                        <q-badge color="warning" text-color="white" label="Check" />
+                        <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" />
                         <span class="text-caption">{{ child.name }}</span>
                         <span class="text-caption text-grey-6">×{{ child.quantity }}</span>
                       </div>
@@ -707,7 +707,7 @@
               <div v-if="productInspectionChildrenByParent.get(props.row.product_id)?.length" class="text-caption text-grey-6 q-mt-xs">
                 <span>{{ t('scan.includes') }}: </span>
                 <span v-for="(child, idx) in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`">
-                  <q-badge color="warning" text-color="white" label="Check" class="q-mr-xs" style="font-size:9px" />
+                  <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" class="q-mr-xs" style="font-size:9px" />
                   {{ child.name }} ({{ child.quantity }})<span v-if="idx < productInspectionChildrenByParent.get(props.row.product_id).length - 1">, </span>
                 </span>
               </div>
@@ -1072,6 +1072,7 @@ import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import { useProductImage } from '../composables/useProductImage'
 import { shouldSuppressDuplicateCameraScan } from '../utils/scan-camera'
+import { createNfcReadQueue } from '../utils/scan-nfc'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
@@ -1149,6 +1150,7 @@ const CAMERA_REPEAT_SUPPRESSION_MS = 1800
 const nfcRunning = ref(false)
 const nfcError = ref('')
 let nfcReader = null
+let nfcAbort = null
 const showShortcutHelp = ref(false)
 
 const defectDialogOpen = ref(false)
@@ -2491,8 +2493,8 @@ async function scanSelectedWorkflowDevice(row) {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
       maybeSetPendingLocation(response, scanCodeValue, response.asset_tag || scanCodeValue)
     }
-    await jobsStore.fetchAll()
-    scanResultMessage.value = response.message || t('scan.scanProcessed')
+    await refreshJobsQuietly()
+    scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
     updateWorkflowDeviceSelection(row.product_id, null)
   } catch (error) {
@@ -2501,6 +2503,21 @@ async function scanSelectedWorkflowDevice(row) {
   } finally {
     workflowActionLoadingProductId.value = null
     focusScanCodeInput()
+  }
+}
+
+function scanResponseMessage(response, fallbackKey) {
+  if (response?.queued) return t('warehouse.packing.savedOffline')
+  return response?.message || t(fallbackKey)
+}
+
+// The scan is already saved when this runs; a failed job refresh must not
+// replace the scan result with an error.
+async function refreshJobsQuietly() {
+  try {
+    await jobsStore.fetchAll()
+  } catch {
+    // realtime jobs.updated or the next load brings progress up to date
   }
 }
 
@@ -2540,8 +2557,8 @@ async function checkInCheckedOutDevice(row) {
     })
     lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
     maybeSetPendingLocation(response, scanCodeValue, row.asset_tag)
-    await jobsStore.fetchAll()
-    scanResultMessage.value = response.message || t('scan.scanProcessed')
+    await refreshJobsQuietly()
+    scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
   } catch (error) {
     scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
@@ -2568,8 +2585,8 @@ async function scheduleMaintenanceFromLookup() {
       interval_mode: scanIntervalMode.value,
       interval_value: scanIntervalValue.value,
     })
-    await jobsStore.fetchAll()
-    scanResultMessage.value = response.message || t('scan.maintenanceScheduled')
+    await refreshJobsQuietly()
+    scanResultMessage.value = scanResponseMessage(response, 'scan.maintenanceScheduled')
     scanResultSuccess.value = !!response.success
   } catch (error) {
     scanResultMessage.value = error?.response?.data?.detail || t('scan.maintenanceScheduleFailed')
@@ -2667,12 +2684,9 @@ async function runScanAction() {
         zone_id: zone.id,
       })
       const jobCode = activeJobCode.value || selectedOrTypedJobCode()
-      if (jobCode) {
-        await store.fetchCheckedOutDevices(jobCode)
-      } else {
-        // Global check-in: refresh the unscoped list since processScan skips this for move actions
-        await store.fetchCheckedOutDevices()
-      }
+      // Global check-in refreshes the unscoped list since processScan skips this for move actions.
+      // The move is saved already, so a failed refresh is not an error.
+      await store.fetchCheckedOutDevices(jobCode || null).catch(() => {})
       scanResultMessage.value = t('scan.deviceMovedToZone', { zone: zone.name })
       scanResultSuccess.value = true
     } catch (error) {
@@ -2840,13 +2854,13 @@ async function runScanAction() {
       maybeSetPendingLocation(response, code, response.asset_tag)
     }
     if (scanAction.value === 'job_out' || scanAction.value === 'rental_job_out' || scanAction.value === 'job_in' || scanAction.value === 'rental_job_in') {
-      await jobsStore.fetchAll()
+      await refreshJobsQuietly()
     }
     const knownScanErrors = {
       'Device not found': t('scan.deviceNotFound'),
     }
     scanResultMessage.value = response.success
-      ? (response.message || t('scan.scanProcessed'))
+      ? scanResponseMessage(response, 'scan.scanProcessed')
       : (knownScanErrors[response.message] || response.message || t('scan.scanFailed'))
     scanResultSuccess.value = !!response.success
     if ((scanAction.value === 'move' || scanAction.value === 'assign_component') && response.success) {
@@ -2968,23 +2982,32 @@ async function startNfcScan() {
     nfcError.value = t('scan.webNfcNotSupported')
     return
   }
+  stopNfcScan()
+  const controller = new AbortController()
   try {
     nfcReader = new window.NDEFReader()
-    await nfcReader.scan()
+    nfcAbort = controller
+    const onSerial = createNfcReadQueue(async (serial) => {
+      if (nfcAbort !== controller) return
+      while (saving.value) await new Promise(resolve => setTimeout(resolve, 100))
+      if (nfcAbort !== controller) return
+      scanCode.value = serial
+      await runScanAction()
+    })
+    nfcReader.onreading = (event) => { void onSerial(event.serialNumber) }
+    await nfcReader.scan({ signal: controller.signal })
     nfcRunning.value = true
-    nfcReader.onreading = async (event) => {
-      const serial = String(event.serialNumber || '').trim()
-      if (serial) {
-        scanCode.value = serial
-        await runScanAction()
-      }
-    }
   } catch {
-    nfcError.value = t('scan.unableStartNfcScanner')
+    if (nfcAbort === controller) nfcError.value = t('scan.unableStartNfcScanner')
   }
 }
 
 function stopNfcScan() {
+  // Dropping the reader reference does not stop the browser's NFC scan; only
+  // aborting does. Without this, taps kept scanning after switching mode.
+  if (nfcAbort) nfcAbort.abort()
+  nfcAbort = null
+  if (nfcReader) nfcReader.onreading = null
   nfcReader = null
   nfcRunning.value = false
 }
@@ -3064,6 +3087,25 @@ onMounted(async () => {
   focusScanCodeInput()
 })
 
+// While Scan follows a packing session, check in like packing mode does so this
+// phone shows under "Devices here" on the packing board.
+const PACKING_PRESENCE_INTERVAL_MS = 20000
+let packingPresenceTimer = null
+function stopPackingPresence() {
+  if (packingPresenceTimer) clearInterval(packingPresenceTimer)
+  packingPresenceTimer = null
+}
+watch(
+  () => packingLink.value?.sessionId || null,
+  (sessionId) => {
+    stopPackingPresence()
+    if (!sessionId) return
+    void packing.postPresence(sessionId)
+    packingPresenceTimer = setInterval(() => { void packing.postPresence(sessionId) }, PACKING_PRESENCE_INTERVAL_MS)
+  },
+  { immediate: true },
+)
+
 watch([scanAction, globalCheckin, scanJobId, scanJobCode], async () => {
   await refreshCheckedOutForIntake()
 })
@@ -3129,6 +3171,7 @@ onBeforeUnmount(() => {
   }
   stopCameraScan()
   stopNfcScan()
+  stopPackingPresence()
   clearLookupProductImage()
 })
 </script>

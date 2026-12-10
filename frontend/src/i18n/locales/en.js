@@ -4396,6 +4396,8 @@ export default {
             body: [
               'On a phone, open Scan and point the camera at the code; the matching product, device, or person record opens automatically.',
               'Use the keyboard shortcut (see the in-app shortcut help) to open the scanner from anywhere without leaving the page you are on.',
+              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice.',
+              'If the connection drops while you scan, the scan is saved on the phone and sent when it reconnects.',
             ],
           },
         ],
