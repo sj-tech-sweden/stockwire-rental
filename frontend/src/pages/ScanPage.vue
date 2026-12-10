@@ -1475,7 +1475,7 @@ const maintenanceTypeOptions = computed(() => [
   { label: t('scan.maintenanceRepair'), value: 'repair' },
   { label: t('scan.maintenanceCalibration'), value: 'calibration' },
   { label: t('scan.maintenancePatTest'), value: 'pat_test' },
-  { label: t('scan.maintenanceScheduled'), value: 'scheduled' },
+  { label: t('inventory.maintenanceTypeScheduled'), value: 'scheduled' },
   { label: t('scan.maintenanceModification'), value: 'modification' },
 ])
 
