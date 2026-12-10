@@ -598,6 +598,21 @@ def list_job_crew_requirements(job_id: int, db: Session = Depends(get_db)) -> li
     return [_to_job_crew_requirement_read(db, r) for r in reqs]
 
 
+def _seed_role_default_rate(db: Session, req: JobCrewRequirement) -> None:
+    """Seed a starting rate from the role's defaults when none was supplied, so the
+    quote has an editable baseline instead of a blank rate."""
+    if not req.crew_role_id:
+        return
+    role = db.get(CrewRole, req.crew_role_id)
+    if not role:
+        return
+    if req.rate_basis == "daily":
+        if req.daily_rate is None and role.default_daily_rate is not None:
+            req.daily_rate = role.default_daily_rate
+    elif req.hourly_rate is None and role.default_hourly_rate is not None:
+        req.hourly_rate = role.default_hourly_rate
+
+
 @router.post("/jobs/{job_id}/crew-requirements", response_model=JobCrewRequirementRead, status_code=status.HTTP_201_CREATED)
 def create_job_crew_requirement(
     job_id: int, payload: JobCrewRequirementCreate, db: Session = Depends(get_db)
@@ -622,17 +637,7 @@ def create_job_crew_requirement(
         days=payload.days,
         notes=payload.notes,
     )
-    # Seed a starting rate from the role's defaults when none was supplied, so the
-    # quote has an editable baseline instead of a blank rate.
-    if payload.crew_role_id:
-        role = db.get(CrewRole, payload.crew_role_id)
-        if role:
-            if req.rate_basis == "daily":
-                if req.daily_rate is None and role.default_daily_rate is not None:
-                    req.daily_rate = role.default_daily_rate
-            else:
-                if req.hourly_rate is None and role.default_hourly_rate is not None:
-                    req.hourly_rate = role.default_hourly_rate
+    _seed_role_default_rate(db, req)
     db.add(req)
     db.flush()
 
@@ -645,6 +650,83 @@ def create_job_crew_requirement(
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "create", "id": req.id})
     db.refresh(req)
     return _to_job_crew_requirement_read(db, req)
+
+
+# Declared before the "/{req_id}" routes: otherwise "bulk" is parsed as a
+# req_id and every bulk save fails with 422 (#943).
+@router.put("/jobs/{job_id}/crew-requirements/bulk", response_model=list[JobCrewRequirementRead])
+def bulk_upsert_job_crew_requirements(
+    job_id: int, payload: JobCrewRequirementBulkUpsert, db: Session = Depends(get_db)
+) -> list[JobCrewRequirementRead]:
+    job = db.get(Job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    _ensure_default_roles(db)
+
+    existing = list(db.scalars(
+        select(JobCrewRequirement).where(JobCrewRequirement.job_id == job_id)
+    ).all())
+    existing_map = {r.id: r for r in existing}
+
+    # Validate everything before mutating, so a refused save changes nothing.
+    incoming_ids: set[int] = set()
+    for item in payload.items:
+        if item.id is not None:
+            if item.id not in existing_map:
+                raise HTTPException(status_code=404, detail=f"Crew requirement {item.id} not found on this job")
+            if item.id in incoming_ids:
+                raise HTTPException(status_code=400, detail=f"Crew requirement {item.id} listed more than once")
+            incoming_ids.add(item.id)
+        if item.crew_role_id and not db.get(CrewRole, item.crew_role_id):
+            raise HTTPException(status_code=404, detail=f"Crew role {item.crew_role_id} not found")
+
+    # Rows missing from the payload are deleted, but never ones that still have
+    # crew assigned: deleting them would cascade-delete the assignments. Mirror the
+    # single-delete endpoint and refuse instead (#943).
+    removed_ids = [rid for rid in existing_map if rid not in incoming_ids]
+    if removed_ids:
+        assigned_ids = sorted(set(db.scalars(
+            select(JobCrewAssignment.job_crew_requirement_id)
+            .where(JobCrewAssignment.job_crew_requirement_id.in_(removed_ids))
+        ).all()))
+        if assigned_ids:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Crew requirement(s) {', '.join(map(str, assigned_ids))} have assignments. Remove them first.",
+            )
+
+    fields = ("crew_role_id", "custom_role_name", "quantity", "hourly_rate", "daily_rate", "rate_basis", "hours", "days", "notes")
+    for item in payload.items:
+        values = {field: getattr(item, field) for field in fields}
+        if item.id is not None:
+            req = existing_map[item.id]
+            for field, value in values.items():
+                setattr(req, field, value)
+            db.execute(delete(JobRequiredSkill).where(JobRequiredSkill.job_crew_requirement_id == req.id))
+        else:
+            req = JobCrewRequirement(job_id=job_id, **values)
+            _seed_role_default_rate(db, req)
+            db.add(req)
+            db.flush()
+
+        for skill_id in dict.fromkeys(item.skill_ids):
+            if db.get(CrewSkill, skill_id):
+                db.add(JobRequiredSkill(job_crew_requirement_id=req.id, skill_id=skill_id))
+
+    for rid in removed_ids:
+        db.delete(existing_map[rid])
+
+    db.commit()
+    emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "bulk_upsert", "id": job_id})
+
+    refreshed = list(db.scalars(
+        select(JobCrewRequirement)
+        .where(JobCrewRequirement.job_id == job_id)
+        .options(selectinload(JobCrewRequirement.required_skills).selectinload(JobRequiredSkill.skill))
+        .order_by(JobCrewRequirement.id)
+    ).all())
+    return [_to_job_crew_requirement_read(db, r) for r in refreshed]
 
 
 @router.put("/jobs/{job_id}/crew-requirements/{req_id}", response_model=JobCrewRequirementRead)
@@ -714,69 +796,6 @@ def delete_job_crew_requirement(job_id: int, req_id: int, db: Session = Depends(
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "delete", "id": req_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.put("/jobs/{job_id}/crew-requirements/bulk", response_model=list[JobCrewRequirementRead])
-def bulk_upsert_job_crew_requirements(
-    job_id: int, payload: JobCrewRequirementBulkUpsert, db: Session = Depends(get_db)
-) -> list[JobCrewRequirementRead]:
-    job = db.get(Job, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-
-    _ensure_default_roles(db)
-
-    existing = list(db.scalars(
-        select(JobCrewRequirement).where(JobCrewRequirement.job_id == job_id)
-    ).all())
-    existing_map = {r.id: r for r in existing}
-
-    incoming_ids: set[int] = set()
-    result_rows: list[JobCrewRequirement] = []
-
-    for item in payload.items:
-        if item.crew_role_id:
-            role = db.get(CrewRole, item.crew_role_id)
-            if not role:
-                raise HTTPException(status_code=404, detail=f"Crew role {item.crew_role_id} not found")
-
-        req = JobCrewRequirement(
-            job_id=job_id,
-            crew_role_id=item.crew_role_id,
-            custom_role_name=item.custom_role_name,
-            quantity=item.quantity,
-            hourly_rate=item.hourly_rate,
-            daily_rate=item.daily_rate,
-            rate_basis=item.rate_basis,
-            hours=item.hours,
-            days=item.days,
-            notes=item.notes,
-        )
-        db.add(req)
-        db.flush()
-
-        for skill_id in item.skill_ids:
-            skill = db.get(CrewSkill, skill_id)
-            if skill:
-                db.add(JobRequiredSkill(job_crew_requirement_id=req.id, skill_id=skill_id))
-
-        incoming_ids.add(req.id)
-        result_rows.append(req)
-
-    for existing_id, existing_row in existing_map.items():
-        if existing_id not in incoming_ids:
-            db.delete(existing_row)
-
-    db.commit()
-    emit_realtime_event("crew.updated", {"entity": "crew_requirement", "action": "bulk_upsert", "id": job_id})
-
-    refreshed = list(db.scalars(
-        select(JobCrewRequirement)
-        .where(JobCrewRequirement.job_id == job_id)
-        .options(selectinload(JobCrewRequirement.required_skills).selectinload(JobRequiredSkill.skill))
-        .order_by(JobCrewRequirement.id)
-    ).all())
-    return [_to_job_crew_requirement_read(db, r) for r in refreshed]
 
 
 # ── Job Crew Assignments ─────────────────────────────────────────────────────
