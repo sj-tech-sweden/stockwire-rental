@@ -999,8 +999,12 @@ def list_products(
     mixer_architecture: str | None = Query(None, description="Filter by mixer architecture (from specs.mixer.architecture)"),
     min_bus_slots: int | None = Query(None, description="Minimum bus-pool slot count (from specs.mixer.bus_pool.total_slots)"),
     owner_crew_id: int | None = Query(None, description="Filter by default owner (crew member)"),
+    ids: str | None = Query(None, description="Comma-separated product ids; refresh only these products"),
 ) -> PaginatedResponse[ProductRead]:
     stmt = select(Product)
+    if ids:
+        id_list = [int(part) for part in ids.split(",") if part.strip().isdigit()][:500]
+        stmt = stmt.where(Product.id.in_(id_list))
     if exclude_rental:
         stmt = stmt.where(Product.is_rental_product.is_(False))
     if owner_crew_id is not None:
@@ -1461,6 +1465,7 @@ def list_products_with_availability(
         mixer_architecture=None,
         min_bus_slots=None,
         owner_crew_id=None,
+        ids=None,
     )
     product_availability = (
         _calculate_product_availability(
@@ -3370,6 +3375,7 @@ def process_scan(
                     message += f" ({len(skipped_devices)} inside skipped: already out or in maintenance)"
                 response = _scan_response(action, device, product, message, job_id=job.id)
                 response.affected_device_ids = [target.id for target in target_devices]
+                response.affected_job_ids = [job.id]
                 _record_scan_audit(
                     db,
                     action=action,
@@ -3465,6 +3471,10 @@ def process_scan(
                 job_id=job.id if job is not None else None,
             )
             response.affected_device_ids = [target.id for target in target_devices]
+            response.affected_job_ids = sorted(
+                {target_job_id for (target_job_id, _product_id) in decremented}
+                | ({job.id} if job is not None else set())
+            )
             _record_scan_audit(
                 db,
                 action=action,
@@ -3497,8 +3507,10 @@ def process_scan(
                     suppress_event=True,
                 )
             db.commit()
-            if job is not None:
-                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_in", "id": job.id})
+            # A case can hold devices that went out on different jobs; every
+            # job whose picked count changed must refresh on other clients.
+            for affected_job_id in response.affected_job_ids:
+                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_in", "id": affected_job_id})
             return response
 
         raise HTTPException(status_code=400, detail="Unsupported scan action")

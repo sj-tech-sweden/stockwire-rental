@@ -20,7 +20,7 @@ describe('ScanPage packing scans', () => {
     const refresh = body('refreshAfterPackingScan')
     expect(refresh).toContain('Promise.allSettled')
     // Only the packed devices and the job's progress, not the whole inventory.
-    for (const call of ['store.refreshDevicesByIds(deviceIds)', 'store.fetchCheckedOutDevices(', 'store.fetchNewAuditLogs(', 'refreshJobsQuietly(']) {
+    for (const call of ['store.refreshDevicesAndProducts(deviceIds)', 'store.fetchCheckedOutDevices(', 'store.fetchNewAuditLogs(', 'refreshJobsQuietly(']) {
       expect(refresh).toContain(call)
     }
     const submit = body('submitThroughPacking')

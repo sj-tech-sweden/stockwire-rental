@@ -650,6 +650,8 @@ class InventoryScanResponse(BaseModel):
     # Every device a job scan changed (a case and its contents), so clients can
     # refresh just those instead of reloading the whole inventory.
     affected_device_ids: list[int] = Field(default_factory=list)
+    # Every job whose picked counts the scan changed.
+    affected_job_ids: list[int] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):

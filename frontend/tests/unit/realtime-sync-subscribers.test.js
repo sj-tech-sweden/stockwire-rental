@@ -120,12 +120,12 @@ describe('realtime subscribers (#956)', () => {
   })
 
   it('refreshes only the scanned devices and job on a scan, not everything', async () => {
-    store('inventory').consumeOwnScanEcho = vi.fn(() => false)
     store('warehouse').dashboard = null
-    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, device_ids: [4, 5], job_id: 9 })
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, job_id: 9 })
     await emit('jobs.updated', { entity: 'job_requirement', action: 'scan_out', id: 9 })
 
-    expect(store('inventory').refreshDevicesByIds).toHaveBeenCalledWith([4, 5])
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([4])
+    expect(store('inventory').refreshCheckedOutDevices).toHaveBeenCalled()
     expect(store('inventory').fetchAll).not.toHaveBeenCalled()
     expect(store('jobs').fetchRequirementsForJob).toHaveBeenCalledWith(9)
     expect(store('jobs').fetchAll).not.toHaveBeenCalled()
@@ -134,16 +134,19 @@ describe('realtime subscribers (#956)', () => {
     expect(store('warehouse').fetchDashboard).not.toHaveBeenCalled()
   })
 
-  it('skips the echo of a scan this screen made, and lookups and failed scans', async () => {
-    store('inventory').consumeOwnScanEcho = vi.fn(() => true)
-    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, job_id: 9 })
-    await emit('jobs.updated', { entity: 'job_requirement', action: 'scan_out', id: 9 })
-    store('inventory').consumeOwnScanEcho = vi.fn(() => false)
+  it('refreshes all case suggestions when a case or a move is scanned', async () => {
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, device_ids: [4, 5], job_id: 9 })
+    expect(store('inventory').refreshDevicesAndProducts).toHaveBeenCalledWith([4, 5])
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(1)
+    await emit('inventory.scan', { action: 'move', success: true, device_id: 6 })
+    expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores lookups and failed scans', async () => {
     await emit('inventory.scan', { action: 'lookup', success: true, device_id: 4 })
     await emit('inventory.scan', { action: 'job_out', success: false, device_id: 4 })
 
-    expect(store('inventory').refreshDevicesByIds).not.toHaveBeenCalled()
-    expect(store('jobs').fetchRequirementsForJob).not.toHaveBeenCalled()
+    expect(store('inventory').refreshDevicesAndProducts).not.toHaveBeenCalled()
     expect(store('inventory').fetchAll).not.toHaveBeenCalled()
   })
 

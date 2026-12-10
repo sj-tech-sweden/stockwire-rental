@@ -2546,9 +2546,10 @@ async function scanSelectedWorkflowDevice(row) {
     if (device?.asset_tag) {
       workflowActionLoadingProductId.value = row.product_id
       try {
-        await submitThroughPacking(device.asset_tag)
-        // The packed device leaves the list, so don't keep it selected for the next pick.
-        updateWorkflowDeviceSelection(row.product_id, null)
+        const outcome = await submitThroughPacking(device.asset_tag)
+        // A packed device leaves the list, so don't keep it selected for the
+        // next pick. Keep the selection after a rejection so it can be retried.
+        if (outcome?.result?.result === 'packed' || outcome?.queued) updateWorkflowDeviceSelection(row.product_id, null)
       } finally {
         workflowActionLoadingProductId.value = null
       }
@@ -2588,7 +2589,7 @@ async function scanSelectedWorkflowDevice(row) {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
       maybeSetPendingLocation(response, scanCodeValue, response.asset_tag || scanCodeValue)
     }
-    void refreshJobsQuietly(response?.job_id)
+    void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
     updateWorkflowDeviceSelection(row.product_id, null)
@@ -2606,13 +2607,15 @@ function scanResponseMessage(response, fallbackKey) {
   return response?.message || t(fallbackKey)
 }
 
-// Reload the scanned job's progress in the background. The scan is already
-// saved; neither the wait nor a failed refresh may hold up the next scan or
-// replace its result with an error. Only that job's requirements are fetched.
-async function refreshJobsQuietly(jobId = null) {
+// Reload the progress of the jobs a scan changed, in the background. The scan
+// is already saved; neither the wait nor a failed refresh may hold up the next
+// scan or replace its result with an error. Only those jobs' requirements are
+// fetched (a case scan-in can return devices from several jobs).
+async function refreshJobsQuietly(jobIds = null) {
   try {
-    const id = Number(jobId || activeJobId.value || 0)
-    if (id) await jobsStore.fetchRequirementsForJob(id)
+    const ids = [...new Set([jobIds].flat().map(Number).filter(id => id > 0))]
+    if (!ids.length && activeJobId.value) ids.push(Number(activeJobId.value))
+    if (ids.length) await Promise.all(ids.map(id => jobsStore.fetchRequirementsForJob(id)))
     else await jobsStore.fetchAll()
   } catch {
     // realtime jobs.updated or the next load brings progress up to date
@@ -2655,7 +2658,7 @@ async function checkInCheckedOutDevice(row) {
     })
     lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
     maybeSetPendingLocation(response, scanCodeValue, row.asset_tag)
-    void refreshJobsQuietly(response?.job_id)
+    void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
   } catch (error) {
@@ -2725,9 +2728,8 @@ function unlinkPacking() {
 // shows, as processScan does for direct scans. A failed refresh must not turn a
 // successful pack into an error.
 async function refreshAfterPackingScan(jobCode, deviceIds = []) {
-  store.markOwnScanEcho({ action: 'job_out', deviceId: deviceIds[0], jobId: packingLink.value?.jobId })
   await Promise.allSettled([
-    deviceIds.length ? store.refreshDevicesByIds(deviceIds) : store.fetchAll(),
+    deviceIds.length ? store.refreshDevicesAndProducts(deviceIds) : store.fetchAll(),
     store.fetchCheckedOutDevices(jobCode || null),
     store.fetchNewAuditLogs(100),
     refreshJobsQuietly(packingLink.value?.jobId),
@@ -2736,11 +2738,12 @@ async function refreshAfterPackingScan(jobCode, deviceIds = []) {
 
 async function submitThroughPacking(code) {
   saving.value = true
+  let outcome = null
   // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    const outcome = await packing.submitScan(packingLink.value.sessionId, code)
+    outcome = await packing.submitScan(packingLink.value.sessionId, code)
     if (outcome.queued) {
       scanResultMessage.value = t('warehouse.packing.savedOffline')
       scanResultSuccess.value = true
@@ -2769,6 +2772,7 @@ async function submitThroughPacking(code) {
     saving.value = false
     focusScanCodeInput()
   }
+  return outcome
 }
 
 function isPackingJobOut() {
@@ -2970,7 +2974,7 @@ async function runScanAction() {
       maybeSetPendingLocation(response, code, response.asset_tag)
     }
     if (scanAction.value === 'job_out' || scanAction.value === 'rental_job_out' || scanAction.value === 'job_in' || scanAction.value === 'rental_job_in') {
-      void refreshJobsQuietly(response?.job_id)
+      void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     }
     const knownScanErrors = {
       'Device not found': t('scan.deviceNotFound'),

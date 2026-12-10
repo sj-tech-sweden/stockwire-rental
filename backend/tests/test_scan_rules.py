@@ -277,3 +277,34 @@ def test_audit_log_loads_referenced_rows_in_batches(client, db_session):
     assert {row["product_name"] for row in rows[:8]} == {f"Product {i}" for i in range(8)}
     # Auth, the log rows and one query per referenced table, not one per row.
     assert len(statements) <= 6, statements
+
+
+def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session, monkeypatch):
+    product, case, (job_a, job_b) = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    in_a = _device(db_session, product, "SR-IN-A")
+    in_b = _device(db_session, product, "SR-IN-B")
+    assert _scan(client, "SR-CASE-1", "job_out", "SR-A").json()["success"]
+    assert _scan(client, "SR-IN-A", "job_out", "SR-A").json()["success"]
+    assert _scan(client, "SR-IN-B", "job_out", "SR-B").json()["success"]
+    # Both devices end up packed in the case while out on different jobs.
+    db_session.expire_all()
+    for device in (in_a, in_b):
+        db_session.get(Device, device.id).case_device_id = case_device.id
+    db_session.commit()
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+
+    response = _scan(client, "SR-CASE-1", "job_in", "SR-A").json()
+
+    assert response["success"], response
+    assert response["affected_job_ids"] == sorted([job_a.id, job_b.id])
+    job_events = sorted(payload["id"] for topic, payload in events if topic == "jobs.updated")
+    assert job_events == sorted([job_a.id, job_b.id])
+    assert _picked(db_session, job_b, product) == 0
+
+
+def test_products_can_be_fetched_by_id(client, db_session):
+    product, case, _jobs = _seed(db_session)
+    items = client.get("/api/v1/inventory/products", params={"ids": str(product.id)}).json()["items"]
+    assert [item["id"] for item in items] == [product.id]

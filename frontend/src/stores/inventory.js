@@ -871,30 +871,8 @@ export const useInventoryStore = defineStore('inventory', () => {
     // The scan is saved at this point: show its result right away and refresh
     // in the background. A failed refresh must not turn it into an error, or
     // the user rescans and gets "already scanned out".
-    if (data?.success) markOwnScanEcho({ action: payload?.action, deviceId: data.device_id, jobId: data.job_id })
     void refreshAfterScan(payload, data)
     return data
-  }
-
-  // Scans this screen made, so their realtime echo (which arrives right after
-  // the refresh below) is skipped once instead of refreshing again. Keyed by
-  // device or job, so another phone's scan of the same item still refreshes.
-  const ownScanEchoes = new Map()
-  const OWN_ECHO_TTL_MS = 15000
-
-  function markOwnScanEcho({ action, deviceId, jobId }) {
-    const expires = Date.now() + OWN_ECHO_TTL_MS
-    const jobAction = action === 'job_out' ? 'scan_out' : action === 'job_in' ? 'scan_in' : null
-    if (deviceId) ownScanEchoes.set(`device:${action}:${deviceId}`, expires)
-    if (jobId && jobAction) ownScanEchoes.set(`job:${jobAction}:${jobId}`, expires)
-  }
-
-  function consumeOwnScanEcho(kind, action, id) {
-    const key = `${kind}:${action}:${id}`
-    const expires = ownScanEchoes.get(key)
-    ownScanEchoes.delete(key)
-    for (const [other, at] of ownScanEchoes) if (at < Date.now()) ownScanEchoes.delete(other)
-    return Boolean(expires && expires >= Date.now())
   }
 
   // Reload only what a scan can have changed. A full fetchAll pages through
@@ -907,16 +885,33 @@ export const useInventoryStore = defineStore('inventory', () => {
       const ids = data?.affected_device_ids?.length
         ? data.affected_device_ids
         : (JOB_ACTIONS.includes(action) && data?.device_id ? [data.device_id] : [])
-      tasks.push(ids.length ? refreshDevicesByIds(ids) : fetchAll())
+      tasks.push(ids.length ? refreshDevicesAndProducts(ids) : fetchAll())
       if (JOB_ACTIONS.includes(action)) tasks.push(fetchCheckedOutDevices(payload?.job_code || null))
     }
     await Promise.allSettled(tasks)
   }
 
+  // Products carry server-computed counts (in store / on site) that change
+  // when their devices do; refresh the products of the changed devices too.
+  async function refreshDevicesAndProducts(ids) {
+    const fresh = await refreshDevicesByIds(ids)
+    await refreshProductsByIds(fresh.map(device => device.product_id))
+  }
+
+  async function refreshProductsByIds(ids) {
+    const unique = [...new Set((ids || []).map(Number).filter(id => id > 0))].slice(0, 500)
+    if (!unique.length) return
+    await ensureHydrated()
+    const { data } = await api.get('/api/v1/inventory/products', { params: { ids: unique.join(','), limit: unique.length } })
+    const fresh = data?.items ?? []
+    const byId = new Map(fresh.map(product => [product.id, product]))
+    products.value = products.value.map(product => byId.get(product.id) || product)
+  }
+
   // Replace the given devices with their current server copies.
   async function refreshDevicesByIds(ids) {
     const unique = [...new Set((ids || []).map(Number).filter(id => id > 0))].slice(0, 500)
-    if (!unique.length) return
+    if (!unique.length) return []
     await ensureHydrated()
     const { data } = await api.get('/api/v1/inventory/devices', { params: { ids: unique.join(','), limit: unique.length } })
     const fresh = data?.items ?? []
@@ -931,9 +926,20 @@ export const useInventoryStore = defineStore('inventory', () => {
     } catch {
       // A failed cache write must not undo the refresh.
     }
+    return fresh
+  }
+
+  // The last checked-out list a page asked for (undefined: none), so a
+  // realtime scan can refresh the same list.
+  let checkedOutJobCode
+
+  async function refreshCheckedOutDevices() {
+    if (checkedOutJobCode === undefined) return
+    await fetchCheckedOutDevices(checkedOutJobCode)
   }
 
   async function fetchCheckedOutDevices(jobCode = null) {
+    checkedOutJobCode = jobCode || null
     const query = jobCode ? { params: { job_code: jobCode } } : undefined
     const { data } = await api.get('/api/v1/inventory/checked-out-devices', query)
     checkedOutDevices.value = Array.isArray(data) ? data : []
@@ -955,7 +961,10 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (fresh.length >= limit) {
       auditLogs.value = fresh
     } else if (fresh.length) {
-      auditLogs.value = [...fresh, ...auditLogs.value].slice(0, Math.max(limit, auditLogs.value.length))
+      // Overlapping refreshes can return the same rows; keep each id once.
+      const freshIds = new Set(fresh.map(row => row.id))
+      auditLogs.value = [...fresh, ...auditLogs.value.filter(row => !freshIds.has(row.id))]
+        .slice(0, Math.max(limit, auditLogs.value.length))
     }
     return auditLogs.value
   }
@@ -1248,9 +1257,10 @@ export const useInventoryStore = defineStore('inventory', () => {
     processScan,
     fetchCheckedOutDevices,
     refreshDevicesByIds,
+    refreshDevicesAndProducts,
+    refreshProductsByIds,
+    refreshCheckedOutDevices,
     fetchNewAuditLogs,
-    markOwnScanEcho,
-    consumeOwnScanEcho,
     fetchAuditLogs,
     fetchDeviceAuditLogs,
     createZone,

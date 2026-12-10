@@ -76,16 +76,48 @@ describe('fast scan refresh', () => {
     expect(store.auditLogs.map(row => row.id)).toEqual([12, 11, 10, 9])
   })
 
-  it('skips the realtime echo of its own scan once, but not another scan of the same device', async () => {
-    m.post.mockResolvedValue({ data: { success: true, device_id: 4, job_id: 9 } })
-    m.get.mockResolvedValue({ data: [] })
+  it('also refreshes the products of the changed devices, for their in-store counts', async () => {
+    m.post.mockResolvedValue({ data: { success: true, device_id: 4, job_id: 9, affected_device_ids: [4] } })
+    m.get.mockImplementation(async (url) => {
+      if (url === '/api/v1/inventory/devices') return { data: { items: [{ id: 4, product_id: 7, status: 'in_use' }] } }
+      if (url === '/api/v1/inventory/products') return { data: { items: [{ id: 7, in_store_devices: 0 }] } }
+      return { data: [] }
+    })
     const store = useInventoryStore()
+    store.products = [{ id: 7, in_store_devices: 1 }, { id: 8, in_store_devices: 3 }]
+    store.devices = [{ id: 4, product_id: 7, status: 'available' }]
 
     await store.processScan({ scan_code: 'D-1', action: 'job_out', job_code: 'J' })
+    await flush()
+    await flush()
 
-    expect(store.consumeOwnScanEcho('device', 'job_out', 4)).toBe(true)
-    expect(store.consumeOwnScanEcho('job', 'scan_out', 9)).toBe(true)
-    expect(store.consumeOwnScanEcho('device', 'job_out', 4)).toBe(false)
+    expect(urls()).toContainEqual(['/api/v1/inventory/products', { ids: '7', limit: 1 }])
+    expect(store.products).toEqual([{ id: 7, in_store_devices: 0 }, { id: 8, in_store_devices: 3 }])
+  })
+
+  it('keeps each audit row once when refreshes overlap', async () => {
+    const store = useInventoryStore()
+    store.auditLogs = [{ id: 10 }]
+    m.get.mockResolvedValue({ data: [{ id: 11 }] })
+
+    await Promise.all([store.fetchNewAuditLogs(100), store.fetchNewAuditLogs(80)])
+
+    expect(store.auditLogs.map(row => row.id)).toEqual([11, 10])
+  })
+
+  it('refreshes the checked-out list a page last asked for', async () => {
+    const store = useInventoryStore()
+    m.get.mockResolvedValue({ data: [] })
+    await store.refreshCheckedOutDevices()
+    expect(m.get).not.toHaveBeenCalled()
+
+    await store.fetchCheckedOutDevices('JOB-1')
+    await store.refreshCheckedOutDevices()
+
+    expect(urls()).toEqual([
+      ['/api/v1/inventory/checked-out-devices', { job_code: 'JOB-1' }],
+      ['/api/v1/inventory/checked-out-devices', { job_code: 'JOB-1' }],
+    ])
   })
 
   it('reloads one job\'s requirements and keeps the others', async () => {

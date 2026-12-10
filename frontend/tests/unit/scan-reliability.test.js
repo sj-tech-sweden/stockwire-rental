@@ -107,7 +107,7 @@ describe('ScanPage scan reliability', () => {
   it('does not show a saved scan as failed when the job refresh fails', () => {
     // Job progress refreshes in the background, never awaited before the result shows.
     expect(page).not.toMatch(/^\s+await (jobsStore\.fetchAll|refreshJobsQuietly)\(/m)
-    expect(page).toMatch(/async function refreshJobsQuietly\(jobId = null\) \{\s+try \{/)
+    expect(page).toMatch(/async function refreshJobsQuietly\(jobIds = null\) \{\s+try \{/)
   })
 
   it('shows a localized message for scans saved offline', () => {

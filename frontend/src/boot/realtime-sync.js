@@ -248,8 +248,10 @@ export default ({ store }) => {
     const ids = [...pendingScanDevices]
     pendingScanDevices.clear()
     await Promise.allSettled([
-      ids.length ? inventoryStore.refreshDevicesByIds(ids) : null,
+      ids.length ? inventoryStore.refreshDevicesAndProducts(ids) : null,
       inventoryStore.fetchNewAuditLogs(80),
+      // A scan page showing a job's checked-out devices keeps that list current.
+      inventoryStore.refreshCheckedOutDevices(),
     ])
   })
   const pendingRequirementJobs = new Set()
@@ -263,13 +265,16 @@ export default ({ store }) => {
     if (topic === 'inventory.scan') {
       // A failed scan or a lookup changes nothing.
       if (!payload?.success || payload?.action === 'lookup') return
-      // This screen made the scan and already refreshed after it.
-      if (inventoryStore.consumeOwnScanEcho('device', payload.action, payload.device_id)) return
       const ids = [...(payload.device_ids || []), payload.device_id].map(Number).filter(id => id > 0)
       if (SCAN_DEVICE_ACTIONS.has(payload.action) && ids.length) {
         ids.forEach(id => pendingScanDevices.add(id))
         refreshScannedDevices()
-        if (payload.job_id) {
+        // A case going out or in, or a device moving into a case, changes
+        // which cases other jobs can be offered; a single device only
+        // changes the scanned job's suggestions.
+        if (ids.length > 1 || payload.action === 'move' || payload.action === 'assign_component') {
+          refreshCaseSuggestions()
+        } else if (payload.job_id) {
           pendingSuggestionJobs.add(Number(payload.job_id))
           refreshScannedJobSuggestions()
         }
@@ -285,7 +290,6 @@ export default ({ store }) => {
   function onJobsEvent(payload) {
     // Scans only change one job's picked counts.
     if (payload?.entity === 'job_requirement' && ['scan_out', 'scan_in'].includes(payload?.action) && payload?.id) {
-      if (inventoryStore.consumeOwnScanEcho('job', payload.action, payload.id)) return
       pendingRequirementJobs.add(Number(payload.id))
       refreshScannedJobs()
       refreshWarehouseDashboard()
