@@ -41,7 +41,9 @@ function requirementKey(payload) {
 }
 
 function toIdSet(ids) {
-  return new Set([...(ids || [])].map(Number).filter(id => Number.isFinite(id) && id > 0))
+  // Negative ids are temporary ids of rows saved offline; they are unique in the
+  // store too, so a row added and then removed offline stays removed.
+  return new Set([...(ids || [])].map(Number).filter(id => Number.isFinite(id) && id !== 0))
 }
 
 /**
@@ -90,4 +92,35 @@ export function requirementsForBulkSave(localRows, storeRequirements, jobId, toP
     add(req)
   }
   return [...byKey.values()]
+}
+
+/**
+ * Optimistic job requirement rows for a bulk save made while offline, mirroring
+ * what the bulk endpoint will do on replay (#946):
+ * - rows matching an existing requirement (same product / vendor-product key)
+ *   keep that requirement's id, so editors still recognise them as loaded;
+ * - new rows get a unique temporary negative id;
+ * - integration-owned (`source: 'external'`) rows that were not sent are kept,
+ *   because the server never deletes those on a bulk save.
+ */
+export function offlineBulkRequirementRows(storeRequirements, items, jobId, now = Date.now()) {
+  const jobRows = storeRequirements.filter(req => req.job_id === jobId)
+  const existingByKey = new Map()
+  for (const req of jobRows) {
+    const key = requirementKey(toJobRequirementPayload(req))
+    if (key != null && !existingByKey.has(key)) existingByKey.set(key, req)
+  }
+  const sentKeys = new Set()
+  const rows = items.map((item, idx) => {
+    const key = requirementKey(item)
+    if (key != null) sentKeys.add(key)
+    const existing = key != null ? existingByKey.get(key) : null
+    return existing
+      ? { ...existing, ...item, _offline_queued: true }
+      : { id: -(now + idx), job_id: jobId, source: 'manual', ...item, _offline_queued: true }
+  })
+  const keptExternal = jobRows.filter(req => (
+    req.source === 'external' && !sentKeys.has(requirementKey(toJobRequirementPayload(req)))
+  ))
+  return [...rows, ...keptExternal]
 }

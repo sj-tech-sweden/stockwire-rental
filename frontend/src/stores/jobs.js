@@ -2,7 +2,12 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { api } from '../boot/axios'
-import { removedRequirements, requirementsForBulkSave, toJobRequirementPayload } from '../utils/job-requirements'
+import {
+  offlineBulkRequirementRows,
+  removedRequirements,
+  requirementsForBulkSave,
+  toJobRequirementPayload,
+} from '../utils/job-requirements'
 import {
   cacheSnapshot,
   isOnline,
@@ -183,12 +188,7 @@ export const useJobsStore = defineStore('jobs', () => {
 
   async function bulkUpsertRequirements(jobId, items) {
     if (!isOnline()) {
-      const offlineRows = items.map((item, idx) => ({
-        id: -(Date.now() + idx),
-        job_id: jobId,
-        ...item,
-        _offline_queued: true,
-      }))
+      const offlineRows = offlineBulkRequirementRows(requirements.value, items, jobId)
       requirements.value = [
         ...requirements.value.filter(r => r.job_id !== jobId),
         ...offlineRows,
