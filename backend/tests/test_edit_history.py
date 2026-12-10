@@ -188,3 +188,48 @@ def test_flush_pending_applies_patches(client, db_session):
     assert resp.json()["applied"] == 1
     db_session.expire_all()
     assert db_session.get(Job, job.id).notes == "saved on unload"
+
+
+def test_an_api_key_edit_is_recorded_without_a_user_id(client, db_session):
+    """An API key (e.g. Stagewire's sync) acts as a stand-in user with id 0 that is not in ``users``.
+    Its history row must carry no user id, or Postgres rejects the foreign key and the update is a
+    500 (regression: Stagewire could add requirements but every quantity update failed)."""
+    from types import SimpleNamespace
+
+    from app.domain.auth.deps import _api_key_user, get_current_user
+    from app.domain.auth.models import APIKey
+    from app.main import app
+
+    job = _create_job(db_session, code="HIST-KEY")
+    product = client.post(
+        "/api/v1/inventory/products",
+        json={"sku": "HIST-DI", "name": "Pro D2", "category": "audio", "daily_rate": "20.00"},
+    ).json()
+    req = JobRequirement(job_id=job.id, product_id=product["id"], quantity_required=1, notes="Pro D2")
+    db_session.add(req)
+    db_session.commit()
+
+    key_user = _api_key_user(
+        APIKey(name="stagewire-2", scope="full"), SimpleNamespace(url=SimpleNamespace(path="/api/v1/jobs"))
+    )
+    assert key_user.id == 0
+    previous = app.dependency_overrides[get_current_user]
+    app.dependency_overrides[get_current_user] = lambda: key_user
+    try:
+        for quantity in (2, 3):
+            resp = client.put(
+                f"/api/v1/jobs/requirements/{req.id}",
+                json={"quantity_required": quantity, "notes": "Ch 1, Ch 2", "label": "Pro D2"},
+                headers=_meta(coalesceKey="sync"),
+            )
+            assert resp.status_code == 200, resp.text
+    finally:
+        app.dependency_overrides[get_current_user] = previous
+
+    rows = db_session.query(EntityEditHistory).filter_by(entity_type="job_requirement", entity_id=req.id).all()
+    # one row: the second edit coalesced into it by the key's name, as a user's would by id
+    assert len(rows) == 1
+    assert rows[0].actor_user_id is None
+    assert rows[0].actor_name == "stagewire-2"
+    assert rows[0].source == "external"
+    assert rows[0].changes_json["quantity_required"] == {"before": 1, "after": 3}
