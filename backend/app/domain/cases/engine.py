@@ -70,12 +70,21 @@ def bom_units(db: Session, case_product_id: int, product_id: int) -> int:
     return int(component_units or 0) + int(accessory_units or 0)
 
 
+CASE_IN_STORE_STATUSES = ("available", "reserved")
+
+
 def case_devices_for(db: Session, case_product_id: int) -> list[Device]:
-    return list(
+    """Physical cases worth suggesting: never one in maintenance, and cases that
+    are in store before ones that are out on another job right now."""
+    devices = list(
         db.scalars(
-            select(Device).where(Device.product_id == case_product_id).order_by(Device.asset_tag)
+            select(Device)
+            .where(Device.product_id == case_product_id, Device.status != "maintenance")
+            .order_by(Device.asset_tag)
         ).all()
     )
+    in_store = [device for device in devices if device.status in CASE_IN_STORE_STATUSES]
+    return in_store or devices
 
 
 def physical_units(db: Session, case_device_id: int, product_id: int) -> int:

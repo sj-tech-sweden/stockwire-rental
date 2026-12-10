@@ -9,7 +9,7 @@ from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi import UploadFile, File, Query
-from sqlalchemy import Integer, cast, func, or_, select
+from sqlalchemy import Integer, cast, event, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 
@@ -3317,21 +3317,30 @@ def process_scan(
             if product and product.product_type == "case":
                 target_devices = _collect_case_devices(db, device)
             target_devices = _lock_devices_for_update(db, target_devices)
+            current_jobs = _current_job_by_device(db, [target.id for target in target_devices])
 
             if action == "job_out":
-                # Preflight check: verify none of the devices are already checked out to this job
-                device_ids = [target.id for target in target_devices]
-                checked_out_device_ids = _get_devices_checked_out_to_job(db, device_ids=device_ids, job_id=job.id)
-                if checked_out_device_ids:
-                    count = len(checked_out_device_ids)
-                    device_word = "Devices" if count > 1 else "Device"
-                    verb = "are" if count > 1 else "is"
+                # The scanned device itself must be free to go out on this job.
+                if current_jobs.get(device.id) == job.id:
                     raise HTTPException(
                         status_code=409,
-                        detail=f"{device_word} {verb} already scanned out to job {job.job_code}",
+                        detail=f"{SCAN_ALREADY_OUT_DETAIL} {job.job_code}",
                     )
+                blocker = _job_out_blocker(db, device, current_jobs.get(device.id))
+                if blocker:
+                    raise HTTPException(status_code=409, detail=blocker)
 
-                # All devices passed the duplicate check, now proceed with state changes
+                # Devices inside a case that are already out (on any job) or not
+                # usable are left behind instead of blocking the whole case.
+                skipped_devices = [
+                    target
+                    for target in target_devices
+                    if target.id != device.id
+                    and (current_jobs.get(target.id) is not None or target.status not in SCAN_OUT_STATUSES)
+                ]
+                skipped_ids = {target.id for target in skipped_devices}
+                target_devices = [target for target in target_devices if target.id not in skipped_ids]
+
                 picked_by_product: dict[int, int] = defaultdict(int)
                 for target in target_devices:
                     _ensure_job_requirement(db, job.id, target.product_id)
@@ -3352,13 +3361,10 @@ def process_scan(
                 db.flush()
                 db.refresh(device)
                 affected_count = len(target_devices)
-                response = _scan_response(
-                    action,
-                    device,
-                    product,
-                    "Scanned case and contained devices out to job" if affected_count > 1 else "Scanned out to job",
-                    job_id=job.id,
-                )
+                message = "Scanned case and contained devices out to job" if affected_count > 1 else "Scanned out to job"
+                if skipped_devices:
+                    message += f" ({len(skipped_devices)} inside skipped: already out or in maintenance)"
+                response = _scan_response(action, device, product, message, job_id=job.id)
                 _record_scan_audit(
                     db,
                     action=action,
@@ -3399,20 +3405,37 @@ def process_scan(
                 if return_zone is None:
                     raise HTTPException(status_code=404, detail="Location not found")
 
-            if job is not None:
-                decremented_by_product: dict[int, int] = defaultdict(int)
-                for target in target_devices:
-                    decremented_by_product[target.product_id] += 1
-                for product_id in sorted(decremented_by_product):
-                    decrement = decremented_by_product[product_id]
-                    req = db.scalar(
-                        select(JobRequirement)
-                        .where(JobRequirement.job_id == job.id)
-                        .where(JobRequirement.product_id == product_id)
-                        .with_for_update()
-                    )
-                    if req is not None and req.quantity_picked > 0:
-                        req.quantity_picked = max(int(req.quantity_picked or 0) - int(decrement), 0)
+            # Only devices that are actually out come back in. A second scan-in of
+            # the same device must not lower the picked count again, and a device
+            # in maintenance must not be marked available by a return scan.
+            if current_jobs.get(device.id) is None and device.status != "in_use":
+                raise HTTPException(status_code=409, detail=f"{_device_label(device)} is not scanned out")
+            target_devices = [
+                target
+                for target in target_devices
+                if target.id == device.id or current_jobs.get(target.id) is not None or target.status == "in_use"
+            ]
+            # Count the return against the job the device actually went out on, so
+            # a global check-in or a scan-in under the wrong job still updates it.
+            out_job_id = current_jobs.get(device.id)
+            if out_job_id is not None and (job is None or job.id != out_job_id):
+                job = db.get(Job, out_job_id) or job
+
+            decremented: dict[tuple[int, int], int] = defaultdict(int)
+            for target in target_devices:
+                target_job_id = current_jobs.get(target.id)
+                if target_job_id is not None:
+                    decremented[(target_job_id, target.product_id)] += 1
+            for (target_job_id, product_id) in sorted(decremented):
+                decrement = decremented[(target_job_id, product_id)]
+                req = db.scalar(
+                    select(JobRequirement)
+                    .where(JobRequirement.job_id == target_job_id)
+                    .where(JobRequirement.product_id == product_id)
+                    .with_for_update()
+                )
+                if req is not None and req.quantity_picked > 0:
+                    req.quantity_picked = max(int(req.quantity_picked or 0) - int(decrement), 0)
 
             for target in target_devices:
                 target.status = "available"
@@ -4557,37 +4580,32 @@ def _resolve_job_for_scan(db: Session, job_code: str | None) -> Job:
     return job
 
 
-def _get_devices_checked_out_to_job(db: Session, *, device_ids: list[int], job_id: int) -> set[int]:
-    """
-    Batch check which devices are already checked out to the given job.
-    
-    Uses a window function to efficiently retrieve the latest job_out/job_in audit row 
-    per device in a single query, avoiding N+1 query patterns for case scans with 
-    many contained devices.
-    
-    Filters audit logs by:
-    - source='scan': Only scan-based audit entries
-    - success=True: Only successful operations
-    - action in ('job_out', 'job_in'): Only job checkout/checkin operations
-    
-    The latest row is determined by ordering created_at DESC, then id DESC (as a 
-    tiebreaker when multiple rows have the same timestamp).
-    
-    Args:
-        db: Database session
-        device_ids: List of device IDs to check
-        job_id: Job ID to check against
-    
-    Returns:
-        Set of device IDs that are currently checked out to the specified job.
-        Returns an empty set if device_ids is empty or no devices are checked out.
-    """
-    # Early return for empty input - avoids constructing an empty IN clause
+SCAN_OUT_STATUSES = {"available", "reserved"}
+SCAN_ALREADY_OUT_DETAIL = "Device is already scanned out to job"
+
+
+def _device_label(device: Device) -> str:
+    return device.asset_tag or device.serial_number or f"Device #{device.id}"
+
+
+def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) -> str | None:
+    """Why a device cannot be scanned out right now, or None when it can."""
+    label = _device_label(device)
+    if current_job_id is not None:
+        other = db.get(Job, current_job_id)
+        return f"{label} is out on job {other.job_code if other else current_job_id}"
+    if device.status == "maintenance":
+        return f"{label} is in maintenance"
+    if device.status not in SCAN_OUT_STATUSES:
+        return f"{label} is already in use"
+    return None
+
+
+def _current_job_by_device(db: Session, device_ids: list[int]) -> dict[int, int]:
+    """Map each device to the job it is currently scanned out to (latest job scan is a job_out)."""
     if not device_ids:
-        return set()
-    
-    # Subquery to get the latest audit row per device using window functions
-    latest_audits_subq = (
+        return {}
+    latest = (
         select(
             InventoryAuditLog.device_id,
             InventoryAuditLog.action,
@@ -4595,10 +4613,7 @@ def _get_devices_checked_out_to_job(db: Session, *, device_ids: list[int], job_i
             func.row_number()
             .over(
                 partition_by=InventoryAuditLog.device_id,
-                order_by=(
-                    InventoryAuditLog.created_at.desc(),
-                    InventoryAuditLog.id.desc(),
-                ),
+                order_by=(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc()),
             )
             .label("rn"),
         )
@@ -4608,16 +4623,13 @@ def _get_devices_checked_out_to_job(db: Session, *, device_ids: list[int], job_i
         .where(InventoryAuditLog.action.in_(("job_out", "job_in")))
         .subquery()
     )
-    
-    # Select only the latest row (rn = 1) for each device
-    latest_audits = db.execute(
-        select(latest_audits_subq.c.device_id)
-        .where(latest_audits_subq.c.rn == 1)
-        .where(latest_audits_subq.c.action == "job_out")
-        .where(latest_audits_subq.c.job_id == job_id)
-    ).scalars().all()
-    
-    return set(latest_audits)
+    rows = db.execute(
+        select(latest.c.device_id, latest.c.job_id)
+        .where(latest.c.rn == 1)
+        .where(latest.c.action == "job_out")
+        .where(latest.c.job_id.is_not(None))
+    ).all()
+    return {int(device_id): int(job_id) for device_id, job_id in rows}
 
 
 def _lock_devices_for_update(db: Session, devices: list[Device]) -> list[Device]:
@@ -4687,15 +4699,25 @@ def _scan_response(
 
 
 def _collect_case_devices(db: Session, case_device: Device) -> list[Device]:
+    """The case and everything packed in it, including cases inside the case."""
     rows = [case_device]
-    direct_children = list(
-        db.scalars(
-            select(Device)
-            .where(Device.case_device_id == case_device.id)
-            .order_by(Device.id)
-        ).all()
-    )
-    rows.extend(direct_children)
+    seen = {case_device.id}
+    frontier = [case_device.id]
+    while frontier:
+        children = list(
+            db.scalars(
+                select(Device)
+                .where(Device.case_device_id.in_(frontier))
+                .order_by(Device.id)
+            ).all()
+        )
+        frontier = []
+        for child in children:
+            if child.id in seen:
+                continue
+            seen.add(child.id)
+            rows.append(child)
+            frontier.append(child.id)
     return rows
 
 
@@ -4973,8 +4995,9 @@ def _record_scan_audit(
         )
     )
     if not suppress_event:
-        emit_realtime_event(
-            "inventory.scan",
+        # Sent after the commit (see _emit_pending_scan_events): clients refetch on
+        # this event and must not read the state from before the scan.
+        db.info.setdefault(PENDING_SCAN_EVENTS_KEY, []).append(
             {
                 "action": action,
                 "success": success,
@@ -4983,8 +5006,22 @@ def _record_scan_audit(
                 "product_id": product_id,
                 "zone_id": zone_id,
                 "job_id": job_id,
-            },
+            }
         )
+
+
+PENDING_SCAN_EVENTS_KEY = "pending_inventory_scan_events"
+
+
+@event.listens_for(Session, "after_commit")
+def _emit_pending_scan_events(session: Session) -> None:
+    for payload in session.info.pop(PENDING_SCAN_EVENTS_KEY, None) or []:
+        emit_realtime_event("inventory.scan", payload)
+
+
+@event.listens_for(Session, "after_rollback")
+def _drop_pending_scan_events(session: Session) -> None:
+    session.info.pop(PENDING_SCAN_EVENTS_KEY, None)
 
 
 def _to_inventory_audit_read(db: Session, row: InventoryAuditLog) -> InventoryAuditRead:
