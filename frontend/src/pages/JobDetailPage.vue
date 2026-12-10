@@ -1479,9 +1479,11 @@ async function onRequirementsSaved({ quiet = false, jobId: jobIdOverride } = {})
     }
     const before = lastSavedRequirementRows.value
     const after = allRows
+    // Rows the page loaded but no longer has were removed by the user; pass
+    // their ids so the save does not restore them from the store (#941).
     await jobsStore.persistJobRequirements(jobId, [
       ...validRows,
-    ])
+    ], { knownIds: before.map(row => row.id) })
     await recordRequirementLineHistory(before, after)
     // If the user moved to another job while this save was in flight, those
     // local rows now belong to the new job — do not overwrite them.

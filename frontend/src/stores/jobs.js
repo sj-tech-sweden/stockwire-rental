@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { api } from '../boot/axios'
-import { requirementsForBulkSave, toJobRequirementPayload } from '../utils/job-requirements'
+import { removedRequirements, requirementsForBulkSave, toJobRequirementPayload } from '../utils/job-requirements'
 import {
   cacheSnapshot,
   isOnline,
@@ -208,12 +208,24 @@ export const useJobsStore = defineStore('jobs', () => {
 
   // The bulk endpoint replaces every requirement on the job, so a direct save
   // from a dialog must include rows the dialog does not know about (e.g. ones
-  // pushed by an integration) or they would be deleted.
-  async function persistJobRequirements(jobId, rows = []) {
-    return bulkUpsertRequirements(
+  // pushed by an integration) or they would be deleted. `knownIds` are the
+  // requirement ids the editor loaded; any of those missing from `rows` were
+  // removed by the user and must stay removed (issue #941).
+  async function persistJobRequirements(jobId, rows = [], { knownIds = [] } = {}) {
+    // The bulk endpoint never deletes integration-owned (external) rows, so a
+    // user's explicit removal of one is sent as its own DELETE.
+    const removedExternal = removedRequirements(rows, requirements.value, jobId, toJobRequirementPayload, knownIds)
+      .filter(req => req.source === 'external' && Number(req.id) > 0)
+    const saved = await bulkUpsertRequirements(
       jobId,
-      requirementsForBulkSave(rows, requirements.value, jobId, toJobRequirementPayload),
+      requirementsForBulkSave(rows, requirements.value, jobId, toJobRequirementPayload, knownIds),
     )
+    for (const req of removedExternal) {
+      await deleteRequirement(req.id)
+    }
+    if (!removedExternal.length) return saved
+    const removedIds = new Set(removedExternal.map(req => req.id))
+    return (saved || []).filter(req => !removedIds.has(req.id))
   }
 
   async function syncJobToProductionPlanner(jobId) {

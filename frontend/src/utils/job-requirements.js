@@ -35,6 +35,30 @@ export function toJobRequirementPayload(item = {}) {
   }
 }
 
+function requirementKey(payload) {
+  if (payload.product_id == null && payload.vendor_product_id == null) return null
+  return payload.product_id ?? `vp:${payload.vendor_product_id}`
+}
+
+function toIdSet(ids) {
+  return new Set([...(ids || [])].map(Number).filter(id => Number.isFinite(id) && id > 0))
+}
+
+/**
+ * Store requirements for the job that the editor loaded (their id is in
+ * `knownIds`) but no longer has in its local rows: the user removed them.
+ */
+export function removedRequirements(localRows, storeRequirements, jobId, toPayload, knownIds = []) {
+  const known = toIdSet(knownIds)
+  if (!known.size) return []
+  const localKeys = new Set(localRows.map(row => requirementKey(toPayload(row))).filter(key => key != null))
+  return storeRequirements.filter(req => (
+    req.job_id === jobId
+    && known.has(Number(req.id))
+    && !localKeys.has(requirementKey(toPayload(req)))
+  ))
+}
+
 /**
  * Build the complete requirement list a bulk save must send.
  *
@@ -43,18 +67,26 @@ export function toJobRequirementPayload(item = {}) {
  * but not in its local editable rows, so it would otherwise be deleted on save.
  * Local rows are added first so an editor's changes win on a matching product or
  * vendor-product key over a stale store row.
+ *
+ * `knownIds` are the requirement ids the editor loaded. A store row with one of
+ * those ids that is missing from the local rows was removed by the user, so it
+ * must not be added back (issue #941); only rows the editor never saw are kept.
  */
-export function requirementsForBulkSave(localRows, storeRequirements, jobId, toPayload) {
+export function requirementsForBulkSave(localRows, storeRequirements, jobId, toPayload, knownIds = []) {
+  const removedIds = new Set(
+    removedRequirements(localRows, storeRequirements, jobId, toPayload, knownIds).map(req => Number(req.id)),
+  )
   const byKey = new Map()
   const add = (row) => {
     const payload = toPayload(row)
-    if (payload.product_id == null && payload.vendor_product_id == null) return
-    const key = payload.product_id ?? `vp:${payload.vendor_product_id}`
+    const key = requirementKey(payload)
+    if (key == null) return
     if (!byKey.has(key)) byKey.set(key, payload)
   }
   for (const row of localRows) add(row)
   for (const req of storeRequirements) {
     if (req.job_id !== jobId) continue
+    if (removedIds.has(Number(req.id))) continue
     add(req)
   }
   return [...byKey.values()]

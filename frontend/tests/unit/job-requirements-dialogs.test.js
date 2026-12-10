@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import {
   filterRequirementSourceProducts,
   isVisibleRequirementRow,
+  removedRequirements,
   requirementsForBulkSave,
   toJobRequirementPayload,
 } from '../../src/utils/job-requirements'
@@ -52,6 +53,34 @@ describe('job requirement dialog regressions', () => {
       { product_id: 2, vendor_product_id: null, quantity_required: 1 },
       { product_id: null, vendor_product_id: 4, quantity_required: 2 },
     ])
+  })
+
+  it('does not restore a requirement the user removed (#941)', () => {
+    const store = [
+      { id: 1, job_id: 7, product_id: 10, quantity_required: 2 },
+      { id: 2, job_id: 7, product_id: 11, quantity_required: 1 }, // removed locally
+      { id: 3, job_id: 7, product_id: 12, quantity_required: 4 }, // pushed after load
+    ]
+    const local = [{ id: 1, product_id: 10, quantity_required: 2 }]
+
+    const items = requirementsForBulkSave(local, store, 7, toJobRequirementPayload, [1, 2])
+
+    expect(items.map(item => item.product_id)).toEqual([10, 12])
+    expect(removedRequirements(local, store, 7, toJobRequirementPayload, [1, 2]).map(req => req.id)).toEqual([2])
+  })
+
+  it('treats every removed row as removed, including the last one', () => {
+    const store = [{ id: 5, job_id: 7, vendor_product_id: 9, quantity_required: 1 }]
+
+    expect(requirementsForBulkSave([], store, 7, toJobRequirementPayload, [5])).toEqual([])
+  })
+
+  it('passes the loaded requirement ids from both job editors', () => {
+    const pageSource = readFileSync(resolve(process.cwd(), 'src/pages/JobDetailPage.vue'), 'utf8')
+    const dialogSource = readFileSync(resolve(process.cwd(), 'src/components/JobInfoDialog.vue'), 'utf8')
+
+    expect(pageSource).toContain('{ knownIds: before.map(row => row.id) }')
+    expect(dialogSource.match(/knownIds: loadedRequirementIds\.value/g)).toHaveLength(2)
   })
 
   it('enables rental inclusion from JobDetailPage', () => {

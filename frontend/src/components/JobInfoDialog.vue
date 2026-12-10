@@ -219,6 +219,8 @@ const customFieldsDialogOpen = ref(false)
 
 const form = ref(emptyForm())
 const productRequirementRows = ref([])
+// Requirement ids loaded into the dialog; ones missing on save were removed (#941).
+const loadedRequirementIds = ref([])
 const rentalRequirementRows = ref([])
 const jobFieldRows = ref([])
 
@@ -348,6 +350,7 @@ function loadRequirementRows() {
       is_scannable: req.is_scannable !== false,
       notes: req.notes || null,
     }))
+  loadedRequirementIds.value = rows.map(r => r.id)
   const productMap = new Map((inventoryStore.products || []).map(p => [p.id, p]))
   productRequirementRows.value = rows.filter(r => !isRentalProduct(productMap.get(r.product_id)))
   rentalRequirementRows.value = rows.filter(r => isRentalProduct(productMap.get(r.product_id)))
@@ -359,7 +362,7 @@ async function onRequirementsSaved() {
     await jobsStore.persistJobRequirements(props.job.id, [
       ...productRequirementRows.value,
       ...rentalRequirementRows.value,
-    ])
+    ], { knownIds: loadedRequirementIds.value })
     loadRequirementRows()
     $q.notify(isOnline()
       ? { type: 'positive', message: t('app.actions.saved') }
@@ -402,7 +405,7 @@ async function saveJob() {
     await jobsStore.persistJobRequirements(savedJob.id, [
       ...productRequirementRows.value,
       ...rentalRequirementRows.value,
-    ])
+    ], { knownIds: loadedRequirementIds.value })
 
     $q.notify({ type: 'positive', message: t('jobs.jobUpdated') })
     emit('saved')
