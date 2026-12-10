@@ -310,6 +310,7 @@ def reset_my_preference(
 def seed_defaults(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
     """Load default notification templates and preferences."""
     result = seed_notification_defaults(db)
+    emit_realtime_event("notifications.updated", {"entity": "template", "action": "prefill", "id": None})
     return {"ok": True, **result}
 
 

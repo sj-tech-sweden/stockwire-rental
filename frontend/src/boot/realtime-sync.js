@@ -19,6 +19,10 @@ import { useSettingsStore } from '../stores/settings'
 import { useAutoSaveStore } from '../stores/autoSave'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useStorageStore } from '../stores/storage'
+import { usePersonsStore } from '../stores/persons'
+import { useProjectsStore } from '../stores/projects'
+import { useDisplaysStore } from '../stores/displays'
+import { useCustomFieldsStore } from '../stores/customFields'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
 import { getApiBaseUrl } from '../utils/runtime-config'
@@ -65,6 +69,10 @@ export default ({ store }) => {
   const warehouseStore = useWarehouseStore(store)
   const autoSaveStore = useAutoSaveStore(store)
   const caseSuggestionsStore = useCaseSuggestionsStore(store)
+  const personsStore = usePersonsStore(store)
+  const projectsStore = useProjectsStore(store)
+  const displaysStore = useDisplaysStore(store)
+  const customFieldsStore = useCustomFieldsStore(store)
 
   const refreshCaseSuggestions = debounce(async () => {
     await caseSuggestionsStore.refreshAll()
@@ -153,10 +161,54 @@ export default ({ store }) => {
     storageStore.invalidate()
   })
 
-  // Partner pairing writes the Stockwire partner config on the server side.
-  const refreshPartners = debounce(async () => {
-    await Promise.allSettled([settingsStore.fetchIntegrations()])
+  const refreshPersons = debounce(async () => {
+    await Promise.allSettled([personsStore.fetchAll(personsStore.lastParams)])
   })
+
+  const refreshProjects = debounce(async () => {
+    await Promise.allSettled([projectsStore.fetchAll()])
+  })
+
+  // Only the admin displays list; paired /display screens return early below.
+  const refreshDisplays = debounce(async () => {
+    if (!displaysStore.displays.length) return
+    await Promise.allSettled([displaysStore.fetchDisplays()])
+  })
+
+  const refreshCustomFields = debounce(async () => {
+    await Promise.allSettled([customFieldsStore.fetchDefinitions(customFieldsStore.definitionsEntityType)])
+  })
+
+  // settings.updated carries the changed area in payload.entity; reload just
+  // that part. Admin-only areas are skipped for other roles (their GET is 403).
+  const fetchIntegrations = () => settingsStore.fetchIntegrations()
+  const SETTINGS_REFRESHERS = {
+    location_types: [() => settingsStore.fetchLocationTypes()],
+    category_prefill: [() => settingsStore.fetchCategoryPrefillPaths()],
+    product_defaults: [() => settingsStore.fetchProductDefaults()],
+    company_profile: [() => settingsStore.fetchCompanyProfile()],
+    label_template: [() => settingsStore.fetchLabelTemplates()],
+    integrations: [fetchIntegrations],
+    partner: [fetchIntegrations],
+    twenty: [() => settingsStore.fetchTwentyConfig(), fetchIntegrations],
+    auth_sso: [() => settingsStore.fetchAuthSsoSettings()],
+    smtp: [() => settingsStore.fetchSmtpSettings()],
+  }
+  const ADMIN_ONLY_SETTINGS = new Set(['twenty', 'auth_sso', 'smtp'])
+  const pendingSettings = new Set()
+  const flushSettings = debounce(async () => {
+    const entities = [...pendingSettings]
+    pendingSettings.clear()
+    const calls = entities
+      .filter(entity => !ADMIN_ONLY_SETTINGS.has(entity) || authStore.canManageSettings)
+      .flatMap(entity => SETTINGS_REFRESHERS[entity] || [])
+    await Promise.allSettled([...new Set(calls)].map(call => call()))
+  })
+  const refreshSettings = (entity) => {
+    if (!entity || !SETTINGS_REFRESHERS[entity]) return
+    pendingSettings.add(entity)
+    flushSettings()
+  }
 
   const refreshInventory = debounce(async () => {
     await Promise.allSettled([
@@ -222,7 +274,11 @@ export default ({ store }) => {
     if (topic.startsWith('storage.')) refreshStorage()
     if (topic.startsWith('history.')) autoSaveStore.applyRemoteRevision(event?.payload)
     if (topic.startsWith('cases.')) { refreshCaseSuggestions(); refreshWarehouse() }
-    if (topic.startsWith('settings.') && event?.payload?.entity === 'partner') refreshPartners()
+    if (topic.startsWith('settings.')) refreshSettings(event?.payload?.entity)
+    if (topic.startsWith('persons.')) refreshPersons()
+    if (topic.startsWith('projects.')) refreshProjects()
+    if (topic.startsWith('displays.')) refreshDisplays()
+    if (topic.startsWith('custom_fields.')) refreshCustomFields()
     if (
       topic.startsWith('activity.')
       || topic.startsWith('inventory.')

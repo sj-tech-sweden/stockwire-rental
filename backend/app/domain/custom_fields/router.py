@@ -23,6 +23,7 @@ from app.domain.custom_fields.schemas import (
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs.models import Job
+from app.domain.realtime.events import emit_realtime_event
 from app.domain.venues.models import Venue
 
 router = APIRouter(prefix="/custom-fields", tags=["custom-fields"], dependencies=[Depends(get_current_user)])
@@ -68,6 +69,7 @@ def create_definition(
         db.rollback()
         raise HTTPException(status_code=409, detail="Custom field key already exists for this entity")
     db.refresh(definition)
+    emit_realtime_event("custom_fields.updated", {"entity": "definition", "action": "create", "id": definition.id})
     return _to_definition_read(definition)
 
 
@@ -105,6 +107,7 @@ def update_definition(
         db.rollback()
         raise HTTPException(status_code=409, detail="Custom field key already exists for this entity")
     db.refresh(definition)
+    emit_realtime_event("custom_fields.updated", {"entity": "definition", "action": "update", "id": definition_id})
     return _to_definition_read(definition)
 
 
@@ -119,6 +122,7 @@ def delete_definition(
         raise HTTPException(status_code=404, detail="Custom field definition not found")
     db.delete(definition)
     db.commit()
+    emit_realtime_event("custom_fields.updated", {"entity": "definition", "action": "delete", "id": definition_id})
     return None
 
 
@@ -262,6 +266,7 @@ def upsert_entity_values(
             existing.value_text = entry.value
 
     db.commit()
+    emit_realtime_event("custom_fields.updated", {"entity": "values", "action": "update", "id": entity_id, "entity_type": entity_type})
     return list_entity_values(entity_type=entity_type, entity_id=entity_id, db=db)
 
 
@@ -383,6 +388,7 @@ def prefill_product_cable_definitions(
             .order_by(CustomFieldDefinition.label)
         ).all()
     )
+    emit_realtime_event("custom_fields.updated", {"entity": "definition", "action": "prefill", "id": None})
     return [_to_definition_read(definition) for definition in definitions]
 
 

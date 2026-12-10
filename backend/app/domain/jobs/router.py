@@ -1682,6 +1682,7 @@ def create_eventory_rentals(
     db.commit()
     db.refresh(job)
 
+    emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
     return JobRead.model_validate(job)
 
 
@@ -1753,6 +1754,7 @@ def update_eventory_rentals(
         api_url, headers, pack_list_id, rental_reqs, instance_id
     )
 
+    emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
     return JobRead.model_validate(job)
 
 

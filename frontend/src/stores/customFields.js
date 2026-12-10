@@ -23,8 +23,11 @@ export const CUSTOM_FIELD_VALUE_TYPES = [
 export const useCustomFieldsStore = defineStore('custom-fields', () => {
   const definitions = ref([])
   const loading = ref(false)
+  // Remembered so a realtime refresh reloads the same (filtered) list.
+  const definitionsEntityType = ref(null)
 
   async function fetchDefinitions(entityType = null) {
+    definitionsEntityType.value = entityType
     loading.value = true
     try {
       const params = entityType ? { entity_type: entityType } : undefined
@@ -105,6 +108,7 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
 
   return {
     definitions,
+    definitionsEntityType,
     loading,
     fetchDefinitions,
     createDefinition,

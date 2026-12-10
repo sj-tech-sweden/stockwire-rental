@@ -639,6 +639,7 @@ def create_category(
     db.add(category)
     db.commit()
     db.refresh(category)
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "create", "id": category.id})
     return category
 
 
@@ -664,6 +665,7 @@ def update_category(
 
     db.commit()
     db.refresh(category)
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "update", "id": category_id})
     return category
 
 
@@ -717,6 +719,7 @@ def move_category(
 
     db.commit()
     db.refresh(category)
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "move", "id": category_id})
     return category
 
 
@@ -744,6 +747,7 @@ def delete_category(
 
     db.delete(category)
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "delete", "id": category_id})
     return None
 
 
@@ -782,6 +786,7 @@ def create_category_translation(
         existing.name = payload.name
         db.commit()
         db.refresh(existing)
+        emit_realtime_event("inventory.updated", {"entity": "category", "action": "update", "id": category_id})
         return CategoryTranslationRead.model_validate(existing)
     translation = CategoryTranslation(
         category_id=category_id,
@@ -791,6 +796,7 @@ def create_category_translation(
     db.add(translation)
     db.commit()
     db.refresh(translation)
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "update", "id": category_id})
     return CategoryTranslationRead.model_validate(translation)
 
 
@@ -806,6 +812,7 @@ def delete_category_translation(
         raise HTTPException(status_code=404, detail="Translation not found")
     db.delete(translation)
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "update", "id": category_id})
 
 
 @router.post("/categories/prefill", response_model=list[InventoryCategoryRead])
@@ -830,6 +837,7 @@ def prefill_categories(
             parent_id = existing.id
 
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": "prefill", "id": None})
     return list_categories(db)
 
 
@@ -968,6 +976,7 @@ def migrate_cable_custom_fields_to_specs(
     db.flush()
 
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": None})
     return {
         "migrated_products": migrated,
         "deactivated_definitions": len(defs),
@@ -3686,6 +3695,7 @@ def move_zone(
     db.commit()
     db.refresh(zone)
     _apply_effective_zone_coords(zone)
+    emit_realtime_event("inventory.updated", {"entity": "zone", "action": "move", "id": zone_id})
     return zone
 
 
@@ -5300,6 +5310,7 @@ def upsert_product_suppliers(
         product.supplier_name = None
 
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": product_id})
     return result
 
 

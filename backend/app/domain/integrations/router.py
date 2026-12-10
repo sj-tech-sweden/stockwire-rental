@@ -31,6 +31,7 @@ from app.domain.integrations.sync_engine import (
 )
 from app.domain.integrations.twenty_client import TwentyClient
 from app.domain.jobs.models import Job
+from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(
     prefix="/integrations/twenty",
@@ -96,6 +97,7 @@ def create_config(payload: TwentyConfigCreate, request: Request, db: Session = D
     db.refresh(config)
     env_url = settings.api_base_url or None
     is_env = bool(env_url)
+    emit_realtime_event("settings.updated", {"entity": "twenty", "action": "create", "id": config.id})
     return TwentyConfigRead(
         id=config.id,
         base_url=config.base_url,
@@ -145,6 +147,7 @@ def update_config(payload: TwentyConfigUpdate, request: Request, db: Session = D
     config.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(config)
+    emit_realtime_event("settings.updated", {"entity": "twenty", "action": "update", "id": config.id})
     return TwentyConfigRead(
         id=config.id,
         base_url=config.base_url,
@@ -172,6 +175,7 @@ def delete_config(db: Session = Depends(get_db)):
 
     db.delete(config)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "twenty", "action": "delete", "id": None})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

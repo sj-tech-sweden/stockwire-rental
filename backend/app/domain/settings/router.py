@@ -301,6 +301,7 @@ def update_location_types(
     options = _normalize_options_lower(payload.options)
     setting.value_json = json.dumps(options)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "location_types", "action": "update", "id": None})
     return LocationTypeOptionsRead(options=options)
 
 
@@ -321,6 +322,7 @@ def update_category_prefill_paths(
     paths = _normalize_category_paths(payload.paths)
     setting.value_json = json.dumps(paths)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "category_prefill", "action": "update", "id": None})
     return CategoryPrefillPathsRead(paths=paths)
 
 
@@ -383,6 +385,7 @@ def update_product_defaults(
 
     setting.value_json = json.dumps(data)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "product_defaults", "action": "update", "id": None})
     return ProductDefaultsRead(**data)
 
 
@@ -542,6 +545,7 @@ def update_integrations(
     }
     setting.value_json = json.dumps(data)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "integrations", "action": "update", "id": None})
 
     # Ensure llm is always a dict for the response
     if "llm" not in data or not isinstance(data["llm"], dict):
@@ -582,6 +586,7 @@ def update_auth_sso_settings(
     normalized = normalize_sso_settings_payload(payload.model_dump())
     setting.value_json = json.dumps(normalized)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "auth_sso", "action": "update", "id": None})
     return AuthSSOSettingsRead(**normalized)
 
 
@@ -666,6 +671,7 @@ def update_email_smtp_settings(
     db.commit()
     result = data
     result["env_managed"] = False
+    emit_realtime_event("settings.updated", {"entity": "smtp", "action": "update", "id": None})
     return SmtpSettingsRead(**result)
 
 
@@ -749,6 +755,7 @@ def refresh_fx_rates_endpoint(
     data = refresh_fx_rates(db)
     if data is None:
         raise HTTPException(status_code=502, detail="Unable to fetch FX rates from provider")
+    emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
     return FxRatesRead(**data)
 
 
@@ -768,6 +775,7 @@ def update_fx_rates(
         db.add(setting)
     setting.value_json = json.dumps(data)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
     return FxRatesRead(**data)
 
 
@@ -944,6 +952,7 @@ def update_company_profile(
     )
     db.commit()
 
+    emit_realtime_event("settings.updated", {"entity": "company_profile", "action": "update", "id": None})
     return CompanyProfileRead(
         company_name=normalized_name or None,
         default_language=normalized_default_language,
@@ -2870,6 +2879,7 @@ def save_stagewire_instances(
     persisted["stagewire_instances"] = normalized
     setting.value_json = json.dumps(persisted)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "integrations", "action": "update", "id": None})
     return [_stagewire_out(i) for i in normalized]
 
 
@@ -2973,6 +2983,7 @@ def register_stagewire_instance(
     persisted["stagewire_instances"] = new_list
     setting.value_json = json.dumps(persisted)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "integrations", "action": "update", "id": None})
     return _stagewire_out(normalized)
 
 
