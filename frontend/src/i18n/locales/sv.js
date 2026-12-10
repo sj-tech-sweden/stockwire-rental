@@ -3207,6 +3207,7 @@ export default {
     defectReportCreated: 'Defektrapport skapad',
     defectReportFailed: 'Kunde inte skapa defektrapport',
     defectPhotoUploadFailed: 'Defektrapport skapad men uppladdning av foto misslyckades',
+    defectReportQueuedOffline: 'Defektrapporten sparades offline. Den synkas, med eventuella foton, när du är ansluten igen.',
     sortBy: 'Sortera efter',
     sortWarehouseOrder: 'Lagerordning',
     sortCategory: 'Kategori',
@@ -4428,6 +4429,7 @@ export default {
             heading: 'Registrera en defekt',
             body: [
               'Registrera en defekt på en enhet med en beskrivning, en allvarlighetsgrad och ett förfallodatum. Defekter hjälper dig avgöra vad som kan hyras ut och vad som behöver service.',
+          'Du kan rapportera defekter, bifoga foton, kommentera och ändra status även offline. Allt sparas på enheten och synkas, inklusive foton, när du är ansluten igen.',
             ],
           },
           {

@@ -82,7 +82,6 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { api } from '../boot/axios'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
@@ -162,42 +161,24 @@ async function submitDefectReport() {
 
   defectSaving.value = true
   try {
-    const { data: report } = await api.post('/api/v1/inventory/defect-reports', {
+    const files = defectFiles.value
+      ? (Array.isArray(defectFiles.value) ? defectFiles.value : [defectFiles.value])
+      : []
+    // Offline, the report and its photos are queued and synced later (#954).
+    const { report, uploadFailed, queued } = await inventoryStore.createDefectReport({
       device_id: deviceId,
       title,
       description: String(defectDescription.value || '').trim() || null,
       severity: defectSeverity.value || 'medium',
-    })
+    }, { photos: files })
 
-    const files = defectFiles.value
-      ? (Array.isArray(defectFiles.value) ? defectFiles.value : [defectFiles.value])
-      : []
-
-    let uploadFailed = false
-    for (const file of files) {
-      try {
-        const formData = new FormData()
-        formData.append('file', file)
-        formData.append('entity_type', 'defect_report')
-        formData.append('entity_id', String(report.id))
-        formData.append('category', 'photo')
-        await api.post('/api/v1/storage/files', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-      } catch (uploadError) {
-        console.error('Photo upload failed:', uploadError)
-        uploadFailed = true
-      }
-    }
-
-    
     Notify.create({
-    type: uploadFailed ? 'warning' : 'positive',
-    message: uploadFailed
+      type: uploadFailed ? 'warning' : (queued ? 'info' : 'positive'),
+      message: uploadFailed
         ? t('scan.defectPhotoUploadFailed')
-        : t('scan.defectReportCreated')
+        : t(queued ? 'scan.defectReportQueuedOffline' : 'scan.defectReportCreated'),
     })
-    emit('success', { report, uploadFailed })
+    emit('success', { report, uploadFailed, queued })
     defectDialogOpen.value = false
 
   } catch (error) {

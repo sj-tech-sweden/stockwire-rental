@@ -5,6 +5,7 @@ import { api } from '../boot/axios'
 import {
   cacheSnapshot,
   isOnline,
+  listQueuedMutations,
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
@@ -44,6 +45,7 @@ export const useInventoryStore = defineStore('inventory', () => {
       maintenances: maintenances.value,
       schedules: schedules.value,
       locationTypes: locationTypes.value,
+      defectReports: defectReports.value,
     })
   }
 
@@ -60,6 +62,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     categoryTree.value = Array.isArray(cached.categoryTree) ? cached.categoryTree : []
     maintenances.value = Array.isArray(cached.maintenances) ? cached.maintenances : []
     schedules.value = Array.isArray(cached.schedules) ? cached.schedules : []
+    defectReports.value = Array.isArray(cached.defectReports) ? cached.defectReports : defectReports.value
     locationTypes.value = Array.isArray(cached.locationTypes) && cached.locationTypes.length
       ? cached.locationTypes
       : locationTypes.value
@@ -606,22 +609,102 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function fetchDefectReports() {
-    const response = await api.get('/api/v1/inventory/defect-reports')
-    defectReports.value = response?.data || []
-    await persistFetchAllSnapshot()
-    return defectReports.value
+  // Defect reports are reported on the floor, often without signal, so every
+  // defect write works offline: it is queued and applied optimistically (#954).
+  async function fetchDefectReports(params = undefined) {
+    try {
+      const response = await api.get('/api/v1/inventory/defect-reports', params ? { params } : undefined)
+      const rows = response?.data || []
+      if (params) return withQueuedDefects(rows, params)
+      defectReports.value = await withQueuedDefects(rows)
+      await persistFetchAllSnapshot()
+      return defectReports.value
+    } catch (error) {
+      if (isOnline()) throw error
+      if (!defectReports.value.length) await restoreFetchAllSnapshot()
+      const rows = params?.device_id != null
+        ? defectReports.value.filter(item => item.device_id === params.device_id)
+        : defectReports.value
+      return rows
+    }
   }
 
-  async function createDefectReport(payload) {
+  // Keep reports that were created offline (negative id) visible until their
+  // queued create has synced; after that the live row replaces them.
+  async function withQueuedDefects(rows, params) {
+    const queuedTempIds = new Set((await listQueuedMutations())
+      .map(row => Number(row?.meta?.tempDefectId))
+      .filter(id => Number.isFinite(id) && id < 0))
+    const pending = defectReports.value
+      .filter(item => item.id < 0 && queuedTempIds.has(item.id))
+      .filter(item => params?.device_id == null || item.device_id === params.device_id)
+    return [...rows, ...pending]
+  }
+
+  async function createDefectReport(payload, { photos = [] } = {}) {
+    if (!isOnline()) {
+      const tempId = -Date.now()
+      const optimistic = {
+        id: tempId,
+        status: 'open',
+        created_at: new Date().toISOString(),
+        ...payload,
+        _offline_queued: true,
+        _queued_photos: photos.length,
+      }
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/defect-reports', data: payload, meta: { tempDefectId: tempId } })
+      for (const photo of photos) {
+        await queueDefectPhoto(tempId, photo)
+      }
+      defectReports.value = [...defectReports.value, optimistic]
+      await persistFetchAllSnapshot()
+      return { report: optimistic, uploadFailed: false, queued: true }
+    }
     const { data } = await api.post('/api/v1/inventory/defect-reports', payload)
     defectReports.value = [...defectReports.value, data]
     await persistFetchAllSnapshot()
-    return data
+    let uploadFailed = false
+    for (const photo of photos) {
+      try {
+        await uploadDefectPhoto(data.id, photo)
+      } catch (error) {
+        console.error('Photo upload failed:', error)
+        uploadFailed = true
+      }
+    }
+    return { report: data, uploadFailed, queued: false }
+  }
+
+  function defectPhotoFields(defectId, photo) {
+    return { file: photo, entity_type: 'defect_report', entity_id: String(defectId), category: 'photo' }
+  }
+
+  async function uploadDefectPhoto(defectId, photo) {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(defectPhotoFields(defectId, photo))) form.append(key, value)
+    return api.post('/api/v1/storage/files', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  }
+
+  // Photos are stored in IndexedDB with the queued row and uploaded once the
+  // report exists on the server (see the defect temp-id handling in orbitSync).
+  async function queueDefectPhoto(defectId, photo) {
+    await queueMutation({
+      method: 'post',
+      url: '/api/v1/storage/files',
+      data: defectPhotoFields(defectId, photo),
+      multipart: true,
+      fileName: photo?.name,
+    })
   }
 
   async function updateDefectReport(id, payload, opts = {}) {
     const config = withAutoSaveMeta(opts)
+    if (!isOnline()) {
+      defectReports.value = defectReports.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
+      await queueMutation({ method: 'put', url: `/api/v1/inventory/defect-reports/${id}`, data: payload, headers: config.headers })
+      await persistFetchAllSnapshot()
+      return defectReports.value.find(item => item.id === id) || { id, ...payload, _offline_queued: true }
+    }
     const { data } = await api.put(`/api/v1/inventory/defect-reports/${id}`, payload, config)
     defectReports.value = defectReports.value.map(item => (item.id === id ? data : item))
     await persistFetchAllSnapshot()
@@ -629,7 +712,11 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function deleteDefectReport(id) {
-    await api.delete(`/api/v1/inventory/defect-reports/${id}`)
+    if (!isOnline()) {
+      await queueMutation({ method: 'delete', url: `/api/v1/inventory/defect-reports/${id}` })
+    } else {
+      await api.delete(`/api/v1/inventory/defect-reports/${id}`)
+    }
     defectReports.value = defectReports.value.filter(item => item.id !== id)
     await persistFetchAllSnapshot()
   }
@@ -638,26 +725,43 @@ export const useInventoryStore = defineStore('inventory', () => {
     const results = []
     for (const id of ids) {
       try {
-        await api.delete(`/api/v1/inventory/defect-reports/${id}`)
+        await deleteDefectReport(id)
         results.push({ id, success: true })
       } catch (e) {
         results.push({ id, success: false, error: e })
       }
     }
-    defectReports.value = defectReports.value.filter(item => !ids.includes(item.id))
-    await persistFetchAllSnapshot()
     return { deleted: results.filter(r => r.success).length, skipped: results.filter(r => !r.success).length }
   }
 
   async function fetchDefectComments(defectId) {
-    const { data } = await api.get(`/api/v1/inventory/defect-reports/${defectId}/comments`)
-    return data || []
+    const key = `inventory.defectComments.${defectId}`
+    if (defectId < 0) return (await readSnapshot(key)) || []
+    try {
+      const { data } = await api.get(`/api/v1/inventory/defect-reports/${defectId}/comments`)
+      const queued = ((await readSnapshot(key)) || []).filter(item => item._offline_queued)
+      const rows = [...(data || []), ...(isOnline() ? [] : queued)]
+      await cacheSnapshot(key, rows)
+      return rows
+    } catch (error) {
+      if (isOnline()) throw error
+      return (await readSnapshot(key)) || []
+    }
   }
 
   async function createDefectComment(defectId, comment) {
+    const key = `inventory.defectComments.${defectId}`
+    if (!isOnline()) {
+      const optimistic = { id: -Date.now(), defect_report_id: defectId, comment, created_at: new Date().toISOString(), _offline_queued: true }
+      await queueMutation({ method: 'post', url: `/api/v1/inventory/defect-reports/${defectId}/comments`, data: { comment } })
+      await cacheSnapshot(key, [...((await readSnapshot(key)) || []), optimistic])
+      return optimistic
+    }
     const { data } = await api.post(`/api/v1/inventory/defect-reports/${defectId}/comments`, { comment })
+    await cacheSnapshot(key, [...((await readSnapshot(key)) || []).filter(item => !item._offline_queued), data])
     return data
   }
+
 
   async function processScan(payload) {
     if (!isOnline()) {

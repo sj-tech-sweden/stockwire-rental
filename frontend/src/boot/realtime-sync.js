@@ -162,6 +162,8 @@ export default ({ store }) => {
     await Promise.allSettled([
       inventoryStore.fetchAll(),
       inventoryStore.fetchAuditLogs(80),
+      // Defect reports and comments emit inventory.updated too (#954).
+      inventoryStore.fetchDefectReports(),
     ])
   })
 
