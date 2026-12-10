@@ -122,6 +122,11 @@ router.beforeEach(async (to, from) => {
     return '/jobs'
   }
 
+  // Receiving goods changes stock and is editor-only (#953).
+  if (to.path.startsWith('/receive') && !authStore.canEdit) {
+    return '/purchase-orders'
+  }
+
   return true
 })
 

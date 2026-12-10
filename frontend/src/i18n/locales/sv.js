@@ -5233,6 +5233,7 @@ export default {
             body: [
               'Skapa användarkonton och tilldela en roll: Admin, Manager eller Viewer. Rollen styr vad varje person kan se och ändra.',
               'Admins hanterar systemet; Managers sköter den dagliga driften; Viewers kan bläddra men inte redigera.',
+        'Viewers kan fortfarande använda Lager-LED för att hitta utrustning, men kan inte Ta emot gods eller ändra Inköpsordrar.',
             ],
           },
           {

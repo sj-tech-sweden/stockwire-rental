@@ -5244,6 +5244,7 @@ export default {
             body: [
               'Create user accounts and assign a role: Admin, Manager, or Viewer. The role controls what each person can see and change.',
               'Admins manage the system; Managers run day-to-day operations; Viewers can browse but not edit.',
+        'Viewers can still use Warehouse LEDs to locate gear, but cannot Receive goods or change Purchase orders.',
             ],
           },
           {

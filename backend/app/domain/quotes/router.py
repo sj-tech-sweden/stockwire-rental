@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -36,7 +36,7 @@ def get_quotes_settings_endpoint(db: Session = Depends(get_db)) -> dict:
     return get_quotes_settings(db)
 
 
-@router.put("/settings")
+@router.put("/settings", dependencies=[Depends(require_admin)])
 def update_quotes_settings_endpoint(
     payload: dict,
     db: Session = Depends(get_db),
@@ -68,7 +68,7 @@ def update_quotes_settings_endpoint(
     return data
 
 
-@router.post("/jobs/{job_id}/generate")
+@router.post("/jobs/{job_id}/generate", dependencies=[Depends(require_editor)])
 def generate_quote(job_id: int, db: Session = Depends(get_db)) -> Response:
     """Generate the quote PDF for a job and mark the job as a quotation."""
     job = db.get(Job, job_id)
@@ -114,7 +114,7 @@ def generate_quote(job_id: int, db: Session = Depends(get_db)) -> Response:
     )
 
 
-@router.post("/jobs/{job_id}/sync-twenty")
+@router.post("/jobs/{job_id}/sync-twenty", dependencies=[Depends(require_editor)])
 async def sync_quote_to_twenty_endpoint(job_id: int, request: Request, db: Session = Depends(get_db)) -> dict:
     """Manually push the job's quote PDF + note to its synced Twenty opportunity."""
     from app.domain.integrations.models import TwentyConfig

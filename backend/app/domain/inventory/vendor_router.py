@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_editor
 
 # Register the web scraper importer plugins so they appear in
 # /vendor-catalog/plugins. Importing the plugin classes triggers their
@@ -184,7 +184,7 @@ def vendor_product_facets(
     }
 
 
-@router.post("", response_model=VendorProductRead, status_code=201)
+@router.post("", response_model=VendorProductRead, status_code=201, dependencies=[Depends(require_editor)])
 def create_vendor_product(
     payload: VendorProductCreate, db: Session = Depends(get_db)
 ) -> VendorProduct:
@@ -203,7 +203,7 @@ def get_vendor_product(product_id: int, db: Session = Depends(get_db)) -> Vendor
     return vp
 
 
-@router.put("/{product_id}", response_model=VendorProductRead)
+@router.put("/{product_id}", response_model=VendorProductRead, dependencies=[Depends(require_editor)])
 def update_vendor_product(
     product_id: int, payload: VendorProductUpdate, db: Session = Depends(get_db)
 ) -> VendorProduct:
@@ -217,7 +217,7 @@ def update_vendor_product(
     return vp
 
 
-@router.delete("/{product_id}", status_code=204)
+@router.delete("/{product_id}", status_code=204, dependencies=[Depends(require_editor)])
 def delete_vendor_product(product_id: int, db: Session = Depends(get_db)) -> None:
     vp = db.get(VendorProduct, product_id)
     if vp is None:
@@ -226,7 +226,7 @@ def delete_vendor_product(product_id: int, db: Session = Depends(get_db)) -> Non
     db.commit()
 
 
-@router.post("/bulk-delete", status_code=200)
+@router.post("/bulk-delete", status_code=200, dependencies=[Depends(require_editor)])
 def bulk_delete_vendor_products(
     req: BulkDeleteVendorProductsRequest,
     db: Session = Depends(get_db),
@@ -280,7 +280,7 @@ def list_importer_plugins() -> list[dict]:
     ]
 
 
-@plugin_router.post("/preview")
+@plugin_router.post("/preview", dependencies=[Depends(require_editor)])
 def preview_import(payload: ImportPreviewRequest, db: Session = Depends(get_db)) -> dict:
     try:
         plugin = get_plugin(payload.plugin_id, payload.field_map, payload.config)
@@ -297,7 +297,7 @@ class DiscoverCategoriesRequest(BaseModel):
     config: dict = {}
 
 
-@plugin_router.post("/discover")
+@plugin_router.post("/discover", dependencies=[Depends(require_editor)])
 def discover_categories(payload: DiscoverCategoriesRequest) -> dict:
     cls = IMPORTER_PLUGINS.get(payload.plugin_id)
     if cls is None:
@@ -310,7 +310,7 @@ def discover_categories(payload: DiscoverCategoriesRequest) -> dict:
     return {"categories": categories}
 
 
-@plugin_router.post("/apply")
+@plugin_router.post("/apply", dependencies=[Depends(require_editor)])
 def apply_import(payload: ImportApplyRequest, db: Session = Depends(get_db)) -> dict:
     records: list[VendorEquipmentRecord] = []
     valid_fields = VendorEquipmentRecord.__dataclass_fields__.keys()
@@ -409,7 +409,7 @@ def list_vendor_sources(db: Session = Depends(get_db)) -> list[dict]:
     return sources
 
 
-@sources_router.post("/sources", response_model=VendorSourceRead, status_code=201)
+@sources_router.post("/sources", response_model=VendorSourceRead, status_code=201, dependencies=[Depends(require_editor)])
 def create_vendor_source(payload: VendorSourceCreate, db: Session = Depends(get_db)) -> dict:
     sources = _read_sources(db)
     source = payload.model_dump()
@@ -420,7 +420,7 @@ def create_vendor_source(payload: VendorSourceCreate, db: Session = Depends(get_
     return source
 
 
-@sources_router.put("/sources/{source_id}", response_model=VendorSourceRead)
+@sources_router.put("/sources/{source_id}", response_model=VendorSourceRead, dependencies=[Depends(require_editor)])
 def update_vendor_source(
     source_id: str, payload: VendorSourceUpdate, db: Session = Depends(get_db)
 ) -> dict:
@@ -434,7 +434,7 @@ def update_vendor_source(
     return source
 
 
-@sources_router.delete("/sources/{source_id}", status_code=204)
+@sources_router.delete("/sources/{source_id}", status_code=204, dependencies=[Depends(require_editor)])
 def delete_vendor_source(
     source_id: str,
     delete_products: bool = Query(False),
@@ -457,7 +457,7 @@ def delete_vendor_source(
         db.commit()
 
 
-@sources_router.post("/sources/{source_id}/preview")
+@sources_router.post("/sources/{source_id}/preview", dependencies=[Depends(require_editor)])
 def preview_vendor_source(source_id: str, db: Session = Depends(get_db)) -> dict:
     source = _find_source(_read_sources(db), source_id)
     if source is None:
@@ -473,7 +473,7 @@ def preview_vendor_source(source_id: str, db: Session = Depends(get_db)) -> dict
     return {"count": len(records), "records": [r.to_dict() for r in records]}
 
 
-@sources_router.post("/sources/{source_id}/run")
+@sources_router.post("/sources/{source_id}/run", dependencies=[Depends(require_editor)])
 def run_vendor_source(
     source_id: str,
     background_tasks: BackgroundTasks,

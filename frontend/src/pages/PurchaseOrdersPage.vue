@@ -9,6 +9,7 @@
         </template>
       </div>
       <q-btn
+        v-if="authStore.canEdit"
         color="primary"
         icon="add"
         :label="t('purchasing.createCombined')"
@@ -16,6 +17,7 @@
         @click="openCombined"
       />
       <q-btn
+        v-if="authStore.canEdit"
         color="primary"
         icon="post_add"
         :label="t('purchasing.newPo')"
@@ -43,9 +45,9 @@
       <template #body-cell-actions="props">
         <q-td :props="props">
           <q-btn flat dense icon="visibility" :label="t('purchasing.open')" @click="openDetail(props.row)" />
-          <q-btn flat dense icon="local_shipping" color="primary" :label="t('purchasing.receive')" @click="goReceive(props.row.id)" />
+          <q-btn v-if="authStore.canEdit" flat dense icon="local_shipping" color="primary" :label="t('purchasing.receive')" @click="goReceive(props.row.id)" />
           <q-btn flat dense icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(props.row)" />
-          <q-btn flat dense icon="delete" color="negative" :label="t('purchasing.delete')" data-tour="po-delete" @click="confirmDelete(props.row)" />
+          <q-btn v-if="authStore.canEdit" flat dense icon="delete" color="negative" :label="t('purchasing.delete')" data-tour="po-delete" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
     </q-table>
@@ -125,6 +127,7 @@
                   v-model="statusDraft"
                   v-on="poAutoForm.discrete('status')"
                   :options="statusOptions"
+                  :readonly="!authStore.canEdit"
                   emit-value
                   map-options
                   dense
@@ -132,6 +135,7 @@
                   class="col"
                 />
                 <q-btn
+                  v-if="authStore.canEdit"
                   flat
                   dense
                   icon="save"
@@ -180,6 +184,7 @@
             <template #body-cell-actions="props">
               <q-td :props="props" class="text-right">
                 <q-btn
+                  v-if="authStore.canEdit"
                   flat
                   dense
                   icon="edit"
@@ -193,9 +198,10 @@
         </q-card-section>
 
         <q-card-actions align="right">
-          <q-btn flat icon="delete" color="negative" :label="t('purchasing.delete')" @click="confirmDelete(selectedPo)" />
+          <q-btn v-if="authStore.canEdit" flat icon="delete" color="negative" :label="t('purchasing.delete')" @click="confirmDelete(selectedPo)" />
           <q-btn flat icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(selectedPo)" />
           <q-btn
+            v-if="authStore.canEdit"
             flat
             color="secondary"
             icon="playlist_add"
@@ -203,7 +209,7 @@
             data-tour="po-add-line"
             @click="addLineToPo"
           />
-          <q-btn color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
+          <q-btn v-if="authStore.canEdit" color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -230,6 +236,7 @@ import { useRouter } from 'vue-router'
 import { api } from '../boot/axios'
 import { date as qdate } from 'quasar'
 import { usePurchasingStore } from '../stores/purchasing'
+import { useAuthStore } from '../stores/auth'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
 import EditPOLineDialog from '../components/EditPOLineDialog.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
@@ -242,6 +249,8 @@ const { t, locale } = useI18n()
 const $q = useQuasar()
 const router = useRouter()
 const purchasingStore = usePurchasingStore()
+// Viewers can browse purchase orders; creating, editing and receiving is editor-only (#953).
+const authStore = useAuthStore()
 
 function goReceive(poId) {
   router.push({ path: '/receive', query: { po: String(poId) } })

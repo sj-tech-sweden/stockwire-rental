@@ -20,7 +20,7 @@ def _parse_dt(value: str) -> datetime | None:
             return None
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -64,6 +64,7 @@ router = APIRouter(prefix="/purchasing", tags=["purchasing"])
 @router.post(
     "/jobs/{job_id}/best-purchase",
     response_model=BestPurchaseResponse,
+    dependencies=[Depends(require_editor)],
 )
 def best_purchase(
     job_id: int,
@@ -124,6 +125,7 @@ def get_purchase_draft(
 @router.delete(
     "/drafts/{draft_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor)],
 )
 def delete_purchase_draft(
     draft_id: int,
@@ -146,6 +148,7 @@ def delete_purchase_draft(
 @router.post(
     "/purchase-orders/from-draft/{draft_id}",
     response_model=list[PurchaseOrderRead],
+    dependencies=[Depends(require_editor)],
 )
 def create_pos_from_draft(
     draft_id: int,
@@ -165,6 +168,7 @@ def create_pos_from_draft(
 @router.post(
     "/purchase-orders/combined",
     response_model=list[PurchaseOrderRead],
+    dependencies=[Depends(require_editor)],
 )
 def create_combined_pos(
     req: CombinedPORequest,
@@ -218,6 +222,7 @@ def preview_purchase_orders(
 @router.post(
     "/purchase-orders/build",
     response_model=list[PurchaseOrderRead],
+    dependencies=[Depends(require_editor)],
 )
 def build_purchase_orders(
     req: BuildPORequest,
@@ -243,6 +248,7 @@ def build_purchase_orders(
 @router.post(
     "/purchase-orders/from-job/{job_id}",
     response_model=list[PurchaseOrderRead],
+    dependencies=[Depends(require_editor)],
 )
 def create_pos_from_job(
     job_id: int,
@@ -263,6 +269,7 @@ def create_pos_from_job(
 @router.post(
     "/purchase-orders/{po_id}/add-lines",
     response_model=PurchaseOrderRead,
+    dependencies=[Depends(require_editor)],
 )
 def add_lines_to_po(
     po_id: int,
@@ -306,6 +313,7 @@ def get_purchase_order(
 @router.patch(
     "/purchase-orders/{po_id}",
     response_model=PurchaseOrderRead,
+    dependencies=[Depends(require_editor)],
 )
 def update_purchase_order(
     po_id: int,
@@ -345,6 +353,7 @@ def update_purchase_order(
 @router.post(
     "/purchase-orders/{po_id}/receive",
     response_model=PurchaseOrderRead,
+    dependencies=[Depends(require_editor)],
 )
 def receive_purchase_order(
     po_id: int,
@@ -411,6 +420,7 @@ def receiving_lookup(
 @router.delete(
     "/purchase-orders/{po_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor)],
 )
 def delete_purchase_order(
     po_id: int,
@@ -437,6 +447,7 @@ def delete_purchase_order(
 @router.put(
     "/purchase-orders/{po_id}/lines/{line_id}",
     response_model=PurchaseOrderLineRead,
+    dependencies=[Depends(require_editor)],
 )
 def update_purchase_order_line(
     po_id: int,
@@ -474,6 +485,7 @@ def update_purchase_order_line(
 @router.delete(
     "/purchase-orders/{po_id}/lines/{line_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor)],
 )
 def delete_purchase_order_line(
     po_id: int,

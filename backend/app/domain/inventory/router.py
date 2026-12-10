@@ -3576,7 +3576,7 @@ def list_zones_tree(db: Session = Depends(get_db)) -> list[ZoneTreeRead]:
     return _build_zone_tree(zones)
 
 
-@router.post("/zones", response_model=ZoneRead)
+@router.post("/zones", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def create_zone(payload: ZoneCreate, db: Session = Depends(get_db)) -> Zone:
     if payload.parent_id is not None:
         parent = db.get(Zone, payload.parent_id)
@@ -3616,7 +3616,7 @@ def bulk_update_zones(
     return rows
 
 
-@router.put("/zones/{zone_id}", response_model=ZoneRead)
+@router.put("/zones/{zone_id}", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)) -> Zone:
     zone = db.get(Zone, zone_id)
     if zone is None:
@@ -3636,7 +3636,7 @@ def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)
     return zone
 
 
-@router.post("/zones/{zone_id}/move", response_model=ZoneRead)
+@router.post("/zones/{zone_id}/move", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def move_zone(
     zone_id: int,
     payload: ZoneMove,
@@ -3883,17 +3883,17 @@ def list_locations_tree(db: Session = Depends(get_db)) -> list[ZoneTreeRead]:
     return list_zones_tree(db)
 
 
-@router.post("/locations", response_model=ZoneRead)
+@router.post("/locations", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def create_location(payload: ZoneCreate, db: Session = Depends(get_db)) -> Zone:
     return create_zone(payload=payload, db=db)
 
 
-@router.put("/locations/{location_id}", response_model=ZoneRead)
+@router.put("/locations/{location_id}", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def update_location(location_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)) -> Zone:
     return update_zone(zone_id=location_id, payload=payload, db=db)
 
 
-@router.post("/locations/{location_id}/move", response_model=ZoneRead)
+@router.post("/locations/{location_id}/move", response_model=ZoneRead, dependencies=[Depends(require_editor)])
 def move_location(location_id: int, payload: ZoneMove, db: Session = Depends(get_db)) -> Zone:
     return move_zone(zone_id=location_id, payload=payload, db=db)
 

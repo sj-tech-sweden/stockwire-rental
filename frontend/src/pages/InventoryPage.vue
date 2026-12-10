@@ -694,8 +694,8 @@
 
       <q-tab-panel name="categories" class="q-pa-none">
         <div class="row items-center q-mb-sm">
-          <q-btn color="primary" icon="add" :label="t('inventory.newCategory')" unelevated @click="openCreateCategory" />
-          <q-btn class="q-ml-sm" color="secondary" icon="playlist_add" :label="t('settings.inventory.resetCategoryDefaults')" @click="prefillCategories" />
+          <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('inventory.newCategory')" unelevated @click="openCreateCategory" />
+          <q-btn v-if="authStore.canEdit" class="q-ml-sm" color="secondary" icon="playlist_add" :label="t('settings.inventory.resetCategoryDefaults')" @click="prefillCategories" />
         </div>
 
         <q-card class="ec-card q-pa-md">
@@ -707,7 +707,7 @@
             <template #default-header="prop">
               <div
                 class="row items-center no-wrap full-width"
-                draggable="true"
+                :draggable="authStore.canEdit ? 'true' : 'false'"
                 @dragstart="onCategoryDragStart(prop.node)"
                 @dragend="onCategoryDragEnd"
                 @dragover.prevent
@@ -721,8 +721,10 @@
                   :color="prop.node.is_active ? 'positive' : 'grey'"
                   :label="prop.node.is_active ? t('settings.auth.active') : t('settings.auth.inactive')"
                 />
+                <template v-if="authStore.canEdit">
                 <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click.stop="openEditCategory(prop.node)" />
                 <q-btn flat dense round icon="delete" color="negative" @click.stop="confirmDeleteCategory(prop.node)" />
+                </template>
               </div>
             </template>
           </q-tree>
@@ -731,17 +733,17 @@
 
       <q-tab-panel name="locations" class="q-pa-none">
         <div class="row items-center q-mb-sm">
-          <q-btn color="primary" icon="add" :label="t('inventory.newLocation')" unelevated @click="openCreateLocation" />
+          <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('inventory.newLocation')" unelevated @click="openCreateLocation" />
         </div>
         <div v-if="selectedLocationIds.length" class="row items-center q-gutter-sm q-mb-sm">
           <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedLocationIds.length })" />
-          <q-btn color="secondary" icon="edit" :label="t('inventory.bulkEditZones')" unelevated @click="openBulkEditFromTree" />
+          <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEditZones')" unelevated @click="openBulkEditFromTree" />
           <q-btn
-            v-if="selectedLocationIds.length >= 1 && selectedLocationZones.every(z => z.zone_type === 'rack' || z.zone_type === 'shelf')"
+            v-if="authStore.canEdit && selectedLocationIds.length >= 1 && selectedLocationZones.every(z => z.zone_type === 'rack' || z.zone_type === 'shelf')"
             color="secondary" icon="auto_awesome" :label="t('inventory.generateShelves')" unelevated @click="openGenerateShelvesFromTree"
           />
           <q-btn :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('location', selectedLocationIds)" />
-          <q-btn color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="bulkDeleteDialogOpen = true" />
+          <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="bulkDeleteDialogOpen = true" />
           <q-btn flat :label="t('scan.clear')" @click="selectedLocationIds = []" />
         </div>
         <q-card class="ec-card q-pa-md">
@@ -762,7 +764,7 @@
             <template #default-header="prop">
               <div
                 class="row items-center no-wrap full-width"
-                draggable="true"
+                :draggable="authStore.canEdit ? 'true' : 'false'"
                 @dragstart="onLocationDragStart(prop.node)"
                 @dragend="onLocationDragEnd"
                 @dragover.prevent
@@ -780,13 +782,13 @@
                   :color="prop.node.is_active ? 'positive' : 'grey'"
                   :label="prop.node.is_active ? t('app.general.active') : t('app.general.inactive')"
                 />
-                <q-btn flat dense round icon="playlist_add" class="q-mr-xs inventory-action-contrast" @click.stop="openBulkCreateSubzones(prop.node)">
+                <q-btn v-if="authStore.canEdit" flat dense round icon="playlist_add" class="q-mr-xs inventory-action-contrast" @click.stop="openBulkCreateSubzones(prop.node)">
                   <q-tooltip>{{ tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones') }}</q-tooltip>
                 </q-btn>
                 <q-btn flat dense round icon="select_all" class="q-mr-xs inventory-action-contrast" @click.stop="selectNodeAndChildren(prop.node)">
                   <q-tooltip>{{ tr('inventory.selectNodeAndChildren', 'Select node and children') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round icon="edit" color="primary" @click.stop="openEditLocation(prop.node)" />
+                <q-btn v-if="authStore.canEdit" flat dense round icon="edit" color="primary" @click.stop="openEditLocation(prop.node)" />
               </div>
             </template>
           </q-tree>
@@ -1086,6 +1088,7 @@ import { useCustomFieldsStore } from '../stores/customFields'
 import { useJobsStore } from '../stores/jobs'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useCrewStore } from '../stores/crew'
+import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { useCompactGrid } from '../composables/useCompactGrid'
@@ -1149,6 +1152,8 @@ const customFieldsStore = useCustomFieldsStore()
 const jobsStore = useJobsStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 const crewStore = useCrewStore()
+// Viewers can browse; editing categories and locations is editor-only (#953).
+const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const compactGrid = useCompactGrid(1024)
 

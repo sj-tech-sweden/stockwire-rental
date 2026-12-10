@@ -15,7 +15,9 @@
         <q-btn flat dense round size="sm" icon="history" color="primary" @click="historyOpen = true">
           <q-tooltip>{{ t('autosave.history') }}</q-tooltip>
         </q-btn>
+        <!-- Generating a quote moves the job to "quotation", so it is editor-only (#953). -->
         <q-btn
+          v-if="authStore.canEdit"
           color="primary"
           unelevated
           icon="description"
