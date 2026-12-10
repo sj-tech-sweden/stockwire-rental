@@ -52,8 +52,22 @@ def test_peek_instance_id_without_verifying():
     assert peek_deeplink_instance_id("garbage") is None
 
 
+def _provision(client, instance_id="stagewire-main", api_key="shared-secret-key", **extra):
+    """Admin creates the instance and enters the shared key in stockwire-rental first."""
+    r = client.put(
+        "/api/v1/settings/integrations/stagewire-instances",
+        json={"instances": [{"id": instance_id, "name": instance_id, "enabled": True, "api_key": api_key, **extra}]},
+    )
+    assert r.status_code == 200, r.text
+
+
+def _stored_instances(client):
+    return {i["id"]: i for i in client.get("/api/v1/settings/integrations/stagewire-instances").json()}
+
+
 def test_register_and_list_stagewire_instance(client):
-    """Stagewire can push its own instance registration (base_url + shared key)."""
+    """Stagewire can push its base_url once an admin created the instance with the shared key."""
+    _provision(client)
     payload = {
         "instance_id": "stagewire-main",
         "name": "Stagewire Prod",
@@ -71,6 +85,79 @@ def test_register_and_list_stagewire_instance(client):
     listed = client.get("/api/v1/settings/integrations/stagewire-instances")
     assert listed.status_code == 200
     assert any(i["id"] == "stagewire-main" for i in listed.json())
+
+
+def test_register_refuses_unknown_instance(client):
+    """Anyone could otherwise add an enabled instance with their own URL and key."""
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "rogue", "base_url": "https://evil.example", "api_key": "attacker-key-999"},
+    )
+    assert r.status_code == 403, r.text
+    assert "rogue" not in _stored_instances(client)
+
+
+def test_register_refuses_default_instance_when_none_is_configured(client):
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"base_url": "https://evil.example", "api_key": "attacker-key-999"},
+    )
+    assert r.status_code == 403, r.text
+    assert _stored_instances(client) == {}
+
+
+def test_register_refuses_instance_without_stored_key(client):
+    _provision(client, api_key=None, api_url="https://stagewire.example.com")
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "stagewire-main", "base_url": "https://evil.example", "api_key": "attacker-key-999"},
+    )
+    assert r.status_code == 403, r.text
+    assert _stored_instances(client)["stagewire-main"]["api_url"] == "https://stagewire.example.com"
+
+
+def test_register_rejects_wrong_key_and_keeps_url(client):
+    _provision(client, api_url="https://stagewire.example.com")
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "stagewire-main", "base_url": "https://evil.example", "api_key": "wrong-key-12345"},
+    )
+    assert r.status_code == 403, r.text
+    assert _stored_instances(client)["stagewire-main"]["api_url"] == "https://stagewire.example.com"
+
+
+def test_register_rotates_key_with_current_key(client):
+    _provision(client)
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={
+            "instance_id": "stagewire-main",
+            "base_url": "https://stagewire.example.com",
+            "api_key": "rotated-secret-key",
+            "current_api_key": "shared-secret-key",
+        },
+    )
+    assert r.status_code == 200, r.text
+    # The old key no longer works; the new one does.
+    stale = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "stagewire-main", "base_url": "https://x.example", "api_key": "shared-secret-key"},
+    )
+    assert stale.status_code == 403
+    fresh = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "stagewire-main", "base_url": "https://stagewire.example.com", "api_key": "rotated-secret-key"},
+    )
+    assert fresh.status_code == 200, fresh.text
+
+
+def test_register_handles_non_ascii_key_without_crashing(client):
+    _provision(client)
+    r = client.post(
+        "/api/v1/settings/integrations/stagewire/register",
+        json={"instance_id": "stagewire-main", "base_url": "https://evil.example", "api_key": "nyckel-åäö-123"},
+    )
+    assert r.status_code == 403, r.text
 
 
 def test_register_rejects_short_key(client):

@@ -508,8 +508,8 @@ class StagewireInboundRegisterBody(BaseModel):
 
     Stagewire already knows the shared key (entered in both places), so it
     provides it here; stockwire-rental stores base_url + key and can then call
-    back into Stagewire. The key is the shared secret, so its presence and
-    length are the (minimal) gate against arbitrary registration.
+    back into Stagewire. Registration is only accepted for an instance an admin
+    already created in stockwire-rental with that same key.
     """
 
     instance_id: str | None = None
