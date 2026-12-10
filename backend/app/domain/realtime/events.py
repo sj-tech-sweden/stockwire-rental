@@ -23,15 +23,29 @@ def emit_realtime_event(
         # Room-scoped events reach only sockets subscribed to one of these rooms.
         event["rooms"] = list(rooms)
 
+    # Never wait for delivery. Endpoints call this while their database session
+    # may still hold a connection; waiting on slow sockets here used to hold
+    # those connections until the pool ran out.
     try:
-        anyio.from_thread.run(realtime_hub.broadcast, event)
+        anyio.from_thread.run_sync(_schedule_broadcast, event)
         return
     except RuntimeError:
         pass
 
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         return
 
-    loop.create_task(realtime_hub.broadcast(event))
+    _schedule_broadcast(event)
+
+
+# Strong references so scheduled broadcasts are not garbage-collected mid-flight.
+_pending_broadcasts: set[asyncio.Task] = set()
+
+
+def _schedule_broadcast(event: dict[str, Any]) -> None:
+    """Start a broadcast on the running event loop and return immediately."""
+    task = asyncio.get_running_loop().create_task(realtime_hub.broadcast(event))
+    _pending_broadcasts.add(task)
+    task.add_done_callback(_pending_broadcasts.discard)
