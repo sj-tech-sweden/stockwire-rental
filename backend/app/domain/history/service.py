@@ -132,6 +132,20 @@ def _state(db: Session, entity_type: str, entity_id: int, for_update: bool = Fal
     return row
 
 
+def _actor_user_id(actor: User | None) -> int | None:
+    """The ``users.id`` to store as a history row's actor, or None when there is no real user.
+
+    An API-key caller (Stagewire's sync, for example) is a stand-in ``User(id=0, email="api-key:<name>")``
+    built by ``auth.deps._api_key_user`` and never stored, so its id is not in ``users``. Writing it
+    breaks the ``entity_edit_history.actor_user_id`` foreign key on Postgres and turns every update
+    made with a key into a 500 (SQLite in the tests does not enforce the key, so it went unseen). Such
+    rows keep the key's name in ``actor_name`` and ``source="external"`` instead.
+    """
+    if actor is None or not actor.id or (actor.email or "").startswith("api-key:"):
+        return None
+    return actor.id
+
+
 def record_change(
     db: Session,
     *,
@@ -172,6 +186,7 @@ def record_change(
         if existing is not None:
             return existing
 
+    actor_id = _actor_user_id(actor)
     source = meta.source
     if actor is not None and actor.email and actor.email.startswith("api-key:"):
         source = "external"
@@ -193,7 +208,10 @@ def record_change(
                 EntityEditHistory.entity_type == entity_type,
                 EntityEditHistory.entity_id == entity_id,
                 EntityEditHistory.coalesce_key == meta.coalesce_key,
-                EntityEditHistory.actor_user_id == actor.id,
+                # an API-key actor has no user id: match on its name instead
+                EntityEditHistory.actor_user_id == actor_id
+                if actor_id is not None
+                else EntityEditHistory.actor_name == actor_name(actor),
                 EntityEditHistory.state == "applied",
             )
             .order_by(EntityEditHistory.created_at.desc(), EntityEditHistory.id.desc())
@@ -221,7 +239,7 @@ def record_change(
         row = EntityEditHistory(
             entity_type=entity_type,
             entity_id=entity_id,
-            actor_user_id=actor.id if actor else None,
+            actor_user_id=actor_id,
             actor_name=actor_name(actor),
             created_at=datetime.now(UTC),
             summary=_summarise(entity_type, changes, meta),
