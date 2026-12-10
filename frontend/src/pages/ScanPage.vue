@@ -580,6 +580,37 @@
           />
           <q-toggle v-model="groupByParent" :label="t('scan.groupByParent')" color="primary" dense />
         </div>
+        <div v-if="workflowCaseSuggestions.length" class="q-mb-md">
+          <div class="text-caption text-grey-7">{{ t('warehouse.packing.suggestedCases') }}</div>
+          <div class="text-caption text-grey-5 q-mb-xs">{{ t('scan.suggestedCasesHint') }}</div>
+          <q-list bordered separator class="rounded-borders">
+            <q-item v-for="item in workflowCaseSuggestions" :key="`case-${item.deviceId}`">
+              <q-item-section avatar>
+                <q-icon name="inventory_2" color="info" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ item.name }} · {{ item.assetTag }}</q-item-label>
+                <q-item-label v-for="(line, index) in item.lines" :key="index" caption>{{ line }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-badge v-if="item.done" color="positive" :label="t('warehouse.packing.done')" />
+                <q-badge v-else-if="!item.available" color="grey-7" :label="item.statusLabel" class="q-mb-xs" />
+                <q-btn
+                  v-if="!item.done"
+                  color="primary"
+                  unelevated
+                  no-caps
+                  dense
+                  icon="add_circle"
+                  :label="t('scan.scanOutCase')"
+                  :disable="!item.available || saving || workflowActionLoadingProductId !== null"
+                  :loading="caseScanLoadingDeviceId === item.deviceId"
+                  @click="scanOutSuggestedCase(item)"
+                />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </div>
         <div v-if="pendingInspectionRequirements.length" class="q-mb-md">
           <div class="text-caption text-grey-7 q-mb-xs">{{ t('scan.inspectionItems') }}</div>
           <q-list bordered separator class="rounded-borders">
@@ -2081,6 +2112,63 @@ const workflowDeviceOptionsByProduct = computed(() => {
   return map
 })
 
+const caseScanLoadingDeviceId = ref(null)
+const DEVICE_STATUS_LABEL_KEYS = {
+  available: 'inventory.deviceStatusAvailable',
+  reserved: 'inventory.deviceStatusReserved',
+  in_use: 'inventory.deviceStatusInUse',
+  maintenance: 'inventory.deviceStatusMaintenance',
+}
+
+// Physical cases the case engine proposes for this job. Scanning a case out
+// also scans out every device packed in it, so offer it as one pick instead of
+// only a badge on each product row.
+const workflowCaseSuggestions = computed(() => {
+  if (scanAction.value !== 'job_out' || !activeJobId.value) return []
+  const suggestions = caseSuggestionsStore.suggestionsByJob[activeJobId.value]?.suggestions || []
+  const seen = new Set()
+  const items = []
+  for (const suggestion of suggestions) {
+    const deviceId = Number(suggestion.case_device_id || 0)
+    if (!deviceId || !suggestion.case_asset_tag || seen.has(deviceId)) continue
+    seen.add(deviceId)
+    const device = (store.devices || []).find(item => item.id === deviceId)
+    const status = String(device?.status || '')
+    const onThisJob = (store.checkedOutDevices || []).some(row => row.device_id === deviceId
+      && (row.job_id === activeJobId.value || row.job_code === activeJobCode.value))
+    items.push({
+      deviceId,
+      assetTag: suggestion.case_asset_tag,
+      name: suggestion.case_product_name,
+      available: status === 'available' && !onThisJob,
+      done: onThisJob,
+      statusLabel: DEVICE_STATUS_LABEL_KEYS[status] ? t(DEVICE_STATUS_LABEL_KEYS[status]) : (status || '-'),
+      lines: (suggestion.coverage || []).map(coverage => t('cases.reasonGrouping', {
+        covered: coverage.covered,
+        needed: coverage.needed,
+        product: coverage.product_name,
+        caseUnits: coverage.case_units,
+        caseName: suggestion.case_product_name,
+      })),
+    })
+  }
+  return items
+})
+
+async function scanOutSuggestedCase(item) {
+  if (!item?.available || saving.value || caseScanLoadingDeviceId.value !== null) return
+  caseScanLoadingDeviceId.value = item.deviceId
+  try {
+    // Same path as typing the case's code: goes through a linked packing
+    // session when there is one, otherwise a normal job-out scan.
+    scanCode.value = item.assetTag
+    await runScanAction()
+    if (activeJobId.value) await caseSuggestionsStore.fetchSuggestions(activeJobId.value)
+  } finally {
+    caseScanLoadingDeviceId.value = null
+  }
+}
+
 function workflowRowProgress(row) {
   return workflowRequirementProgress(row)
 }
@@ -2454,7 +2542,14 @@ async function scanSelectedWorkflowDevice(row) {
   if (isPackingJobOut() && selectedDeviceId) {
     const device = (store.devices || []).find(item => item.id === Number(selectedDeviceId))
     if (device?.asset_tag) {
-      await submitThroughPacking(device.asset_tag)
+      workflowActionLoadingProductId.value = row.product_id
+      try {
+        await submitThroughPacking(device.asset_tag)
+        // The packed device leaves the list, so don't keep it selected for the next pick.
+        updateWorkflowDeviceSelection(row.product_id, null)
+      } finally {
+        workflowActionLoadingProductId.value = null
+      }
       return
     }
   }
@@ -2606,8 +2701,24 @@ function unlinkPacking() {
   packingCompact.value = false
 }
 
+// A packing scan changes devices and job progress on the server, but the
+// packing response only carries the packing snapshot. Re-read what this page
+// shows, as processScan does for direct scans. A failed refresh must not turn a
+// successful pack into an error.
+async function refreshAfterPackingScan(jobCode) {
+  await Promise.allSettled([
+    store.fetchAll(),
+    store.fetchCheckedOutDevices(jobCode || null),
+    store.fetchAuditLogs(100),
+    jobsStore.fetchAll(),
+  ])
+}
+
 async function submitThroughPacking(code) {
   saving.value = true
+  // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
+  scanResultMessage.value = ''
+  scanResultSuccess.value = false
   try {
     const outcome = await packing.submitScan(packingLink.value.sessionId, code)
     if (outcome.queued) {
@@ -2623,6 +2734,7 @@ async function submitThroughPacking(code) {
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
+    if (!outcome.queued) await refreshAfterPackingScan(packingLink.value?.jobCode)
   } catch (error) {
     const status = error?.response?.status
     if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {

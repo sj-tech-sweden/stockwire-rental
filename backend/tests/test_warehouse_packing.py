@@ -64,6 +64,40 @@ def test_scan_packs_a_device_and_updates_remaining_quantities(client, db_session
     assert body["snapshot"]["session"]["version"] == 1
 
 
+def test_packing_scans_tell_other_clients_the_job_progress_changed(client, db_session, valkey, monkeypatch):
+    # The scan page reads packed counts from the jobs store, which only refreshes on jobs.* events.
+    from app.domain.inventory import router as inventory_router
+
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+    job = _seed_job(db_session)
+    session_id = _open(client, job.id)["session"]["id"]
+
+    assert _scan(client, session_id, "scan-evt-0001", "PK-0").json()["result"] == "packed"
+    assert _scan(client, session_id, "scan-evt-0002", "PK-1").json()["result"] == "packed"
+
+    job_events = [payload for topic, payload in events if topic == "jobs.updated"]
+    assert job_events == [{"entity": "job_requirement", "action": "scan_out", "id": job.id}] * 2
+    db_session.expire_all()
+    requirement = db_session.query(JobRequirement).filter_by(job_id=job.id).one()
+    assert requirement.quantity_picked == 2
+
+
+def test_job_scan_in_emits_jobs_updated(client, db_session, monkeypatch):
+    from app.domain.inventory import router as inventory_router
+
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+    job = _seed_job(db_session)
+    out = client.post("/api/v1/inventory/scan/process", json={"scan_code": "PK-0", "action": "job_out", "job_code": job.job_code})
+    assert out.status_code == 200 and out.json()["success"], out.text
+    back = client.post("/api/v1/inventory/scan/process", json={"scan_code": "PK-0", "action": "job_in", "job_code": job.job_code})
+    assert back.status_code == 200 and back.json()["success"], back.text
+
+    actions = [payload["action"] for topic, payload in events if topic == "jobs.updated"]
+    assert actions == ["scan_out", "scan_in"]
+
+
 def test_same_scan_id_is_an_idempotent_no_op(client, db_session, valkey):
     job = _seed_job(db_session)
     session_id = _open(client, job.id)["session"]["id"]
