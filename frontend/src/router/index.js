@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuthStore } from '../stores/auth'
+import { isChunkLoadError, reloadForStaleChunk } from '../utils/chunk-reload'
 import MainLayout from '../layouts/MainLayout.vue'
 import AuthLayout from '../layouts/AuthLayout.vue'
 import LoginPage from '../pages/LoginPage.vue'
@@ -128,6 +129,12 @@ router.beforeEach(async (to, from) => {
   }
 
   return true
+})
+
+// A lazy page chunk from an older release can be gone after an update; reload
+// into the requested page instead of leaving navigation dead.
+router.onError((error, to) => {
+  if (isChunkLoadError(error)) reloadForStaleChunk(to?.fullPath)
 })
 
 export default router
