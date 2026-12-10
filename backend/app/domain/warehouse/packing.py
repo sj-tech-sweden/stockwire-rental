@@ -12,7 +12,7 @@ from app.domain.auth.models import User
 from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_excess
 from app.domain.cases.settings import get_case_rules, get_date_buffers
 from app.domain.inventory.models import Product
-from app.domain.inventory.router import process_scan
+from app.domain.inventory.router import SCAN_ALREADY_OUT_DETAIL, process_scan
 from app.domain.inventory.schemas import InventoryScanRequest
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
@@ -297,7 +297,8 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
             message = response.message
     except HTTPException as exc:
         db.rollback()
-        if exc.status_code == 409:
+        # Other conflicts (out on another job, in maintenance) are real rejections.
+        if exc.status_code == 409 and str(exc.detail).startswith(SCAN_ALREADY_OUT_DETAIL):
             result = RESULT_ALREADY_PACKED
             warnings = ["already_packed"]
         message = str(exc.detail)

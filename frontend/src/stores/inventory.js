@@ -844,28 +844,36 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
 
+  // Queued scans carry no server message; the page shows its own localized
+  // "saved offline" text when `queued` is set.
+  async function queueScan(payload) {
+    await queueMutation({ method: 'post', url: '/api/v1/inventory/scan/process', data: payload })
+    return {
+      success: true,
+      queued: true,
+      action: payload.action || 'lookup',
+      message: '',
+      asset_tag: payload.scan_code,
+    }
+  }
+
   async function processScan(payload) {
-    if (!isOnline()) {
-      await queueMutation({ method: 'post', url: '/api/v1/inventory/scan/process', data: payload })
-      return {
-        success: true,
-        queued: true,
-        action: payload.action || 'lookup',
-        message: 'Offline: scan queued and will sync when connection returns.',
-        asset_tag: payload.scan_code,
-      }
+    if (!isOnline()) return queueScan(payload)
+    let data
+    try {
+      ({ data } = await api.post('/api/v1/inventory/scan/process', payload))
+    } catch (error) {
+      // No response means the request never got an answer (flaky venue wifi):
+      // keep the scan instead of dropping it. A lookup has nothing to replay.
+      if (error?.response || (payload?.action || 'lookup') === 'lookup') throw error
+      return queueScan(payload)
     }
-    const { data } = await api.post('/api/v1/inventory/scan/process', payload)
+    // The scan is saved at this point. A failed refresh must not turn it into
+    // an error, or the user rescans and gets "already scanned out".
     const JOB_ACTIONS = ['job_in', 'job_out', 'rental_job_in', 'rental_job_out']
-    if (JOB_ACTIONS.includes(payload?.action)) {
-      await Promise.all([
-        fetchAll(),
-        fetchCheckedOutDevices(payload?.job_code || null),
-        fetchAuditLogs(100),
-      ])
-    } else {
-      await Promise.all([fetchAll(), fetchAuditLogs(100)])
-    }
+    const refreshes = [fetchAll(), fetchAuditLogs(100)]
+    if (JOB_ACTIONS.includes(payload?.action)) refreshes.push(fetchCheckedOutDevices(payload?.job_code || null))
+    await Promise.allSettled(refreshes)
     return data
   }
 

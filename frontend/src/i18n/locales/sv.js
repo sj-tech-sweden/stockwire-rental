@@ -4398,6 +4398,8 @@ export default {
             body: [
               'I en telefon, öppna Skanna och rikta kameran mot koden; motsvarande produkt-, enhets- eller personpost öppnas automatiskt.',
               'Använd tangentbordsgenvägen (se hjälpen för genvägar i appen) för att öppna skannern var som helst utan att lämna sidan du är på.',
+              'Skanna ut nekar en enhet som är ute på ett annat jobb eller står på Underhåll, och säger varför. Att skanna ut ett case skannar ut allt som ligger i det, även case i caset, och lämnar kvar det som redan är ute. Skanna in räknar returen mot jobbet enheten gick ut på, och en enhet som redan är inskannad räknas inte två gånger.',
+              'Om anslutningen bryts medan du skannar sparas skanningen i telefonen och skickas när den är ansluten igen.',
             ],
           },
         ],
