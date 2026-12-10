@@ -308,3 +308,29 @@ def test_products_can_be_fetched_by_id(client, db_session):
     product, case, _jobs = _seed(db_session)
     items = client.get("/api/v1/inventory/products", params={"ids": str(product.id)}).json()["items"]
     assert [item["id"] for item in items] == [product.id]
+
+
+def test_a_code_shared_by_several_devices_is_refused_not_guessed(client, db_session):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    first = _device(db_session, product, "SR-1", serial_number="0001")
+    second = _device(db_session, case, "SR-2", serial_number="0001")
+
+    response = _scan(client, "0001", "job_out", "SR-A").json()
+
+    assert response["success"] is False
+    assert "SR-1" in response["message"] and "SR-2" in response["message"]
+    db_session.expire_all()
+    assert {db_session.get(Device, d.id).status for d in (first, second)} == {"available"}
+    assert _picked(db_session, job_a, product) == 0
+    # The asset tag still identifies the device.
+    assert _scan(client, "SR-1", "job_out", "SR-A").json()["success"]
+
+
+def test_an_asset_tag_wins_over_another_devices_serial(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    tagged = _device(db_session, product, "SR-7")
+    _device(db_session, product, "SR-8", serial_number="SR-7")
+
+    response = _scan(client, "SR-7", "lookup").json()
+
+    assert response["success"] and response["device_id"] == tagged.id

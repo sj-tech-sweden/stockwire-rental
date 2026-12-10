@@ -3125,9 +3125,14 @@ def process_scan(
 
             return response
 
-        device = _find_device_by_scan_code(db, scan_code)
+        try:
+            device = _find_device_by_scan_code(db, scan_code)
+            not_found_message = "Device not found"
+        except AmbiguousScanCodeError as exc:
+            device = None
+            not_found_message = str(exc)
         if device is None:
-            response = InventoryScanResponse(success=False, message="Device not found", action=action)
+            response = InventoryScanResponse(success=False, message=not_found_message, action=action)
             _record_scan_audit(
                 db,
                 action=action,
@@ -4455,15 +4460,31 @@ def _find_device_by_scan_code(db: Session, scan_code: str) -> Device | None:
     code = (scan_code or "").strip()
     if not code:
         return None
-    return db.scalar(
-        select(Device).where(
-            (Device.asset_tag == code)
-            | (Device.barcode == code)
+    # Asset tags are unique; the other codes are not (serial numbers repeat
+    # across manufacturers, imports only dedupe per product). Never act on an
+    # arbitrary one of several matches: that scans the wrong device out or in.
+    by_tag = db.scalar(select(Device).where(Device.asset_tag == code))
+    if by_tag is not None:
+        return by_tag
+    matches = db.scalars(
+        select(Device)
+        .where(
+            (Device.barcode == code)
             | (Device.qr_code == code)
             | (Device.rfid == code)
             | (Device.serial_number == code)
         )
-    )
+        .order_by(Device.id)
+        .limit(5)
+    ).all()
+    if len(matches) > 1:
+        tags = ", ".join(device.asset_tag for device in matches)
+        raise AmbiguousScanCodeError(f"Code {code} matches several devices ({tags}); scan the asset tag instead")
+    return matches[0] if matches else None
+
+
+class AmbiguousScanCodeError(ValueError):
+    """A scanned code that is not an asset tag matched more than one device."""
 
 
 def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | None:
