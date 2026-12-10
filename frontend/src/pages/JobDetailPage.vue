@@ -831,6 +831,8 @@ import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { isRentalProduct } from '../utils/job-requirements'
+import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
+import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getTwentyJobUrl } from '../utils/twenty-links'
@@ -879,6 +881,7 @@ const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const crewStore = useCrewStore()
 const purchasingStore = usePurchasingStore()
+const quotesStore = useQuotesStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 
 const pageLoading = ref(false)
@@ -1669,37 +1672,38 @@ const ownerBreakdown = computed(() => {
   }))
 })
 
+// Vendor catalog items referenced by purchase lines without their own price;
+// their cost plus the quote markup is the line price (same as the quote).
+const vendorProductById = ref(new Map())
+const unpricedVendorProductIds = computed(() => [...new Set(
+  [...requirementRows.value, ...rentalRequirementRows.value]
+    .filter(row => row.vendor_product_id && (row.unit_price === null || row.unit_price === undefined || row.unit_price === ''))
+    .map(row => row.vendor_product_id)
+)].sort((a, b) => a - b))
+
+watch(() => unpricedVendorProductIds.value.join(','), async () => {
+  const ids = unpricedVendorProductIds.value
+  const rows = await purchasingStore.fetchVendorProductsByIds(ids)
+  vendorProductById.value = new Map(rows.map(row => [row.id, row]))
+}, { immediate: true })
+
+// Matches the quote's rental and purchase lines (before crew and VAT): each
+// line's own price, otherwise the product's client price per day, or vendor
+// cost plus markup for purchased items.
 const summaryTotals = computed(() => {
   const startDate = normalizeDate(form.value.start_date || currentJob.value?.start_date)
   const endDate = normalizeDate(form.value.end_date || currentJob.value?.end_date)
   const startKey = dateSortKey(startDate)
   const endKey = dateSortKey(endDate)
   const rentalDays = startKey && endKey && endKey >= startKey
-    ? Math.max(1, Math.floor((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1)
+    ? Math.max(1, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1)
     : 1
 
-  return jobRequirementRows.value.reduce((totals, row) => {
-    const qty = Math.max(0, Number(row.quantity_required || 0))
-    const product = row.product
-    if (!product || qty <= 0) return totals
-
-    const weight = Number(product.weight_kg || 0)
-    const height = Number(product.height_cm || 0)
-    const width = Number(product.width_cm || 0)
-    const depth = Number(product.depth_cm || 0)
-    const replaceCost = Number(product.replace_cost || 0)
-    const unitRate = Number(product.rental_price || product.daily_rate || 0)
-
-    totals.weightKg += weight * qty
-    totals.volumeM3 += ((height * width * depth) / 1000000) * qty
-    totals.replacementCost += replaceCost * qty
-    totals.projectedPrice += unitRate * qty * rentalDays
-    return totals
-  }, {
-    weightKg: 0,
-    volumeM3: 0,
-    replacementCost: 0,
-    projectedPrice: 0,
+  return summarizeRequirements([...requirementRows.value, ...rentalRequirementRows.value], {
+    productById: productById.value,
+    vendorProductById: vendorProductById.value,
+    rentalDays,
+    markupFactor: quoteMarkupFactor(quotesStore.settings),
   })
 })
 
@@ -2128,6 +2132,8 @@ onMounted(() => {
 onMounted(async () => {
   await loadData()
   if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
+  // The quote markup prices purchased items in the summary; non-fatal.
+  if (!Object.keys(quotesStore.settings || {}).length) quotesStore.fetchSettings().catch(() => {})
 })
 
 // Persist a pending requirement auto-save before the page goes away so an edit

@@ -313,6 +313,8 @@ import { useInventoryStore } from '../stores/inventory'
 import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
 import { useQuotesStore } from '../stores/quotes'
+import { usePurchasingStore } from '../stores/purchasing'
+import { productClientRate, quoteMarkupFactor, requirementLine } from '../utils/job-pricing'
 import VendorProductPicker from './VendorProductPicker.vue'
 import { Notify } from 'quasar'
 import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
@@ -334,6 +336,7 @@ const inventoryStore = useInventoryStore()
 const crewStore = useCrewStore()
 const authStore = useAuthStore()
 const quotesStore = useQuotesStore()
+const purchasingStore = usePurchasingStore()
 const autoSaveStore = useAutoSaveStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 
@@ -508,7 +511,7 @@ const addMode = ref('rental')
 const addSelection = ref(null)
 const addQty = ref(1)
 
-const markupFactor = computed(() => 1 + (Number(quotesSettings.value.default_markup_pct) || 0) / 100)
+const markupFactor = computed(() => quoteMarkupFactor(quotesSettings.value))
 const vatRate = computed(() => Number(quotesSettings.value.vat_rate) || 0)
 
 const isPhone = computed(() => window.innerWidth < 600)
@@ -520,23 +523,20 @@ const itemRows = computed(() => {
   return reqs.map(r => {
     if (r.vendor_product_id) {
       const vp = vendorProductMap.value[r.vendor_product_id]
-      const cost = Number(vp?.unit_cost ?? 0)
-      const unitPrice = r.unit_price != null ? Number(r.unit_price) : cost * markupFactor.value
+      const { unitPrice, quantity, lineTotal } = requirementLine(r, { vendorProduct: vp, markupFactor: markupFactor.value })
       return {
         id: r.id,
         product_id: r.product_id,
         source: 'purchase',
         name: vp?.name || `${t('quotes.vendor')} #${r.vendor_product_id}`,
         sku: vp?.sku || '—',
-        quantity: Number(r.quantity_required || 0),
+        quantity,
         unitPrice,
-        lineTotal: unitPrice * Number(r.quantity_required || 0),
+        lineTotal,
       }
     }
     const p = (inventoryStore.products || []).find(p => p.id === r.product_id)
-    const defaultPrice = p ? Number(p.rental_price ?? p.daily_rate ?? 0) : 0
-    const unitPrice = r.unit_price != null ? Number(r.unit_price) : defaultPrice
-    const quantity = Number(r.quantity_required || 0)
+    const { unitPrice, quantity, lineTotal } = requirementLine(r, { product: p, rentalDays: rentalDays.value })
     return {
       id: r.id,
       product_id: r.product_id,
@@ -546,7 +546,7 @@ const itemRows = computed(() => {
       quantity,
       days: rentalDays.value,
       unitPrice,
-      lineTotal: unitPrice * rentalDays.value * quantity,
+      lineTotal,
     }
   })
 })
@@ -648,20 +648,9 @@ async function loadReferencedVendorProducts() {
   const ids = (jobsStore.requirements || [])
     .filter((r) => r.job_id === props.jobId && r.vendor_product_id)
     .map((r) => r.vendor_product_id)
-  if (!ids.length) {
-    vendorProductMap.value = {}
-    return
-  }
-  try {
-    const { data } = await api.get('/api/v1/vendor-products', {
-      params: { ids: ids.join(','), limit: ids.length, active_only: false },
-    })
-    const map = {}
-    for (const v of data || []) map[v.id] = v
-    vendorProductMap.value = map
-  } catch {
-    vendorProductMap.value = {}
-  }
+  const map = {}
+  for (const v of await purchasingStore.fetchVendorProductsByIds(ids)) map[v.id] = v
+  vendorProductMap.value = map
 }
 
 async function loadCrewRows() {
@@ -686,7 +675,7 @@ function openAdd(mode) {
       ? (inventoryStore.products || []).map(p => ({
           label: `${p.name}${p.sku ? ' (' + p.sku + ')' : ''}`,
           value: p.id,
-          rentalPrice: Number(p.rental_price ?? p.daily_rate ?? 0),
+          rentalPrice: productClientRate(p),
         }))
       : []
   addDialogOpen.value = true
@@ -782,7 +771,7 @@ function filterAddOptions(val, update, abort) {
       ? {
           label: `${item.name}${item.sku ? ' (' + item.sku + ')' : ''}`,
           value: item.id,
-          rentalPrice: Number(item.rental_price ?? item.daily_rate ?? 0),
+          rentalPrice: productClientRate(item),
         }
       : {
           label: `${item.name}${item.sku ? ' (' + item.sku + ')' : ''}`,

@@ -4252,6 +4252,7 @@ export default {
             heading: 'Requirements and pulls',
             body: [
               'Add rental requirements to a job, then pull the matching stock. The job view shows what is reserved and what is still missing.',
+              'Projected price from requirements adds up every line the same way as the quote, before crew and VAT: a line\'s own price if it has one, otherwise the product\'s Daily rate (Client price for rental products) times the rental days, and purchased items at cost plus the default markup.',
             ],
           },
           {

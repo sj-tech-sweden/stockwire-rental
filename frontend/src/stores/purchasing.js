@@ -208,8 +208,25 @@ export const usePurchasingStore = defineStore('purchasing', () => {
     await persistFetchAllSnapshot()
   }
 
+  // Only the vendor catalog items a job references; the full catalog is far too
+  // large to load into the browser. Prices are optional extras, so a failure
+  // returns an empty list instead of throwing.
+  async function fetchVendorProductsByIds(ids = []) {
+    const unique = [...new Set((ids || []).filter(Boolean))]
+    if (!unique.length) return []
+    try {
+      const { data } = await api.get('/api/v1/vendor-products', {
+        params: { ids: unique.join(','), limit: unique.length, active_only: false },
+      })
+      return Array.isArray(data) ? data : []
+    } catch {
+      return []
+    }
+  }
+
   return {
     purchaseOrders,
+    fetchVendorProductsByIds,
     loading,
     loadingPo,
     fetchPurchaseOrders,
