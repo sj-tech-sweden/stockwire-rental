@@ -783,6 +783,7 @@ export default {
   },
   settings: {
     title: 'Admininställningar',
+    secretSaved: 'Sparad (lämna tom för att behålla)',
     tabs: {
       auth: 'Autentisering',
       company: 'Företag',

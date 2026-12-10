@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 DEFAULT_LOCATION_TYPES = [
@@ -411,6 +411,22 @@ class EventoryInstanceConfig(IntegrationPluginConfig):
     auto_scan_in_on_return: bool = False
 
 
+class EventoryInstanceRead(EventoryInstanceConfig):
+    """Eventory instance as returned to clients: credentials are never echoed back,
+    only whether they are set. Saving with a blank value keeps the stored one."""
+
+    api_key: str | None = Field(default=None, exclude=True)
+    password: str | None = Field(default=None, exclude=True)
+    has_api_key: bool = False
+    has_password: bool = False
+
+    @model_validator(mode="after")
+    def _flag_secrets(self):
+        self.has_api_key = self.has_api_key or bool(self.api_key)
+        self.has_password = self.has_password or bool(self.password)
+        return self
+
+
 class StockwireProductMappingConfig(BaseModel):
     local_product_id: int = Field(gt=0)
     remote_product_sku: str = Field(min_length=1, max_length=64)
@@ -523,10 +539,22 @@ class LlmConfig(BaseModel):
     model: str = "qwen2.5-coder"
 
 
+class LlmReadConfig(LlmConfig):
+    """LLM settings as returned to clients: the API key is never echoed back."""
+
+    api_key: str = Field(default="", exclude=True)
+    has_api_key: bool = False
+
+    @model_validator(mode="after")
+    def _flag_secrets(self):
+        self.has_api_key = self.has_api_key or bool(self.api_key)
+        return self
+
+
 class IntegrationsRead(BaseModel):
-    eventory_instances: list[EventoryInstanceConfig] = Field(default_factory=list)
+    eventory_instances: list[EventoryInstanceRead] = Field(default_factory=list)
     productionplanner: ProductionPlannerReadConfig = Field(default_factory=ProductionPlannerReadConfig)
-    llm: LlmConfig | None = None
+    llm: LlmReadConfig | None = None
     stockwire_instances: list[StockwireInstanceConfig] = Field(default_factory=list)
     stagewire_instances: list[StagewireInstanceConfig] = Field(default_factory=list)
 
@@ -563,6 +591,8 @@ class StagewireDeeplinkRead(BaseModel):
 
 class IntegrationConnectionTestRequest(BaseModel):
     config: IntegrationPluginConfig | None = None
+    # Which stored Eventory instance a blank (unchanged) credential falls back to.
+    instance_id: str | None = None
 
 
 class IntegrationConnectionTestRead(BaseModel):
@@ -708,12 +738,21 @@ class SmtpSettingsRead(BaseModel):
     host: str = ""
     port: int = 587
     username: str = ""
-    password: str = ""
+    # Secrets are never echoed back to clients, only whether they are set.
+    password: str = Field(default="", exclude=True)
     from_email: str = ""
     from_name: str = ""
     use_tls: bool = True
-    resend_api_key: str = ""
+    resend_api_key: str = Field(default="", exclude=True)
     env_managed: bool = False
+    has_password: bool = False
+    has_resend_api_key: bool = False
+
+    @model_validator(mode="after")
+    def _flag_secrets(self):
+        self.has_password = self.has_password or bool(self.password)
+        self.has_resend_api_key = self.has_resend_api_key or bool(self.resend_api_key)
+        return self
 
 
 class SmtpSettingsUpdate(BaseModel):

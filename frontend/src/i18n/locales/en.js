@@ -783,6 +783,7 @@ export default {
   },
   settings: {
     title: 'Admin Settings',
+    secretSaved: 'Saved (leave blank to keep)',
     tabs: {
       auth: 'Auth',
       company: 'Company',

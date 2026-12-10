@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.customers.models import Company, Person
 from app.domain.integrations.schemas import (
     TwentyConfigCreate,
@@ -81,7 +81,7 @@ def get_config(request: Request, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/config", response_model=TwentyConfigRead)
+@router.post("/config", response_model=TwentyConfigRead, dependencies=[Depends(require_admin)])
 def create_config(payload: TwentyConfigCreate, request: Request, db: Session = Depends(get_db)):
     from app.config import settings
     from app.domain.integrations.models import TwentyConfig
@@ -113,7 +113,7 @@ def create_config(payload: TwentyConfigCreate, request: Request, db: Session = D
     )
 
 
-@router.put("/config", response_model=TwentyConfigRead)
+@router.put("/config", response_model=TwentyConfigRead, dependencies=[Depends(require_admin)])
 def update_config(payload: TwentyConfigUpdate, request: Request, db: Session = Depends(get_db)):
     from app.config import settings
     from app.domain.integrations.models import TwentyConfig
@@ -162,7 +162,7 @@ def update_config(payload: TwentyConfigUpdate, request: Request, db: Session = D
     )
 
 
-@router.delete("/config")
+@router.delete("/config", dependencies=[Depends(require_admin)])
 def delete_config(db: Session = Depends(get_db)):
     from app.domain.integrations.models import TwentyConfig
 
@@ -175,7 +175,7 @@ def delete_config(db: Session = Depends(get_db)):
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/test", response_model=TwentyTestResult)
+@router.post("/test", response_model=TwentyTestResult, dependencies=[Depends(require_admin)])
 async def test_connection(db: Session = Depends(get_db)):
     try:
         client = _get_client(db)
@@ -277,7 +277,7 @@ async def _run_provision_schema_job(job_id: str, db_session_factory, request_bas
         db.close()
 
 
-@router.post("/provision-schema")
+@router.post("/provision-schema", dependencies=[Depends(require_admin)])
 async def provision_schema(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -559,7 +559,7 @@ async def _run_sync_job(job_id: str, payload: TwentySyncTrigger) -> None:
         db.close()
 
 
-@router.post("/sync")
+@router.post("/sync", dependencies=[Depends(require_admin)])
 async def trigger_sync(
     payload: TwentySyncTrigger,
     background_tasks: BackgroundTasks,

@@ -430,12 +430,15 @@ def update_integrations(
         token_endpoint = str(instance.token_endpoint or "").strip()
         if token_endpoint:
             _validate_url_port(token_endpoint, "Token endpoint")
-        normalized_instances.append(
-            _merge_sync_metadata(
-                _normalize_eventory_instance(instance),
-                persisted_by_id.get(str(instance.id or "").strip() or "eventory-main"),
-            )
-        )
+        previous = persisted_by_id.get(str(instance.id or "").strip() or "eventory-main")
+        normalized = _merge_sync_metadata(_normalize_eventory_instance(instance), previous)
+        # Credentials are not sent to clients, so a blank value on save means
+        # "keep the stored one" (same as the Stockwire/ProductionPlanner keys).
+        if isinstance(previous, dict):
+            for secret in ("api_key", "password"):
+                if not str(normalized.get(secret) or "").strip() and previous.get(secret):
+                    normalized[secret] = previous[secret]
+        normalized_instances.append(normalized)
 
     persisted_pp = persisted.get("productionplanner") if isinstance(persisted, dict) else {}
     if not isinstance(persisted_pp, dict):
@@ -529,7 +532,8 @@ def update_integrations(
         "productionplanner": productionplanner,
         "llm": {
             "base_url": str(payload.llm.base_url).strip() if payload.llm and payload.llm.base_url else persisted.get("llm", {}).get("base_url", "http://localhost:11434/v1"),
-            "api_key": str(payload.llm.api_key).strip() if payload.llm and payload.llm.api_key is not None else persisted.get("llm", {}).get("api_key", "ollama"),
+            # Blank keeps the stored key: it is not sent to clients.
+            "api_key": str(payload.llm.api_key).strip() if payload.llm and str(payload.llm.api_key or "").strip() else persisted.get("llm", {}).get("api_key", "ollama"),
             "model": str(payload.llm.model).strip() if payload.llm and payload.llm.model else persisted.get("llm", {}).get("model", "qwen2.5-coder"),
         } if payload.llm else persisted.get("llm", {"base_url": "http://localhost:11434/v1", "api_key": "ollama", "model": "qwen2.5-coder"}),
         "stockwire_instances": normalized_stockwire,
@@ -1094,7 +1098,11 @@ def test_integration_connection(
     if plugin_key == "eventory":
         instances = persisted.get("eventory_instances") if isinstance(persisted, dict) else []
         if isinstance(instances, list) and instances:
-            persisted_config = instances[0]
+            wanted = _normalize_instance_identifier(payload.instance_id) if payload.instance_id else None
+            persisted_config = next(
+                (i for i in instances if isinstance(i, dict) and wanted and _normalize_instance_identifier(i.get("id")) == wanted),
+                instances[0],
+            )
     elif plugin_key == "productionplanner":
         persisted_pp = persisted.get("productionplanner") if isinstance(persisted, dict) else {}
         if isinstance(persisted_pp, dict):
@@ -1111,8 +1119,11 @@ def test_integration_connection(
 
     api_url = str(normalized.get("api_url") or "").strip()
     api_key = str(normalized.get("api_key") or "").strip()
-    if plugin_key == "productionplanner" and not api_key:
+    if plugin_key in {"productionplanner", "eventory"} and not api_key:
         api_key = str(persisted_config.get("api_key") or "").strip()
+    if plugin_key == "eventory" and not str(normalized.get("password") or "").strip():
+        # Stored credentials are not sent to clients; a blank field means "use the saved one".
+        normalized["password"] = str(persisted_config.get("password") or "").strip() or None
 
     if plugin_key == "productionplanner" and not api_key:
         return IntegrationConnectionTestRead(
