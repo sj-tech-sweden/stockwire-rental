@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 REALTIME_CHANNEL = "stockwire:realtime"
 INSTANCE_ID = uuid.uuid4().hex
+SEND_TIMEOUT_SECONDS = 3.0
 
 
 class RealtimeHub:
@@ -68,17 +69,32 @@ class RealtimeHub:
                 sockets = list(self._connections)
 
         client_event = {key: value for key, value in event.items() if key != "_origin"}
-        stale: list[WebSocket] = []
-        for ws in sockets:
-            try:
-                await ws.send_json(client_event)
-            except Exception:  # noqa: BLE001 - a dead socket must not stop the broadcast
-                stale.append(ws)
+        # Send to every socket at once, each with a time limit. A phone on bad
+        # wifi can stall a send for minutes; sending one by one let that stall
+        # every broadcast (and every request waiting on one).
+        results = await asyncio.gather(*(self._send(ws, client_event) for ws in sockets))
+        stale = [ws for ws in results if ws is not None]
 
         if stale:
             async with self._lock:
                 for ws in stale:
                     self._connections.pop(ws, None)
+            # The client reconnects on its own and refreshes after reconnecting.
+            await asyncio.gather(*(self._close_quietly(ws) for ws in stale))
+
+    async def _send(self, ws: WebSocket, event: dict[str, Any]) -> WebSocket | None:
+        """Send one event; return the socket if it is dead or too slow to keep."""
+        try:
+            await asyncio.wait_for(ws.send_json(event), timeout=SEND_TIMEOUT_SECONDS)
+        except Exception:  # noqa: BLE001 - a dead or stuck socket must not stop the broadcast
+            return ws
+        return None
+
+    async def _close_quietly(self, ws: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(ws.close(code=1011), timeout=SEND_TIMEOUT_SECONDS)
+        except Exception:  # noqa: BLE001, S110 - the socket is already gone or stuck
+            pass
 
     async def _publish(self, event: dict[str, Any]) -> None:
         if self._redis is None:
