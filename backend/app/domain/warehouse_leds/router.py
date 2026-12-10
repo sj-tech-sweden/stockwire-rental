@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.domain.auth.deps import require_admin
 from app.domain.auth.models import User
 from app.domain.auth.router import get_current_user
 from app.domain.inventory.models import Device, Zone
@@ -51,7 +52,7 @@ def list_controllers(
     ).scalars().all()
 
 
-@router.post("/controllers", response_model=LEDControllerRead, status_code=201)
+@router.post("/controllers", response_model=LEDControllerRead, status_code=201, dependencies=[Depends(require_admin)])
 def create_controller(
     body: LEDControllerCreate,
     db: Session = Depends(get_db),
@@ -82,7 +83,7 @@ def get_controller(
     return ctrl
 
 
-@router.patch("/controllers/{controller_db_id}", response_model=LEDControllerRead)
+@router.patch("/controllers/{controller_db_id}", response_model=LEDControllerRead, dependencies=[Depends(require_admin)])
 def update_controller(
     controller_db_id: int,
     body: LEDControllerUpdate,
@@ -100,7 +101,7 @@ def update_controller(
     return ctrl
 
 
-@router.delete("/controllers/{controller_db_id}", status_code=204)
+@router.delete("/controllers/{controller_db_id}", status_code=204, dependencies=[Depends(require_admin)])
 def delete_controller(
     controller_db_id: int,
     db: Session = Depends(get_db),
@@ -145,7 +146,7 @@ def list_controller_zones(
     return result
 
 
-@router.put("/controllers/{controller_db_id}/zones", response_model=list[LEDControllerZoneRead])
+@router.put("/controllers/{controller_db_id}/zones", response_model=list[LEDControllerZoneRead], dependencies=[Depends(require_admin)])
 def set_controller_zones(
     controller_db_id: int,
     body: LEDControllerZoneUpdate,
@@ -215,7 +216,7 @@ def list_bin_mappings(
     return result
 
 
-@router.post("/mappings", response_model=LEDBinMappingRead, status_code=201)
+@router.post("/mappings", response_model=LEDBinMappingRead, status_code=201, dependencies=[Depends(require_admin)])
 def create_bin_mapping(
     body: LEDBinMappingCreate,
     db: Session = Depends(get_db),
@@ -242,7 +243,7 @@ def create_bin_mapping(
     return mapping
 
 
-@router.put("/mappings/{mapping_id}", response_model=LEDBinMappingRead)
+@router.put("/mappings/{mapping_id}", response_model=LEDBinMappingRead, dependencies=[Depends(require_admin)])
 def update_bin_mapping(
     mapping_id: int,
     body: LEDBinMappingUpdate,
@@ -260,7 +261,7 @@ def update_bin_mapping(
     return mapping
 
 
-@router.delete("/mappings/{mapping_id}", status_code=204)
+@router.delete("/mappings/{mapping_id}", status_code=204, dependencies=[Depends(require_admin)])
 def delete_bin_mapping(
     mapping_id: int,
     db: Session = Depends(get_db),
@@ -274,7 +275,7 @@ def delete_bin_mapping(
     emit_realtime_event("warehouse_leds.updated", {"entity": "mapping", "action": "delete", "id": mapping_id})
 
 
-@router.post("/mappings/bulk", status_code=201)
+@router.post("/mappings/bulk", status_code=201, dependencies=[Depends(require_admin)])
 def bulk_create_bin_mappings(
     body: LEDBinMappingBulkCreate,
     db: Session = Depends(get_db),
@@ -301,6 +302,9 @@ def bulk_create_bin_mappings(
 # LED Actions
 # ---------------------------------------------------------------------------
 
+# LED actions (highlight, locate, return, highlight-job, clear, identify) only light
+# up bins to help find gear, so any signed-in user may use them, including viewers.
+# Controller and bin-mapping configuration above is admin-only. (#953)
 @router.post("/highlight")
 def highlight_bins(
     body: LEDHighlightRequest,

@@ -110,7 +110,7 @@
 
             <!-- Grouped nav items -->
             <q-expansion-item
-              v-for="group in navGroups"
+              v-for="group in visibleNavGroups"
               :key="group.key"
               :label="t(group.labelKey)"
               :icon="group.icon"
@@ -353,7 +353,8 @@ const navGroups = [
       { icon: 'inventory_2', labelKey: 'app.nav.inventory', to: '/inventory' },
       { icon: 'storefront', labelKey: 'app.nav.vendorCatalog', to: '/vendor-catalog' },
       { icon: 'receipt_long', labelKey: 'app.nav.purchaseOrders', to: '/purchase-orders' },
-      { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive' },
+      // Receiving changes stock, so it is editor-only (#953).
+      { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive', requiresEditor: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
       { icon: 'qr_code_scanner', labelKey: 'app.nav.scan', to: '/scan' },
     ],
@@ -415,11 +416,17 @@ const isFolded = computed(() => miniActive.value && !drawerExpanded.value)
 
 const drawerWidth = computed(() => 280)
 
+// Hide entries the signed-in role cannot use (the router guard enforces the same).
+const visibleNavGroups = computed(() => navGroups.map(group => ({
+  ...group,
+  children: group.children.filter(child => !child.requiresEditor || authStore.canEdit),
+})))
+
 const allNavItems = computed(() => {
   const items = [
     { icon: 'home', labelKey: 'app.nav.home', to: '/' },
   ]
-  navGroups.forEach((group) => {
+  visibleNavGroups.value.forEach((group) => {
     group.children.forEach((child) => {
       items.push({ icon: child.icon, labelKey: child.labelKey, to: child.to })
     })

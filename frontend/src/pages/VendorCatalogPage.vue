@@ -14,6 +14,7 @@
     <div v-show="tab === 'sources'" class="q-mt-md">
       <div class="row items-center q-mb-sm">
         <q-btn
+          v-if="authStore.canEdit"
           color="primary"
           icon="add"
           :label="t('vendorCatalog.addSource')"
@@ -53,11 +54,13 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" class="text-no-wrap">
+            <template v-if="authStore.canEdit">
             <q-btn dense flat icon="visibility" @click="previewSource(props.row)" :aria-label="t('vendorCatalog.preview')" />
             <q-btn dense flat icon="cloud_download" color="primary" @click="runSource(props.row)" :aria-label="t('vendorCatalog.run')" />
             <q-btn dense flat icon="edit" @click="openEdit(props.row)" />
             <q-btn dense flat icon="delete_sweep" color="amber-8" :aria-label="t('vendorCatalog.deleteProductsFromSource')" @click="deleteSourceProducts(props.row)" />
             <q-btn dense flat icon="delete" color="negative" @click="deleteSource(props.row)" />
+            </template>
           </q-td>
         </template>
         <template #no-data>
@@ -274,11 +277,14 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar, Dialog } from 'quasar'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
+import { useAuthStore } from '../stores/auth'
 import VendorProductTable from '../components/VendorProductTable.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
 const companiesStore = useCompaniesStore()
+// Managing vendor sources and running imports is editor-only (#953).
+const authStore = useAuthStore()
 
 const tab = ref('sources')
 const loadingSources = ref(false)
