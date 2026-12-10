@@ -4252,6 +4252,7 @@ export default {
             heading: 'Behov och plock',
             body: [
               'Lägg till uthyrningsbehov på ett jobb och plocka sedan matchande lager. Jobbvyn visar vad som är reserverat och vad som saknas.',
+              'Beräknat pris från krav räknas på samma sätt som offerten, före personal och moms: radens eget pris om det finns, annars produktens Dygnspris (Kundpris för hyresprodukter) gånger antal hyresdagar, och inköpta artiklar till inköpspris plus standardpåslaget.',
             ],
           },
           {

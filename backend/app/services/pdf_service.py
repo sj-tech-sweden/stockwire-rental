@@ -479,15 +479,14 @@ class PDFService:
                         category = req.product.category
                         source_type = "rental"
                         # Rental price is per day; the line total covers the whole
-                        # rental period (rate x days x quantity).
+                        # rental period (rate x days x quantity). The line's own
+                        # price wins, otherwise the product's client price
+                        # (daily_rate). rental_price is the supplier price for
+                        # sub-rented products and is never charged to the client.
                         if req.unit_price is not None:
                             daily_rate = float(req.unit_price)
-                        elif req.product.rental_price:
-                            daily_rate = float(req.product.rental_price)
-                        elif req.product.daily_rate:
-                            daily_rate = float(req.product.daily_rate)
                         else:
-                            daily_rate = 0.0
+                            daily_rate = float(req.product.daily_rate or 0)
                         unit_cost = None
                         quantity = req.quantity_required or 0
                         line_total = daily_rate * rental_days * quantity
