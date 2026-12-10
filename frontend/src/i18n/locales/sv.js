@@ -3180,6 +3180,8 @@ export default {
     selectDeviceToAdd: 'Välj enhet att lägga till',
     addSelectedDevice: 'Lägg till vald enhet',
     scanInSelectedDevice: 'Skanna in vald enhet',
+    scanOutCase: 'Skanna ut case',
+    suggestedCasesHint: 'När du skannar ut ett case skannas allt som ligger i det ut samtidigt.',
     inspectionItems: 'Kontrollpunkter',
     includes: 'Inkluderar',
     groupByParent: 'Gruppera efter förälder',
@@ -4821,6 +4823,7 @@ export default {
             body: [
               'Inställningar → Lådeförslag ställer in datumbufferten före och efter jobbet som används för överlapp och återanvändning; överskott blockerar aldrig en bokning.',
               'Förslag förblir rekommendationer tills packningen, där lådan bekräftas via den vanliga enhets- eller skanningsflödet.',
+              'När du skannar ut ett jobb i Skanna listas föreslagna case ovanför produkterna med knappen Skanna ut case; den skannar ut caset och allt som ligger i det på en gång.',
             ],
           },
         ],

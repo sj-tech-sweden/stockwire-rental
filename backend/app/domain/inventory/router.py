@@ -3397,6 +3397,8 @@ def process_scan(
                         suppress_event=True,
                     )
                 db.commit()
+                # quantity_picked changed: refresh job progress on other open clients.
+                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_out", "id": job.id})
                 return response
 
             return_zone = None
@@ -3489,6 +3491,8 @@ def process_scan(
                     suppress_event=True,
                 )
             db.commit()
+            if job is not None:
+                emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_in", "id": job.id})
             return response
 
         raise HTTPException(status_code=400, detail="Unsupported scan action")

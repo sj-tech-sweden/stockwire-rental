@@ -3180,6 +3180,8 @@ export default {
     selectDeviceToAdd: 'Select device to add',
     addSelectedDevice: 'Add selected device',
     scanInSelectedDevice: 'Scan in selected device',
+    scanOutCase: 'Scan out case',
+    suggestedCasesHint: 'Scanning out a case also scans out everything packed in it.',
     inspectionItems: 'Inspection items',
     includes: 'Includes',
     groupByParent: 'Group by parent',
@@ -4821,6 +4823,7 @@ export default {
             body: [
               'Settings → Case suggestions configures the pre/post-job date buffer used for overlap and reclaim checks; extra units never block a booking.',
               'Suggestions stay recommendations until packing, where the case is confirmed through the normal device or scan flow.',
+              'When scanning out a job in Scan, suggested cases are listed above the products with a Scan out case button; it scans out the case and everything packed in it in one go.',
             ],
           },
         ],
