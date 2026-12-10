@@ -41,3 +41,23 @@ describe('ScanPage packing scans', () => {
     expect(packingBranch).toContain('workflowActionLoadingProductId.value = null')
   })
 })
+
+// Suggested cases used to appear only as a badge on each product row.
+describe('ScanPage suggested cases', () => {
+  it('lists suggested physical cases with a scan-out action during job out', () => {
+    expect(page).toContain('v-for="item in workflowCaseSuggestions"')
+    expect(page).toContain('@click="scanOutSuggestedCase(item)"')
+    const start = page.indexOf('const workflowCaseSuggestions = computed(')
+    const list = page.slice(start, page.indexOf('async function scanOutSuggestedCase', start))
+    expect(list).toContain("scanAction.value !== 'job_out'")
+    expect(list).toContain('suggestion.case_asset_tag')
+    expect(list).toContain("status === 'available'")
+  })
+
+  it('scans the case code through the normal scan path and refreshes suggestions', () => {
+    const action = body('scanOutSuggestedCase')
+    expect(action).toContain('scanCode.value = item.assetTag')
+    expect(action).toContain('await runScanAction()')
+    expect(action).toContain('caseSuggestionsStore.fetchSuggestions(')
+  })
+})
