@@ -97,6 +97,37 @@ def test_quote_rental_per_day_line_total(client, db_session):
     assert line["line_total"] == "4000.00 SEK"
 
 
+def test_quote_rental_line_charges_client_price_not_supplier_price(client, db_session):
+    # rental_price is the supplier price (sub-rentals / imported PRICE2);
+    # the client is charged daily_rate.
+    product = Product(sku="RENT-2", name="Par can", rental_price=18, daily_rate=64)
+    job = Job(job_code="QTEST-CLIENT", start_date=date(2026, 1, 1), end_date=date(2026, 1, 2))
+    db_session.add_all([product, job])
+    db_session.flush()
+    db_session.add(JobRequirement(job_id=job.id, product_id=product.id, quantity_required=3))
+    db_session.commit()
+
+    line = PDFService(db_session).resolve_context("job", job.id)["quote_lines"][0]
+    assert line["unit_price"] == "64.00 SEK"
+    # 64/day * 2 days * 3 units
+    assert line["line_total"] == "384.00 SEK"
+
+
+def test_quote_rental_line_respects_explicit_unit_price(client, db_session):
+    product = Product(sku="RENT-3", name="Haze", rental_price=18, daily_rate=64)
+    job = Job(job_code="QTEST-OWN")
+    db_session.add_all([product, job])
+    db_session.flush()
+    db_session.add(JobRequirement(
+        job_id=job.id, product_id=product.id, quantity_required=1, unit_price=50,
+    ))
+    db_session.commit()
+
+    line = PDFService(db_session).resolve_context("job", job.id)["quote_lines"][0]
+    assert line["unit_price"] == "50.00 SEK"
+    assert line["line_total"] == "50.00 SEK"
+
+
 def test_quote_purchase_line_applies_default_markup(client, db_session):
     # Pin the markup so the expectation is deterministic regardless of order.
     client.put("/api/v1/quotes/settings", json={"default_markup_pct": 50.0, "vat_rate": 0.25})
