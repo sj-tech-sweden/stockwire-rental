@@ -633,6 +633,15 @@ class InventoryScanRequest(BaseModel):
     defect_severity: str | None = None
 
 
+class ScanCandidate(BaseModel):
+    """One of several devices a scanned code matched, for the user to choose."""
+
+    device_id: int
+    asset_tag: str
+    product_name: str | None = None
+    status: str | None = None
+
+
 class InventoryScanResponse(BaseModel):
     success: bool
     message: str
@@ -652,6 +661,8 @@ class InventoryScanResponse(BaseModel):
     affected_device_ids: list[int] = Field(default_factory=list)
     # Every job whose picked counts the scan changed.
     affected_job_ids: list[int] = Field(default_factory=list)
+    # Set when the code matched several devices: scan again with one's asset tag.
+    candidates: list[ScanCandidate] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):

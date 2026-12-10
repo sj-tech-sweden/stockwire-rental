@@ -110,6 +110,7 @@ from app.domain.inventory.schemas import (
     CloneProduct,
     InventoryScanRequest,
     InventoryScanResponse,
+    ScanCandidate,
     InventoryCheckedOutDeviceRead,
     ProductAccessoryRead,
     ProductAccessoryUpsertRequest,
@@ -3125,14 +3126,18 @@ def process_scan(
 
             return response
 
+        candidates: list[ScanCandidate] = []
         try:
             device = _find_device_by_scan_code(db, scan_code)
             not_found_message = "Device not found"
         except AmbiguousScanCodeError as exc:
             device = None
             not_found_message = str(exc)
+            candidates = _scan_candidates(db, exc.devices)
         if device is None:
-            response = InventoryScanResponse(success=False, message=not_found_message, action=action)
+            response = InventoryScanResponse(
+                success=False, message=not_found_message, action=action, candidates=candidates
+            )
             _record_scan_audit(
                 db,
                 action=action,
@@ -4479,12 +4484,30 @@ def _find_device_by_scan_code(db: Session, scan_code: str) -> Device | None:
     ).all()
     if len(matches) > 1:
         tags = ", ".join(device.asset_tag for device in matches)
-        raise AmbiguousScanCodeError(f"Code {code} matches several devices ({tags}); scan the asset tag instead")
+        raise AmbiguousScanCodeError(
+            f"Code {code} matches several devices ({tags}); choose one or scan its asset tag",
+            matches,
+        )
     return matches[0] if matches else None
 
 
 class AmbiguousScanCodeError(ValueError):
     """A scanned code that is not an asset tag matched more than one device."""
+
+    def __init__(self, message: str, devices: list[Device]):
+        super().__init__(message)
+        self.devices = devices
+
+
+def _scan_candidates(db: Session, devices: list[Device]) -> list[ScanCandidate]:
+    names = {
+        product.id: product.name
+        for product in db.scalars(select(Product).where(Product.id.in_({d.product_id for d in devices}))).all()
+    }
+    return [
+        ScanCandidate(device_id=d.id, asset_tag=d.asset_tag, product_name=names.get(d.product_id), status=d.status)
+        for d in devices
+    ]
 
 
 def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | None:

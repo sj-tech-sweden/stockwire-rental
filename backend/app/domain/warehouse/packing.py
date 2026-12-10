@@ -282,6 +282,7 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
     device_ids: list[int] = []
     product_id: int | None = None
     warnings: list[str] = []
+    candidates: list = []
     try:
         response = process_scan(
             InventoryScanRequest(scan_code=payload.scan_code.strip(), action="job_out", job_code=job.job_code),
@@ -297,6 +298,7 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
             warnings = _over_pack_warning(db, job, product_id)
         else:
             message = response.message
+            candidates = list(response.candidates or [])
     except HTTPException as exc:
         db.rollback()
         # Other conflicts (out on another job, in maintenance) are real rejections.
@@ -327,5 +329,6 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
         message=message,
         warnings=warnings,
         device_ids=device_ids,
+        candidates=candidates,
         snapshot=build_snapshot(db, session, job),
     )

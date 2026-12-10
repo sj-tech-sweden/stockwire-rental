@@ -125,3 +125,17 @@ describe('ScanPage scan reliability', () => {
     expect(page).toMatch(/onBeforeUnmount\(\(\) => \{[\s\S]*?stopPackingPresence\(\)/)
   })
 })
+
+describe('choosing between devices that share a scanned code', () => {
+  const page = readFileSync(resolve(__dirname, '../../src/pages/ScanPage.vue'), 'utf8')
+
+  it('offers the matching devices on a failed scan, both direct and while packing', () => {
+    expect(page).toContain('if (!response.success) offerScanCandidates(code, response.candidates)')
+    expect(page).toMatch(/result\.result === 'rejected'\) \{\s+scanResultMessage\.value = result\.message\s+offerScanCandidates\(code, result\.candidates\)/)
+  })
+
+  it('redoes the scan with the chosen device\'s asset tag', () => {
+    expect(page).toMatch(/async function chooseScanCandidate\(candidate\) \{\s+ambiguousScan\.value = null\s+scanCode\.value = candidate\.asset_tag\s+await runScanAction\(\)/)
+    expect(page).toContain('@click="chooseScanCandidate(candidate)"')
+  })
+})

@@ -53,6 +53,34 @@
         </q-card>
       </q-dialog>
 
+      <q-dialog v-model="ambiguousScanOpen">
+        <q-card class="ec-card" style="min-width: 320px">
+          <q-card-section class="text-h6">{{ t('scan.ambiguousCodeTitle') }}</q-card-section>
+          <q-card-section class="q-pt-none text-body2">
+            {{ t('scan.ambiguousCodeHint', { code: ambiguousScan?.code }) }}
+          </q-card-section>
+          <q-list separator>
+            <q-item
+              v-for="candidate in ambiguousScan?.candidates || []"
+              :key="candidate.device_id"
+              clickable
+              @click="chooseScanCandidate(candidate)"
+            >
+              <q-item-section>
+                <q-item-label>{{ candidate.asset_tag }}</q-item-label>
+                <q-item-label caption>{{ candidate.product_name }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-item-label caption>{{ DEVICE_STATUS_LABEL_KEYS[candidate.status] ? t(DEVICE_STATUS_LABEL_KEYS[candidate.status]) : candidate.status }}</q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+          <q-card-actions align="right">
+            <q-btn flat :label="t('common.cancel')" @click="ambiguousScan = null" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+
       <q-card class="scanner-card q-pa-lg q-mb-md">
         <ScannerTarget
           class="q-mb-md"
@@ -2114,6 +2142,26 @@ const workflowDeviceOptionsByProduct = computed(() => {
   return map
 })
 
+// A scanned code (serial, barcode, ...) that several devices share: the server
+// returns them so the user can say which one it was, and the scan is redone
+// with that device's asset tag.
+const ambiguousScan = ref(null)
+const ambiguousScanOpen = computed({
+  get: () => Boolean(ambiguousScan.value),
+  set: (open) => { if (!open) ambiguousScan.value = null },
+})
+
+function offerScanCandidates(code, candidates) {
+  if (!Array.isArray(candidates) || candidates.length < 2) return
+  ambiguousScan.value = { code, candidates }
+}
+
+async function chooseScanCandidate(candidate) {
+  ambiguousScan.value = null
+  scanCode.value = candidate.asset_tag
+  await runScanAction()
+}
+
 const caseScanLoadingDeviceId = ref(null)
 const DEVICE_STATUS_LABEL_KEYS = {
   available: 'inventory.deviceStatusAvailable',
@@ -2751,7 +2799,10 @@ async function submitThroughPacking(code) {
       const result = outcome.result
       if (result.duplicate) scanResultMessage.value = t('scan.packingDuplicate')
       else if (result.result === 'already_packed') scanResultMessage.value = t('scan.packingAlreadyPacked')
-      else if (result.result === 'rejected') scanResultMessage.value = result.message
+      else if (result.result === 'rejected') {
+        scanResultMessage.value = result.message
+        offerScanCandidates(code, result.candidates)
+      }
       else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: result.message })
       else scanResultMessage.value = t('scan.packingPacked', { message: result.message })
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
@@ -2964,6 +3015,7 @@ async function runScanAction() {
         ? null
         : activeJobCode.value,
     })
+    if (!response.success) offerScanCandidates(code, response.candidates)
     if (response.success) {
       lastLookupCode.value = response.asset_tag || code
       lastLookupResult.value = response

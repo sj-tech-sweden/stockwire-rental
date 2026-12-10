@@ -319,6 +319,10 @@ def test_a_code_shared_by_several_devices_is_refused_not_guessed(client, db_sess
 
     assert response["success"] is False
     assert "SR-1" in response["message"] and "SR-2" in response["message"]
+    assert [(c["device_id"], c["asset_tag"], c["product_name"], c["status"]) for c in response["candidates"]] == [
+        (first.id, "SR-1", "Cable", "available"),
+        (second.id, "SR-2", "Cable case", "available"),
+    ]
     db_session.expire_all()
     assert {db_session.get(Device, d.id).status for d in (first, second)} == {"available"}
     assert _picked(db_session, job_a, product) == 0
@@ -334,3 +338,37 @@ def test_an_asset_tag_wins_over_another_devices_serial(client, db_session):
     response = _scan(client, "SR-7", "lookup").json()
 
     assert response["success"] and response["device_id"] == tagged.id
+
+
+def test_packing_offers_the_devices_a_shared_code_matches(client, db_session):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    _device(db_session, product, "SR-1", serial_number="0001")
+    _device(db_session, case, "SR-2", serial_number="0001")
+    session = client.post(f"/api/v1/warehouse/packing/jobs/{job_a.id}/session").json()["session"]
+
+    result = client.post(
+        f"/api/v1/warehouse/packing/sessions/{session['id']}/scans",
+        json={"scan_id": "scan-rules-ambiguous-01", "scan_code": "0001", "client_id": "phone-a"},
+    ).json()
+
+    assert result["result"] == "rejected"
+    assert [c["asset_tag"] for c in result["candidates"]] == ["SR-1", "SR-2"]
+
+
+def test_defect_and_maintenance_events_name_the_device(client, db_session, monkeypatch):
+    product, _case, _jobs = _seed(db_session)
+    device = _device(db_session, product, "SR-1")
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append(payload))
+
+    report = client.post("/api/v1/inventory/defect-reports", json={"device_id": device.id, "title": "Broken"})
+    assert report.status_code in (200, 201), report.text
+    record = client.post(
+        "/api/v1/inventory/maintenance",
+        json={"device_id": device.id, "maintenance_type": "inspection", "scheduled_date": "2026-12-20"},
+    )
+    assert record.status_code in (200, 201), record.text
+
+    by_entity = {payload["entity"]: payload for payload in events if payload and payload.get("entity") in ("defect_report", "maintenance")}
+    assert by_entity["defect_report"]["device_id"] == device.id
+    assert by_entity["maintenance"]["device_id"] == device.id
