@@ -471,6 +471,7 @@ def generate_report(
     db.commit()
     db.refresh(log)
 
+    emit_realtime_event("reports.updated", {"entity": "report_log", "action": "create", "id": log.id})
     return {
         "log_id": log.id,
         "asset_file_id": asset.id,

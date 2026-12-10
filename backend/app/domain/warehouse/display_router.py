@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.jobs.models import Job
+from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse.display_data import (
     default_preset_layout,
     display_extras,
@@ -244,6 +245,7 @@ def create_preset(payload: PresetWrite, db: Session = Depends(get_db), _: User =
     preset = DashboardPreset(name=name, layout=layout)
     db.add(preset)
     db.commit()
+    emit_realtime_event("displays.updated", {"entity": "preset", "action": "create", "id": preset.id})
     return _preset_read(db, preset)
 
 
@@ -278,6 +280,7 @@ def delete_preset(preset_id: int, db: Session = Depends(get_db), _: User = Depen
         raise HTTPException(status_code=409, detail="Reassign the displays that use this preset first")
     db.delete(preset)
     db.commit()
+    emit_realtime_event("displays.updated", {"entity": "preset", "action": "delete", "id": preset_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -9,7 +9,11 @@ export const usePersonsStore = defineStore('persons', () => {
   const persons = ref([])
   const loading = ref(false)
 
+  // Remembered so a realtime refresh reloads the same (filtered) list.
+  const lastParams = ref({})
+
   async function fetchAll(params = {}) {
+    lastParams.value = params
     loading.value = true
     try {
       const { data } = await api.get('/api/v1/persons', { params })
@@ -106,6 +110,7 @@ export const usePersonsStore = defineStore('persons', () => {
   }
 
   return {
+    lastParams,
     persons,
     loading,
     fetchAll,

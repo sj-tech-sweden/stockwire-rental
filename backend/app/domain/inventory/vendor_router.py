@@ -39,6 +39,7 @@ from app.domain.inventory.vendor_catalog import (
 
 register_importer_plugin(ThomannScraperPlugin)
 register_importer_plugin(UiComScraperPlugin)
+from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.models import AppSetting
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,7 @@ def create_vendor_product(
     db.add(vp)
     db.commit()
     db.refresh(vp)
+    emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "create", "id": vp.id})
     return vp
 
 
@@ -214,6 +216,7 @@ def update_vendor_product(
         setattr(vp, field, value)
     db.commit()
     db.refresh(vp)
+    emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "update", "id": product_id})
     return vp
 
 
@@ -224,6 +227,7 @@ def delete_vendor_product(product_id: int, db: Session = Depends(get_db)) -> Non
         raise HTTPException(status_code=404, detail="Vendor product not found")
     db.delete(vp)
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "delete", "id": product_id})
 
 
 @router.post("/bulk-delete", status_code=200, dependencies=[Depends(require_editor)])
@@ -254,6 +258,7 @@ def bulk_delete_vendor_products(
     for vp in products:
         db.delete(vp)
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "delete", "id": None})
     return {"deleted": count}
 
 
@@ -323,6 +328,7 @@ def apply_import(payload: ImportApplyRequest, db: Session = Depends(get_db)) -> 
     if not records:
         raise HTTPException(status_code=400, detail="No valid rows to import")
     result = upsert_vendor_products(db, records, payload.vendor_id, source_plugin=None)
+    emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "import", "id": None})
     return result
 
 
@@ -417,6 +423,7 @@ def create_vendor_source(payload: VendorSourceCreate, db: Session = Depends(get_
     source["last_synced_at"] = None
     sources.append(source)
     _write_sources(db, sources)
+    emit_realtime_event("inventory.updated", {"entity": "vendor_source", "action": "create", "id": source["id"]})
     return source
 
 
@@ -431,6 +438,7 @@ def update_vendor_source(
     for field, value in payload.model_dump(exclude_unset=True).items():
         source[field] = value
     _write_sources(db, sources)
+    emit_realtime_event("inventory.updated", {"entity": "vendor_source", "action": "update", "id": source_id})
     return source
 
 
@@ -455,6 +463,7 @@ def delete_vendor_source(
         for vp in db.scalars(select(VendorProduct).where(*clauses)).all():
             db.delete(vp)
         db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "vendor_source", "action": "delete", "id": source_id})
 
 
 @sources_router.post("/sources/{source_id}/preview", dependencies=[Depends(require_editor)])
@@ -546,6 +555,8 @@ def _run_vendor_import_job(job_id: str, source_id: str, source: dict) -> None:
             updated=result["updated"],
         )
         _update_source_synced_at(db, source_id, records=result)
+        # Emitted when the background import finishes, not when it is queued.
+        emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "import", "id": source_id})
     except Exception as exc:
         logger.exception("Vendor import job %s failed", job_id)
         _update(status="failed", stage="finished", error=str(exc))

@@ -86,6 +86,7 @@ def best_purchase(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     draft = purchasing.create_purchase_draft(db, job_id, result, strategy=strategy)
+    emit_realtime_event("purchasing.updated", {"entity": "draft", "action": "create", "id": draft.id})
     return BestPurchaseResponse(draft_id=draft.id, **result)
 
 

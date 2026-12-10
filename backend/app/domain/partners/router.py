@@ -117,6 +117,7 @@ def create_invite(payload: InviteCreate, db: Session = Depends(get_db)) -> Invit
     invite = PartnerInvite(token_hash=_token_hash(token), expires_at=datetime.now(UTC) + INVITE_TTL)
     db.add(invite)
     db.commit()
+    emit_realtime_event("settings.updated", {"entity": "partner", "action": "invite", "id": invite.id})
     return InviteRead(
         code=encode_invite(api_url, token, own_instance_name(db, api_url)),
         expires_at=invite.expires_at,
