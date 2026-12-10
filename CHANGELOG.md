@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.42.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.42.0...0.42.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **history:** record API-key edits without a user id ([61b4293](https://github.com/sj-tech-sweden/stockwire-rental/commit/61b42939014b0ba56b5c1e83dd1fe9d4c4087dc9))
+* **history:** record API-key edits without a user id ([7a3910c](https://github.com/sj-tech-sweden/stockwire-rental/commit/7a3910c4f8fdabc814d2e46caefd1b533bbd994b))
+* **inventory:** never replace loaded products with an empty snapshot ([209cba1](https://github.com/sj-tech-sweden/stockwire-rental/commit/209cba13508a8c9025516c160c724ab84df487f7))
+* job projected price ignores daily rates and differs from the quote ([a264846](https://github.com/sj-tech-sweden/stockwire-rental/commit/a264846f7372848a7cd582c55d2dfbd8a589436b))
+* **jobs:** price requirements by client price and match the quote ([22eb290](https://github.com/sj-tech-sweden/stockwire-rental/commit/22eb290e71f6a83746a8d4aeac9d2b1a4f925565))
+* keep loaded data in jobs/warehouse stores and flush auto-save on navigation ([4c23b3a](https://github.com/sj-tech-sweden/stockwire-rental/commit/4c23b3af59ef234c4b463a6890d669badaced7f5))
+* **quotes:** charge the client price for rental lines in the PDF quote ([1fc240c](https://github.com/sj-tech-sweden/stockwire-rental/commit/1fc240c4cffa73c3c550f21ca30db960ffec3eeb))
+* **router:** flush auto-save edits on navigation between unnamed routes ([f590f62](https://github.com/sj-tech-sweden/stockwire-rental/commit/f590f62620c7c8e3cb44c45ccff9c305a86db16b))
+* **router:** reload into the target page when a lazy page chunk is gone ([fe9cd5c](https://github.com/sj-tech-sweden/stockwire-rental/commit/fe9cd5cd87b036bb551301bdecaf8928de2dc720))
+* **stores:** keep loaded and cached data when refreshes or cache writes fail ([be88637](https://github.com/sj-tech-sweden/stockwire-rental/commit/be886375077083dbf5ff062c04ece155edc9fb3e))
+* stuck navigation after updates and empty product list ([8bc5d92](https://github.com/sj-tech-sweden/stockwire-rental/commit/8bc5d92d58f88869295702ef7737818b4d8aa4c9))
+
 ## [0.42.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.41.0...0.42.0) (2026-12-10)
 
 
