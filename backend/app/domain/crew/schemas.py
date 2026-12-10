@@ -193,6 +193,8 @@ class JobCrewRequirementUpdate(BaseModel):
 
 
 class JobCrewRequirementBulkItem(BaseModel):
+    # Existing requirement to update in place; omit to create a new one.
+    id: int | None = None
     crew_role_id: int | None = None
     custom_role_name: str | None = None
     quantity: int = 1
