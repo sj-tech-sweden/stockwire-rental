@@ -15,6 +15,10 @@ export const useCrewStore = defineStore('crew', () => {
   // (e.g. the quote builder and the job's "crew requirements" panel) can
   // refresh without a full page reload.
   const crewRevision = ref(0)
+  // Per-job crew requirements/assignments, cached so job pages keep showing
+  // them offline and offline writes can be reflected optimistically (#945).
+  // Shape: { [jobId]: { requirements: [] | null, assignments: [] | null } }
+  const jobCrew = ref({})
 
   // Mirror inventory's offline snapshot pattern: each store persists its own
   // collections to IndexedDB via the shared cacheSnapshot helper so they can be
@@ -196,16 +200,94 @@ export const useCrewStore = defineStore('crew', () => {
     certifications.value = certifications.value.filter(c => c.id !== id)
   }
 
+  function jobCrewSnapshotKey(jobId) {
+    return `crew.job.${jobId}`
+  }
+
+  function jobCrewEntry(jobId) {
+    if (!jobCrew.value[jobId]) jobCrew.value[jobId] = { requirements: null, assignments: null }
+    return jobCrew.value[jobId]
+  }
+
+  async function persistJobCrew(jobId) {
+    await cacheSnapshot(jobCrewSnapshotKey(jobId), jobCrewEntry(jobId))
+  }
+
+  async function loadCachedJobCrew(jobId) {
+    const entry = jobCrewEntry(jobId)
+    if (entry.requirements || entry.assignments) return entry
+    const cached = await readSnapshot(jobCrewSnapshotKey(jobId))
+    if (cached && typeof cached === 'object') {
+      entry.requirements = Array.isArray(cached.requirements) ? cached.requirements : null
+      entry.assignments = Array.isArray(cached.assignments) ? cached.assignments : null
+    }
+    return entry
+  }
+
+  function findRequirementJobId(requirementId) {
+    for (const [jobId, entry] of Object.entries(jobCrew.value)) {
+      if ((entry.requirements || []).some(r => r.id === requirementId)) return Number(jobId)
+    }
+    return null
+  }
+
+  function findAssignmentJobId(assignmentId) {
+    for (const [jobId, entry] of Object.entries(jobCrew.value)) {
+      if ((entry.assignments || []).some(a => a.id === assignmentId)) return Number(jobId)
+    }
+    return null
+  }
+
+  function adjustAssignedCount(jobId, requirementId, delta) {
+    const entry = jobCrewEntry(jobId)
+    entry.requirements = (entry.requirements || []).map(r => (
+      r.id === requirementId ? { ...r, quantity_assigned: Math.max(0, Number(r.quantity_assigned || 0) + delta) } : r
+    ))
+  }
+
+  // Build a row shaped like JobCrewRequirementRead from a create/update payload.
+  function optimisticRequirement(jobId, payload, base = {}) {
+    const { skill_ids: skillIds, ...fields } = payload
+    const row = { ...base, ...fields, job_id: jobId, _offline_queued: true }
+    if (Array.isArray(skillIds)) {
+      row.skills = skillIds.map(id => skills.value.find(skill => skill.id === id) || { id })
+    }
+    if ('crew_role_id' in fields) {
+      row.crew_role_name = roles.value.find(role => role.id === fields.crew_role_id)?.name ?? null
+    }
+    return row
+  }
+
   async function fetchJobCrewRequirements(jobId) {
-    const { data } = await api.get(`/api/v1/crew/jobs/${jobId}/crew-requirements`)
-    return data
+    try {
+      const { data } = await api.get(`/api/v1/crew/jobs/${jobId}/crew-requirements`)
+      jobCrewEntry(jobId).requirements = data
+      await persistJobCrew(jobId)
+      return data
+    } catch (error) {
+      const cached = await loadCachedJobCrew(jobId)
+      if (cached.requirements) return cached.requirements
+      throw error
+    }
   }
 
   async function createJobCrewRequirement(jobId, payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'post', url: `/api/v1/crew/jobs/${jobId}/crew-requirements`, data: payload })
-      await persistFetchAllSnapshot()
-      return
+      await loadCachedJobCrew(jobId)
+      const entry = jobCrewEntry(jobId)
+      const optimistic = optimisticRequirement(jobId, payload, {
+        id: -Date.now(),
+        quantity: 1,
+        quantity_assigned: 0,
+        skills: [],
+        rate_basis: 'hourly',
+        created_at: new Date().toISOString(),
+      })
+      entry.requirements = [...(entry.requirements || []), optimistic]
+      await persistJobCrew(jobId)
+      crewRevision.value++
+      return optimistic
     }
     const { data } = await api.post(`/api/v1/crew/jobs/${jobId}/crew-requirements`, payload)
     crewRevision.value++
@@ -216,8 +298,17 @@ export const useCrewStore = defineStore('crew', () => {
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, data: payload, headers: config.headers })
-      await persistFetchAllSnapshot()
-      return
+      await loadCachedJobCrew(jobId)
+      const entry = jobCrewEntry(jobId)
+      let updated = null
+      entry.requirements = (entry.requirements || []).map(r => {
+        if (r.id !== reqId) return r
+        updated = optimisticRequirement(jobId, payload, r)
+        return updated
+      })
+      await persistJobCrew(jobId)
+      crewRevision.value++
+      return updated
     }
     const { data } = await api.put(`/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`, payload, config)
     crewRevision.value++
@@ -227,7 +318,12 @@ export const useCrewStore = defineStore('crew', () => {
   async function deleteJobCrewRequirement(jobId, reqId) {
     if (!isOnline()) {
       await queueMutation({ method: 'delete', url: `/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}` })
-      await persistFetchAllSnapshot()
+      await loadCachedJobCrew(jobId)
+      const entry = jobCrewEntry(jobId)
+      entry.requirements = (entry.requirements || []).filter(r => r.id !== reqId)
+      entry.assignments = (entry.assignments || []).filter(a => a.job_crew_requirement_id !== reqId)
+      await persistJobCrew(jobId)
+      crewRevision.value++
       return
     }
     await api.delete(`/api/v1/crew/jobs/${jobId}/crew-requirements/${reqId}`)
@@ -237,8 +333,27 @@ export const useCrewStore = defineStore('crew', () => {
   async function bulkUpsertJobCrewRequirements(jobId, items) {
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/crew/jobs/${jobId}/crew-requirements/bulk`, data: { items } })
-      await persistFetchAllSnapshot()
-      return
+      await loadCachedJobCrew(jobId)
+      const entry = jobCrewEntry(jobId)
+      const existing = new Map((entry.requirements || []).map(r => [r.id, r]))
+      const now = Date.now()
+      entry.requirements = items.map(({ id, ...fields }, idx) => (
+        id != null && existing.has(id)
+          ? optimisticRequirement(jobId, fields, existing.get(id))
+          : optimisticRequirement(jobId, fields, {
+            id: -(now + idx),
+            quantity: 1,
+            quantity_assigned: 0,
+            skills: [],
+            rate_basis: 'hourly',
+            created_at: new Date().toISOString(),
+          })
+      ))
+      const keptIds = new Set(entry.requirements.map(r => r.id))
+      entry.assignments = (entry.assignments || []).filter(a => keptIds.has(a.job_crew_requirement_id))
+      await persistJobCrew(jobId)
+      crewRevision.value++
+      return entry.requirements
     }
     const { data } = await api.put(`/api/v1/crew/jobs/${jobId}/crew-requirements/bulk`, { items })
     crewRevision.value++
@@ -246,15 +361,41 @@ export const useCrewStore = defineStore('crew', () => {
   }
 
   async function fetchJobCrewAssignments(jobId) {
-    const { data } = await api.get(`/api/v1/crew/jobs/${jobId}/crew-assignments`)
-    return data
+    try {
+      const { data } = await api.get(`/api/v1/crew/jobs/${jobId}/crew-assignments`)
+      jobCrewEntry(jobId).assignments = data
+      await persistJobCrew(jobId)
+      return data
+    } catch (error) {
+      const cached = await loadCachedJobCrew(jobId)
+      if (cached.assignments) return cached.assignments
+      throw error
+    }
   }
 
   async function createCrewAssignment(payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'post', url: '/api/v1/crew/assignments', data: payload })
-      await persistFetchAllSnapshot()
-      return
+      const jobId = findRequirementJobId(payload.job_crew_requirement_id)
+      if (jobId == null) return
+      const entry = jobCrewEntry(jobId)
+      const requirement = (entry.requirements || []).find(r => r.id === payload.job_crew_requirement_id)
+      const optimistic = {
+        id: -Date.now(),
+        status: 'assigned',
+        hourly_rate_override: null,
+        notes: null,
+        ...payload,
+        created_at: new Date().toISOString(),
+        crew_member_name: members.value.find(m => m.id === payload.crew_member_id)?.name ?? null,
+        crew_role_name: requirement?.crew_role_name || requirement?.custom_role_name || null,
+        _offline_queued: true,
+      }
+      entry.assignments = [...(entry.assignments || []), optimistic]
+      adjustAssignedCount(jobId, payload.job_crew_requirement_id, 1)
+      await persistJobCrew(jobId)
+      crewRevision.value++
+      return optimistic
     }
     const { data } = await api.post('/api/v1/crew/assignments', payload)
     return data
@@ -263,8 +404,18 @@ export const useCrewStore = defineStore('crew', () => {
   async function updateCrewAssignment(id, payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/crew/assignments/${id}`, data: payload })
-      await persistFetchAllSnapshot()
-      return
+      const jobId = findAssignmentJobId(id)
+      if (jobId == null) return
+      const entry = jobCrewEntry(jobId)
+      let updated = null
+      entry.assignments = entry.assignments.map(a => {
+        if (a.id !== id) return a
+        updated = { ...a, ...payload, _offline_queued: true }
+        return updated
+      })
+      await persistJobCrew(jobId)
+      crewRevision.value++
+      return updated
     }
     const { data } = await api.put(`/api/v1/crew/assignments/${id}`, payload)
     return data
@@ -273,7 +424,14 @@ export const useCrewStore = defineStore('crew', () => {
   async function deleteCrewAssignment(id) {
     if (!isOnline()) {
       await queueMutation({ method: 'delete', url: `/api/v1/crew/assignments/${id}` })
-      await persistFetchAllSnapshot()
+      const jobId = findAssignmentJobId(id)
+      if (jobId == null) return
+      const entry = jobCrewEntry(jobId)
+      const removed = entry.assignments.find(a => a.id === id)
+      entry.assignments = entry.assignments.filter(a => a.id !== id)
+      if (removed) adjustAssignedCount(jobId, removed.job_crew_requirement_id, -1)
+      await persistJobCrew(jobId)
+      crewRevision.value++
       return
     }
     await api.delete(`/api/v1/crew/assignments/${id}`)
@@ -414,6 +572,7 @@ export const useCrewStore = defineStore('crew', () => {
     deleteJobCrewRequirement,
     bulkUpsertJobCrewRequirements,
     crewRevision,
+    jobCrew,
     persistFetchAllSnapshot,
     restoreFetchAllSnapshot,
     fetchJobCrewAssignments,

@@ -676,7 +676,11 @@
                 </q-item-label>
               </q-item-section>
               <q-item-section side v-if="authStore.canEdit">
-                <div class="row items-center no-wrap">
+                <!-- Created offline: no server id yet, so actions on it could not be replayed. -->
+                <q-icon v-if="row.id < 0" name="cloud_upload" color="grey-6" size="sm">
+                  <q-tooltip>{{ t('app.offlineQueueHint') }}</q-tooltip>
+                </q-icon>
+                <div v-else class="row items-center no-wrap">
                   <q-btn v-if="row.quantity_assigned < row.quantity" flat dense icon="person_add" color="primary" class="q-mr-xs" @click="openCrewAssignment(row.id)" />
                   <q-btn flat dense icon="delete" color="negative" @click="deleteCrewRequirement(row)" />
                 </div>
@@ -695,7 +699,10 @@
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side v-if="authStore.canEdit">
-                  <q-btn flat dense icon="person_remove" color="negative" @click="unassignCrew(a)" />
+                  <q-icon v-if="a.id < 0" name="cloud_upload" color="grey-6" size="sm">
+                    <q-tooltip>{{ t('app.offlineQueueHint') }}</q-tooltip>
+                  </q-icon>
+                  <q-btn v-else flat dense icon="person_remove" color="negative" @click="unassignCrew(a)" />
                 </q-item-section>
               </q-item>
             </q-list>
@@ -1780,7 +1787,9 @@ async function deleteCrewRequirement(req) {
     try {
       await crewStore.deleteJobCrewRequirement(currentJob.value.id, req.id)
       await loadCrewData()
-      $q.notify({ type: 'positive', message: t('crew.requirementDeleted') })
+      $q.notify(isOnline()
+        ? { type: 'positive', message: t('crew.requirementDeleted') }
+        : { type: 'warning', message: t('app.offlineQueueHint') })
     } catch (err) {
       $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('crew.failedToDelete') })
     }
@@ -1798,7 +1807,9 @@ async function unassignCrew(assignment) {
     try {
       await crewStore.deleteCrewAssignment(assignment.id)
       await loadCrewData()
-      $q.notify({ type: 'positive', message: t('crew.memberUnassigned') })
+      $q.notify(isOnline()
+        ? { type: 'positive', message: t('crew.memberUnassigned') }
+        : { type: 'warning', message: t('app.offlineQueueHint') })
     } catch (err) {
       $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('crew.failedToUnassign') })
     }
