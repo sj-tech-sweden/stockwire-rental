@@ -2454,7 +2454,14 @@ async function scanSelectedWorkflowDevice(row) {
   if (isPackingJobOut() && selectedDeviceId) {
     const device = (store.devices || []).find(item => item.id === Number(selectedDeviceId))
     if (device?.asset_tag) {
-      await submitThroughPacking(device.asset_tag)
+      workflowActionLoadingProductId.value = row.product_id
+      try {
+        await submitThroughPacking(device.asset_tag)
+        // The packed device leaves the list, so don't keep it selected for the next pick.
+        updateWorkflowDeviceSelection(row.product_id, null)
+      } finally {
+        workflowActionLoadingProductId.value = null
+      }
       return
     }
   }
@@ -2606,8 +2613,24 @@ function unlinkPacking() {
   packingCompact.value = false
 }
 
+// A packing scan changes devices and job progress on the server, but the
+// packing response only carries the packing snapshot. Re-read what this page
+// shows, as processScan does for direct scans. A failed refresh must not turn a
+// successful pack into an error.
+async function refreshAfterPackingScan(jobCode) {
+  await Promise.allSettled([
+    store.fetchAll(),
+    store.fetchCheckedOutDevices(jobCode || null),
+    store.fetchAuditLogs(100),
+    jobsStore.fetchAll(),
+  ])
+}
+
 async function submitThroughPacking(code) {
   saving.value = true
+  // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
+  scanResultMessage.value = ''
+  scanResultSuccess.value = false
   try {
     const outcome = await packing.submitScan(packingLink.value.sessionId, code)
     if (outcome.queued) {
@@ -2623,6 +2646,7 @@ async function submitThroughPacking(code) {
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
+    if (!outcome.queued) await refreshAfterPackingScan(packingLink.value?.jobCode)
   } catch (error) {
     const status = error?.response?.status
     if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
