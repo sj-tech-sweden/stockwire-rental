@@ -34,8 +34,12 @@ export const useInventoryStore = defineStore('inventory', () => {
   const loading = ref(false)
   const fetchSource = ref('none')
 
+  // True once the collections hold real data, from a live fetchAll or a
+  // restored snapshot. Before that they are the empty initial arrays.
+  let hydrated = false
+
   async function persistFetchAllSnapshot() {
-    await cacheSnapshot('inventory.fetchAll', {
+    const current = {
       products: products.value,
       devices: devices.value,
       zones: zones.value,
@@ -46,7 +50,21 @@ export const useInventoryStore = defineStore('inventory', () => {
       schedules: schedules.value,
       locationTypes: locationTypes.value,
       defectReports: defectReports.value,
-    })
+    }
+    if (!hydrated) {
+      // Something (a maintenance or defect fetch, a realtime refresh) saved
+      // before the inventory was loaded this session. Keep the cached
+      // collections instead of overwriting them with empty arrays, or a later
+      // failed fetchAll restores an empty product list.
+      const cached = await readSnapshot('inventory.fetchAll')
+      if (cached && typeof cached === 'object') {
+        for (const [key, value] of Object.entries(current)) {
+          if (!Array.isArray(cached[key])) continue
+          if (key === 'locationTypes' || !value.length) current[key] = cached[key]
+        }
+      }
+    }
+    await cacheSnapshot('inventory.fetchAll', current)
   }
 
   async function restoreFetchAllSnapshot() {
@@ -66,6 +84,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     locationTypes.value = Array.isArray(cached.locationTypes) && cached.locationTypes.length
       ? cached.locationTypes
       : locationTypes.value
+    hydrated = true
     return true
   }
 
@@ -87,17 +106,32 @@ export const useInventoryStore = defineStore('inventory', () => {
   async function fetchAll() {
     loading.value = true
     try {
-      const [productsAll, devicesAll, zonesRes, zoneTreeRes, categoriesRes, categoryTreeRes, locationTypesRes, maintenanceRes, schedulesRes] = await Promise.all([
-        fetchAllPaginated('/api/v1/inventory/products'),
-        fetchAllPaginated('/api/v1/inventory/devices'),
-        api.get('/api/v1/inventory/zones'),
-        api.get('/api/v1/inventory/zones/tree'),
-        api.get('/api/v1/inventory/categories'),
-        api.get('/api/v1/inventory/categories/tree'),
-        api.get('/api/v1/settings/location-types'),
-        api.get('/api/v1/inventory/maintenance'),
-        api.get('/api/v1/inventory/maintenance-schedules'),
-      ])
+      let results
+      try {
+        results = await Promise.all([
+          fetchAllPaginated('/api/v1/inventory/products'),
+          fetchAllPaginated('/api/v1/inventory/devices'),
+          api.get('/api/v1/inventory/zones'),
+          api.get('/api/v1/inventory/zones/tree'),
+          api.get('/api/v1/inventory/categories'),
+          api.get('/api/v1/inventory/categories/tree'),
+          api.get('/api/v1/settings/location-types'),
+          api.get('/api/v1/inventory/maintenance'),
+          api.get('/api/v1/inventory/maintenance-schedules'),
+        ])
+      } catch (error) {
+        // One failed request (a network blip, a timeout, a restarting backend)
+        // must not swap the list on screen for an older snapshot: what is
+        // already loaded is at least as fresh.
+        if (hydrated) return
+        const restored = await restoreFetchAllSnapshot()
+        if (restored) {
+          fetchSource.value = 'snapshot'
+          return
+        }
+        throw error
+      }
+      const [productsAll, devicesAll, zonesRes, zoneTreeRes, categoriesRes, categoryTreeRes, locationTypesRes, maintenanceRes, schedulesRes] = results
       const zonesData = Array.isArray(zonesRes?.data) ? zonesRes.data : []
       const zoneTreeData = Array.isArray(zoneTreeRes?.data) ? zoneTreeRes.data : []
       const categoriesData = Array.isArray(categoriesRes?.data) ? categoriesRes.data : []
@@ -116,15 +150,14 @@ export const useInventoryStore = defineStore('inventory', () => {
       if (Array.isArray(locationTypesData?.options) && locationTypesData.options.length) {
         locationTypes.value = locationTypesData.options
       }
-      await persistFetchAllSnapshot()
+      hydrated = true
       fetchSource.value = 'live'
-    } catch (error) {
-      const restored = await restoreFetchAllSnapshot()
-      if (restored) {
-        fetchSource.value = 'snapshot'
-        return
+      try {
+        await persistFetchAllSnapshot()
+      } catch {
+        // A failed cache write (storage full, private mode) must not replace
+        // the live data that was just loaded.
       }
-      throw error
     } finally {
       loading.value = false
     }
@@ -621,7 +654,14 @@ export const useInventoryStore = defineStore('inventory', () => {
       return defectReports.value
     } catch (error) {
       if (isOnline()) throw error
-      if (!defectReports.value.length) await restoreFetchAllSnapshot()
+      if (!defectReports.value.length) {
+        if (hydrated) {
+          const cached = await readSnapshot('inventory.fetchAll')
+          if (Array.isArray(cached?.defectReports)) defectReports.value = cached.defectReports
+        } else {
+          await restoreFetchAllSnapshot()
+        }
+      }
       const rows = params?.device_id != null
         ? defectReports.value.filter(item => item.device_id === params.device_id)
         : defectReports.value
