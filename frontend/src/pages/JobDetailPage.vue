@@ -2012,7 +2012,7 @@ async function createJob() {
         ...rentalRequirementRows.value,
       ])
     }
-    $q.notify({ type: 'positive', message: t('jobs.created') || 'Job created' })
+    $q.notify({ type: 'positive', message: t('jobs.jobCreated') })
     await router.replace(`/jobs/${savedJob.id}`)
   } catch (err) {
     console.error('Failed to create job:', err)
