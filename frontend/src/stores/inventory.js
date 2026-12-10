@@ -10,6 +10,7 @@ import {
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { mergeById } from '../utils/merge-by-id'
 
 export const DEVICE_STATUSES = [
   { label: 'Available', value: 'available', color: 'positive' },
@@ -39,7 +40,8 @@ export const useInventoryStore = defineStore('inventory', () => {
   let hydrated = false
 
   async function persistFetchAllSnapshot() {
-    const current = {
+    await ensureHydrated()
+    await cacheSnapshot('inventory.fetchAll', {
       products: products.value,
       devices: devices.value,
       zones: zones.value,
@@ -50,21 +52,33 @@ export const useInventoryStore = defineStore('inventory', () => {
       schedules: schedules.value,
       locationTypes: locationTypes.value,
       defectReports: defectReports.value,
+    })
+  }
+
+  // A fetch or change made before the inventory was loaded this session (a
+  // maintenance or defect fetch, a realtime refresh, an offline edit) must be
+  // applied on top of the cached collections. Otherwise the snapshot is saved
+  // with empty or one-row lists, and a later failed fetchAll restores an empty
+  // product list. Rows already in memory win over cached copies.
+  async function ensureHydrated() {
+    if (hydrated) return
+    const cached = await readSnapshot('inventory.fetchAll')
+    // A live fetchAll may have finished while the snapshot was being read.
+    if (hydrated) return
+    hydrated = true
+    if (!cached || typeof cached !== 'object') return
+    products.value = mergeById(cached.products, products.value)
+    devices.value = mergeById(cached.devices, devices.value)
+    zones.value = mergeById(cached.zones, zones.value)
+    zoneTree.value = mergeById(cached.zoneTree, zoneTree.value)
+    categories.value = mergeById(cached.categories, categories.value)
+    categoryTree.value = mergeById(cached.categoryTree, categoryTree.value)
+    maintenances.value = mergeById(cached.maintenances, maintenances.value)
+    schedules.value = mergeById(cached.schedules, schedules.value)
+    defectReports.value = mergeById(cached.defectReports, defectReports.value)
+    if (Array.isArray(cached.locationTypes) && cached.locationTypes.length) {
+      locationTypes.value = cached.locationTypes
     }
-    if (!hydrated) {
-      // Something (a maintenance or defect fetch, a realtime refresh) saved
-      // before the inventory was loaded this session. Keep the cached
-      // collections instead of overwriting them with empty arrays, or a later
-      // failed fetchAll restores an empty product list.
-      const cached = await readSnapshot('inventory.fetchAll')
-      if (cached && typeof cached === 'object') {
-        for (const [key, value] of Object.entries(current)) {
-          if (!Array.isArray(cached[key])) continue
-          if (key === 'locationTypes' || !value.length) current[key] = cached[key]
-        }
-      }
-    }
-    await cacheSnapshot('inventory.fetchAll', current)
   }
 
   async function restoreFetchAllSnapshot() {
@@ -123,7 +137,10 @@ export const useInventoryStore = defineStore('inventory', () => {
         // One failed request (a network blip, a timeout, a restarting backend)
         // must not swap the list on screen for an older snapshot: what is
         // already loaded is at least as fresh.
-        if (hydrated) return
+        if (hydrated) {
+          fetchSource.value = 'snapshot'
+          return
+        }
         const restored = await restoreFetchAllSnapshot()
         if (restored) {
           fetchSource.value = 'snapshot'
@@ -164,6 +181,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function fetchCategories() {
+    await ensureHydrated()
     const [categoriesRes, categoryTreeRes] = await Promise.all([
       api.get('/api/v1/inventory/categories'),
       api.get('/api/v1/inventory/categories/tree'),
@@ -182,6 +200,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createCategory(payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       categories.value = [...categories.value, optimistic]
@@ -196,6 +215,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateCategory(id, payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       categories.value = categories.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
       categoryTree.value = [...categories.value]
@@ -234,6 +254,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createProduct(payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       const tempId = -Date.now()
       const optimistic = { id: tempId, ...payload, _offline_queued: true }
@@ -249,6 +270,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateProduct(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       products.value = products.value.map(product => (product.id === id ? { ...product, ...payload, _offline_queued: true } : product))
@@ -268,6 +290,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   // certifications) are intentionally not copied. Mirrors the backend
   // POST /api/v1/inventory/products/{id}/clone endpoint.
   async function cloneProduct(productId, overrides = {}) {
+    await ensureHydrated()
     if (!isOnline()) {
       const source = products.value.find(p => p.id === productId)
       if (source) {
@@ -292,6 +315,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function bulkUpdateProducts(ids, patch) {
+    await ensureHydrated()
     if (!isOnline()) {
       await queueMutation({
         method: 'post',
@@ -332,6 +356,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   // rejects the request (409) unless `deleteLinkedDevices` is set; callers should
   // confirm with the user before passing it.
   async function deleteProduct(id, options = {}) {
+    await ensureHydrated()
     if (!isOnline()) {
       await queueMutation({ method: 'delete', url: `/api/v1/inventory/products/${id}` })
       products.value = products.value.filter(p => p.id !== id)
@@ -355,6 +380,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateProductComponents(productId, items) {
+    await ensureHydrated()
     if (!isOnline()) {
       products.value = products.value.map(product => (
         product.id === productId
@@ -373,6 +399,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateProductAccessories(productId, items) {
+    await ensureHydrated()
     if (!isOnline()) {
       products.value = products.value.map(product => (
         product.id === productId
@@ -391,6 +418,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createDevicesForProduct(productId, payload) {
+    await ensureHydrated()
     const hasTempProductId = Number(productId) < 0
     if (!isOnline() || hasTempProductId) {
       const count = Math.max(Number(payload?.quantity || 1), 1)
@@ -444,6 +472,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createDevice(payload) {
+    await ensureHydrated()
     const hasTempProductId = Number(payload?.product_id) < 0
     if (!isOnline() || hasTempProductId) {
       const optimistic = {
@@ -470,6 +499,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateDevice(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       devices.value = devices.value.map(device => (device.id === id ? { ...device, ...payload, _offline_queued: true } : device))
@@ -496,6 +526,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function deleteDevice(id) {
+    await ensureHydrated()
     if (!isOnline()) {
       await queueMutation({ method: 'delete', url: `/api/v1/inventory/devices/${id}` })
       devices.value = (devices.value || []).filter(d => d.id !== id)
@@ -507,6 +538,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function fetchZones() {
+    await ensureHydrated()
     const [zonesRes, zoneTreeRes] = await Promise.all([
       api.get('/api/v1/inventory/zones'),
       api.get('/api/v1/inventory/zones/tree'),
@@ -520,6 +552,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function fetchMaintenance(status = null) {
+    await ensureHydrated()
     const query = status ? { params: { status } } : undefined
     const response = await api.get('/api/v1/inventory/maintenance', query)
     maintenances.value = response?.data || []
@@ -528,6 +561,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function fetchMaintenanceSchedules() {
+    await ensureHydrated()
     const response = await api.get('/api/v1/inventory/maintenance-schedules')
     schedules.value = Array.isArray(response?.data) ? response.data : []
     await persistFetchAllSnapshot()
@@ -535,6 +569,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createMaintenance(payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       maintenances.value = [...maintenances.value, optimistic]
@@ -549,6 +584,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function bulkScheduleMaintenance(payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       const count = Math.max(
         Number(payload?.device_ids?.length || 0),
@@ -572,6 +608,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateMaintenance(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       maintenances.value = maintenances.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
@@ -586,6 +623,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function completeMaintenance(id, payload = {}) {
+    await ensureHydrated()
     if (!isOnline()) {
       maintenances.value = maintenances.value.map(item => (
         item.id === id
@@ -634,6 +672,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateMaintenanceSchedule(scheduleId, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     const { data } = await api.put(`/api/v1/inventory/maintenance-schedules/${scheduleId}`, payload, config)
     await fetchMaintenance()
@@ -645,6 +684,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   // Defect reports are reported on the floor, often without signal, so every
   // defect write works offline: it is queued and applied optimistically (#954).
   async function fetchDefectReports(params = undefined) {
+    await ensureHydrated()
     try {
       const response = await api.get('/api/v1/inventory/defect-reports', params ? { params } : undefined)
       const rows = response?.data || []
@@ -654,13 +694,11 @@ export const useInventoryStore = defineStore('inventory', () => {
       return defectReports.value
     } catch (error) {
       if (isOnline()) throw error
+      // fetchAll does not load defect reports, so the store can be hydrated
+      // without them; fall back to the ones cached in the snapshot.
       if (!defectReports.value.length) {
-        if (hydrated) {
-          const cached = await readSnapshot('inventory.fetchAll')
-          if (Array.isArray(cached?.defectReports)) defectReports.value = cached.defectReports
-        } else {
-          await restoreFetchAllSnapshot()
-        }
+        const cached = await readSnapshot('inventory.fetchAll')
+        if (Array.isArray(cached?.defectReports)) defectReports.value = cached.defectReports
       }
       const rows = params?.device_id != null
         ? defectReports.value.filter(item => item.device_id === params.device_id)
@@ -682,6 +720,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createDefectReport(payload, { photos = [] } = {}) {
+    await ensureHydrated()
     if (!isOnline()) {
       const tempId = -Date.now()
       const optimistic = {
@@ -738,6 +777,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateDefectReport(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       defectReports.value = defectReports.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
@@ -752,6 +792,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function deleteDefectReport(id) {
+    await ensureHydrated()
     if (!isOnline()) {
       await queueMutation({ method: 'delete', url: `/api/v1/inventory/defect-reports/${id}` })
     } else {
@@ -847,6 +888,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createZone(payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       zones.value = [...zones.value, optimistic]
@@ -861,6 +903,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function createZonesBulk(parentId, items) {
+    await ensureHydrated()
     // items: array of ZoneCreate-like objects (name, code, zone_type, etc.)
     if (!isOnline()) {
       // optimistic: add temporary entries
@@ -877,6 +920,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateZone(id, payload) {
+    await ensureHydrated()
     if (!isOnline()) {
       zones.value = zones.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
       zoneTree.value = [...zones.value]
@@ -896,6 +940,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function updateZoneLayout(id, layout) {
+    await ensureHydrated()
     if (!isOnline()) {
       zones.value = zones.value.map(item => (item.id === id ? { ...item, ...layout, _offline_queued: true } : item))
       zoneTree.value = updateLayoutInTree(zoneTree.value, id, layout)
@@ -909,6 +954,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function bulkUpdateZoneLayout(items) {
+    await ensureHydrated()
     if (!isOnline()) {
       for (const item of items) {
         zones.value = zones.value.map(z => (z.id === item.id ? { ...z, ...item, _offline_queued: true } : z))
@@ -942,6 +988,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function bulkUpdateZones(ids, patch) {
+    await ensureHydrated()
     if (!isOnline()) {
       for (const id of ids) {
         zones.value = zones.value.map(z => (z.id === id ? { ...z, ...patch, _offline_queued: true } : z))
@@ -1040,6 +1087,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function receivePurchaseOrder(poId, lines) {
+    await ensureHydrated()
     if (!isOnline()) {
       await queueMutation({
         method: 'post',

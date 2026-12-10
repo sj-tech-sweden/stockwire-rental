@@ -35,28 +35,50 @@ export const useWarehouseStore = defineStore('warehouse', () => {
 
     loading.value = true
     try {
-      const response = await api.get(DASHBOARD_URL, { params })
+      let response
+      try {
+        response = await api.get(DASHBOARD_URL, { params })
+      } catch (error) {
+        // A failed refresh keeps the dashboard on screen; the snapshot is only
+        // a fallback when nothing has been loaded yet.
+        if (dashboard.value) {
+          fetchSource.value = 'snapshot'
+          return
+        }
+        const cached = await readSnapshot(DASHBOARD_CACHE_KEY)
+        if (!cached) throw error
+        dashboard.value = cached
+        fetchSource.value = 'snapshot'
+        return
+      }
       dashboard.value = response.data
-      await cacheSnapshot(DASHBOARD_CACHE_KEY, response.data)
       fetchSource.value = 'live'
-    } catch (error) {
-      const cached = await readSnapshot(DASHBOARD_CACHE_KEY)
-      if (!cached) throw error
-      dashboard.value = cached
-      fetchSource.value = 'snapshot'
+      await cacheQuietly(DASHBOARD_CACHE_KEY, response.data)
     } finally {
       loading.value = false
     }
   }
 
   async function fetchPreferences() {
+    let response
     try {
-      const response = await api.get(PREFERENCES_URL)
-      preferences.value = response.data
-      await cacheSnapshot(PREFERENCES_CACHE_KEY, response.data)
+      response = await api.get(PREFERENCES_URL)
     } catch {
+      if (preferences.value) return
       const cached = await readSnapshot(PREFERENCES_CACHE_KEY)
       if (cached) preferences.value = cached
+      return
+    }
+    preferences.value = response.data
+    await cacheQuietly(PREFERENCES_CACHE_KEY, response.data)
+  }
+
+  // A failed cache write (storage full, private mode) must not hide live data.
+  async function cacheQuietly(key, value) {
+    try {
+      await cacheSnapshot(key, value)
+    } catch {
+      // Best effort only.
     }
   }
 

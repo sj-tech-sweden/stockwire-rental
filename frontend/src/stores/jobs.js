@@ -15,6 +15,7 @@ import {
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { mergeById } from '../utils/merge-by-id'
 
 export const JOB_STATUSES = [
   { label: 'Draft',       value: 'draft',       color: 'grey' },
@@ -30,7 +31,12 @@ export const useJobsStore = defineStore('jobs', () => {
   const loading = ref(false)
   const fetchSource = ref('none')
 
+  // True once jobs/requirements hold real data, from a live fetchAll or the
+  // cached snapshot. Before that they are the empty initial arrays.
+  let hydrated = false
+
   async function persistSnapshot() {
+    await ensureHydrated()
     await cacheSnapshot('jobs.fetchAll', {
       jobs: jobs.value,
       requirements: requirements.value,
@@ -44,37 +50,68 @@ export const useJobsStore = defineStore('jobs', () => {
     }
     jobs.value = Array.isArray(cached.jobs) ? cached.jobs : []
     requirements.value = Array.isArray(cached.requirements) ? cached.requirements : []
+    hydrated = true
     return true
+  }
+
+  // A change made before the jobs list was loaded this session (e.g. offline
+  // from a job page) must be applied on top of the cached list. Otherwise the
+  // snapshot is saved with only that one row and every other cached job is
+  // lost. Rows already in memory win over cached copies.
+  async function ensureHydrated() {
+    if (hydrated) return
+    const cached = await readSnapshot('jobs.fetchAll')
+    // A live fetchAll may have finished while the snapshot was being read.
+    if (hydrated) return
+    hydrated = true
+    if (!cached || typeof cached !== 'object') return
+    jobs.value = mergeById(cached.jobs, jobs.value)
+    requirements.value = mergeById(cached.requirements, requirements.value)
   }
 
   async function fetchAll() {
     loading.value = true
     try {
-      const [jobsRes, reqRes] = await Promise.all([
-        api.get('/api/v1/jobs'),
-        api.get('/api/v1/jobs/requirements')
-      ])
+      let jobsRes
+      let reqRes
+      try {
+        [jobsRes, reqRes] = await Promise.all([
+          api.get('/api/v1/jobs'),
+          api.get('/api/v1/jobs/requirements')
+        ])
+      } catch (error) {
+        // Keep what is already loaded: it is at least as fresh as the snapshot.
+        if (hydrated) {
+          fetchSource.value = 'snapshot'
+          return
+        }
+        const restored = await restoreSnapshot()
+        if (restored) {
+          fetchSource.value = 'snapshot'
+          return
+        }
+        if (!isOnline()) {
+          // Offline with no cached snapshot: keep current in-memory state and skip
+          return
+        }
+        throw error
+      }
       jobs.value = jobsRes.data?.items ?? jobsRes.data
       requirements.value = reqRes.data
-      await persistSnapshot()
+      hydrated = true
       fetchSource.value = 'live'
-    } catch (error) {
-      const restored = await restoreSnapshot()
-      if (restored) {
-        fetchSource.value = 'snapshot'
-        return
+      try {
+        await persistSnapshot()
+      } catch {
+        // A failed cache write must not replace the live data just loaded.
       }
-      if (!isOnline()) {
-        // Offline with no cached snapshot: keep current in-memory state and skip
-        return
-      }
-      throw error
     } finally {
       loading.value = false
     }
   }
 
   async function createJob(payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const tempId = -Date.now()
@@ -96,6 +133,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function updateJob(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       jobs.value = jobs.value.map(j => j.id === id ? { ...j, ...payload, _offline_queued: true } : j)
@@ -110,6 +148,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function deleteJob(id) {
+    await ensureHydrated()
     if (!isOnline()) {
       jobs.value = jobs.value.filter(j => j.id !== id)
       await queueMutation({ method: 'delete', url: `/api/v1/jobs/${id}` })
@@ -144,6 +183,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function createRequirement(payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       const tempId = -Date.now()
@@ -160,6 +200,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function updateRequirement(id, payload, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       requirements.value = requirements.value.map(r => (r.id === id ? { ...r, ...payload, _offline_queued: true } : r))
@@ -174,6 +215,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function deleteRequirement(id, opts = {}) {
+    await ensureHydrated()
     const config = withAutoSaveMeta(opts)
     if (!isOnline()) {
       requirements.value = requirements.value.filter(r => r.id !== id)
@@ -187,6 +229,7 @@ export const useJobsStore = defineStore('jobs', () => {
   }
 
   async function bulkUpsertRequirements(jobId, items) {
+    await ensureHydrated()
     if (!isOnline()) {
       const offlineRows = offlineBulkRequirementRows(requirements.value, items, jobId)
       requirements.value = [
@@ -212,6 +255,7 @@ export const useJobsStore = defineStore('jobs', () => {
   // requirement ids the editor loaded; any of those missing from `rows` were
   // removed by the user and must stay removed (issue #941).
   async function persistJobRequirements(jobId, rows = [], { knownIds = [] } = {}) {
+    await ensureHydrated()
     // The bulk endpoint never deletes integration-owned (external) rows, so a
     // user's explicit removal of one is sent as its own DELETE.
     const removedExternal = removedRequirements(rows, requirements.value, jobId, toJobRequirementPayload, knownIds)
@@ -232,6 +276,7 @@ export const useJobsStore = defineStore('jobs', () => {
     loading.value = true
     try {
       const { data } = await api.post(`/api/v1/jobs/${jobId}/sync-productionplanner`)
+      await ensureHydrated()
       const job = jobs.value.find(j => j.id === jobId)
       if (job && data.success && data.productionplanner_project_id) {
         job.productionplanner_project_id = data.productionplanner_project_id
