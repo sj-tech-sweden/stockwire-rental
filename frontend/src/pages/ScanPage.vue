@@ -1901,7 +1901,7 @@ const workflowRequirements = computed(() => {
     const rentalFlow = rentalFlowCountsByProduct.value.get(item.product_id) || { received: 0, job_out: 0, job_in: 0, returned: 0 }
     const available = isRental
       ? Math.max(rentalFlow.received + rentalFlow.job_in - rentalFlow.job_out - rentalFlow.returned, 0)
-      : store.devices.filter(device => device.product_id === item.product_id && device.status === 'available').length
+      : (availableWorkflowDevicesByProduct.value.get(item.product_id) || []).length
     const required = Number(item.quantity_required || 0)
     const picked = Number(item.quantity_picked || 0)
     const checkedOut = isRental
@@ -2588,7 +2588,7 @@ async function scanSelectedWorkflowDevice(row) {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
       maybeSetPendingLocation(response, scanCodeValue, response.asset_tag || scanCodeValue)
     }
-    await refreshJobsQuietly()
+    void refreshJobsQuietly(response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
     updateWorkflowDeviceSelection(row.product_id, null)
@@ -2606,11 +2606,14 @@ function scanResponseMessage(response, fallbackKey) {
   return response?.message || t(fallbackKey)
 }
 
-// The scan is already saved when this runs; a failed job refresh must not
-// replace the scan result with an error.
-async function refreshJobsQuietly() {
+// Reload the scanned job's progress in the background. The scan is already
+// saved; neither the wait nor a failed refresh may hold up the next scan or
+// replace its result with an error. Only that job's requirements are fetched.
+async function refreshJobsQuietly(jobId = null) {
   try {
-    await jobsStore.fetchAll()
+    const id = Number(jobId || activeJobId.value || 0)
+    if (id) await jobsStore.fetchRequirementsForJob(id)
+    else await jobsStore.fetchAll()
   } catch {
     // realtime jobs.updated or the next load brings progress up to date
   }
@@ -2652,7 +2655,7 @@ async function checkInCheckedOutDevice(row) {
     })
     lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
     maybeSetPendingLocation(response, scanCodeValue, row.asset_tag)
-    await refreshJobsQuietly()
+    void refreshJobsQuietly(response?.job_id)
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
   } catch (error) {
@@ -2680,7 +2683,6 @@ async function scheduleMaintenanceFromLookup() {
       interval_mode: scanIntervalMode.value,
       interval_value: scanIntervalValue.value,
     })
-    await refreshJobsQuietly()
     scanResultMessage.value = scanResponseMessage(response, 'scan.maintenanceScheduled')
     scanResultSuccess.value = !!response.success
   } catch (error) {
@@ -2722,12 +2724,13 @@ function unlinkPacking() {
 // packing response only carries the packing snapshot. Re-read what this page
 // shows, as processScan does for direct scans. A failed refresh must not turn a
 // successful pack into an error.
-async function refreshAfterPackingScan(jobCode) {
+async function refreshAfterPackingScan(jobCode, deviceIds = []) {
+  store.markOwnScanEcho({ action: 'job_out', deviceId: deviceIds[0], jobId: packingLink.value?.jobId })
   await Promise.allSettled([
-    store.fetchAll(),
+    deviceIds.length ? store.refreshDevicesByIds(deviceIds) : store.fetchAll(),
     store.fetchCheckedOutDevices(jobCode || null),
-    store.fetchAuditLogs(100),
-    jobsStore.fetchAll(),
+    store.fetchNewAuditLogs(100),
+    refreshJobsQuietly(packingLink.value?.jobId),
   ])
 }
 
@@ -2751,7 +2754,8 @@ async function submitThroughPacking(code) {
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
-    if (!outcome.queued) await refreshAfterPackingScan(packingLink.value?.jobCode)
+    // In the background, so the next scan doesn't wait for the refresh.
+    if (!outcome.queued) void refreshAfterPackingScan(packingLink.value?.jobCode, outcome.result?.device_ids || [])
   } catch (error) {
     const status = error?.response?.status
     if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
@@ -2966,7 +2970,7 @@ async function runScanAction() {
       maybeSetPendingLocation(response, code, response.asset_tag)
     }
     if (scanAction.value === 'job_out' || scanAction.value === 'rental_job_out' || scanAction.value === 'job_in' || scanAction.value === 'rental_job_in') {
-      await refreshJobsQuietly()
+      void refreshJobsQuietly(response?.job_id)
     }
     const knownScanErrors = {
       'Device not found': t('scan.deviceNotFound'),

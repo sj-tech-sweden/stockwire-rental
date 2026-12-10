@@ -1998,8 +1998,12 @@ def list_devices(
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     effective_owner_crew_id: int | None = Query(default=None, description="Filter by effective owner (device owner overrides product owner)"),
+    ids: str | None = Query(default=None, description="Comma-separated device ids; refresh only these devices"),
 ) -> PaginatedResponse[DeviceRead]:
     stmt = select(Device).order_by(Device.id)
+    if ids:
+        id_list = [int(part) for part in ids.split(",") if part.strip().isdigit()][:500]
+        stmt = stmt.where(Device.id.in_(id_list))
     if effective_owner_crew_id is not None:
         stmt = stmt.join(Product, Product.id == Device.product_id).where(
             func.coalesce(Device.owner_crew_id, Product.owner_crew_id) == effective_owner_crew_id
@@ -3365,6 +3369,7 @@ def process_scan(
                 if skipped_devices:
                     message += f" ({len(skipped_devices)} inside skipped: already out or in maintenance)"
                 response = _scan_response(action, device, product, message, job_id=job.id)
+                response.affected_device_ids = [target.id for target in target_devices]
                 _record_scan_audit(
                     db,
                     action=action,
@@ -3459,6 +3464,7 @@ def process_scan(
                 ),
                 job_id=job.id if job is not None else None,
             )
+            response.affected_device_ids = [target.id for target in target_devices]
             _record_scan_audit(
                 db,
                 action=action,
@@ -3518,18 +3524,36 @@ def process_scan(
 def list_inventory_audit_logs(
     limit: int = 100,
     device_id: int | None = None,
+    after_id: int | None = None,
     db: Session = Depends(get_db),
 ) -> list[InventoryAuditRead]:
     safe_limit = min(max(limit, 1), 500)
     query = select(InventoryAuditLog).order_by(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc())
     if device_id is not None:
         query = query.where(InventoryAuditLog.device_id == device_id)
+    if after_id is not None:
+        # Clients that already hold the log ask only for newer rows.
+        query = query.where(InventoryAuditLog.id > after_id)
     rows = list(
         db.scalars(
             query.limit(safe_limit)
         ).all()
     )
-    return [_to_inventory_audit_read(db, row) for row in rows]
+    # Load referenced products, locations and jobs in three queries; the
+    # per-row db.get() calls below then hit the session instead of the
+    # database (up to three queries per row before).
+    loaded = [
+        db.scalars(select(model).where(model.id.in_(ids))).all()
+        for model, ids in (
+            (Product, {row.product_id for row in rows if row.product_id}),
+            (Zone, {row.zone_id for row in rows if row.zone_id}),
+            (Job, {row.job_id for row in rows if row.job_id}),
+        )
+        if ids
+    ]
+    result = [_to_inventory_audit_read(db, row) for row in rows]
+    del loaded
+    return result
 
 
 def _apply_effective_zone_coords(zone: Zone) -> None:
@@ -5010,6 +5034,8 @@ def _record_scan_audit(
                 "product_id": product_id,
                 "zone_id": zone_id,
                 "job_id": job_id,
+                # A case scan changes its contents too; clients refresh just these.
+                "device_ids": list((details or {}).get("affected_device_ids") or []),
             }
         )
 

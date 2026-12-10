@@ -279,6 +279,7 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
     result = RESULT_REJECTED
     message = ""
     device_id: int | None = None
+    device_ids: list[int] = []
     product_id: int | None = None
     warnings: list[str] = []
     try:
@@ -291,6 +292,7 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
             result = RESULT_PACKED
             message = response.message
             device_id = response.device_id
+            device_ids = list(response.affected_device_ids or ([device_id] if device_id else []))
             product_id = response.product_id
             warnings = _over_pack_warning(db, job, product_id)
         else:
@@ -324,5 +326,6 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
         duplicate=False,
         message=message,
         warnings=warnings,
+        device_ids=device_ids,
         snapshot=build_snapshot(db, session, job),
     )

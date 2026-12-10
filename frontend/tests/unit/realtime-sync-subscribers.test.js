@@ -118,4 +118,48 @@ describe('realtime subscribers (#956)', () => {
     await emit('settings.updated', { entity: 'integration', action: 'eventory_sync_status' })
     expect(store('settings').fetchIntegrations).not.toHaveBeenCalled()
   })
+
+  it('refreshes only the scanned devices and job on a scan, not everything', async () => {
+    store('inventory').consumeOwnScanEcho = vi.fn(() => false)
+    store('warehouse').dashboard = null
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, device_ids: [4, 5], job_id: 9 })
+    await emit('jobs.updated', { entity: 'job_requirement', action: 'scan_out', id: 9 })
+
+    expect(store('inventory').refreshDevicesByIds).toHaveBeenCalledWith([4, 5])
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+    expect(store('jobs').fetchRequirementsForJob).toHaveBeenCalledWith(9)
+    expect(store('jobs').fetchAll).not.toHaveBeenCalled()
+    expect(store('caseSuggestions').refreshAll).not.toHaveBeenCalled()
+    // The dashboard is not open on this screen.
+    expect(store('warehouse').fetchDashboard).not.toHaveBeenCalled()
+  })
+
+  it('skips the echo of a scan this screen made, and lookups and failed scans', async () => {
+    store('inventory').consumeOwnScanEcho = vi.fn(() => true)
+    await emit('inventory.scan', { action: 'job_out', success: true, device_id: 4, job_id: 9 })
+    await emit('jobs.updated', { entity: 'job_requirement', action: 'scan_out', id: 9 })
+    store('inventory').consumeOwnScanEcho = vi.fn(() => false)
+    await emit('inventory.scan', { action: 'lookup', success: true, device_id: 4 })
+    await emit('inventory.scan', { action: 'job_out', success: false, device_id: 4 })
+
+    expect(store('inventory').refreshDevicesByIds).not.toHaveBeenCalled()
+    expect(store('jobs').fetchRequirementsForJob).not.toHaveBeenCalled()
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+  })
+
+  it('still reloads fully for other inventory and job changes', async () => {
+    store('warehouse').dashboard = { packing_today: [] }
+    await emit('inventory.updated', { entity: 'product', action: 'update', id: 1 })
+    await emit('jobs.updated', { entity: 'job', action: 'update', id: 2 })
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('jobs').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('warehouse').fetchDashboard).toHaveBeenCalled()
+    expect(store('warehouse').fetchPreferences).not.toHaveBeenCalled()
+  })
+
+  it('reloads inventory and jobs after reconnecting, since events were missed', async () => {
+    await emit('realtime.connected', { reconnected: true })
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('jobs').fetchAll).toHaveBeenCalledTimes(1)
+  })
 })

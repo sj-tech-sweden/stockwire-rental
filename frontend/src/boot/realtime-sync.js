@@ -78,6 +78,15 @@ export default ({ store }) => {
     await caseSuggestionsStore.refreshAll()
   })
 
+  // A scan only affects the scanned job's case suggestions; reloading every
+  // job viewed this session on each scan cost two requests per job.
+  const pendingSuggestionJobs = new Set()
+  const refreshScannedJobSuggestions = debounce(async () => {
+    const ids = [...pendingSuggestionJobs].filter(id => caseSuggestionsStore.suggestionsByJob[id])
+    pendingSuggestionJobs.clear()
+    await Promise.allSettled(ids.map(id => caseSuggestionsStore.fetchSuggestions(id)))
+  })
+
   const refreshCrew = debounce(async () => {
     // Crew has no single fetchAll(); re-fetch every collection that the
     // `crew.updated` event may have changed, then bump the revision so
@@ -113,6 +122,13 @@ export default ({ store }) => {
   // those topics as well as on its own "warehouse.updated" preference changes.
   const refreshWarehouse = debounce(async () => {
     await warehouseStore.refresh()
+  })
+
+  // Stock and job changes only matter to the dashboard once it has been
+  // opened, and they never change its preferences.
+  const refreshWarehouseDashboard = debounce(async () => {
+    if (!warehouseStore.dashboard) return
+    await Promise.allSettled([warehouseStore.fetchDashboard()])
   })
 
   const refreshNotifications = debounce(async () => {
@@ -223,6 +239,63 @@ export default ({ store }) => {
     await Promise.allSettled([jobsStore.fetchAll()])
   })
 
+  // Scans are by far the most frequent events. Instead of reloading every
+  // product, device, job and requirement on every open screen, refresh only
+  // the scanned devices and the scanned job's requirements.
+  const SCAN_DEVICE_ACTIONS = new Set(['job_out', 'job_in', 'move', 'assign_component'])
+  const pendingScanDevices = new Set()
+  const refreshScannedDevices = debounce(async () => {
+    const ids = [...pendingScanDevices]
+    pendingScanDevices.clear()
+    await Promise.allSettled([
+      ids.length ? inventoryStore.refreshDevicesByIds(ids) : null,
+      inventoryStore.fetchNewAuditLogs(80),
+    ])
+  })
+  const pendingRequirementJobs = new Set()
+  const refreshScannedJobs = debounce(async () => {
+    const ids = [...pendingRequirementJobs]
+    pendingRequirementJobs.clear()
+    await Promise.allSettled(ids.map(id => jobsStore.fetchRequirementsForJob(id)))
+  })
+
+  function onInventoryEvent(topic, payload) {
+    if (topic === 'inventory.scan') {
+      // A failed scan or a lookup changes nothing.
+      if (!payload?.success || payload?.action === 'lookup') return
+      // This screen made the scan and already refreshed after it.
+      if (inventoryStore.consumeOwnScanEcho('device', payload.action, payload.device_id)) return
+      const ids = [...(payload.device_ids || []), payload.device_id].map(Number).filter(id => id > 0)
+      if (SCAN_DEVICE_ACTIONS.has(payload.action) && ids.length) {
+        ids.forEach(id => pendingScanDevices.add(id))
+        refreshScannedDevices()
+        if (payload.job_id) {
+          pendingSuggestionJobs.add(Number(payload.job_id))
+          refreshScannedJobSuggestions()
+        }
+        refreshWarehouseDashboard()
+        return
+      }
+    }
+    refreshInventory()
+    refreshCaseSuggestions()
+    refreshWarehouseDashboard()
+  }
+
+  function onJobsEvent(payload) {
+    // Scans only change one job's picked counts.
+    if (payload?.entity === 'job_requirement' && ['scan_out', 'scan_in'].includes(payload?.action) && payload?.id) {
+      if (inventoryStore.consumeOwnScanEcho('job', payload.action, payload.id)) return
+      pendingRequirementJobs.add(Number(payload.id))
+      refreshScannedJobs()
+      refreshWarehouseDashboard()
+      return
+    }
+    refreshJobs()
+    refreshCaseSuggestions()
+    refreshWarehouseDashboard()
+  }
+
   const refreshActivity = debounce(async () => {
     await Promise.allSettled([activityStore.fetchLogs(120)])
   })
@@ -253,12 +326,17 @@ export default ({ store }) => {
     // Paired displays run without a user session; they manage their own data.
     if (window.location.pathname.startsWith('/display')) return
 
-    if (topic.startsWith('inventory.')) { refreshInventory(); refreshCaseSuggestions(); refreshWarehouse() }
-    if (topic.startsWith('jobs.')) { refreshJobs(); refreshCaseSuggestions(); refreshWarehouse() }
+    if (topic.startsWith('inventory.')) onInventoryEvent(topic, event?.payload)
+    if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
-    // After a reconnect, replay queued offline scans and re-read the dashboard snapshot.
+    // After a reconnect, replay queued offline scans and re-read what may have
+    // changed while the socket was down (events sent then were missed; the
+    // server drops sockets that are too slow to keep up).
     if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       void flushQueue()
+      refreshInventory()
+      refreshJobs()
+      refreshCaseSuggestions()
       refreshWarehouse()
     }
     if (topic.startsWith('companies.')) refreshCompanies()

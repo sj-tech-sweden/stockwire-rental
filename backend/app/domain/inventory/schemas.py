@@ -647,6 +647,9 @@ class InventoryScanResponse(BaseModel):
     product_details: dict | None = None
     location_details: dict | None = None
     maintenance_details: list[dict] | None = None
+    # Every device a job scan changed (a case and its contents), so clients can
+    # refresh just those instead of reloading the whole inventory.
+    affected_device_ids: list[int] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):

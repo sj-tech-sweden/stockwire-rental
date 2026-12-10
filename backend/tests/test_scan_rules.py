@@ -193,3 +193,87 @@ def test_packing_a_device_out_on_another_job_is_rejected_not_already_packed(clie
     assert response.status_code == 200, response.text
     assert response.json()["result"] == "rejected"
     assert response.json()["message"] == "SR-1 is out on job SR-A"
+
+
+def test_job_scans_report_every_device_they_changed(client, db_session, valkey_fake):
+    product, case, (job_a, _job_b) = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    inside = _device(db_session, product, "SR-IN-1", case_device_id=case_device.id)
+
+    out = _scan(client, "SR-CASE-1", "job_out", "SR-A").json()
+    assert sorted(out["affected_device_ids"]) == sorted([case_device.id, inside.id])
+
+    back = _scan(client, "SR-CASE-1", "job_in", "SR-A").json()
+    assert sorted(back["affected_device_ids"]) == sorted([case_device.id, inside.id])
+
+    session = client.post(f"/api/v1/warehouse/packing/jobs/{job_a.id}/session").json()["session"]
+    packed = client.post(
+        f"/api/v1/warehouse/packing/sessions/{session['id']}/scans",
+        json={"scan_id": "scan-rules-ids-01", "scan_code": "SR-CASE-1", "client_id": "phone-a"},
+    ).json()
+    assert sorted(packed["device_ids"]) == sorted([case_device.id, inside.id])
+
+
+def test_scan_event_lists_the_case_contents(client, db_session, monkeypatch):
+    product, case, _jobs = _seed(db_session)
+    case_device = _device(db_session, case, "SR-CASE-1")
+    inside = _device(db_session, product, "SR-IN-1", case_device_id=case_device.id)
+    events = []
+    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+
+    assert _scan(client, "SR-CASE-1", "job_out", "SR-A").json()["success"]
+
+    scan_events = [payload for topic, payload in events if topic == "inventory.scan"]
+    assert len(scan_events) == 1
+    assert sorted(scan_events[0]["device_ids"]) == sorted([case_device.id, inside.id])
+
+
+def test_devices_and_requirements_can_be_fetched_for_just_what_changed(client, db_session):
+    product, _case, (job_a, job_b) = _seed(db_session)
+    first = _device(db_session, product, "SR-1")
+    _device(db_session, product, "SR-2")
+    third = _device(db_session, product, "SR-3")
+
+    devices = client.get("/api/v1/inventory/devices", params={"ids": f"{first.id},{third.id}"}).json()["items"]
+    assert sorted(d["id"] for d in devices) == sorted([first.id, third.id])
+
+    rows = client.get("/api/v1/jobs/requirements", params={"job_id": job_b.id}).json()
+    assert {row["job_id"] for row in rows} == {job_b.id}
+
+
+def test_audit_log_returns_only_newer_rows(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    for index in range(5):
+        _device(db_session, product, f"SR-{index}")
+        assert _scan(client, f"SR-{index}", "job_out", "SR-A").json()["success"]
+    latest = client.get("/api/v1/inventory/audit", params={"limit": 100}).json()
+    assert [row["job_code"] for row in latest[:5]] == ["SR-A"] * 5
+    newest_id = latest[1]["id"]
+
+    newer = client.get("/api/v1/inventory/audit", params={"limit": 100, "after_id": newest_id}).json()
+    assert [row["id"] for row in newer] == [latest[0]["id"]]
+
+
+
+def test_audit_log_loads_referenced_rows_in_batches(client, db_session):
+    _product, _case, _jobs = _seed(db_session)
+    for index in range(8):
+        product = Product(sku=f"SR-P{index}", name=f"Product {index}", product_type="equipment")
+        db_session.add(product)
+        db_session.commit()
+        _device(db_session, product, f"SR-B{index}")
+        assert _scan(client, f"SR-B{index}", "job_out", "SR-A").json()["success"]
+    statements = []
+
+    def count(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        rows = client.get("/api/v1/inventory/audit", params={"limit": 100}).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert {row["product_name"] for row in rows[:8]} == {f"Product {i}" for i in range(8)}
+    # Auth, the log rows and one query per referenced table, not one per row.
+    assert len(statements) <= 6, statements

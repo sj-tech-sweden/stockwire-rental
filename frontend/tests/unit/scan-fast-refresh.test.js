@@ -1,0 +1,101 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+
+vi.mock('../../src/boot/axios', () => ({
+  api: { get: (...a) => m.get(...a), post: (...a) => m.post(...a), put: vi.fn(), delete: vi.fn() },
+}))
+vi.mock('../../src/services/offline/orbitSync', () => ({
+  isOnline: () => true,
+  queueMutation: vi.fn(async () => {}),
+  listQueuedMutations: vi.fn(async () => []),
+  cacheSnapshot: vi.fn(async () => {}),
+  readSnapshot: vi.fn(async () => null),
+}))
+
+import { useInventoryStore } from '../../src/stores/inventory'
+import { useJobsStore } from '../../src/stores/jobs'
+
+const urls = () => m.get.mock.calls.map(([url, config]) => [url, config?.params || {}])
+const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  m.get.mockReset()
+  m.post.mockReset()
+})
+
+describe('fast scan refresh', () => {
+  it('returns the scan result without waiting for the refresh', async () => {
+    m.post.mockResolvedValue({ data: { success: true, device_id: 4, job_id: 9, affected_device_ids: [4, 5] } })
+    m.get.mockImplementation(() => new Promise(() => {}))
+    const store = useInventoryStore()
+
+    const result = await store.processScan({ scan_code: 'C-1', action: 'job_out', job_code: 'J' })
+
+    expect(result.affected_device_ids).toEqual([4, 5])
+  })
+
+  it('refreshes only the devices the scan touched, not every product and device', async () => {
+    m.post.mockResolvedValue({ data: { success: true, device_id: 4, job_id: 9, affected_device_ids: [4, 5] } })
+    m.get.mockImplementation(async (url) => {
+      if (url === '/api/v1/inventory/devices') return { data: { items: [{ id: 4, status: 'in_use' }, { id: 5, status: 'in_use' }] } }
+      return { data: [] }
+    })
+    const store = useInventoryStore()
+    store.devices = [{ id: 4, status: 'available' }, { id: 5, status: 'available' }, { id: 6, status: 'available' }]
+
+    await store.processScan({ scan_code: 'C-1', action: 'job_out', job_code: 'J' })
+    await flush()
+
+    expect(urls()).toContainEqual(['/api/v1/inventory/devices', { ids: '4,5', limit: 2 }])
+    expect(urls().map(([url]) => url)).not.toContain('/api/v1/inventory/products')
+    expect(store.devices.map(d => d.status)).toEqual(['in_use', 'in_use', 'available'])
+  })
+
+  it('a lookup reloads nothing but the log', async () => {
+    m.post.mockResolvedValue({ data: { success: true, device_id: 4 } })
+    m.get.mockResolvedValue({ data: [] })
+    const store = useInventoryStore()
+
+    await store.processScan({ scan_code: 'D-1', action: 'lookup' })
+    await flush()
+
+    expect(urls().map(([url]) => url)).toEqual(['/api/v1/inventory/audit'])
+  })
+
+  it('fetches only audit rows newer than the ones already loaded', async () => {
+    const store = useInventoryStore()
+    store.auditLogs = [{ id: 10 }, { id: 9 }]
+    m.get.mockResolvedValue({ data: [{ id: 12 }, { id: 11 }] })
+
+    await store.fetchNewAuditLogs(100)
+
+    expect(urls()).toEqual([['/api/v1/inventory/audit', { limit: 100, after_id: 10 }]])
+    expect(store.auditLogs.map(row => row.id)).toEqual([12, 11, 10, 9])
+  })
+
+  it('skips the realtime echo of its own scan once, but not another scan of the same device', async () => {
+    m.post.mockResolvedValue({ data: { success: true, device_id: 4, job_id: 9 } })
+    m.get.mockResolvedValue({ data: [] })
+    const store = useInventoryStore()
+
+    await store.processScan({ scan_code: 'D-1', action: 'job_out', job_code: 'J' })
+
+    expect(store.consumeOwnScanEcho('device', 'job_out', 4)).toBe(true)
+    expect(store.consumeOwnScanEcho('job', 'scan_out', 9)).toBe(true)
+    expect(store.consumeOwnScanEcho('device', 'job_out', 4)).toBe(false)
+  })
+
+  it('reloads one job\'s requirements and keeps the others', async () => {
+    const jobs = useJobsStore()
+    jobs.requirements = [{ id: 1, job_id: 9, quantity_picked: 0 }, { id: 2, job_id: 3, quantity_picked: 1 }]
+    m.get.mockResolvedValue({ data: [{ id: 1, job_id: 9, quantity_picked: 2 }] })
+
+    await jobs.fetchRequirementsForJob(9)
+
+    expect(urls()).toEqual([['/api/v1/jobs/requirements', { job_id: 9 }]])
+    expect(jobs.requirements).toEqual([{ id: 2, job_id: 3, quantity_picked: 1 }, { id: 1, job_id: 9, quantity_picked: 2 }])
+  })
+})

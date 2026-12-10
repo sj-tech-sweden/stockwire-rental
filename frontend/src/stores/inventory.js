@@ -868,13 +868,69 @@ export const useInventoryStore = defineStore('inventory', () => {
       if (error?.response || (payload?.action || 'lookup') === 'lookup') throw error
       return queueScan(payload)
     }
-    // The scan is saved at this point. A failed refresh must not turn it into
-    // an error, or the user rescans and gets "already scanned out".
-    const JOB_ACTIONS = ['job_in', 'job_out', 'rental_job_in', 'rental_job_out']
-    const refreshes = [fetchAll(), fetchAuditLogs(100)]
-    if (JOB_ACTIONS.includes(payload?.action)) refreshes.push(fetchCheckedOutDevices(payload?.job_code || null))
-    await Promise.allSettled(refreshes)
+    // The scan is saved at this point: show its result right away and refresh
+    // in the background. A failed refresh must not turn it into an error, or
+    // the user rescans and gets "already scanned out".
+    if (data?.success) markOwnScanEcho({ action: payload?.action, deviceId: data.device_id, jobId: data.job_id })
+    void refreshAfterScan(payload, data)
     return data
+  }
+
+  // Scans this screen made, so their realtime echo (which arrives right after
+  // the refresh below) is skipped once instead of refreshing again. Keyed by
+  // device or job, so another phone's scan of the same item still refreshes.
+  const ownScanEchoes = new Map()
+  const OWN_ECHO_TTL_MS = 15000
+
+  function markOwnScanEcho({ action, deviceId, jobId }) {
+    const expires = Date.now() + OWN_ECHO_TTL_MS
+    const jobAction = action === 'job_out' ? 'scan_out' : action === 'job_in' ? 'scan_in' : null
+    if (deviceId) ownScanEchoes.set(`device:${action}:${deviceId}`, expires)
+    if (jobId && jobAction) ownScanEchoes.set(`job:${jobAction}:${jobId}`, expires)
+  }
+
+  function consumeOwnScanEcho(kind, action, id) {
+    const key = `${kind}:${action}:${id}`
+    const expires = ownScanEchoes.get(key)
+    ownScanEchoes.delete(key)
+    for (const [other, at] of ownScanEchoes) if (at < Date.now()) ownScanEchoes.delete(other)
+    return Boolean(expires && expires >= Date.now())
+  }
+
+  // Reload only what a scan can have changed. A full fetchAll pages through
+  // every product and device and was the slowest part of each scan.
+  async function refreshAfterScan(payload, data) {
+    const action = payload?.action || 'lookup'
+    const JOB_ACTIONS = ['job_in', 'job_out', 'rental_job_in', 'rental_job_out']
+    const tasks = [fetchNewAuditLogs(100)]
+    if (action !== 'lookup') {
+      const ids = data?.affected_device_ids?.length
+        ? data.affected_device_ids
+        : (JOB_ACTIONS.includes(action) && data?.device_id ? [data.device_id] : [])
+      tasks.push(ids.length ? refreshDevicesByIds(ids) : fetchAll())
+      if (JOB_ACTIONS.includes(action)) tasks.push(fetchCheckedOutDevices(payload?.job_code || null))
+    }
+    await Promise.allSettled(tasks)
+  }
+
+  // Replace the given devices with their current server copies.
+  async function refreshDevicesByIds(ids) {
+    const unique = [...new Set((ids || []).map(Number).filter(id => id > 0))].slice(0, 500)
+    if (!unique.length) return
+    await ensureHydrated()
+    const { data } = await api.get('/api/v1/inventory/devices', { params: { ids: unique.join(','), limit: unique.length } })
+    const fresh = data?.items ?? []
+    const byId = new Map(fresh.map(device => [device.id, device]))
+    const known = new Set(devices.value.map(device => device.id))
+    devices.value = [
+      ...devices.value.map(device => byId.get(device.id) || device),
+      ...fresh.filter(device => !known.has(device.id)),
+    ]
+    try {
+      await persistFetchAllSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
   }
 
   async function fetchCheckedOutDevices(jobCode = null) {
@@ -887,6 +943,20 @@ export const useInventoryStore = defineStore('inventory', () => {
   async function fetchAuditLogs(limit = 100) {
     const { data } = await api.get('/api/v1/inventory/audit', { params: { limit } })
     auditLogs.value = Array.isArray(data) ? data : []
+    return auditLogs.value
+  }
+
+  // After a scan only a few rows are new; fetch just those and keep the rest.
+  async function fetchNewAuditLogs(limit = 100) {
+    const newestId = Math.max(0, ...auditLogs.value.map(row => Number(row.id) || 0))
+    if (!newestId) return fetchAuditLogs(limit)
+    const { data } = await api.get('/api/v1/inventory/audit', { params: { limit, after_id: newestId } })
+    const fresh = Array.isArray(data) ? data : []
+    if (fresh.length >= limit) {
+      auditLogs.value = fresh
+    } else if (fresh.length) {
+      auditLogs.value = [...fresh, ...auditLogs.value].slice(0, Math.max(limit, auditLogs.value.length))
+    }
     return auditLogs.value
   }
 
@@ -1177,6 +1247,10 @@ export const useInventoryStore = defineStore('inventory', () => {
     updateMaintenanceSchedule,
     processScan,
     fetchCheckedOutDevices,
+    refreshDevicesByIds,
+    fetchNewAuditLogs,
+    markOwnScanEcho,
+    consumeOwnScanEcho,
     fetchAuditLogs,
     fetchDeviceAuditLogs,
     createZone,

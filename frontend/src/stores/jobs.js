@@ -69,6 +69,22 @@ export const useJobsStore = defineStore('jobs', () => {
     requirements.value = mergeById(cached.requirements, requirements.value)
   }
 
+  // Reload one job's requirements (scan progress) without fetching every job
+  // and every requirement in the system.
+  async function fetchRequirementsForJob(jobId) {
+    const id = Number(jobId)
+    if (!id) return
+    await ensureHydrated()
+    const { data } = await api.get('/api/v1/jobs/requirements', { params: { job_id: id } })
+    const fresh = Array.isArray(data) ? data : []
+    requirements.value = [...requirements.value.filter(row => row.job_id !== id), ...fresh]
+    try {
+      await persistSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
+  }
+
   async function fetchAll() {
     loading.value = true
     try {
@@ -303,6 +319,7 @@ export const useJobsStore = defineStore('jobs', () => {
     fetchSource,
     loading,
     fetchAll,
+    fetchRequirementsForJob,
     createJob,
     generateJobCode,
     updateJob,

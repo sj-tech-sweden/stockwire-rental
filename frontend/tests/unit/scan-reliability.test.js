@@ -105,9 +105,9 @@ const page = readFileSync(resolve(process.cwd(), 'src/pages/ScanPage.vue'), 'utf
 
 describe('ScanPage scan reliability', () => {
   it('does not show a saved scan as failed when the job refresh fails', () => {
-    // The only direct awaited call is inside refreshJobsQuietly.
-    expect(page.match(/^\s+await jobsStore\.fetchAll\(\)$/gm)).toHaveLength(1)
-    expect(page).toMatch(/async function refreshJobsQuietly\(\) \{\s+try \{\s+await jobsStore\.fetchAll\(\)/)
+    // Job progress refreshes in the background, never awaited before the result shows.
+    expect(page).not.toMatch(/^\s+await (jobsStore\.fetchAll|refreshJobsQuietly)\(/m)
+    expect(page).toMatch(/async function refreshJobsQuietly\(jobId = null\) \{\s+try \{/)
   })
 
   it('shows a localized message for scans saved offline', () => {
