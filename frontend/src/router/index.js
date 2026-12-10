@@ -7,6 +7,8 @@ import AuthLayout from '../layouts/AuthLayout.vue'
 import LoginPage from '../pages/LoginPage.vue'
 import SetupPage from '../pages/SetupPage.vue'
 
+const NAVIGATION_FLUSH_TIMEOUT_MS = 3000
+
 const routes = [
   {
     path: '/auth',
@@ -97,11 +99,18 @@ const router = createRouter({
 router.beforeEach(async (to, from) => {
   if (to.meta.public) return true
 
-  // Flush any pending auto-save edits before leaving the current view.
-  if (from.name && to.fullPath !== from.fullPath) {
+  // Flush any pending auto-save edits before leaving the current view, so the
+  // next page loads the saved values. Routes are mostly unnamed, so check
+  // `matched` (empty only on the initial navigation) rather than `from.name`.
+  // A slow save must not freeze navigation: wait at most a few seconds; the
+  // save itself carries on in the background.
+  if (from.matched.length && to.fullPath !== from.fullPath) {
     try {
       const { useAutoSaveStore } = await import('../stores/autoSave')
-      await useAutoSaveStore().flushAll('navigation')
+      await Promise.race([
+        useAutoSaveStore().flushAll('navigation'),
+        new Promise(resolve => setTimeout(resolve, NAVIGATION_FLUSH_TIMEOUT_MS)),
+      ])
     } catch {
       // Never block navigation because the best-effort flush failed.
     }

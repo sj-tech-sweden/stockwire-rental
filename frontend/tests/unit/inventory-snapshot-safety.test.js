@@ -55,6 +55,8 @@ describe('inventory snapshot safety', () => {
     await store.fetchAll()
 
     expect(store.products.map(p => p.id)).toEqual([1, 2])
+    // The cached-data banner shows that the list may be out of date.
+    expect(store.fetchSource).toBe('snapshot')
   })
 
   it('does not overwrite cached products with an empty list before inventory is loaded', async () => {
