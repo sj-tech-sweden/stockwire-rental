@@ -181,7 +181,9 @@ watch(() => props.modelValue, async (open) => {
         crewStore.fetchJobCrewRequirements(props.jobId),
         crewStore.fetchJobCompliance(props.jobId).catch(() => null),
       ])
-      requirements.value = reqs
+      // Requirements created offline have a temporary negative id that the
+      // offline queue cannot map on replay, so they can't be assigned yet.
+      requirements.value = (reqs || []).filter(r => r.id > 0)
       complianceData.value = compliance
     } catch {
       requirements.value = []
