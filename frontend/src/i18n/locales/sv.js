@@ -287,6 +287,7 @@ export default {
       scanPlaceholder: 'Skanna eller skriv en enhetskod och tryck Enter',
       camera: 'Kamera',
       savedOffline: 'Sparad offline. Den synkas när du är ansluten igen.',
+      offlineScansRejected: 'Servern nekade {count} skanning(ar) som sparats offline. Se Inställningar → Offline-kö för orsaken.',
       alreadyPacked: 'Redan packad. Inget ändrades.',
       alreadyProcessed: 'Den här skanningen har redan behandlats.',
       overPackWarning: 'Packade en extra. Kontrollera antalen.',
@@ -5597,6 +5598,7 @@ export default {
             body: [
               'Töm nu skickar köade operationer; Försök igen gör om operationer som misslyckades; Rensa blockerade tar bort operationer som inte kan lösas.',
               'Konfliktpolicyer (sammanfoga, senaste skriver vinner, skyddad) avgör hur överlappande redigeringar kombineras när de når servern.',
+              'En skanning som servern nekar när den skickas (till exempel om enheten redan skannats ut av någon annan eller packningssessionen har stängts) visas som misslyckad med orsaken och försöks inte igen. Den håller inte längre upp resten av kön; ta bort den när du har kontrollerat den.',
             ],
           },
         ],

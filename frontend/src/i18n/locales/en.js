@@ -287,6 +287,7 @@ export default {
       scanPlaceholder: 'Scan or type a device code, then press Enter',
       camera: 'Camera',
       savedOffline: 'Saved offline. It will sync when you reconnect.',
+      offlineScansRejected: 'The server refused {count} scan(s) saved offline. See Settings → Offline Queue for the reason.',
       alreadyPacked: 'Already packed. Nothing changed.',
       alreadyProcessed: 'This scan was already processed.',
       overPackWarning: 'Packed one more than the job needs. Check the quantities.',
@@ -5597,6 +5598,7 @@ export default {
             body: [
               'Flush now sends queued operations; Retry failed re-attempts operations that errored; Clear blocked removes operations that cannot be resolved.',
               'Conflict policies (merge, last-write-wins, guarded) decide how overlapping edits are combined when they reach the server.',
+              'A scan the server refuses when it is sent (for example, the device was already scanned out by someone else, or the packing session was closed) is shown as failed with the reason and is not retried. It no longer holds up the rest of the queue; remove it once you have checked it.',
             ],
           },
         ],

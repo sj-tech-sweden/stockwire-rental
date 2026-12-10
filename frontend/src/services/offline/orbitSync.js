@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from '../../utils/runtime-config'
 const DB_NAME = 'stockwire-offline'
 const DB_VERSION = 1
 const SNAPSHOT_STORE = 'snapshots'
@@ -165,16 +166,20 @@ export function isOnline() {
   return navigator.onLine && _backendReachable
 }
 
-export async function checkBackendReachability() {
+export async function checkBackendReachability({ force = false } = {}) {
   const now = Date.now()
-  if (now - _lastCheckTime < CHECK_INTERVAL_MS) {
+  if (!force && now - _lastCheckTime < CHECK_INTERVAL_MS) {
     return _backendReachable
   }
   _lastCheckTime = now
 
   try {
-    const response = await fetch('/api/v1/health', {
-      method: 'HEAD',
+    // The API can live on another origin than the app, and only
+    // /health/live exists: '/api/v1/health' on the app's own origin either
+    // 404s (app seen as offline for good) or hits the SPA fallback (always
+    // "reachable", even with the API down).
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/health/live`, {
+      method: 'GET',
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     })
@@ -254,7 +259,7 @@ export async function clearQueuedMutations() {
 }
 
 export async function flushQueuedMutations(executor) {
-  if (!isOnline()) return { flushed: 0, failed: 0, failedIds: [], deferred: 0, deferredIds: [], pruned: 0, prunedIds: [] }
+  if (!isOnline()) return { flushed: 0, failed: 0, failedIds: [], deferred: 0, deferredIds: [], pruned: 0, prunedIds: [], rejected: 0, rejectedIds: [] }
 
   const pruneResult = await pruneStaleBlockedQueuedMutations()
 
@@ -262,6 +267,7 @@ export async function flushQueuedMutations(executor) {
   let flushed = 0
   let failed = 0
   const failedIds = []
+  const rejectedIds = []
   const tempProductIdMap = new Map()
   const pendingCreatedProductIds = []
   // Defect reports created offline get a temporary negative id; requests queued
@@ -275,6 +281,11 @@ export async function flushQueuedMutations(executor) {
   const deferredRows = []
 
   for (const row of rows) {
+    // The server already refused this row; retrying cannot change that.
+    if (row?.rejected) {
+      rejectedIds.push(row.id)
+      continue
+    }
     const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap)
     if (hasUnresolvedTempProductReference(replayMutation) || hasUnresolvedTempDefectReference(replayMutation)) {
       deferredRows.push(row)
@@ -302,6 +313,14 @@ export async function flushQueuedMutations(executor) {
       await removeQueuedMutation(row.id)
       flushed += 1
     } catch (error) {
+      // A scan the server refuses for good (device already out, packing
+      // session closed, ...) is set aside with the reason instead of being
+      // retried on every flush, and no longer holds up the rows behind it.
+      if (row?.id && isScanMutation(replayMutation) && isFinalRejection(error)) {
+        await markQueuedMutationRejected(row, error)
+        rejectedIds.push(row.id)
+        continue
+      }
       failed += 1
       if (row?.id) {
         failedIds.push(row.id)
@@ -345,7 +364,40 @@ export async function flushQueuedMutations(executor) {
     deferredIds,
     pruned: pruneResult.pruned,
     prunedIds: pruneResult.prunedIds,
+    rejected: rejectedIds.length,
+    rejectedIds,
   }
+}
+
+const SCAN_URLS = [/^\/api\/v1\/inventory\/scan\/process$/, /^\/api\/v1\/warehouse\/packing\/sessions\/\d+\/scans$/]
+
+function isScanMutation(mutation) {
+  return String(mutation?.method || '').toLowerCase() === 'post'
+    && SCAN_URLS.some(pattern => pattern.test(String(mutation?.url || '')))
+}
+
+// A client error the same request will always get again. Not: no response,
+// 5xx, auth (401), timeouts and rate limits, or "retry shortly".
+export function isFinalRejection(error) {
+  const status = Number(error?.response?.status || 0)
+  if (status < 400 || status >= 500) return false
+  if ([401, 408, 425, 429].includes(status)) return false
+  const detail = error?.response?.data?.detail
+  return !/retry/i.test(typeof detail === 'string' ? detail : '')
+}
+
+async function markQueuedMutationRejected(row, error) {
+  const detail = error?.response?.data?.detail
+  await withStore(QUEUE_STORE, 'readwrite', async (store) => {
+    await putRequest(store, {
+      ...row,
+      rejected: {
+        status: Number(error?.response?.status || 0),
+        detail: typeof detail === 'string' ? detail : (detail?.message || ''),
+        at: new Date().toISOString(),
+      },
+    })
+  })
 }
 
 export async function pruneStaleBlockedQueuedMutations({ maxAgeHours = BLOCKED_TEMP_PRODUCT_TTL_HOURS } = {}) {

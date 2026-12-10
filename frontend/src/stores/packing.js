@@ -76,7 +76,7 @@ export const usePackingStore = defineStore('packing', () => {
     try {
       const rows = await listQueuedMutations()
       const url = packingScansUrl(sessionId)
-      pendingScans.value = rows.filter(row => row.url === url)
+      pendingScans.value = rows.filter(row => row.url === url && !row.rejected)
     } catch {
       pendingScans.value = []
     }

@@ -25,6 +25,7 @@ import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
+import { setBackendReachable } from '../services/offline/orbitSync'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
 function debounce(fn, waitMs = 350) {
@@ -336,8 +337,13 @@ export default ({ store }) => {
     // After a reconnect, replay queued offline scans and re-read what may have
     // changed while the socket was down (events sent then were missed; the
     // server drops sockets that are too slow to keep up).
-    if (topic === 'realtime.connected' && event?.payload?.reconnected) {
+    // A live socket proves the server is reachable: lift a stale "offline"
+    // verdict and send what was saved meanwhile, on the first connect too.
+    if (topic === 'realtime.connected') {
+      setBackendReachable(true)
       void flushQueue()
+    }
+    if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       refreshInventory()
       refreshJobs()
       refreshCaseSuggestions()
