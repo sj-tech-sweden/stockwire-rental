@@ -322,6 +322,8 @@ export const DEFAULT_SMTP_SETTINGS = {
   from_name: '',
   use_tls: true,
   resend_api_key: '',
+  has_password: false,
+  has_resend_api_key: false,
   env_managed: false,
 }
 
@@ -607,6 +609,9 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     const payload = {
       config: normalizeIntegrationPlugin(config || {}, DEFAULT_INTEGRATIONS[pluginKey] || DEFAULT_INTEGRATIONS.eventory_instances[0]),
+      // Lets the server fall back to this instance's saved credentials when the
+      // (never pre-filled) secret fields are left blank.
+      instance_id: config?.id || null,
     }
     const { data } = await api.post(`/api/v1/settings/integrations/${pluginKey}/test`, payload)
     return data
@@ -763,7 +768,9 @@ export const useSettingsStore = defineStore('settings', () => {
         from_email: String(data?.from_email || ''),
         from_name: String(data?.from_name || ''),
         use_tls: Boolean(data?.use_tls),
-        resend_api_key: String(data?.resend_api_key || ''),
+        resend_api_key: '',
+        has_password: Boolean(data?.has_password),
+        has_resend_api_key: Boolean(data?.has_resend_api_key),
         env_managed: Boolean(data?.env_managed),
       }
       await cacheSnapshot('settings.smtpSettings', smtpSettings.value)
@@ -798,7 +805,9 @@ export const useSettingsStore = defineStore('settings', () => {
       from_email: String(data?.from_email || ''),
       from_name: String(data?.from_name || ''),
       use_tls: Boolean(data?.use_tls),
-      resend_api_key: String(data?.resend_api_key || ''),
+      resend_api_key: '',
+      has_password: Boolean(data?.has_password),
+      has_resend_api_key: Boolean(data?.has_resend_api_key),
       env_managed: Boolean(data?.env_managed),
     }
     return smtpSettings.value
@@ -1015,8 +1024,12 @@ export const useSettingsStore = defineStore('settings', () => {
       enabled: Boolean(plugin?.enabled),
       api_url: String(plugin?.api_url ?? fallback.api_url ?? '').trim() || String(fallback.api_url || '').trim(),
       api_key: String(plugin?.api_key || '').trim(),
+      // The server never returns stored credentials, only whether they are set;
+      // a blank field on save keeps the stored value.
+      has_api_key: Boolean(plugin?.has_api_key || plugin?.api_key),
       username: String(plugin?.username || '').trim(),
       password: String(plugin?.password || '').trim(),
+      has_password: Boolean(plugin?.has_password || plugin?.password),
       token_endpoint: String(plugin?.token_endpoint || '').trim(),
       supplier_name: String(plugin?.supplier_name || fallback.supplier_name || '').trim() || fallback.supplier_name,
       sync_interval_minutes: Number.isFinite(syncInterval) && syncInterval > 0 ? Math.floor(syncInterval) : 0,
@@ -1124,7 +1137,9 @@ export const useSettingsStore = defineStore('settings', () => {
       },
       llm: {
         base_url: llm.base_url ? String(llm.base_url).trim() : 'http://localhost:11434/v1',
-        api_key: llm.api_key != null ? String(llm.api_key).trim() : 'ollama',
+        // Never pre-filled from the server (blank keeps the stored key on save).
+        api_key: String(llm.api_key || '').trim(),
+        has_api_key: Boolean(llm.has_api_key || llm.api_key),
         model: llm.model ? String(llm.model).trim() : 'qwen2.5-coder',
       },
       stockwire_instances: stockwireInstances,

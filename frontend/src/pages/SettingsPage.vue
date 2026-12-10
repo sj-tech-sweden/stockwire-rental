@@ -879,13 +879,13 @@
                 <q-input v-model="instance.api_url" :label="t('settings.integrations.apiUrl')" outlined dense :placeholder="t('settings.integrations.apiUrlPlaceholder')" />
               </div>
               <div class="col-12 col-md-3">
-                <q-input v-model="instance.api_key" :label="t('settings.integrations.apiKey')" outlined dense type="password" />
+                <q-input v-model="instance.api_key" :label="t('settings.integrations.apiKey')" outlined dense type="password" autocomplete="new-password" :placeholder="instance.has_api_key && !instance.api_key ? t('settings.secretSaved') : ''" />
               </div>
               <div class="col-12 col-md-3">
                 <q-input v-model="instance.username" :label="t('settings.integrations.username')" outlined dense />
               </div>
               <div class="col-12 col-md-3">
-                <q-input v-model="instance.password" :label="t('settings.integrations.password')" outlined dense type="password" />
+                <q-input v-model="instance.password" :label="t('settings.integrations.password')" outlined dense type="password" autocomplete="new-password" :placeholder="instance.has_password && !instance.password ? t('settings.secretSaved') : ''" />
               </div>
               <div class="col-12 col-md-3">
                 <q-input v-model="instance.token_endpoint" :label="t('settings.integrations.tokenEndpoint')" outlined dense :placeholder="t('settings.integrations.tokenEndpointPlaceholder')" />
@@ -1521,6 +1521,7 @@
                 <q-input
                   v-model="smtpDraft.resend_api_key"
                   :label="t('settings.email.resendApiKey')"
+                  :placeholder="settingsStore.smtpSettings.has_resend_api_key && !smtpDraft.resend_api_key ? t('settings.secretSaved') : ''"
                   type="password"
                   outlined
                   dense
@@ -1583,6 +1584,7 @@
                 <q-input
                   v-model="smtpDraft.password"
                   :label="t('settings.email.password')"
+                  :placeholder="settingsStore.smtpSettings.has_password && !smtpDraft.password ? t('settings.secretSaved') : ''"
                   type="password"
                   outlined
                   dense
@@ -1750,7 +1752,7 @@
               <q-input v-model="llmDraft.base_url" :label="t('settings.llm.baseUrl')" outlined dense :placeholder="t('settings.llm.baseUrlPlaceholder')" />
             </div>
             <div class="col-12 col-md-6">
-              <q-input v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" outlined dense :type="showLlmApiKey ? 'text' : 'password'">
+              <q-input v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" outlined dense :type="showLlmApiKey ? 'text' : 'password'" :placeholder="llmDraft.has_api_key && !llmDraft.api_key ? t('settings.secretSaved') : ''">
                 <template #append>
                   <q-btn flat dense round :icon="showLlmApiKey ? 'visibility_off' : 'visibility'" @click="showLlmApiKey = !showLlmApiKey" />
                 </template>
