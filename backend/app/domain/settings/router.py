@@ -1,3 +1,4 @@
+import hmac
 import json
 import ipaddress
 from types import SimpleNamespace
@@ -2909,8 +2910,13 @@ def register_stagewire_instance(
     body: StagewireInboundRegisterBody,
     db: Session = Depends(get_db),
 ) -> StagewireInstanceOut:
-    """Inbound registration from Stagewire: upsert its instance (base_url + shared key)
-    so stockwire-rental can call back and verify deeplinks. The shared key is the gate."""
+    """Inbound registration from Stagewire: update its instance (base_url + shared key)
+    so stockwire-rental can call back and verify deeplinks.
+
+    The shared key is entered in both systems by an admin, so registration only
+    succeeds for an instance an admin already created here with that key (or,
+    to rotate it, by presenting the stored key as ``current_api_key``). Unknown
+    instances and instances without a stored key are refused."""
     api_key = (body.api_key or "").strip()
     if len(api_key) < 8:
         raise HTTPException(status_code=422, detail="api_key is too short")
@@ -2933,9 +2939,18 @@ def register_stagewire_instance(
         None,
     )
     stored_key = str(existing.get("api_key") or "").strip() if isinstance(existing, dict) else ""
-    # An instance that already has a key can only be re-registered by presenting that key.
-    if stored_key and api_key != stored_key:
-        if (body.current_api_key or "").strip() != stored_key:
+    if not stored_key:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Unknown Stagewire instance. Add it with its shared key in stockwire-rental "
+                "(Settings > Integrations > Stagewire) before registering."
+            ),
+        )
+    # Re-registering requires the stored key, either as the key itself or (to rotate it)
+    # as current_api_key.
+    if not hmac.compare_digest(api_key.encode(), stored_key.encode()):
+        if not hmac.compare_digest((body.current_api_key or "").strip().encode(), stored_key.encode()):
             raise HTTPException(
                 status_code=403,
                 detail=(
