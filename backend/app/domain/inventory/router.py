@@ -2383,7 +2383,7 @@ def create_maintenance(payload: DeviceMaintenanceCreate, db: Session = Depends(g
     db.add(record)
     db.commit()
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "create", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "create", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2420,7 +2420,7 @@ def update_maintenance(
         meta=meta,
     )
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "update", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "update", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2442,7 +2442,7 @@ def complete_maintenance(
 
     db.commit()
     db.refresh(record)
-    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "complete", "id": record.id})
+    emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "complete", "id": record.id, "device_id": record.device_id})
     return _to_maintenance_read(db, record)
 
 
@@ -2800,7 +2800,7 @@ def create_defect_report(
     _update_device_on_defect_change(db, data["device_id"])
     db.commit()
     db.refresh(report)
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
     return _to_defect_report_read(db, report)
 
 
@@ -2854,7 +2854,7 @@ def update_defect_report(
         meta=meta,
     )
     db.refresh(report)
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "update", "id": report.id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "update", "id": report.id, "device_id": report.device_id})
     return _to_defect_report_read(db, report)
 
 
@@ -2871,7 +2871,7 @@ def delete_defect_report(
     db.delete(report)
     _update_device_on_defect_change(db, device_id)
     db.commit()
-    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "delete", "id": report_id})
+    emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "delete", "id": report_id, "device_id": device_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -3304,7 +3304,7 @@ def process_scan(
             _update_device_on_defect_change(db, device.id)
             db.commit()
             db.refresh(report)
-            emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id})
+            emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
             response = _scan_response(action, device, product, "Defect reported")
             _record_scan_audit(
                 db,

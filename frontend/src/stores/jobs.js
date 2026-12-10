@@ -71,6 +71,31 @@ export const useJobsStore = defineStore('jobs', () => {
 
   // Reload one job's requirements (scan progress) without fetching every job
   // and every requirement in the system.
+  // Bring one job up to date after a realtime change; a 404 means it was deleted.
+  async function refreshJob(jobId) {
+    const id = Number(jobId)
+    if (!id) return
+    await ensureHydrated()
+    let fresh = null
+    try {
+      ({ data: fresh } = await api.get(`/api/v1/jobs/${id}`))
+    } catch (error) {
+      if (error?.response?.status !== 404) throw error
+    }
+    if (fresh) {
+      const exists = jobs.value.some(job => job.id === id)
+      jobs.value = exists ? jobs.value.map(job => (job.id === id ? fresh : job)) : [...jobs.value, fresh]
+    } else {
+      jobs.value = jobs.value.filter(job => job.id !== id)
+      requirements.value = requirements.value.filter(row => row.job_id !== id)
+    }
+    try {
+      await persistSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
+  }
+
   async function fetchRequirementsForJob(jobId) {
     const id = Number(jobId)
     if (!id) return
@@ -320,6 +345,7 @@ export const useJobsStore = defineStore('jobs', () => {
     loading,
     fetchAll,
     fetchRequirementsForJob,
+    refreshJob,
     createJob,
     generateJobCode,
     updateJob,

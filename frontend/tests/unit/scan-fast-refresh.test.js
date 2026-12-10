@@ -131,3 +131,52 @@ describe('fast scan refresh', () => {
     expect(jobs.requirements).toEqual([{ id: 2, job_id: 3, quantity_picked: 1 }, { id: 1, job_id: 9, quantity_picked: 2 }])
   })
 })
+
+describe('targeted realtime refresh helpers', () => {
+  it('adds new devices, replaces changed ones and drops deleted ones with their product counts', async () => {
+    const store = useInventoryStore()
+    store.products = [{ id: 7, total_devices: 2 }]
+    store.devices = [{ id: 4, product_id: 7 }, { id: 5, product_id: 7, status: 'available' }]
+    m.get.mockImplementation(async (url) => {
+      if (url === '/api/v1/inventory/devices') return { data: { items: [{ id: 5, product_id: 7, status: 'maintenance' }, { id: 9, product_id: 7 }] } }
+      if (url === '/api/v1/inventory/products') return { data: { items: [{ id: 7, total_devices: 2 }] } }
+      return { data: [] }
+    })
+
+    await store.refreshDevicesAndProducts([4, 5, 9])
+
+    expect(store.devices).toEqual([{ id: 5, product_id: 7, status: 'maintenance' }, { id: 9, product_id: 7 }])
+    // The deleted device's product is refreshed too.
+    expect(urls()).toContainEqual(['/api/v1/inventory/products', { ids: '7', limit: 1 }])
+  })
+
+  it('removes a deleted product and its devices', async () => {
+    const store = useInventoryStore()
+    store.products = [{ id: 7 }, { id: 8 }]
+    store.devices = [{ id: 4, product_id: 7 }, { id: 5, product_id: 8 }]
+    m.get.mockResolvedValue({ data: { items: [] } })
+
+    await store.refreshProductsByIds([7])
+
+    expect(store.products).toEqual([{ id: 8 }])
+    expect(store.devices).toEqual([{ id: 5, product_id: 8 }])
+  })
+
+  it('updates, adds or removes one job', async () => {
+    const jobs = useJobsStore()
+    jobs.jobs = [{ id: 1, name: 'old' }, { id: 2, name: 'b' }]
+    jobs.requirements = [{ id: 10, job_id: 2 }, { id: 11, job_id: 1 }]
+    m.get.mockImplementation(async (url) => {
+      if (url === '/api/v1/jobs/1') return { data: { id: 1, name: 'new' } }
+      if (url === '/api/v1/jobs/3') return { data: { id: 3, name: 'c' } }
+      throw Object.assign(new Error('nf'), { response: { status: 404 } })
+    })
+
+    await jobs.refreshJob(1)
+    await jobs.refreshJob(3)
+    await jobs.refreshJob(2)
+
+    expect(jobs.jobs).toEqual([{ id: 1, name: 'new' }, { id: 3, name: 'c' }])
+    expect(jobs.requirements).toEqual([{ id: 11, job_id: 1 }])
+  })
+})

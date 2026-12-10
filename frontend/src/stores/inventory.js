@@ -894,8 +894,11 @@ export const useInventoryStore = defineStore('inventory', () => {
   // Products carry server-computed counts (in store / on site) that change
   // when their devices do; refresh the products of the changed devices too.
   async function refreshDevicesAndProducts(ids) {
+    const wanted = new Set((ids || []).map(Number))
+    // Remember the products of devices that may turn out deleted.
+    const before = devices.value.filter(device => wanted.has(device.id)).map(device => device.product_id)
     const fresh = await refreshDevicesByIds(ids)
-    await refreshProductsByIds(fresh.map(device => device.product_id))
+    await refreshProductsByIds([...before, ...fresh.map(device => device.product_id)])
   }
 
   async function refreshProductsByIds(ids) {
@@ -905,7 +908,23 @@ export const useInventoryStore = defineStore('inventory', () => {
     const { data } = await api.get('/api/v1/inventory/products', { params: { ids: unique.join(','), limit: unique.length } })
     const fresh = data?.items ?? []
     const byId = new Map(fresh.map(product => [product.id, product]))
-    products.value = products.value.map(product => byId.get(product.id) || product)
+    // A requested id the server no longer returns was deleted, with its devices.
+    const gone = new Set(unique.filter(id => !byId.has(id)))
+    const known = new Set(products.value.map(product => product.id))
+    products.value = [
+      ...products.value.filter(product => !gone.has(product.id)).map(product => byId.get(product.id) || product),
+      ...fresh.filter(product => !known.has(product.id)),
+    ]
+    if (gone.size) devices.value = devices.value.filter(device => !gone.has(device.product_id))
+    try {
+      await persistFetchAllSnapshot()
+    } catch {
+      // A failed cache write must not undo the refresh.
+    }
+  }
+
+  async function refreshMaintenanceLists() {
+    await Promise.all([fetchMaintenance(), fetchMaintenanceSchedules()])
   }
 
   // Replace the given devices with their current server copies.
@@ -917,8 +936,10 @@ export const useInventoryStore = defineStore('inventory', () => {
     const fresh = data?.items ?? []
     const byId = new Map(fresh.map(device => [device.id, device]))
     const known = new Set(devices.value.map(device => device.id))
+    // A requested id the server no longer returns was deleted.
+    const gone = new Set(unique.filter(id => !byId.has(id)))
     devices.value = [
-      ...devices.value.map(device => byId.get(device.id) || device),
+      ...devices.value.filter(device => !gone.has(device.id)).map(device => byId.get(device.id) || device),
       ...fresh.filter(device => !known.has(device.id)),
     ]
     try {
@@ -1259,6 +1280,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     refreshDevicesByIds,
     refreshDevicesAndProducts,
     refreshProductsByIds,
+    refreshMaintenanceLists,
     refreshCheckedOutDevices,
     fetchNewAuditLogs,
     fetchAuditLogs,
