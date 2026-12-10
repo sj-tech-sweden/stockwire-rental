@@ -229,7 +229,7 @@ def test_scan_event_lists_the_case_contents(client, db_session, monkeypatch):
 
 
 def test_devices_and_requirements_can_be_fetched_for_just_what_changed(client, db_session):
-    product, _case, (job_a, job_b) = _seed(db_session)
+    product, _case, (_job_a, job_b) = _seed(db_session)
     first = _device(db_session, product, "SR-1")
     _device(db_session, product, "SR-2")
     third = _device(db_session, product, "SR-3")
@@ -256,7 +256,7 @@ def test_audit_log_returns_only_newer_rows(client, db_session):
 
 
 def test_audit_log_loads_referenced_rows_in_batches(client, db_session):
-    _product, _case, _jobs = _seed(db_session)
+    _seed(db_session)
     for index in range(8):
         product = Product(sku=f"SR-P{index}", name=f"Product {index}", product_type="equipment")
         db_session.add(product)
@@ -305,7 +305,7 @@ def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session
 
 
 def test_products_can_be_fetched_by_id(client, db_session):
-    product, case, _jobs = _seed(db_session)
+    product, _case, _jobs = _seed(db_session)
     items = client.get("/api/v1/inventory/products", params={"ids": str(product.id)}).json()["items"]
     assert [item["id"] for item in items] == [product.id]
 
