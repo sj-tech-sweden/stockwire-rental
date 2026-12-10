@@ -547,6 +547,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
+import { isOnline } from '../services/offline/orbitSync'
 import { useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
 import { useSettingsStore } from '../stores/settings'
@@ -859,14 +860,13 @@ async function loadDeviceData(device) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.failedLoadDeviceHistory') })
   }
   try {
-    const { data: defects } = await api.get('/api/v1/inventory/defect-reports', {
-      params: { device_id: device.id }
-    })
-    deviceInfoDefects.value = defects || []
+    // Through the store so defects (including ones queued offline) still show
+    // without a connection (#954).
+    const defects = await store.fetchDefectReports({ device_id: device.id })
+    deviceInfoDefects.value = (defects || []).map(defect => ({ ...defect }))
     for (const defect of deviceInfoDefects.value) {
       try {
-        const { data: comments } = await api.get(`/api/v1/inventory/defect-reports/${defect.id}/comments`)
-        defect.comments = comments || []
+        defect.comments = await store.fetchDefectComments(defect.id)
       } catch {
         defect.comments = []
       }
@@ -891,9 +891,9 @@ async function refreshDeviceInfoTarget() {
 
 async function updateDefectStatus(defect, newStatus) {
   try {
-    const { data } = await api.put(`/api/v1/inventory/defect-reports/${defect.id}`, { status: newStatus })
+    const data = await store.updateDefectReport(defect.id, { status: newStatus })
     Object.assign(defect, data)
-    await refreshDeviceInfoTarget()
+    if (isOnline()) await refreshDeviceInfoTarget()
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.failedUpdateStatus') })
   }
@@ -901,9 +901,9 @@ async function updateDefectStatus(defect, newStatus) {
 
 async function updateDefectSeverity(defect, newSeverity) {
   try {
-    const { data } = await api.put(`/api/v1/inventory/defect-reports/${defect.id}`, { severity: newSeverity })
+    const data = await store.updateDefectReport(defect.id, { severity: newSeverity })
     Object.assign(defect, data)
-    await refreshDeviceInfoTarget()
+    if (isOnline()) await refreshDeviceInfoTarget()
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.failedUpdateSeverity') })
   }
@@ -917,9 +917,9 @@ function deleteDefect(defect) {
     ok: { label: t('inventory.delete'), color: 'negative' },
   }).onOk(async () => {
     try {
-      await api.delete(`/api/v1/inventory/defect-reports/${defect.id}`)
+      await store.deleteDefectReport(defect.id)
       deviceInfoDefects.value = deviceInfoDefects.value.filter(d => d.id !== defect.id)
-      await refreshDeviceInfoTarget()
+      if (isOnline()) await refreshDeviceInfoTarget()
     } catch (error) {
       $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.failedDeleteDefect') })
     }
@@ -933,7 +933,7 @@ function updateDefectField(defect, field, value) {
   }
   defectFieldTimers[`${defect.id}-${field}`] = setTimeout(async () => {
     try {
-      const { data } = await api.put(`/api/v1/inventory/defect-reports/${defect.id}`, { [field]: value })
+      const data = await store.updateDefectReport(defect.id, { [field]: value })
       Object.assign(defect, data)
     } catch (error) {
       $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.failedUpdate') })
@@ -946,7 +946,7 @@ async function addDefectComment(defect) {
   if (!text) return
   defect.savingComment = true
   try {
-    const { data } = await api.post(`/api/v1/inventory/defect-reports/${defect.id}/comments`, { comment: text })
+    const data = await store.createDefectComment(defect.id, text)
     defect.comments.push(data)
     defect.newComment = ''
   } catch (error) {

@@ -206,12 +206,16 @@ export async function readSnapshot(key) {
   })
 }
 
+// Rows queued within the same millisecond keep their queue order on replay.
+let queueSequence = 0
+
 export async function queueMutation(mutation) {
   const conflictPolicy = mutation.conflictPolicy || inferConflictPolicy(mutation)
   const resourceKey = mutation.resourceKey || inferResourceKey(mutation)
   const queued = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
     createdAt: new Date().toISOString(),
+    seq: (queueSequence += 1),
     conflictPolicy,
     resourceKey,
     ...mutation,
@@ -227,7 +231,10 @@ export async function queueMutation(mutation) {
 export async function listQueuedMutations() {
   return withStore(QUEUE_STORE, 'readonly', async (store) => {
     const rows = await getAllRequest(store)
-    return rows.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+    return rows.sort((a, b) => (
+      String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+      || (Number(a.seq) || 0) - (Number(b.seq) || 0)
+    ))
   })
 }
 
@@ -257,6 +264,9 @@ export async function flushQueuedMutations(executor) {
   const failedIds = []
   const tempProductIdMap = new Map()
   const pendingCreatedProductIds = []
+  // Defect reports created offline get a temporary negative id; requests queued
+  // after them (photos, comments, edits) refer to it and are remapped here.
+  const tempDefectIdMap = new Map()
 
   for (const id of supersededIds) {
     await removeQueuedMutation(id)
@@ -265,13 +275,21 @@ export async function flushQueuedMutations(executor) {
   const deferredRows = []
 
   for (const row of rows) {
-    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds)
-    if (hasUnresolvedTempProductReference(replayMutation)) {
+    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap)
+    if (hasUnresolvedTempProductReference(replayMutation) || hasUnresolvedTempDefectReference(replayMutation)) {
       deferredRows.push(row)
       continue
     }
     try {
-      const result = await executor(replayMutation)
+      const result = await executor(toRequestMutation(replayMutation))
+      const createdDefectId = extractCreatedDefectId(replayMutation, result)
+      const tempDefectId = Number(row?.meta?.tempDefectId)
+      if (createdDefectId != null && Number.isFinite(tempDefectId) && tempDefectId < 0) {
+        tempDefectIdMap.set(tempDefectId, createdDefectId)
+        // Persist the mapping into the queue so rows that fail now (e.g. a photo
+        // upload) can still be replayed against the real id in a later flush.
+        await rewriteQueuedTempDefectReferences(tempDefectId, createdDefectId, row.id)
+      }
       const createdProductId = extractCreatedProductId(replayMutation, result)
       if (createdProductId != null) {
         const tempId = extractQueuedTempProductId(row)
@@ -297,12 +315,12 @@ export async function flushQueuedMutations(executor) {
 
   // Retry unresolved temp-id rows once product creations in this flush have been mapped.
   for (const row of deferredRows) {
-    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds)
-    if (hasUnresolvedTempProductReference(replayMutation)) {
+    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap)
+    if (hasUnresolvedTempProductReference(replayMutation) || hasUnresolvedTempDefectReference(replayMutation)) {
       continue
     }
     try {
-      await executor(replayMutation)
+      await executor(toRequestMutation(replayMutation))
       await removeQueuedMutation(row.id)
       flushed += 1
     } catch (error) {
@@ -351,7 +369,7 @@ export async function pruneStaleBlockedQueuedMutations({ maxAgeHours = BLOCKED_T
   return { pruned, prunedIds }
 }
 
-function remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds) {
+function remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap = new Map()) {
   const mutation = {
     ...row,
     data: cloneValue(row?.data),
@@ -362,7 +380,63 @@ function remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds)
   mutation.data = remapProductIdsInPayload(mutation.data, tempProductIdMap, pendingCreatedProductIds)
   mutation.params = remapProductIdsInPayload(mutation.params, tempProductIdMap, pendingCreatedProductIds)
 
+  // Temp defect ids appear in the URL (/defect-reports/<id>/...) and, for photo
+  // uploads, as the storage entity_id.
+  mutation.url = mutation.url.replace(/^(\/api\/v1\/inventory\/defect-reports\/)(-\d+)(?=\/|$)/, (whole, prefix, temp) => (
+    tempDefectIdMap.has(Number(temp)) ? `${prefix}${tempDefectIdMap.get(Number(temp))}` : whole
+  ))
+  if (isDefectPhotoPayload(mutation.data) && tempDefectIdMap.has(Number(mutation.data.entity_id))) {
+    mutation.data.entity_id = String(tempDefectIdMap.get(Number(mutation.data.entity_id)))
+  }
+
   return mutation
+}
+
+async function rewriteQueuedTempDefectReferences(tempId, realId, skipId) {
+  const idMap = new Map([[tempId, realId]])
+  for (const row of await listQueuedMutations()) {
+    if (!row?.id || row.id === skipId) continue
+    const remapped = remapMutationForReplay(row, new Map(), [], idMap)
+    const urlChanged = remapped.url !== String(row.url || '')
+    const entityChanged = isDefectPhotoPayload(row.data) && remapped.data?.entity_id !== row.data.entity_id
+    if (!urlChanged && !entityChanged) continue
+    await withStore(QUEUE_STORE, 'readwrite', async (store) => {
+      await putRequest(store, { ...row, url: remapped.url, data: remapped.data })
+    })
+  }
+}
+
+function isDefectPhotoPayload(data) {
+  return Boolean(data) && typeof data === 'object' && data.entity_type === 'defect_report'
+}
+
+function hasUnresolvedTempDefectReference(mutation) {
+  if (/^\/api\/v1\/inventory\/defect-reports\/-\d+(\/|$)/.test(String(mutation?.url || ''))) return true
+  return isDefectPhotoPayload(mutation?.data) && Number(mutation.data.entity_id) < 0
+}
+
+function extractCreatedDefectId(mutation, result) {
+  const method = String(mutation?.method || '').toLowerCase()
+  if (method !== 'post' || String(mutation?.url || '') !== '/api/v1/inventory/defect-reports') return null
+  const id = result?.data?.id
+  return typeof id === 'number' ? id : null
+}
+
+// Multipart rows (e.g. queued defect photos) store their fields, including the
+// File/Blob, as plain data because FormData cannot be kept in IndexedDB.
+function toRequestMutation(mutation) {
+  if (!mutation?.multipart || !mutation.data || typeof mutation.data !== 'object') return mutation
+  const form = new FormData()
+  for (const [key, value] of Object.entries(mutation.data)) {
+    if (value == null) continue
+    if (typeof Blob !== 'undefined' && value instanceof Blob) {
+      form.append(key, value, value.name || mutation.fileName || 'upload')
+    } else {
+      form.append(key, String(value))
+    }
+  }
+  const { multipart: _multipart, ...rest } = mutation
+  return { ...rest, data: form }
 }
 
 function cloneValue(value) {

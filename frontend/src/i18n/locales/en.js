@@ -3218,6 +3218,7 @@ export default {
     defectReportCreated: 'Defect report created',
     defectReportFailed: 'Failed to create defect report',
     defectPhotoUploadFailed: 'Defect report created but photo upload failed',
+    defectReportQueuedOffline: 'Defect report saved offline. It will sync, with any photos, when you reconnect.',
     sortBy: 'Sort by',
     sortWarehouseOrder: 'Warehouse order',
     sortCategory: 'Category',
@@ -4439,6 +4440,7 @@ export default {
             heading: 'Logging a defect',
             body: [
               'Record a defect against a unit with a description, a severity, and a due date. Defects help you decide what can be rented and what needs service.',
+          'You can report defects, attach photos, comment, and change status while offline. Everything is saved on your device and syncs, photos included, when you reconnect.',
             ],
           },
           {

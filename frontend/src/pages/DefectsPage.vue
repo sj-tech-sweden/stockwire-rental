@@ -257,7 +257,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { api } from '../boot/axios'
@@ -354,14 +354,16 @@ const filteredDefects = computed(() => {
 async function refresh() {
   loading.value = true
   try {
-    const { data } = await api.get('/api/v1/inventory/defect-reports')
+    // Through the store so the list (and reports queued offline) still show
+    // without a connection (#954).
+    const data = await inventoryStore.fetchDefectReports()
     defects.value = (data || []).map(d => ({
       ...d,
       commentCount: 0,
     }))
     for (const defect of defects.value) {
       try {
-        const { data: comments } = await api.get(`/api/v1/inventory/defect-reports/${defect.id}/comments`)
+        const comments = await inventoryStore.fetchDefectComments(defect.id)
         defect.commentCount = (comments || []).length
       } catch {
         defect.commentCount = 0
@@ -374,6 +376,14 @@ async function refresh() {
   }
 }
 
+// Follow the store so reports queued offline and changes from other clients
+// (realtime) show up without a manual refresh (#954).
+watch(() => inventoryStore.defectReports, (rows) => {
+  if (loading.value) return
+  const counts = new Map(defects.value.map(d => [d.id, d.commentCount]))
+  defects.value = (rows || []).map(d => ({ ...d, commentCount: counts.get(d.id) ?? 0 }))
+})
+
 const fieldTimers = {}
 
 function updateDefectField(defect, field, value) {
@@ -382,7 +392,7 @@ function updateDefectField(defect, field, value) {
   if (fieldTimers[key]) clearTimeout(fieldTimers[key])
   fieldTimers[key] = setTimeout(async () => {
     try {
-      await api.put(`/api/v1/inventory/defect-reports/${defect.id}`, { [field]: value })
+      await inventoryStore.updateDefectReport(defect.id, { [field]: value })
     } catch (error) {
       // Will be overwritten on next refresh
     }
@@ -398,8 +408,7 @@ async function toggleComments(defect) {
   expandedDefectId.value = defect.id
   expandedComments.value = []
   try {
-    const { data } = await api.get(`/api/v1/inventory/defect-reports/${defect.id}/comments`)
-    expandedComments.value = data || []
+    expandedComments.value = await inventoryStore.fetchDefectComments(defect.id)
   } catch {
     expandedComments.value = []
   }
@@ -410,7 +419,7 @@ async function addComment(defectId) {
   if (!text || !defectId) return
   savingComment.value = true
   try {
-    const { data } = await api.post(`/api/v1/inventory/defect-reports/${defectId}/comments`, { comment: text })
+    const data = await inventoryStore.createDefectComment(defectId, text)
     expandedComments.value.push(data)
     newCommentText.value = ''
     const defect = defects.value.find(d => d.id === defectId)
@@ -540,7 +549,7 @@ async function deleteDefect(defect) {
     ok: { label: t('inventory.delete'), color: 'negative' },
   }).onOk(async () => {
     try {
-      await api.delete(`/api/v1/inventory/defect-reports/${defect.id}`)
+      await inventoryStore.deleteDefectReport(defect.id)
       defects.value = defects.value.filter(d => d.id !== defect.id)
       if (expandedDefectId.value === defect.id) {
         expandedDefectId.value = null
