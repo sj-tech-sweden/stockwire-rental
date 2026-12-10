@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.42.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.41.0...0.42.0) (2026-12-10)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#940](https://github.com/sj-tech-sweden/stockwire-rental/issues/940)) ([edf868b](https://github.com/sj-tech-sweden/stockwire-rental/commit/edf868bdc27cc45b43e1bedaf3b5f2f991c6f9d3))
+* **deps:** update frontend dependencies ([78ff93e](https://github.com/sj-tech-sweden/stockwire-rental/commit/78ff93e19a6be346c8783b3001f6850ee4dba3ba))
+* **deps:** update frontend dependencies ([d709cb0](https://github.com/sj-tech-sweden/stockwire-rental/commit/d709cb08c43adcebd52cd784deb01e85a6fd3869))
+* **deps:** update grafana/grafana docker tag to v13.4.0 ([#938](https://github.com/sj-tech-sweden/stockwire-rental/issues/938)) ([c67a7b2](https://github.com/sj-tech-sweden/stockwire-rental/commit/c67a7b2ed5da6952e4bed8abf4870292e1f883dc))
+
+
+### Bug Fixes
+
+* **crew:** cache job crew and apply offline changes optimistically ([0359189](https://github.com/sj-tech-sweden/stockwire-rental/commit/03591896de043d84053ea9602a5e1ef5be002351))
+* **crew:** cache job crew and apply offline changes optimistically ([3e2fcd5](https://github.com/sj-tech-sweden/stockwire-rental/commit/3e2fcd558fcb97821df7dd9450720388a2a87626))
+* **crew:** make bulk crew requirement save reachable and upsert in place ([7149779](https://github.com/sj-tech-sweden/stockwire-rental/commit/71497792a9f67a947dc4873e915f4663e595befb))
+* **crew:** make bulk crew requirement save reachable and upsert in place ([babb633](https://github.com/sj-tech-sweden/stockwire-rental/commit/babb6334c98a6aa6837be45197eda065ea6766f8))
+* **crew:** require editor role for crew mutations ([d654452](https://github.com/sj-tech-sweden/stockwire-rental/commit/d65445228a6badd557483ae0c2e088577044c066))
+* **crew:** require editor role for crew mutations ([af27772](https://github.com/sj-tech-sweden/stockwire-rental/commit/af2777245d4c0e82eb69f86d9435d8480bbd9990))
+* **defects:** queue defect reports, photos and comments while offline ([cf405c1](https://github.com/sj-tech-sweden/stockwire-rental/commit/cf405c10cb7d904cca5cb2e92ef731a673c1baca))
+* **defects:** queue defect reports, photos and comments while offline ([c2c1668](https://github.com/sj-tech-sweden/stockwire-rental/commit/c2c16680feb58c5944b1d1596b1776706a512285))
+* **deps:** update backend dependencies ([#942](https://github.com/sj-tech-sweden/stockwire-rental/issues/942)) ([5da6f59](https://github.com/sj-tech-sweden/stockwire-rental/commit/5da6f59efad09fa4414b362e578a34762ddf3e59))
+* **deps:** update dependency psycopg to v3.3.10 ([#937](https://github.com/sj-tech-sweden/stockwire-rental/issues/937)) ([725fd76](https://github.com/sj-tech-sweden/stockwire-rental/commit/725fd76ed3c1a4cdc640d3778a18db7b0a9b4bb6))
+* **i18n:** remove duplicate locale keys and close en/sv parity gaps ([e7f3f28](https://github.com/sj-tech-sweden/stockwire-rental/commit/e7f3f281f8b493050cd13af91657fbd8e91128b4))
+* **i18n:** remove duplicate locale keys and close en/sv parity gaps ([51021a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/51021a0cbd1b788e9005404d0f71958f3c1bbe2f))
+* **jobs:** keep removed requirements deleted on bulk save ([#947](https://github.com/sj-tech-sweden/stockwire-rental/issues/947)) ([e8905e3](https://github.com/sj-tech-sweden/stockwire-rental/commit/e8905e3b78addd52fb3a78216ce932ae403b26f5))
+* **jobs:** keep Stagewire rows and ids in offline requirement saves ([2de2612](https://github.com/sj-tech-sweden/stockwire-rental/commit/2de26123b2998ed6573bdcbbbd0789a811afbf40))
+* **jobs:** keep Stagewire rows and ids in offline requirement saves ([4969cf3](https://github.com/sj-tech-sweden/stockwire-rental/commit/4969cf3ee551c39ee385332791b2813818748977))
+* **realtime:** emit events for all data-changing endpoints and subscribe to every topic ([258da8e](https://github.com/sj-tech-sweden/stockwire-rental/commit/258da8efcb416a559cb87c9080762daba4c70a95))
+* **realtime:** emit events for all data-changing endpoints and subscribe to every topic ([faa3f70](https://github.com/sj-tech-sweden/stockwire-rental/commit/faa3f704e4fb79f936d84b7d8f6963ce5e47da04))
+* **security:** require editor/admin role on remaining write endpoints ([7c2665f](https://github.com/sj-tech-sweden/stockwire-rental/commit/7c2665fefda3f68624497b583da1f472c7c3f996))
+* **security:** require editor/admin role on remaining write endpoints ([d7c9548](https://github.com/sj-tech-sweden/stockwire-rental/commit/d7c9548588d1461ff99da61a14db3e333718960b))
+* **settings:** only accept Stagewire registration for configured instances ([2672c40](https://github.com/sj-tech-sweden/stockwire-rental/commit/2672c401fbe5ee11bef6abb81ea19bff918efd9b))
+* **settings:** only accept Stagewire registration for configured instances ([c166735](https://github.com/sj-tech-sweden/stockwire-rental/commit/c166735772915bb3d4f9d9d6f33a39ead6d4eef6))
+* **settings:** stop returning stored integration credentials ([b50f29e](https://github.com/sj-tech-sweden/stockwire-rental/commit/b50f29e1a9bde259bcc78238401e6a10750e4c6f))
+* **settings:** stop returning stored integration credentials ([891a987](https://github.com/sj-tech-sweden/stockwire-rental/commit/891a98753f062035bc9f1f404c1fec18ebb91bdb))
+
 ## [0.41.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.40.0...0.41.0) (2026-12-08)
 
 
