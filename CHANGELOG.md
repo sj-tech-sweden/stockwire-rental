@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.45.0...0.45.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** update dependency vue-router to v5.7.1 ([#990](https://github.com/sj-tech-sweden/stockwire-rental/issues/990)) ([0e737f1](https://github.com/sj-tech-sweden/stockwire-rental/commit/0e737f16d598c70753f3ca24e1d927ac691e36b3))
+
 ## [0.45.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.44.1...0.45.0) (2026-12-11)
 
 
