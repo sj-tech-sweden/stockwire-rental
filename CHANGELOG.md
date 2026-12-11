@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.44.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.44.0...0.44.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **db:** queue api requests instead of deadlocking the connection pool ([a05b1d6](https://github.com/sj-tech-sweden/stockwire-rental/commit/a05b1d695d5b03263b6aeca8c0c062fd780ed361))
+* **db:** queue api requests instead of deadlocking the connection pool ([9c07bf8](https://github.com/sj-tech-sweden/stockwire-rental/commit/9c07bf8ba65de82d9c4ab96b9f193a5959760c09))
+* **deps:** update dependency vue-i18n to v11.4.29 ([#979](https://github.com/sj-tech-sweden/stockwire-rental/issues/979)) ([36c676f](https://github.com/sj-tech-sweden/stockwire-rental/commit/36c676f53a1e2025527cd27a2d68cc013a762375))
+* **scan:** use the full width for the pick list on a PC ([6a4f4ce](https://github.com/sj-tech-sweden/stockwire-rental/commit/6a4f4ceff30310bd7dadc9302cf08e165412c9a7))
+* **scan:** use the full width for the pick list on a PC ([f2b9251](https://github.com/sj-tech-sweden/stockwire-rental/commit/f2b925190042decd451779b21dd1081809bf5720))
+
 ## [0.44.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.43.0...0.44.0) (2026-12-11)
 
 
