@@ -618,6 +618,9 @@
               </q-item-section>
               <q-item-section>
                 <q-item-label>{{ item.name }} · {{ item.assetTag }}</q-item-label>
+                <q-item-label v-if="item.location" caption class="text-primary">
+                  <q-icon name="place" size="12px" class="q-mr-xs" />{{ item.location }}
+                </q-item-label>
                 <q-item-label v-for="(line, index) in item.lines" :key="index" caption>{{ line }}</q-item-label>
               </q-item-section>
               <q-item-section side>
@@ -687,11 +690,13 @@
                       </q-btn>
                     </div>
                   </div>
-                  <div v-if="productZonePath(props.row.product_id)" class="text-caption text-primary">
-                    <q-icon name="place" size="12px" class="q-mr-xs" />{{ productZonePath(props.row.product_id) }}
-                    <q-badge v-if="productLocationCount(props.row.product_id) > 1" color="orange" text-color="white" :label="productLocationCount(props.row.product_id)" class="q-ml-xs" style="font-size:10px">
-                      <q-tooltip>{{ t('scan.devicesInMultipleLocations', { count: productLocationCount(props.row.product_id) }) }}</q-tooltip>
-                    </q-badge>
+                  <div
+                    v-for="place in productLocations(props.row.product_id)"
+                    :key="place.key"
+                    class="text-caption text-primary"
+                  >
+                    <q-icon name="place" size="12px" class="q-mr-xs" />{{ place.label }}
+                    <span v-if="productLocationCount(props.row.product_id) > 1" class="text-weight-bold"> ×{{ place.count }}</span>
                   </div>
                 </q-card-section>
                 <q-card-section class="q-pt-none">
@@ -782,8 +787,12 @@
           </template>
           <template #body-cell-location="props">
             <q-td :props="props">
-              <div v-if="productZonePath(props.row.product_id)" class="row items-center no-wrap">
-                <span class="text-caption">{{ productZonePath(props.row.product_id) }}</span>
+              <div v-if="productLocationCount(props.row.product_id)" class="row items-center no-wrap">
+                <div class="column">
+                  <span v-for="place in productLocations(props.row.product_id)" :key="place.key" class="text-caption">
+                    {{ place.label }}<span v-if="productLocationCount(props.row.product_id) > 1" class="text-weight-bold"> ×{{ place.count }}</span>
+                  </span>
+                </div>
                 <q-btn flat dense round color="primary" icon="place" size="xs" class="q-ml-xs" @click="openWorkflowProductLocationMap(props.row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
@@ -1117,6 +1126,7 @@
 </template>
 
 <script setup>
+import { deviceLocationEntry, groupProductLocations } from '../utils/scan-locations'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -1737,22 +1747,22 @@ const zoneById = computed(() => {
   return map
 })
 
+const caseLocationLabel = (assetTag) => t('inventory.infoDialogs.caseLocation', { assetTag })
+
+// Per product: each place its devices are, with how many are there. When
+// scanning out, only devices that can be picked count.
+const productLocationsByProduct = computed(() => groupProductLocations(store.devices, {
+  pickOnly: scanAction.value === 'job_out',
+  pathFor: zonePathById,
+  caseLabel: caseLocationLabel,
+}))
+
+function productLocations(productId) {
+  return productLocationsByProduct.value.get(productId) || []
+}
+
 function buildProductZonePaths(productId) {
-  const devices = store.devices.filter(d => d.product_id === productId && d.location_zone_id)
-  if (!devices.length) return []
-  const zoneIds = [...new Set(devices.map(d => d.location_zone_id))]
-  const zones = store.zones.filter(z => zoneIds.includes(z.id))
-  if (!zones.length) return []
-  const paths = zones.map(zone => {
-    const parts = []
-    let current = zone
-    while (current) {
-      parts.unshift(current.name || '')
-      current = store.zones.find(z => z.id === current.parent_id)
-    }
-    return parts.join(' / ')
-  })
-  return [...new Set(paths)].sort()
+  return productLocations(productId).map(place => place.label)
 }
 
 function productZonePath(productId) {
@@ -1760,8 +1770,7 @@ function productZonePath(productId) {
 }
 
 function productLocationCount(productId) {
-  const devices = store.devices.filter(d => d.product_id === productId && d.location_zone_id)
-  return [...new Set(devices.map(d => d.location_zone_id))].length
+  return productLocations(productId).length
 }
 
 function zonePathById(id) {
@@ -1962,8 +1971,10 @@ const workflowSortOptions = computed(() => [
   { label: t('scan.sortAlpha'), value: 'alpha' },
 ])
 
+// Where to walk to for this product (the first place in warehouse order),
+// for the warehouse-order sort.
 function zonePathForProduct(productId) {
-  return buildProductZonePaths(productId)[0] || ''
+  return productLocations(productId)[0]?.path || ''
 }
 
 function compareWorkflowRequirements(a, b, mode) {
@@ -2177,16 +2188,21 @@ const workflowCaseSuggestions = computed(() => {
   const suggestions = caseSuggestionsStore.suggestionsByJob[activeJobId.value]?.suggestions || []
   const seen = new Set()
   const items = []
+  const devicesById = new Map((store.devices || []).map(item => [item.id, item]))
   for (const suggestion of suggestions) {
     const deviceId = Number(suggestion.case_device_id || 0)
     if (!deviceId || !suggestion.case_asset_tag || seen.has(deviceId)) continue
     seen.add(deviceId)
-    const device = (store.devices || []).find(item => item.id === deviceId)
+    const device = devicesById.get(deviceId)
     const status = String(device?.status || '')
     const onThisJob = (store.checkedOutDevices || []).some(row => row.device_id === deviceId
       && (row.job_id === activeJobId.value || row.job_code === activeJobCode.value))
+    const location = device
+      ? deviceLocationEntry(device, { devicesById, pathFor: zonePathById, caseLabel: caseLocationLabel })?.label || ''
+      : ''
     items.push({
       deviceId,
+      location,
       assetTag: suggestion.case_asset_tag,
       name: suggestion.case_product_name,
       available: status === 'available' && !onThisJob,
