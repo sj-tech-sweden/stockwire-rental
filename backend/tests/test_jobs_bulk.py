@@ -177,3 +177,44 @@ def test_requirement_push_by_editor_is_manual(client, db_session):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["source"] == "manual"
+
+
+def test_saving_the_job_page_never_overwrites_scan_progress(client, db_session):
+    # The office has the job open from before the warehouse started scanning:
+    # its rows still say 0 picked, and it does not know about a product the
+    # scan added. Saving a quantity change must keep what was scanned.
+    job = _job(db_session, "BULK-SCAN")
+    planned = _product(db_session, "PROD-PLANNED")
+    unplanned = _product(db_session, "PROD-UNPLANNED")
+    db_session.add_all([
+        JobRequirement(job_id=job.id, product_id=planned.id, quantity_required=4, quantity_picked=3),
+        JobRequirement(job_id=job.id, product_id=unplanned.id, quantity_required=0, quantity_picked=1),
+    ])
+    db_session.commit()
+
+    resp = client.put(
+        f"/api/v1/jobs/{job.id}/requirements/bulk",
+        json={"items": [{"product_id": planned.id, "quantity_required": 6, "quantity_picked": 0}]},
+    )
+
+    assert resp.status_code == 200, resp.text
+    rows = {row["product_id"]: row for row in resp.json()}
+    assert rows[planned.id]["quantity_required"] == 6
+    assert rows[planned.id]["quantity_picked"] == 3
+    assert rows[unplanned.id]["quantity_picked"] == 1
+
+
+def test_a_new_line_starts_with_nothing_picked_and_unpicked_lines_can_be_removed(client, db_session):
+    job = _job(db_session, "BULK-NEW")
+    kept = _product(db_session, "PROD-KEPT")
+    dropped = _product(db_session, "PROD-DROPPED")
+    db_session.add(JobRequirement(job_id=job.id, product_id=dropped.id, quantity_required=2, quantity_picked=0))
+    db_session.commit()
+
+    resp = client.put(
+        f"/api/v1/jobs/{job.id}/requirements/bulk",
+        json={"items": [{"product_id": kept.id, "quantity_required": 2, "quantity_picked": 5}]},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert [(row["product_id"], row["quantity_picked"]) for row in resp.json()] == [(kept.id, 0)]
