@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.45.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.44.1...0.45.0) (2026-12-11)
+
+
+### Features
+
+* **deps:** update prom/prometheus docker tag to v3.17.0 ([a3d0f77](https://github.com/sj-tech-sweden/stockwire-rental/commit/a3d0f77ba2155964247c47b6e9ae55d2c8480499))
+* **deps:** update prom/prometheus docker tag to v3.17.0 ([ebf0379](https://github.com/sj-tech-sweden/stockwire-rental/commit/ebf0379d403aa2ab4b485ff48a3e3e579a0d4622))
+* **scan:** show every location with counts, and where suggested cases are ([0934d9d](https://github.com/sj-tech-sweden/stockwire-rental/commit/0934d9de33df3eb58ce35e4e4035c5e7d93ab235))
+* **scan:** show every location with counts, and where suggested cases are ([dc06543](https://github.com/sj-tech-sweden/stockwire-rental/commit/dc06543ee2dd1d7defa25233a211bb3100310ff4))
+* **scan:** streamline the scan and job workflow ([#989](https://github.com/sj-tech-sweden/stockwire-rental/issues/989)) ([614e000](https://github.com/sj-tech-sweden/stockwire-rental/commit/614e000fe6edb4ef13a0b0e8f063177700ab5a7f))
+
+
+### Bug Fixes
+
+* **i18n:** call cases "Case" everywhere in Swedish ([#988](https://github.com/sj-tech-sweden/stockwire-rental/issues/988)) ([75cc7b6](https://github.com/sj-tech-sweden/stockwire-rental/commit/75cc7b621584daaa82ef49327544a2f77ff44d35))
+* **jobs:** keep jobs and devices consistent with what is scanned out ([23b86bb](https://github.com/sj-tech-sweden/stockwire-rental/commit/23b86bb6b58a08bf9f164ba868aa0628c49105e2))
+* **jobs:** keep jobs and devices consistent with what is scanned out ([a4f9e30](https://github.com/sj-tech-sweden/stockwire-rental/commit/a4f9e30d872ab616f4bab03d860db6a8e039eae0))
+* **jobs:** keep scan progress when the job page saves its products ([#986](https://github.com/sj-tech-sweden/stockwire-rental/issues/986)) ([8e0df95](https://github.com/sj-tech-sweden/stockwire-rental/commit/8e0df9511e2a249e37196e1d627e17c51ea94372))
+* **scan:** sort locations by where they are and skip devices in cases that are out ([c4934c9](https://github.com/sj-tech-sweden/stockwire-rental/commit/c4934c9e23e6413bead7ab542357c490d6558535))
+
 ## [0.44.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.44.0...0.44.1) (2026-12-11)
 
 
