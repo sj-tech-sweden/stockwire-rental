@@ -1971,8 +1971,10 @@ const workflowSortOptions = computed(() => [
   { label: t('scan.sortAlpha'), value: 'alpha' },
 ])
 
+// Where to walk to for this product (the first place in warehouse order),
+// for the warehouse-order sort.
 function zonePathForProduct(productId) {
-  return buildProductZonePaths(productId)[0] || ''
+  return productLocations(productId)[0]?.path || ''
 }
 
 function compareWorkflowRequirements(a, b, mode) {
