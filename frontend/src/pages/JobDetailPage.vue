@@ -830,7 +830,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { isRentalProduct } from '../utils/job-requirements'
+import { isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows } from '../utils/job-requirements'
 import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
@@ -921,6 +921,7 @@ const lastSavedRequirementRows = ref([])
 // Save button). The timer remembers which job the pending rows belong to so a
 // job switch mid-debounce still persists the edit to the correct job.
 let requirementAutoSaveTimer = null
+let requirementSavesInFlight = 0
 let pendingRequirementJobId = null
 const REQUIREMENT_AUTOSAVE_DEBOUNCE_MS = 800
 const jobFieldRows = ref([])
@@ -1491,9 +1492,14 @@ async function onRequirementsSaved({ quiet = false, jobId: jobIdOverride } = {})
     const after = allRows
     // Rows the page loaded but no longer has were removed by the user; pass
     // their ids so the save does not restore them from the store (#941).
-    await jobsStore.persistJobRequirements(jobId, [
-      ...validRows,
-    ], { knownIds: before.map(row => row.id) })
+    requirementSavesInFlight += 1
+    try {
+      await jobsStore.persistJobRequirements(jobId, [
+        ...validRows,
+      ], { knownIds: before.map(row => row.id) })
+    } finally {
+      requirementSavesInFlight -= 1
+    }
     await recordRequirementLineHistory(before, after)
     // If the user moved to another job while this save was in flight, those
     // local rows now belong to the new job — do not overwrite them.
@@ -1588,6 +1594,32 @@ watch(venueOptions, (options) => {
 }, { immediate: true })
 
 watch(() => form.value, () => { isDirty.value = true }, { deep: true })
+
+// The warehouse scans this job (and others edit it) while the page is open.
+// Show their changes live: with no edit pending here, take this job's rows as
+// the server has them; while an edit is pending or saving, only bring in the
+// picked counts and lines a scan added, so the edit is not lost.
+watch(() => jobsStore.requirements, () => {
+  const jobId = currentJob.value?.id
+  if (!jobId || isNewJob.value) return
+  if (!requirementAutoSaveTimer && !requirementSavesInFlight) {
+    syncRequirementRows(jobId)
+    return
+  }
+  mergeScannedProgress(jobId)
+})
+
+function mergeScannedProgress(jobId) {
+  const serverRows = jobsStore.requirements.filter(req => req.job_id === jobId)
+  const added = mergeScannedProgressIntoRows([...requirementRows.value, ...rentalRequirementRows.value], serverRows)
+  const productMap = productById.value
+  for (const row of added) {
+    if (isRentalProduct(productMap.get(row.product_id))) rentalRequirementRows.value.push(row)
+    else requirementRows.value.push(row)
+  }
+  // Known to the page now, so saving does not log them as lines the user added.
+  if (added.length) lastSavedRequirementRows.value = [...lastSavedRequirementRows.value, ...added.map(row => ({ ...row }))]
+}
 
 // Crew requirement changes made elsewhere (e.g. in the quote builder on this
 // same page) should refresh the crew requirements (Personalbehov) panel live.

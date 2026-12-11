@@ -1504,6 +1504,9 @@ def bulk_upsert_requirements(job_id: int, payload: JobRequirementBulkUpsert, db:
     existing = list(db.scalars(select(JobRequirement).where(JobRequirement.job_id == job_id)).all())
     existing_by_key = {_item_key(req): req for req in existing}
 
+    # Picked counts belong to scanning, not to this editor: the job page sends
+    # the counts it loaded, which are stale as soon as the warehouse scans, and
+    # writing them back erased scan progress. They are never taken from here.
     for key, item in incoming_by_key.items():
         existing_req = existing_by_key.get(key)
         unit_price = item.unit_price if item.unit_price is not None else (existing_req.unit_price if existing_req else None)
@@ -1515,7 +1518,7 @@ def bulk_upsert_requirements(job_id: int, payload: JobRequirementBulkUpsert, db:
                     vendor_product_id=item.vendor_product_id,
                     unit_price=unit_price,
                     quantity_required=item.quantity_required,
-                    quantity_picked=item.quantity_picked,
+                    quantity_picked=0,
                     is_scannable=item.is_scannable,
                     notes=item.notes,
                 )
@@ -1526,7 +1529,6 @@ def bulk_upsert_requirements(job_id: int, payload: JobRequirementBulkUpsert, db:
         existing_req.vendor_product_id = item.vendor_product_id
         existing_req.unit_price = unit_price
         existing_req.quantity_required = item.quantity_required
-        existing_req.quantity_picked = item.quantity_picked
         existing_req.is_scannable = item.is_scannable
         existing_req.notes = item.notes
 
@@ -1537,6 +1539,11 @@ def bulk_upsert_requirements(job_id: int, payload: JobRequirementBulkUpsert, db:
         # an integration (Stagewire) are not in that set even though they exist on the
         # server, so they must survive; the integration owns their lifecycle.
         if req.source == "external":
+            continue
+        # Devices are out on this line (scanned while the page was open, possibly
+        # a product added by the scan itself): keep it so they can be scanned
+        # back in against it. Removing a line on purpose sets its quantity to 0.
+        if int(req.quantity_picked or 0) > 0:
             continue
         db.delete(req)
 

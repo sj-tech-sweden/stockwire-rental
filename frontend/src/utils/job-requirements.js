@@ -124,3 +124,30 @@ export function offlineBulkRequirementRows(storeRequirements, items, jobId, now 
   ))
   return [...rows, ...keptExternal]
 }
+
+// While a requirement edit is pending on the job page, bring in what scans
+// changed meanwhile without touching the edit: each local line takes the
+// server's picked count, and lines a scan added (picked, unknown locally) are
+// returned so the page can show them. Mutates the local rows' picked counts.
+export function mergeScannedProgress(localRows, serverRows) {
+  const key = row => `${row.product_id ?? ''}:${row.vendor_product_id ?? ''}`
+  const serverByKey = new Map(serverRows.map(req => [key(req), req]))
+  const localKeys = new Set()
+  for (const row of localRows) {
+    localKeys.add(key(row))
+    const server = serverByKey.get(key(row))
+    if (server) row.quantity_picked = Number(server.quantity_picked || 0)
+  }
+  return serverRows
+    .filter(req => !localKeys.has(key(req)) && Number(req.quantity_picked || 0) > 0)
+    .map(req => ({
+      id: req.id,
+      product_id: req.product_id,
+      vendor_product_id: req.vendor_product_id ?? null,
+      unit_price: req.unit_price ?? null,
+      quantity_required: req.quantity_required,
+      quantity_picked: req.quantity_picked,
+      is_scannable: req.is_scannable !== false,
+      notes: req.notes || null,
+    }))
+}
