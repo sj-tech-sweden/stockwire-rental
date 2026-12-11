@@ -8,7 +8,8 @@ from sqlalchemy import text
 from app.api.router import api_router
 from app.config import settings, validate_jwt_secret
 from app.domain.integrations.twenty_webhook import router as twenty_webhook_router  # noqa: F401
-from app.db.session import engine
+from app.db.request_limit import DatabaseRequestLimitMiddleware
+from app.db.session import MAX_CONCURRENT_DB_REQUESTS, engine
 from app.domain.auth.security import validate_api_key_pepper, validate_password_pepper
 from app.domain.integrations.auto_sync import start_twenty_auto_sync, stop_twenty_auto_sync
 from app.domain.purchasing.fx_sync import start_fx_auto_sync, stop_fx_auto_sync
@@ -110,6 +111,11 @@ except ImportError:  # pragma: no cover - mcp optional at runtime
 if os.environ.get("PROMETHEUS_ENABLED", "true").lower() == "true" and settings.prometheus_enabled:
     from app.services.metrics import setup_metrics
     setup_metrics(app)
+
+# Added after every other middleware (metrics included) so it is the outermost
+# layer: requests over the limit wait before any thread or database connection
+# is taken, and request metrics measure handling, not time spent queued.
+app.add_middleware(DatabaseRequestLimitMiddleware, limit=MAX_CONCURRENT_DB_REQUESTS)
 
 
 def _ensure_notification_columns() -> None:
