@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.44.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.43.0...0.44.0) (2026-12-11)
+
+
+### Features
+
+* **deps:** update backend dependencies ([a4f5693](https://github.com/sj-tech-sweden/stockwire-rental/commit/a4f56931e3e78824ee7b932a478078cc0578949a))
+* **deps:** update backend dependencies ([3b74b9e](https://github.com/sj-tech-sweden/stockwire-rental/commit/3b74b9e20805339f325370c58988739e6a911a0f))
+* **deps:** update frontend dependencies ([#978](https://github.com/sj-tech-sweden/stockwire-rental/issues/978)) ([92bc25a](https://github.com/sj-tech-sweden/stockwire-rental/commit/92bc25afd7bf9c9ab440d7ce7de2135af684a7a7))
+
+
+### Bug Fixes
+
+* **deps:** update dependency boto3 to v1.44.23 ([#977](https://github.com/sj-tech-sweden/stockwire-rental/issues/977)) ([9a80d83](https://github.com/sj-tech-sweden/stockwire-rental/commit/9a80d83428806a4deb525cb2f4582ec31d1168c4))
+* **realtime:** never block requests on slow websocket clients ([8a65d6f](https://github.com/sj-tech-sweden/stockwire-rental/commit/8a65d6f9659bbcdb7d4f87123c85e281cabf80e4))
+* **realtime:** never block requests on slow websocket clients ([f31961c](https://github.com/sj-tech-sweden/stockwire-rental/commit/f31961cff93a387baa44acddc62064e0c578d730))
+* **scan:** check device status and the real job on scan out and scan in ([d31e956](https://github.com/sj-tech-sweden/stockwire-rental/commit/d31e956bff24eab877b39d2b65409d459c5e2452))
+* **scan:** keep saved scans, queue them on bad wifi and fix NFC ([6d8458f](https://github.com/sj-tech-sweden/stockwire-rental/commit/6d8458fca1681537543f803b300f68805409437a))
+* **scan:** scan workflow review fixes (status checks, scan-in counting, cases, offline, NFC) ([5ebd2fa](https://github.com/sj-tech-sweden/stockwire-rental/commit/5ebd2fae5704d0360a3dc35af2606bd2c368fa73))
+
+
+### Performance Improvements
+
+* **scan:** show scan results immediately and refresh only what changed ([#976](https://github.com/sj-tech-sweden/stockwire-rental/issues/976)) ([fc4ecc4](https://github.com/sj-tech-sweden/stockwire-rental/commit/fc4ecc4ddc52e9b268cc0f6d40e26c253cd674b3))
+
 ## [0.43.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.42.1...0.43.0) (2026-12-10)
 
 
