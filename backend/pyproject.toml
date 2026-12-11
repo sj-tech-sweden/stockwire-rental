@@ -27,7 +27,7 @@ dependencies = [
   "python-multipart==0.0.34",
   "httpx==0.29.0",
   "paho-mqtt==2.2.0",
-  "boto3==1.44.22",
+  "boto3==1.44.23",
   "prometheus-fastapi-instrumentator==8.1.1",
   "icalendar==7.3.3",
   "openai>=3.66.0,<3.67.0",
