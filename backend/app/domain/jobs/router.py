@@ -1093,6 +1093,15 @@ def delete_job(job_id: int, db: Session = Depends(get_db), current_user: User = 
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     job_code = job.job_code
+    # Deleting would leave whatever is out in use with no job to scan it back in to.
+    units_out = db.scalar(
+        select(func.coalesce(func.sum(JobRequirement.quantity_picked), 0)).where(JobRequirement.job_id == job.id)
+    )
+    if units_out:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{units_out} items are still out on job {job_code}; scan them in before deleting it",
+        )
     _cancel_job_partner_subrentals(db, job, strict=True)
     db.delete(job)
     db.commit()

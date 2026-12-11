@@ -72,7 +72,7 @@
               </q-input>
             </div>
             <div class="col-12 col-md-3"><q-input v-model.number="deviceForm.usage_hours" v-on="autoForm.typed('usage_hours')" type="number" step="0.01" :label="t('inventory.deviceDialog.usageHours')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" :disable="Boolean(device?.current_job_id)" :hint="device?.current_job_id ? t('inventory.deviceOutOnJob', { code: device.current_job_code || device.current_job_id }) : undefined" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" v-on="autoForm.discrete('condition')" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4">
               <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSearch.options.value" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="locationSearch.onFilter">
@@ -193,6 +193,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import { confirmDeviceDelete } from '../utils/device-delete'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
@@ -543,25 +544,18 @@ function closeDialog() {
   emit('update:modelValue', false)
 }
 
-function confirmDeleteDevice() {
+async function confirmDeleteDevice() {
   const id = props.device?.id
   if (!id) return
-  $q.dialog({
-    title: t('inventory.deleteDevice'),
-    message: t('inventory.deleteDeviceConfirm', { name: props.device?.asset_tag || props.device?.serial_number || '' }),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
-  }).onOk(async () => {
-    try {
-      await store.deleteDevice(id)
-      $q.notify({ type: 'positive', message: t('inventory.deviceDeleted') })
-      emit('update:modelValue', false)
-      emit('deleted', id)
-    } catch (err) {
-      $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('app.actions.deleteFailed') })
-    }
-  })
+  if (!(await confirmDeviceDelete($q, t, props.device, store.devices))) return
+  try {
+    await store.deleteDevice(id)
+    $q.notify({ type: 'positive', message: t('inventory.deviceDeleted') })
+    emit('update:modelValue', false)
+    emit('deleted', id)
+  } catch (err) {
+    $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('app.actions.deleteFailed') })
+  }
 }
 
 async function generateDeviceAssetTag() {

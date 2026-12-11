@@ -225,7 +225,7 @@
           <div class="col-12 col-md-4" v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out') && !activeJobCode">
             <q-select
               v-model="scanJobId"
-              :options="jobSelectOptions"
+              :options="openJobSelectOptions"
               data-tour="scan-job-select"
               :label="t('scan.selectJob')"
               outlined
@@ -1141,6 +1141,7 @@ import { useCompactGrid } from '../composables/useCompactGrid'
 import { useProductImage } from '../composables/useProductImage'
 import { shouldSuppressDuplicateCameraScan } from '../utils/scan-camera'
 import { createNfcReadQueue } from '../utils/scan-nfc'
+import { isClosedJob } from '../utils/job-requirements'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
@@ -1613,6 +1614,12 @@ const jobSelectOptions = computed(() => {
       label: `${job.job_code}${job.description ? ` · ${job.description}` : ''}`,
       value: job.id,
     }))
+})
+
+// Scanning out refuses cancelled and completed jobs, so do not offer them.
+const openJobSelectOptions = computed(() => {
+  const openIds = new Set(jobsStore.jobs.filter(job => !isClosedJob(job)).map(job => job.id))
+  return jobSelectOptions.value.filter(option => openIds.has(option.value))
 })
 
 const pickedByJobId = computed(() => {

@@ -151,3 +151,18 @@ export function mergeScannedProgress(localRows, serverRows) {
       notes: req.notes || null,
     }))
 }
+
+// Nothing new goes out on a job in these states; gear can still come back.
+export const CLOSED_JOB_STATUSES = ['cancelled', 'completed']
+
+export function isClosedJob(job) {
+  return CLOSED_JOB_STATUSES.includes(String(job?.status || '').toLowerCase())
+}
+
+// Items (devices and rental units) still out on a job: scanning out raises a
+// line's picked count and scanning in lowers it again.
+export function unitsOutOnJob(requirements = [], jobId) {
+  return requirements
+    .filter(req => req.job_id === jobId)
+    .reduce((sum, req) => sum + Math.max(Number(req.quantity_picked || 0), 0), 0)
+}

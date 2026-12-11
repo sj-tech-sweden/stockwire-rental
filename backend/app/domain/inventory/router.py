@@ -2210,6 +2210,10 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
     updates = payload.model_dump(exclude_unset=True)
     before = capture_before(device, updates)
     _validate_device_product_and_location(db, updates)
+    # Scanning owns the status of a device that is out on a job: setting it by
+    # hand left the device out on that job for scanning, and counted as picked.
+    if "status" in updates and updates["status"] != device.status:
+        _refuse_devices_out_on_job(db, [device])
 
     for key, value in updates.items():
         setattr(device, key, value)
@@ -2300,6 +2304,8 @@ def bulk_update_devices(
 
     ids = sorted(set(payload.ids))
     rows = list(db.scalars(select(Device).where(Device.id.in_(ids))).all())
+    if "status" in updates:
+        _refuse_devices_out_on_job(db, [row for row in rows if row.status != updates["status"]])
     for row in rows:
         for key, value in updates.items():
             setattr(row, key, value)
@@ -2318,6 +2324,7 @@ def bulk_delete_devices(
 ) -> BulkOperationResult:
     ids = sorted(set(payload.ids))
     rows = list(db.scalars(select(Device).where(Device.id.in_(ids))).all())
+    _refuse_devices_out_on_job(db, rows)
 
     deleted = 0
     skipped = max(len(ids) - len(rows), 0)
@@ -2342,6 +2349,8 @@ def delete_device(
     device = db.get(Device, device_id)
     if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
+    # The job would keep counting it as picked, with nothing left to scan in.
+    _refuse_devices_out_on_job(db, [device])
     db.delete(device)
     db.commit()
     emit_realtime_event("inventory.updated", {"entity": "device", "action": "delete", "id": device_id})
@@ -3061,7 +3070,7 @@ def process_scan(
                 return response
 
             if action in {"rental_job_out", "rental_job_in"}:
-                job = _resolve_job_for_scan(db, payload.job_code)
+                job = _resolve_job_for_scan(db, payload.job_code, going_out=action == "rental_job_out")
                 _ensure_job_requirement(db, job.id, product.id)
 
             balance_before = _rental_scan_balance(db, product.id)
@@ -3327,7 +3336,7 @@ def process_scan(
 
         if action in {"job_out", "job_in"}:
             if action == "job_out":
-                job = _resolve_job_for_scan(db, payload.job_code)
+                job = _resolve_job_for_scan(db, payload.job_code, going_out=True)
             else:
                 candidate_job_code = (payload.job_code or "").strip()
                 job = _resolve_job_for_scan(db, candidate_job_code) if candidate_job_code else None
@@ -4653,7 +4662,10 @@ def _trigger_eventory_auto_scan(db: Session, product: Product, scan_action: str)
         pass
 
 
-def _resolve_job_for_scan(db: Session, job_code: str | None) -> Job:
+CLOSED_JOB_STATUSES = {"cancelled", "completed"}
+
+
+def _resolve_job_for_scan(db: Session, job_code: str | None, *, going_out: bool = False) -> Job:
     candidate = (job_code or "").strip()
     if not candidate:
         raise HTTPException(status_code=400, detail="job_code is required for job scan actions")
@@ -4661,7 +4673,27 @@ def _resolve_job_for_scan(db: Session, job_code: str | None) -> Job:
     job = db.scalar(select(Job).where(Job.job_code == candidate))
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    # Gear can still come back from a closed job, but nothing new goes out on it.
+    if going_out and job.status in CLOSED_JOB_STATUSES:
+        raise HTTPException(status_code=409, detail=f"Job {job.job_code} is {job.status}; nothing can be scanned out to it")
     return job
+
+
+def _refuse_devices_out_on_job(db: Session, devices: list[Device]) -> None:
+    """Refuse a change that would strand devices currently scanned out to a job."""
+    current_jobs = _current_job_by_device(db, [device.id for device in devices])
+    out = [device for device in devices if device.id in current_jobs]
+    if not out:
+        return
+    if len(out) == 1:
+        job = db.get(Job, current_jobs[out[0].id])
+        job_code = job.job_code if job else current_jobs[out[0].id]
+        detail = f"{_device_label(out[0])} is out on job {job_code}; scan it in first"
+    else:
+        labels = ", ".join(_device_label(device) for device in out[:5])
+        more = f" and {len(out) - 5} more" if len(out) > 5 else ""
+        detail = f"{len(out)} devices are out on a job ({labels}{more}); scan them in first"
+    raise HTTPException(status_code=409, detail=detail)
 
 
 SCAN_OUT_STATUSES = {"available", "reserved"}

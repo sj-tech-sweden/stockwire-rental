@@ -543,6 +543,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { confirmDeviceDelete } from '../utils/device-delete'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
@@ -829,25 +830,18 @@ function openJobFromLink(jobId) {
   emit('open-job', jobId)
 }
 
-function confirmDeleteDevice() {
+async function confirmDeleteDevice() {
   const id = props.device?.id
   if (!id) return
-  $q.dialog({
-    title: t('inventory.deleteDevice'),
-    message: t('inventory.deleteDeviceConfirm', { name: props.device?.asset_tag || props.device?.serial_number || '' }),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
-  }).onOk(async () => {
-    try {
-      await store.deleteDevice(id)
-      $q.notify({ type: 'positive', message: t('inventory.deviceDeleted') })
-      emit('update:modelValue', false)
-      emit('delete-device', id)
-    } catch (err) {
-      $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('app.actions.deleteFailed') })
-    }
-  })
+  if (!(await confirmDeviceDelete($q, t, props.device, store.devices))) return
+  try {
+    await store.deleteDevice(id)
+    $q.notify({ type: 'positive', message: t('inventory.deviceDeleted') })
+    emit('update:modelValue', false)
+    emit('delete-device', id)
+  } catch (err) {
+    $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('app.actions.deleteFailed') })
+  }
 }
 
 async function loadDeviceData(device) {

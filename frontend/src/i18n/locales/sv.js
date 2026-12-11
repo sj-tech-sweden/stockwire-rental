@@ -1904,6 +1904,8 @@ export default {
     noRentalProductsFound: 'Inga hyresprodukter hittades.',
     jobDocuments: 'Jobbdokument',
     deletePrompt: 'Ta bort jobb {code}? Detta kan inte ångras.',
+    itemsStillOut: '{count} artiklar är fortfarande ute på det här jobbet. Skanna in dem innan du tar bort det.',
+    closeWithItemsOut: '{count} artiklar är fortfarande ute på det här jobbet och blir kvar som i bruk. Sätt status till {status} ändå?',
     statusDraft: 'Utkast',
     statusConfirmed: 'Bekräftad',
     statusInProgress: 'Pågående',
@@ -2191,6 +2193,8 @@ export default {
     deleteProductWithDevicesConfirm: 'Radera "{name}" och dess {count} länkade enhet(er)? Detta kan inte ångras.',
     deleteDevice: 'Radera enhet',
     deleteDeviceConfirm: 'Radera enhet "{name}"? Detta kan inte ångras.',
+    deviceOutOnJob: 'Ute på jobb {code}. Skanna in den innan du ändrar status eller raderar den.',
+    caseContentsUnpacked: '{count} enheter packade i den här casen packas upp.',
     productDeleted: 'Produkt raderad',
     deviceDeleted: 'Enhet raderad',
     clone: 'Duplicera',
@@ -4181,6 +4185,7 @@ export default {
             heading: 'Lagerstatus',
             body: [
               'Enheter går genom statusar som tillgänglig, uthyrd, i underhåll och avskriven. Lagerlistan visar aktuell status och låter dig filtrera.',
+              'En enhet som är ute på ett jobb visar vilket jobb. Skanningen styr dess status, så skanna in den i stället för att ändra status för hand; den kan inte raderas förrän den är tillbaka. Att radera ett case packar upp enheterna som ligger i det.',
             ],
           },
           {
@@ -4263,6 +4268,7 @@ export default {
             heading: 'Status och tidslinje',
             body: [
               'Följ ett jobb genom dess livscykel från utkast till slutfört. Tidslinjen visar när saker plockas, levereras och lämnas tillbaka.',
+              'Ett jobb med artiklar som fortfarande är ute kan inte tas bort förrän de är inskannade, och att avbryta eller slutföra det kräver att du bekräftar först.',
             ],
           },
           {
@@ -4400,7 +4406,7 @@ export default {
             body: [
               'I en telefon, öppna Skanna och rikta kameran mot koden; motsvarande produkt-, enhets- eller personpost öppnas automatiskt.',
               'Använd tangentbordsgenvägen (se hjälpen för genvägar i appen) för att öppna skannern var som helst utan att lämna sidan du är på.',
-              'Skanna ut nekar en enhet som är ute på ett annat jobb eller står på Underhåll, och säger varför. Att skanna ut ett case skannar ut allt som ligger i det, även case i caset, och lämnar kvar det som redan är ute. Skanna in räknar returen mot jobbet enheten gick ut på, och en enhet som redan är inskannad räknas inte två gånger.',
+              'Skanna ut nekar en enhet som är ute på ett annat jobb eller står på Underhåll, och säger varför. Att skanna ut ett case skannar ut allt som ligger i det, även case i caset, och lämnar kvar det som redan är ute. Skanna in räknar returen mot jobbet enheten gick ut på, och en enhet som redan är inskannad räknas inte två gånger. Inget kan skannas ut till ett avbrutet eller slutfört jobb, men saker kan fortfarande skannas in från det.',
               'Om anslutningen bryts medan du skannar sparas skanningen i telefonen och skickas när den är ansluten igen.',
               'Plocklistan visar var varje produkt finns: varje plats med enheter och hur många som finns där, eller vilken case en enhet är packad i och var den casen står. Vid utskanning räknas bara enheter som går att plocka. Föreslagna case visar var casen står.',
               'Om en skannad kod, till exempel ett serienummer, hör till flera enheter frågar Skanna vilken enhet du håller i och skannar sedan den. En tillgångsetikett identifierar alltid en enda enhet.',

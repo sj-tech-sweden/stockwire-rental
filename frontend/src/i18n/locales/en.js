@@ -1904,6 +1904,8 @@ export default {
     noRentalProductsFound: 'No rental products found.',
     jobDocuments: 'Job Documents',
     deletePrompt: 'Delete job {code}? This cannot be undone.',
+    itemsStillOut: '{count} items are still out on this job. Scan them in before deleting it.',
+    closeWithItemsOut: '{count} items are still out on this job and would stay in use. Set it to {status} anyway?',
     statusDraft: 'Draft',
     statusConfirmed: 'Confirmed',
     statusInProgress: 'In Progress',
@@ -2191,6 +2193,8 @@ export default {
     deleteProductWithDevicesConfirm: 'Delete "{name}" and its {count} linked device(s)? This cannot be undone.',
     deleteDevice: 'Delete device',
     deleteDeviceConfirm: 'Delete device "{name}"? This cannot be undone.',
+    deviceOutOnJob: 'Out on job {code}. Scan it in before changing its status or deleting it.',
+    caseContentsUnpacked: '{count} devices packed in this case will be unpacked.',
     productDeleted: 'Product deleted',
     deviceDeleted: 'Device deleted',
     clone: 'Duplicate',
@@ -4181,6 +4185,7 @@ export default {
             heading: 'Stock status',
             body: [
               'Units move through statuses like available, rented, in maintenance, and written off. The Inventory list shows the current status and lets you filter.',
+              'A device that is out on a job shows which job. Scanning decides its status, so scan it in instead of changing the status by hand; it cannot be deleted until it is back. Deleting a case unpacks the devices packed in it.',
             ],
           },
           {
@@ -4263,6 +4268,7 @@ export default {
             heading: 'Status and timeline',
             body: [
               'Track a job through its lifecycle from draft to completed. The timeline shows when items are pulled, delivered, and returned.',
+              'A job with items still out cannot be deleted until they are scanned in, and cancelling or completing it asks you to confirm first.',
             ],
           },
           {
@@ -4400,7 +4406,7 @@ export default {
             body: [
               'On a phone, open Scan and point the camera at the code; the matching product, device, or person record opens automatically.',
               'Use the keyboard shortcut (see the in-app shortcut help) to open the scanner from anywhere without leaving the page you are on.',
-              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice.',
+              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice. Nothing can be scanned out to a cancelled or completed job, but items can still be scanned back in from it.',
               'If the connection drops while you scan, the scan is saved on the phone and sent when it reconnects.',
               'The pick list shows where to find each product: every location that has its devices, with how many are in each, or the case a device is packed in and where that case is. When scanning out, only devices that can be picked are counted. Suggested cases show where the case is.',
               'If a scanned code, such as a serial number, belongs to several devices, Scan asks which device you are holding and then scans that one. An asset tag always identifies one device.',
