@@ -77,7 +77,9 @@ def test_packing_scans_tell_other_clients_the_job_progress_changed(client, db_se
     assert _scan(client, session_id, "scan-evt-0002", "PK-1").json()["result"] == "packed"
 
     job_events = [payload for topic, payload in events if topic == "jobs.updated"]
-    assert job_events == [{"entity": "job_requirement", "action": "scan_out", "id": job.id}] * 2
+    scan_out = {"entity": "job_requirement", "action": "scan_out", "id": job.id}
+    # The first scan out also starts the job (confirmed -> in progress).
+    assert job_events == [scan_out, {"entity": "job", "action": "update", "id": job.id}, scan_out]
     db_session.expire_all()
     requirement = db_session.query(JobRequirement).filter_by(job_id=job.id).one()
     assert requirement.quantity_picked == 2
@@ -95,7 +97,7 @@ def test_job_scan_in_emits_jobs_updated(client, db_session, monkeypatch):
     assert back.status_code == 200 and back.json()["success"], back.text
 
     actions = [payload["action"] for topic, payload in events if topic == "jobs.updated"]
-    assert actions == ["scan_out", "scan_in"]
+    assert actions == ["scan_out", "update", "scan_in"]  # update: the job started
 
 
 def test_same_scan_id_is_an_idempotent_no_op(client, db_session, valkey):

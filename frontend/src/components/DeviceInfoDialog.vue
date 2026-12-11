@@ -56,6 +56,17 @@
             :aria-label="effectiveIsPhone ? t('app.actions.editJob') : void 0"
             @click="openJobFromLink(device.current_job_id)"
           />
+          <q-btn
+            v-if="device?.current_job_id"
+            flat
+            dense
+            no-caps
+            color="primary"
+            icon="assignment_return"
+            :label="t('scan.deviceIn')"
+            :to="scanInLink"
+            @click="emit('update:modelValue', false)"
+          />
         </div>
 
         <div class="row q-gutter-xs q-mb-md">
@@ -544,6 +555,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { confirmDeviceDelete } from '../utils/device-delete'
+import { buildScanJobLink } from '../utils/scan-workflow'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
@@ -571,6 +583,7 @@ const emit = defineEmits(['update:modelValue', 'edit-device', 'edit-product', 'v
 const $q = useQuasar()
 const { t } = useI18n()
 const store = useInventoryStore()
+const scanInLink = computed(() => buildScanJobLink('job_in', { id: props.device?.current_job_id, job_code: props.device?.current_job_code }))
 const jobsStore = useJobsStore()
 const companiesStore = useCompaniesStore()
 const settingsStore = useSettingsStore()

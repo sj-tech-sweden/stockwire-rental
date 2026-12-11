@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from fastapi import UploadFile, File, Query
 from sqlalchemy import Integer, cast, event, func, or_, select
 from sqlalchemy.orm import Session
@@ -67,6 +67,7 @@ from app.domain.settings.router import (
     INTEGRATIONS_KEY,
 )
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.integrations.outbound import push_job_to_twenty
 from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
@@ -1714,6 +1715,9 @@ def bulk_delete_products(
     ids = sorted(set(payload.ids))
     rows = list(db.scalars(select(Product).where(Product.id.in_(ids))).all())
 
+    for row in rows:
+        _refuse_product_out_on_jobs(db, row)
+
     deleted = 0
     skipped = max(len(ids) - len(rows), 0)
     for row in rows:
@@ -1768,6 +1772,7 @@ def delete_product(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
+    _refuse_product_out_on_jobs(db, product)
     linked_devices = db.scalar(select(func.count()).select_from(Device).where(Device.product_id == product.id)) or 0
     if linked_devices > 0 and not delete_linked_devices:
         raise HTTPException(
@@ -3040,6 +3045,7 @@ def process_scan(
     payload: InventoryScanRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_editor),
+    background_tasks: BackgroundTasks = None,
 ) -> InventoryScanResponse:
     action = (payload.action or "lookup").strip().lower()
     scan_code = (payload.scan_code or "").strip()
@@ -3073,6 +3079,7 @@ def process_scan(
                 job = _resolve_job_for_scan(db, payload.job_code, going_out=action == "rental_job_out")
                 _ensure_job_requirement(db, job.id, product.id)
 
+            job_started = None
             balance_before = _rental_scan_balance(db, product.id)
             if action in {"rental_job_out", "rental_return_supplier"} and balance_before["on_hand"] <= 0:
                 raise HTTPException(
@@ -3091,6 +3098,7 @@ def process_scan(
                 if req is not None:
                     req.quantity_picked = int(req.quantity_picked or 0) + 1
                 message = f"Rental scanned out to job {job.job_code}"
+                job_started = _start_job_on_scan_out(job)
             elif action == "rental_job_in":
                 req = db.scalar(
                     select(JobRequirement)
@@ -3127,6 +3135,8 @@ def process_scan(
                 },
             )
             db.commit()
+            if job_started is not None:
+                _announce_job_started(db, job, job_started, current_user, background_tasks)
 
             if action == "rental_receive":
                 _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
@@ -3426,9 +3436,12 @@ def process_scan(
                         },
                         suppress_event=True,
                     )
+                job_started = _start_job_on_scan_out(job)
                 db.commit()
                 # quantity_picked changed: refresh job progress on other open clients.
                 emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "scan_out", "id": job.id})
+                if job_started is not None:
+                    _announce_job_started(db, job, job_started, current_user, background_tasks)
                 return response
 
             return_zone = None
@@ -4677,6 +4690,51 @@ def _resolve_job_for_scan(db: Session, job_code: str | None, *, going_out: bool 
     if going_out and job.status in CLOSED_JOB_STATUSES:
         raise HTTPException(status_code=409, detail=f"Job {job.job_code} is {job.status}; nothing can be scanned out to it")
     return job
+
+
+JOB_STATUSES_BEFORE_WORK = {"draft", "confirmed"}
+
+
+def _start_job_on_scan_out(job: Job) -> str | None:
+    """The first scan out means the job has started: move it to in progress.
+
+    Returns the previous status when it changed (caller commits), else None."""
+    if job.status not in JOB_STATUSES_BEFORE_WORK:
+        return None
+    previous = job.status
+    job.status = "in_progress"
+    return previous
+
+
+def _announce_job_started(
+    db: Session, job: Job, previous_status: str, user: User, background_tasks: BackgroundTasks | None
+) -> None:
+    record_change(
+        db,
+        entity_type="job",
+        entity_id=job.id,
+        before={"status": previous_status},
+        after={"status": job.status},
+        actor=user,
+    )
+    db.commit()
+    emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
+    if background_tasks is not None:
+        background_tasks.add_task(push_job_to_twenty, job.id)
+
+
+def _refuse_product_out_on_jobs(db: Session, product: Product) -> None:
+    """Deleting a product also removes its devices and job lines: refuse while
+    any of them is out on a job, or the jobs lose track of what to scan back in."""
+    _refuse_devices_out_on_job(db, list(db.scalars(select(Device).where(Device.product_id == product.id)).all()))
+    units_out = db.scalar(
+        select(func.coalesce(func.sum(JobRequirement.quantity_picked), 0)).where(JobRequirement.product_id == product.id)
+    )
+    if units_out:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{units_out} units of {product.sku or product.name} are still out on jobs; scan them in first",
+        )
 
 
 def _refuse_devices_out_on_job(db: Session, devices: list[Device]) -> None:

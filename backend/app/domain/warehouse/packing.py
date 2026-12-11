@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -244,7 +244,9 @@ def _over_pack_warning(db: Session, job: Job, device_product_id: int | None) -> 
     return []
 
 
-def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user: User) -> PackingScanResult:
+def submit_scan(
+    db: Session, session_id: int, payload: PackingScanRequest, user: User, background_tasks: BackgroundTasks | None = None
+) -> PackingScanResult:
     session, job = _load_session(db, session_id)
     if session.status != "active":
         raise HTTPException(status_code=409, detail="Packing session is closed")
@@ -288,6 +290,7 @@ def submit_scan(db: Session, session_id: int, payload: PackingScanRequest, user:
             InventoryScanRequest(scan_code=payload.scan_code.strip(), action="job_out", job_code=job.job_code),
             db,
             user,
+            background_tasks,
         )
         if response.success:
             result = RESULT_PACKED

@@ -59,7 +59,8 @@ describe('wiring', () => {
   it('hides closed jobs from the scan-out job list', () => {
     const page = read('src/pages/ScanPage.vue')
     expect(page).toMatch(/v-model="scanJobId"\s+:options="openJobSelectOptions"\s+data-tour="scan-job-select"/)
-    expect(page).toMatch(/const openJobSelectOptions = computed\(\(\) => \{\s+const openIds = new Set\(jobsStore\.jobs\.filter\(job => !isClosedJob\(job\)\)/)
+    // orderJobsForScanOut leaves closed jobs out (tests/unit/scan-jobs.test.js).
+    expect(page).toMatch(/const openJobSelectOptions = computed\(\(\) => orderJobsForScanOut\(jobsStore\.jobs\)/)
   })
 
   it('blocks deleting a job with items out and confirms closing one', () => {

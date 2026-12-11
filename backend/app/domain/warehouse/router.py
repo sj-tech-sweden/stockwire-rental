@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -104,10 +104,11 @@ def read_packing_session(session_id: int, db: Session = Depends(get_db), _: User
 def submit_packing_scan(
     session_id: int,
     payload: PackingScanRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_editor),
 ) -> PackingScanResult:
-    return submit_scan(db, session_id, payload, current_user)
+    return submit_scan(db, session_id, payload, current_user, background_tasks)
 
 
 @router.post("/packing/sessions/{session_id}/presence", response_model=list[str])

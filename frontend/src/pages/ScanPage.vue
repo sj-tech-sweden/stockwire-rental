@@ -1141,7 +1141,7 @@ import { useCompactGrid } from '../composables/useCompactGrid'
 import { useProductImage } from '../composables/useProductImage'
 import { shouldSuppressDuplicateCameraScan } from '../utils/scan-camera'
 import { createNfcReadQueue } from '../utils/scan-nfc'
-import { isClosedJob } from '../utils/job-requirements'
+import { jobDateRange, orderJobsForScanOut, readScanContext, restorableScanContext, writeScanContext } from '../utils/scan-jobs'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
@@ -1616,11 +1616,12 @@ const jobSelectOptions = computed(() => {
     }))
 })
 
-// Scanning out refuses cancelled and completed jobs, so do not offer them.
-const openJobSelectOptions = computed(() => {
-  const openIds = new Set(jobsStore.jobs.filter(job => !isClosedJob(job)).map(job => job.id))
-  return jobSelectOptions.value.filter(option => openIds.has(option.value))
-})
+// Scanning out refuses cancelled and completed jobs, so they are not offered;
+// jobs running today come first, then the next ones to start, with dates.
+const openJobSelectOptions = computed(() => orderJobsForScanOut(jobsStore.jobs).map(job => ({
+  label: [job.job_code, job.description, jobDateRange(job)].filter(Boolean).join(' · '),
+  value: job.id,
+})))
 
 const pickedByJobId = computed(() => {
   const map = new Map()
@@ -3277,8 +3278,26 @@ onMounted(async () => {
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onGlobalScanHotkey)
   }
+  const linkChoseContext = ['action', 'jobId', 'jobCode'].some(key => firstQueryValue(route.query[key]))
   await applyRouteContext()
+  if (!linkChoseContext && !packingLink.value) restoreScanContext()
+  scanContextRestored = true
   focusScanCodeInput()
+})
+
+// Remember the action and job on this device (see utils/scan-jobs.js). Not
+// written until the saved one has been restored, or the initial Lookup would
+// overwrite it.
+let scanContextRestored = false
+function restoreScanContext() {
+  const restored = restorableScanContext(readScanContext(), jobsStore.jobs)
+  if (!restored) return
+  if (restored.action !== scanAction.value) onScanVariantChanged(restored.action)
+  if (restored.job) setActiveJob(restored.job, { showMessage: false })
+}
+watch([scanAction, activeJobId], ([action, jobId]) => {
+  if (!scanContextRestored) return
+  writeScanContext({ action, jobId: jobId || null })
 })
 
 // While Scan follows a packing session, check in like packing mode does so this
