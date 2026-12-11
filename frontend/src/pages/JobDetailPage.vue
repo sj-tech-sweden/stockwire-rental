@@ -151,6 +151,13 @@
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none">
+          <q-banner v-if="showMarkCompleted" dense rounded class="bg-green-1 text-dark q-mb-sm">
+            <template #avatar><q-icon name="task_alt" color="positive" /></template>
+            {{ t('jobs.everythingBack') }}
+            <template #action>
+              <q-btn flat dense no-caps color="positive" :label="t('jobs.markCompleted')" @click="onStatusPicked('completed')" />
+            </template>
+          </q-banner>
           <q-form ref="formRef" @submit.prevent="onFormSubmit">
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-md-6">
@@ -831,6 +838,7 @@ import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { CLOSED_JOB_STATUSES, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
+import { localIsoDate } from '../utils/scan-jobs'
 import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
@@ -1275,6 +1283,16 @@ async function syncToProductionPlanner() {
 }
 
 const statusOptions = computed(() => JOB_STATUSES.map(status => ({ label: statusLabel(status.value), value: status.value })))
+
+// An in-progress job whose gear is all back (and whose dates are over) is
+// most likely done: offer to complete it instead of leaving it in progress.
+const showMarkCompleted = computed(() => {
+  const job = currentJob.value
+  if (!job?.id || isNewJob.value || !authStore.canEdit || form.value.status !== 'in_progress') return false
+  if (unitsOutOnJob(jobsStore.requirements, job.id) > 0) return false
+  const lastDay = form.value.end_date || form.value.start_date
+  return !lastDay || String(lastDay) <= localIsoDate()
+})
 
 // Cancelling or completing a job while items are still out on it is usually a
 // mistake (they would stay in use), so confirm before saving the status.

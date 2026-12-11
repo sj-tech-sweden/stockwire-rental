@@ -109,3 +109,55 @@ def test_the_status_of_a_device_out_on_a_job_cannot_be_set_by_hand(client, db_se
     status_at_home = client.put(f"/api/v1/inventory/devices/{home.id}", json={"status": "maintenance"})
     assert notes.status_code == 200
     assert status_at_home.status_code == 200
+
+
+def test_the_first_scan_out_starts_the_job(client, db_session):
+    job = _seed(db_session)[0]
+
+    _scan_ok(client, "GD-1", "job_out")
+    db_session.expire_all()
+    assert db_session.get(Job, job.id).status == "in_progress"
+
+
+def test_scanning_leaves_a_job_past_the_start_alone(client, db_session):
+    job = _seed(db_session)[0]
+    _scan_ok(client, "GD-1", "job_out")
+    _set_job_status(db_session, job, "completed")
+
+    _scan_ok(client, "GD-1", "job_in")
+
+    db_session.expire_all()
+    assert db_session.get(Job, job.id).status == "completed"
+
+
+def test_the_first_packing_scan_starts_the_job(client, db_session):
+    job = _seed(db_session)[0]
+    session = client.post(f"/api/v1/warehouse/packing/jobs/{job.id}/session")
+    assert session.status_code == 200, session.text
+
+    packed = client.post(
+        f"/api/v1/warehouse/packing/sessions/{session.json()['session']['id']}/scans",
+        json={"scan_code": "GD-1", "scan_id": "first-scan-1"},
+    )
+
+    assert packed.status_code == 200, packed.text
+    db_session.expire_all()
+    assert db_session.get(Job, job.id).status == "in_progress"
+
+
+def test_a_product_with_devices_out_cannot_be_deleted_with_its_devices(client, db_session):
+    out = _seed(db_session)[1][0]
+    _scan_ok(client, "GD-1", "job_out")
+
+    single = client.delete(f"/api/v1/inventory/products/{out.product_id}", params={"delete_linked_devices": True})
+    bulk = client.post(
+        "/api/v1/inventory/products/bulk-delete",
+        params={"delete_linked_devices": True},
+        json={"ids": [out.product_id]},
+    )
+
+    assert single.status_code == 409
+    assert single.json()["detail"] == "GD-1 is out on job GD-A; scan it in first"
+    assert bulk.status_code == 409
+    db_session.expire_all()
+    assert db_session.get(Device, out.id) is not None

@@ -1905,6 +1905,8 @@ export default {
     jobDocuments: 'Job Documents',
     deletePrompt: 'Delete job {code}? This cannot be undone.',
     itemsStillOut: '{count} items are still out on this job. Scan them in before deleting it.',
+    everythingBack: 'Everything that went out on this job is back.',
+    markCompleted: 'Mark completed',
     closeWithItemsOut: '{count} items are still out on this job and would stay in use. Set it to {status} anyway?',
     statusDraft: 'Draft',
     statusConfirmed: 'Confirmed',
@@ -2203,6 +2205,12 @@ export default {
     bulkPrintLabels: 'Bulk print labels',
     bulkEdit: 'Bulk edit',
     bulkDelete: 'Bulk delete',
+    deleteProducts: 'Delete products',
+    bulkDeleteProductsConfirm: 'Delete {count} selected products? Their devices and job lines are deleted too. This cannot be undone.',
+    productsDeleted: 'Products deleted: {deleted}, skipped: {skipped}',
+    deleteDevices: 'Delete devices',
+    bulkDeleteDevicesConfirm: 'Delete {count} selected devices? This cannot be undone.',
+    devicesDeleted: 'Devices deleted: {count}',
     category: 'Category',
     products: 'Products',
     device: 'Device',
@@ -4185,7 +4193,7 @@ export default {
             heading: 'Stock status',
             body: [
               'Units move through statuses like available, rented, in maintenance, and written off. The Inventory list shows the current status and lets you filter.',
-              'A device that is out on a job shows which job. Scanning decides its status, so scan it in instead of changing the status by hand; it cannot be deleted until it is back. Deleting a case unpacks the devices packed in it.',
+              'A device that is out on a job shows which job. Scanning decides its status, so scan it in instead of changing the status by hand; it cannot be deleted until it is back. Deleting a case unpacks the devices packed in it. Device In in the device dialogs opens Scan ready to scan it back in. A product cannot be deleted together with its devices while any of them is out on a job.',
             ],
           },
           {
@@ -4269,6 +4277,7 @@ export default {
             body: [
               'Track a job through its lifecycle from draft to completed. The timeline shows when items are pulled, delivered, and returned.',
               'A job with items still out cannot be deleted until they are scanned in, and cancelling or completing it asks you to confirm first.',
+              'The first scan out moves a draft or confirmed job to In progress. When everything is back and the job dates are over, the job page offers Mark completed.',
             ],
           },
           {
@@ -4406,7 +4415,8 @@ export default {
             body: [
               'On a phone, open Scan and point the camera at the code; the matching product, device, or person record opens automatically.',
               'Use the keyboard shortcut (see the in-app shortcut help) to open the scanner from anywhere without leaving the page you are on.',
-              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice. Nothing can be scanned out to a cancelled or completed job, but items can still be scanned back in from it.',
+              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice. Nothing can be scanned out to a cancelled or completed job, but items can still be scanned back in from it. The scan-out job list shows jobs running today first, then the next ones to start, with their dates.',
+              'Scan remembers the action and job you were using on this device, so reloading the page or reopening the app picks up where you left off.',
               'If the connection drops while you scan, the scan is saved on the phone and sent when it reconnects.',
               'The pick list shows where to find each product: every location that has its devices, with how many are in each, or the case a device is packed in and where that case is. When scanning out, only devices that can be picked are counted. Suggested cases show where the case is.',
               'If a scanned code, such as a serial number, belongs to several devices, Scan asks which device you are holding and then scans that one. An asset tag always identifies one device.',

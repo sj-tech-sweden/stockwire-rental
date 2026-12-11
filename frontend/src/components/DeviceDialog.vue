@@ -12,6 +12,13 @@
       </q-card-section>
       <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
         <q-form ref="deviceFormRef" @submit.prevent="saveDevice">
+          <q-banner v-if="device?.current_job_id" dense rounded class="bg-blue-1 text-dark q-mb-sm">
+            <template #avatar><q-icon name="local_shipping" color="info" /></template>
+            {{ t('inventory.deviceOutOnJob', { code: device.current_job_code || device.current_job_id }) }}
+            <template #action>
+              <q-btn flat dense no-caps color="primary" icon="assignment_return" :label="t('scan.deviceIn')" :to="scanInLink" @click="emit('update:modelValue', false)" />
+            </template>
+          </q-banner>
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-6 row items-center no-wrap">
               <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productSearch.options.value" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options use-input input-debounce="0" @filter="productSearch.onFilter" :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
@@ -72,7 +79,7 @@
               </q-input>
             </div>
             <div class="col-12 col-md-3"><q-input v-model.number="deviceForm.usage_hours" v-on="autoForm.typed('usage_hours')" type="number" step="0.01" :label="t('inventory.deviceDialog.usageHours')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" :disable="Boolean(device?.current_job_id)" :hint="device?.current_job_id ? t('inventory.deviceOutOnJob', { code: device.current_job_code || device.current_job_id }) : undefined" outlined dense emit-value map-options /></div>
+            <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" :disable="Boolean(device?.current_job_id)" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" v-on="autoForm.discrete('condition')" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4">
               <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSearch.options.value" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="locationSearch.onFilter">
@@ -194,6 +201,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { confirmDeviceDelete } from '../utils/device-delete'
+import { buildScanJobLink } from '../utils/scan-workflow'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
@@ -221,6 +229,8 @@ const props = defineProps({
   isPhone: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue', 'saved', 'deleted'])
+// Out on a job: scanning decides the status, so offer the way back in.
+const scanInLink = computed(() => buildScanJobLink('job_in', { id: props.device?.current_job_id, job_code: props.device?.current_job_code }))
 
 const $q = useQuasar()
 const { t } = useI18n()

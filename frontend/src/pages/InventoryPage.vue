@@ -2541,19 +2541,19 @@ async function runBulkDeleteProducts() {
   if (!ids.length) return
 
   $q.dialog({
-    title: 'Delete Products',
-    message: `Delete ${ids.length} selected products? All linked devices and job requirements for these products will also be deleted.`,
-    cancel: { label: 'Cancel', flat: true },
-    ok: { label: 'Delete', color: 'negative' },
+    title: t('inventory.deleteProducts'),
+    message: t('inventory.bulkDeleteProductsConfirm', { count: ids.length }),
+    cancel: { label: t('app.actions.cancel'), flat: true },
+    ok: { label: t('app.actions.delete'), color: 'negative' },
     persistent: true,
   }).onOk(async () => {
     saving.value = true
     try {
       const result = await store.bulkDeleteProducts(ids, { deleteLinkedDevices: true })
       selectedProducts.value = []
-      $q.notify({ type: 'positive', message: `Products deleted: ${result?.deleted || 0}, skipped: ${result?.skipped || 0}` })
+      $q.notify({ type: 'positive', message: t('inventory.productsDeleted', { deleted: result?.deleted || 0, skipped: result?.skipped || 0 }) })
     } catch (error) {
-      $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Bulk product delete failed' })
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.deleteFailed') })
     } finally {
       saving.value = false
     }
@@ -2573,19 +2573,19 @@ async function runBulkDeleteDevices() {
   if (!ids.length) return
 
   $q.dialog({
-    title: 'Delete Devices',
-    message: `Delete ${ids.length} selected devices?`,
-    cancel: { label: 'Cancel', flat: true },
-    ok: { label: 'Delete', color: 'negative' },
+    title: t('inventory.deleteDevices'),
+    message: t('inventory.bulkDeleteDevicesConfirm', { count: ids.length }),
+    cancel: { label: t('app.actions.cancel'), flat: true },
+    ok: { label: t('app.actions.delete'), color: 'negative' },
     persistent: true,
   }).onOk(async () => {
     saving.value = true
     try {
       const result = await store.bulkDeleteDevices(ids)
       selectedDevices.value = []
-      $q.notify({ type: 'positive', message: `Devices deleted: ${result?.deleted || 0}` })
+      $q.notify({ type: 'positive', message: t('inventory.devicesDeleted', { count: result?.deleted || 0 }) })
     } catch (error) {
-      $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Bulk device delete failed' })
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.deleteFailed') })
     } finally {
       saving.value = false
     }
