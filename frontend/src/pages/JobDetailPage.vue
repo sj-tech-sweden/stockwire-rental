@@ -170,8 +170,7 @@
               </div>
               <div class="col-12 col-md-6">
                 <q-select
-                  v-model="form.status"
-                  v-on="autoForm.discrete('status')"
+                  :model-value="form.status"
                   data-tour="job-status"
                   :options="statusOptions"
                   :label="t('jobs.status')"
@@ -181,6 +180,7 @@
                   map-options
                   :disable="!authStore.canEdit"
                   :rules="[v => !!v || t('common.required')]"
+                  @update:model-value="onStatusPicked"
                 />
               </div>
             </div>
@@ -830,7 +830,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows } from '../utils/job-requirements'
+import { CLOSED_JOB_STATUSES, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
 import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
@@ -1275,6 +1275,28 @@ async function syncToProductionPlanner() {
 }
 
 const statusOptions = computed(() => JOB_STATUSES.map(status => ({ label: statusLabel(status.value), value: status.value })))
+
+// Cancelling or completing a job while items are still out on it is usually a
+// mistake (they would stay in use), so confirm before saving the status.
+function onStatusPicked(value) {
+  const apply = () => {
+    form.value.status = value
+    autoForm.discrete('status')['update:modelValue'](value)
+  }
+  const jobId = currentJob.value?.id
+  const unitsOut = jobId ? unitsOutOnJob(jobsStore.requirements, jobId) : 0
+  if (!unitsOut || !CLOSED_JOB_STATUSES.includes(value) || form.value.status === value) {
+    apply()
+    return
+  }
+  $q.dialog({
+    title: t('jobs.status'),
+    message: t('jobs.closeWithItemsOut', { count: unitsOut, status: statusLabel(value) }),
+    cancel: t('app.actions.cancel'),
+    ok: { label: t('common.confirm'), color: 'negative' },
+    persistent: true,
+  }).onOk(apply)
+}
 const companyOptions = computed(() => {
   return (companiesStore.companies || []).map(company => ({
     label: company.name,

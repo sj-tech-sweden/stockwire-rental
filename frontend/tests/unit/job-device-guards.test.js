@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+
+import { confirmDeviceDelete, deviceDeleteImpact } from '../../src/utils/device-delete'
+import { isClosedJob, unitsOutOnJob } from '../../src/utils/job-requirements'
+
+const read = file => readFileSync(resolve(process.cwd(), file), 'utf8')
+
+describe('jobs with items out', () => {
+  it('counts what is still out on one job only', () => {
+    const requirements = [
+      { job_id: 1, quantity_picked: 2 },
+      { job_id: 1, quantity_picked: '1' },
+      { job_id: 1, quantity_picked: 0 },
+      { job_id: 2, quantity_picked: 5 },
+    ]
+    expect(unitsOutOnJob(requirements, 1)).toBe(3)
+    expect(unitsOutOnJob(requirements, 3)).toBe(0)
+  })
+
+  it('treats cancelled and completed jobs as closed', () => {
+    expect(isClosedJob({ status: 'cancelled' })).toBe(true)
+    expect(isClosedJob({ status: 'completed' })).toBe(true)
+    expect(isClosedJob({ status: 'in_progress' })).toBe(false)
+    expect(isClosedJob(null)).toBe(false)
+  })
+})
+
+describe('deleting a device', () => {
+  const t = (key, params) => `${key}${params ? JSON.stringify(params) : ''}`
+
+  it('reports the job a device is out on and how many devices a case holds', () => {
+    const devices = [{ id: 2, case_device_id: 1 }, { id: 3, case_device_id: 1 }, { id: 4 }]
+    expect(deviceDeleteImpact({ id: 1 }, devices)).toEqual({ outOnJob: null, packedCount: 2 })
+    expect(deviceDeleteImpact({ id: 4, current_job_id: 9, current_job_code: 'JOB-9' }, devices).outOnJob).toBe('JOB-9')
+  })
+
+  it('refuses a device that is out on a job without asking', async () => {
+    const $q = { notify: vi.fn(), dialog: vi.fn() }
+    await expect(confirmDeviceDelete($q, t, { id: 4, current_job_id: 9, current_job_code: 'JOB-9' }, [])).resolves.toBe(false)
+    expect($q.dialog).not.toHaveBeenCalled()
+    expect($q.notify).toHaveBeenCalledWith({ type: 'warning', message: 'inventory.deviceOutOnJob{"code":"JOB-9"}' })
+  })
+
+  it('warns that a case will be unpacked and resolves with the answer', async () => {
+    let handlers = {}
+    const chain = { onOk: fn => { handlers.ok = fn; return chain }, onCancel: fn => { handlers.cancel = fn; return chain }, onDismiss: () => chain }
+    const $q = { notify: vi.fn(), dialog: vi.fn(() => chain) }
+
+    const answer = confirmDeviceDelete($q, t, { id: 1, asset_tag: 'CASE-1' }, [{ id: 2, case_device_id: 1 }])
+    expect($q.dialog.mock.calls[0][0].message).toBe('inventory.deleteDeviceConfirm{"name":"CASE-1"} inventory.caseContentsUnpacked{"count":1}')
+    handlers.ok()
+    await expect(answer).resolves.toBe(true)
+  })
+})
+
+describe('wiring', () => {
+  it('hides closed jobs from the scan-out job list', () => {
+    const page = read('src/pages/ScanPage.vue')
+    expect(page).toMatch(/v-model="scanJobId"\s+:options="openJobSelectOptions"\s+data-tour="scan-job-select"/)
+    expect(page).toMatch(/const openJobSelectOptions = computed\(\(\) => \{\s+const openIds = new Set\(jobsStore\.jobs\.filter\(job => !isClosedJob\(job\)\)/)
+  })
+
+  it('blocks deleting a job with items out and confirms closing one', () => {
+    expect(read('src/components/JobDeleteDialog.vue')).toMatch(/:disable="unitsOut > 0"/)
+    const page = read('src/pages/JobDetailPage.vue')
+    expect(page).toMatch(/:model-value="form\.status"[\s\S]{0,400}@update:model-value="onStatusPicked"/)
+    expect(page).toMatch(/if \(!unitsOut \|\| !CLOSED_JOB_STATUSES\.includes\(value\) \|\| form\.value\.status === value\) \{\s+apply\(\)/)
+  })
+
+  it('routes both device dialogs through the shared delete check and locks status while out', () => {
+    for (const file of ['src/components/DeviceDialog.vue', 'src/components/DeviceInfoDialog.vue']) {
+      expect(read(file)).toMatch(/if \(!\(await confirmDeviceDelete\(\$q, t, props\.device, store\.devices\)\)\) return/)
+    }
+    expect(read('src/components/DeviceDialog.vue')).toMatch(/v-model="deviceForm\.status"[^\n]*:disable="Boolean\(device\?\.current_job_id\)"/)
+  })
+})
