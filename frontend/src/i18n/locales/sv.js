@@ -2194,7 +2194,7 @@ export default {
     deleteDevice: 'Radera enhet',
     deleteDeviceConfirm: 'Radera enhet "{name}"? Detta kan inte ångras.',
     deviceOutOnJob: 'Ute på jobb {code}. Skanna in den innan du ändrar status eller raderar den.',
-    caseContentsUnpacked: '{count} enheter packade i den här casen packas upp.',
+    caseContentsUnpacked: '{count} enheter packade i det här caset packas upp.',
     productDeleted: 'Produkt raderad',
     deviceDeleted: 'Enhet raderad',
     clone: 'Duplicera',
