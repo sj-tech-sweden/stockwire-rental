@@ -815,8 +815,7 @@
           </template>
           <template #body-cell-add_device="props">
             <q-td :props="props">
-              <div v-if="showWorkflowDeviceSelector(props.row)" class="row q-col-gutter-sm items-center">
-                <div class="col">
+              <div v-if="showWorkflowDeviceSelector(props.row)" class="workflow-device-picker">
                   <q-select
                     :model-value="workflowDeviceSelections[props.row.product_id] || null"
                     :options="workflowDeviceOptions(props.row)"
@@ -828,19 +827,19 @@
                     map-options
                     @update:model-value="value => updateWorkflowDeviceSelection(props.row.product_id, value)"
                   />
-                </div>
-                <div class="col-auto">
                   <q-btn
                     color="primary"
                     unelevated
                     no-caps
                     icon="add_circle"
-                    :label="scanAction === 'job_in' ? t('scan.scanInSelectedDevice') : t('scan.addSelectedDevice')"
-:disable="workflowActionLoadingProductId !== null || !workflowDeviceSelections[props.row.product_id] || (scanToLocationMode && pendingLocationForDevice)"
+                    :label="$q.screen.gt.md ? (scanAction === 'job_in' ? t('scan.scanInSelectedDevice') : t('scan.addSelectedDevice')) : undefined"
+                    :aria-label="scanAction === 'job_in' ? t('scan.scanInSelectedDevice') : t('scan.addSelectedDevice')"
+                    :disable="workflowActionLoadingProductId !== null || !workflowDeviceSelections[props.row.product_id] || (scanToLocationMode && pendingLocationForDevice)"
                     :loading="workflowActionLoadingProductId === props.row.product_id"
                     @click="scanSelectedWorkflowDevice(props.row)"
-                  />
-                </div>
+                  >
+                    <q-tooltip v-if="!$q.screen.gt.md">{{ scanAction === 'job_in' ? t('scan.scanInSelectedDevice') : t('scan.addSelectedDevice') }}</q-tooltip>
+                  </q-btn>
               </div>
             </q-td>
           </template>
@@ -3354,9 +3353,31 @@ onBeforeUnmount(() => {
     radial-gradient(900px 440px at 100% 0%, rgba(24, 34, 40, 0.28), transparent);
 }
 
+/* The scanner itself reads best at a moderate width, but the job pick list
+   has many columns (and a device picker) that were cut off at 1100px on a
+   PC. Let the shell grow and keep only the scanner cards at 1100px. */
 .scan-shell {
-  max-width: 1100px;
+  max-width: 1600px;
   margin: 0 auto;
+}
+
+.scan-shell > .scanner-card,
+.scan-shell > .packing-link-card {
+  max-width: 1100px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.workflow-device-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.workflow-device-picker .q-select {
+  min-width: 220px;
+  flex: 1 1 auto;
 }
 
 .scanner-card {
