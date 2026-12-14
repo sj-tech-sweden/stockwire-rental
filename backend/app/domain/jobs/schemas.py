@@ -26,7 +26,10 @@ class JobBase(BaseModel):
 
 
 class JobCreate(JobBase):
-    pass
+    # Where the job came from, for a stable reverse lookup by another app (Stagewire sends
+    # "stagewire" and its own job id). Only accepted here and on update; JobRead already returns them.
+    external_source: str | None = Field(default=None, max_length=80)
+    external_reference: str | None = Field(default=None, max_length=120)
 
 
 class JobUpdate(BaseModel):
@@ -47,6 +50,8 @@ class JobUpdate(BaseModel):
     notes: str | None = None
     company_id: int | None = None
     contact_person_id: int | None = None
+    external_source: str | None = Field(default=None, max_length=80)
+    external_reference: str | None = Field(default=None, max_length=120)
 
 
 class JobRead(JobBase):

@@ -48,8 +48,14 @@ def bootstrap_status() -> dict[str, str]:
 def list_venues(
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
+    search: str | None = None,
 ) -> PaginatedResponse[VenueRead]:
+    # `search` matches part of the name, ignoring case. Stagewire uses it to find the rental venue
+    # with the same name as one of its own venues, instead of paging through every venue.
     stmt = select(Venue).order_by(Venue.name, Venue.id)
+    term = (search or "").strip()
+    if term:
+        stmt = stmt.where(Venue.name.ilike(f"%{term}%"))
     items, total = paginate_query(db, stmt, pagination.skip, pagination.limit)
     return PaginatedResponse(
         items=items,
@@ -58,6 +64,15 @@ def list_venues(
         limit=pagination.limit,
         has_more=(pagination.skip + pagination.limit) < total,
     )
+
+
+@router.get("/{venue_id}", response_model=VenueRead)
+def get_venue(venue_id: int, db: Session = Depends(get_db)) -> Venue:
+    # One venue by id: Stagewire shows a linked venue's address and contact read-only from here.
+    venue = db.get(Venue, venue_id)
+    if venue is None:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    return venue
 
 
 @router.post("", response_model=VenueRead)
