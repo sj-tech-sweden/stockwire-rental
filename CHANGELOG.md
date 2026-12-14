@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.46.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.45.0...0.46.0) (2026-12-14)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#992](https://github.com/sj-tech-sweden/stockwire-rental/issues/992)) ([866c735](https://github.com/sj-tech-sweden/stockwire-rental/commit/866c735e6fe3774ead32bcf6471364165fdf3651))
+* **deps:** update frontend dependencies ([#993](https://github.com/sj-tech-sweden/stockwire-rental/issues/993)) ([0a7386e](https://github.com/sj-tech-sweden/stockwire-rental/commit/0a7386ea9302e8d7ff94db4eb4d308d1dbc13b7e))
+* venue name search, single venue read, and job external reference for Stagewire ([#994](https://github.com/sj-tech-sweden/stockwire-rental/issues/994)) ([3b5c8c3](https://github.com/sj-tech-sweden/stockwire-rental/commit/3b5c8c32b1c16de47a47a8e59ca39cb4e5273829))
+
+
+### Bug Fixes
+
+* **deps:** update dependency vue-router to v5.7.1 ([#990](https://github.com/sj-tech-sweden/stockwire-rental/issues/990)) ([0e737f1](https://github.com/sj-tech-sweden/stockwire-rental/commit/0e737f16d598c70753f3ca24e1d927ac691e36b3))
+
 ## [0.45.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.44.1...0.45.0) (2026-12-11)
 
 
