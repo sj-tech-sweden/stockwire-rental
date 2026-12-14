@@ -565,6 +565,16 @@ def test_companies_and_venues_crud(client):
     assert companies.status_code == 200 and companies.json()["total"] == 1
     assert venues.status_code == 200 and venues.json()["total"] == 1
 
+    # Stagewire looks a venue up by name (part of it, any case) and reads one venue by id.
+    client.post("/api/v1/venues", json={"name": "Side Stage"})
+    found = client.get("/api/v1/venues", params={"search": "main h"})
+    assert [v["name"] for v in found.json()["items"]] == ["Main Hall"]
+    assert found.json()["total"] == 1
+    assert client.get("/api/v1/venues", params={"search": "  "}).json()["total"] == 2
+    one = client.get(f"/api/v1/venues/{venue_id}")
+    assert one.status_code == 200 and one.json()["city"] == "Gothenburg"
+    assert client.get("/api/v1/venues/999999").status_code == 404
+
 
 def test_companies_and_persons_crud(client):
     company = client.post(
@@ -717,16 +727,25 @@ def test_jobs_and_finance_crud(client):
             "description": "Test job",
             "sales_price": "4200.00",
             "invoice_paid": False,
+            # where it came from: another app (Stagewire) finds its job again by these
+            "external_source": "stagewire",
+            "external_reference": "job-uuid-1",
         },
     )
     assert job.status_code == 200
     job_id = job.json()["id"]
     assert job.json()["company_name"] == "Customer One"
     assert job.json()["venue_name"] == "Venue One"
+    assert job.json()["external_source"] == "stagewire"
+    assert job.json()["external_reference"] == "job-uuid-1"
 
     updated_job = client.put(f"/api/v1/jobs/{job_id}", json={"status": "confirmed"})
     assert updated_job.status_code == 200
     assert updated_job.json()["status"] == "confirmed"
+    # a partial update leaves the reference alone; setting it later (linking an existing job) works
+    assert updated_job.json()["external_reference"] == "job-uuid-1"
+    relinked = client.put(f"/api/v1/jobs/{job_id}", json={"external_reference": "job-uuid-2"})
+    assert relinked.json()["external_reference"] == "job-uuid-2"
 
     paid_job = client.put(
         f"/api/v1/jobs/{job_id}",
