@@ -53,6 +53,37 @@ class Job(Base):
         back_populates="job", cascade="all,delete"
     )
     transactions: Mapped[list["FinancialTransaction"]] = relationship(back_populates="job")
+    external_links: Mapped[list["JobExternalLink"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan", order_by="JobExternalLink.source"
+    )
+
+
+# external_source/external_reference on Job belong to the integrations this app runs
+# itself (Twenty sync, partner subrentals) and are never written through the API.
+SYSTEM_EXTERNAL_SOURCES = frozenset({"twenty", "stockwire_subrental"})
+
+
+class JobExternalLink(Base):
+    """A job's id in another app (e.g. Stagewire), so that app can find the job again.
+
+    One link per app per job, and an app's id points at one job at most. Kept apart
+    from Job.external_source/external_reference so an app link and a Twenty link do
+    not overwrite each other.
+    """
+
+    __tablename__ = "job_external_links"
+    __table_args__ = (
+        UniqueConstraint("source", "reference", name="uq_job_external_links_source_reference"),
+        UniqueConstraint("job_id", "source", name="uq_job_external_links_job_source"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(80))
+    reference: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+    job: Mapped[Job] = relationship(back_populates="external_links")
 
 
 class JobRequirement(Base):

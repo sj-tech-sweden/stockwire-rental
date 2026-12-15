@@ -25,14 +25,43 @@ class JobBase(BaseModel):
     contact_person_id: int | None = None
 
 
-class JobCreate(JobBase):
-    # Where the job came from, for a stable reverse lookup by another app (Stagewire sends
-    # "stagewire" and its own job id). Only accepted here and on update; JobRead already returns them.
+# Sources this app writes itself (Twenty sync, partner subrentals); an API client may
+# not claim them. Kept in step with jobs.models.SYSTEM_EXTERNAL_SOURCES.
+_SYSTEM_EXTERNAL_SOURCES = frozenset({"twenty", "stockwire_subrental"})
+
+
+class JobExternalLinkFields(BaseModel):
+    """Another app's id for the job (Stagewire sends "stagewire" and its own job id).
+
+    Stored as a JobExternalLink, one per source: it does not touch the job's Twenty or
+    subrental link. Give both fields or neither.
+    """
+
     external_source: str | None = Field(default=None, max_length=80)
     external_reference: str | None = Field(default=None, max_length=120)
 
+    @model_validator(mode="after")
+    def _check_external_link(self):
+        source = (self.external_source or "").strip() or None
+        reference = (self.external_reference or "").strip() or None
+        if (source is None) != (reference is None):
+            raise ValueError("external_source and external_reference must be given together")
+        if source is not None and source.lower() in _SYSTEM_EXTERNAL_SOURCES:
+            raise ValueError(f"external_source '{source}' is reserved for a built-in integration")
+        # Assigning marks a field as set, so only touch the ones that changed
+        # (a partial JobUpdate must keep leaving them out).
+        if self.external_source != source:
+            self.external_source = source
+        if self.external_reference != reference:
+            self.external_reference = reference
+        return self
 
-class JobUpdate(BaseModel):
+
+class JobCreate(JobExternalLinkFields, JobBase):
+    pass
+
+
+class JobUpdate(JobExternalLinkFields):
     job_code: str | None = None
     project_id: int | None = None
     location_in_venue: str | None = None
@@ -50,16 +79,24 @@ class JobUpdate(BaseModel):
     notes: str | None = None
     company_id: int | None = None
     contact_person_id: int | None = None
-    external_source: str | None = Field(default=None, max_length=80)
-    external_reference: str | None = Field(default=None, max_length=120)
+
+
+class JobExternalLinkRead(BaseModel):
+    source: str
+    reference: str
+
+    model_config = {"from_attributes": True}
 
 
 class JobRead(JobBase):
     id: int
     created_at: datetime
     productionplanner_project_id: str | None = None
+    # The job's Twenty opportunity or partner subrental (set by this app only).
     external_source: str | None = None
     external_reference: str | None = None
+    # Other apps' ids for this job (see JobExternalLinkFields).
+    external_links: list[JobExternalLinkRead] = Field(default_factory=list)
     twenty_rental_job_id: str | None = None
     eventory_job_ids: str | None = None
 

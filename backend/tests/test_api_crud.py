@@ -736,16 +736,19 @@ def test_jobs_and_finance_crud(client):
     job_id = job.json()["id"]
     assert job.json()["company_name"] == "Customer One"
     assert job.json()["venue_name"] == "Venue One"
-    assert job.json()["external_source"] == "stagewire"
-    assert job.json()["external_reference"] == "job-uuid-1"
+    # stored as a link, apart from the job's own Twenty/subrental columns
+    assert job.json()["external_links"] == [{"source": "stagewire", "reference": "job-uuid-1"}]
+    assert job.json()["external_source"] is None
 
     updated_job = client.put(f"/api/v1/jobs/{job_id}", json={"status": "confirmed"})
     assert updated_job.status_code == 200
     assert updated_job.json()["status"] == "confirmed"
-    # a partial update leaves the reference alone; setting it later (linking an existing job) works
-    assert updated_job.json()["external_reference"] == "job-uuid-1"
-    relinked = client.put(f"/api/v1/jobs/{job_id}", json={"external_reference": "job-uuid-2"})
-    assert relinked.json()["external_reference"] == "job-uuid-2"
+    # a partial update leaves the link alone; setting it later (linking an existing job) works
+    assert updated_job.json()["external_links"] == [{"source": "stagewire", "reference": "job-uuid-1"}]
+    relinked = client.put(
+        f"/api/v1/jobs/{job_id}", json={"external_source": "stagewire", "external_reference": "job-uuid-2"}
+    )
+    assert relinked.json()["external_links"] == [{"source": "stagewire", "reference": "job-uuid-2"}]
 
     paid_job = client.put(
         f"/api/v1/jobs/{job_id}",

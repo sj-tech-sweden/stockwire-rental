@@ -21,6 +21,7 @@ from app.domain.audit.service import record_activity
 from app.domain.customers.models import Company
 from app.domain.jobs.models import (
     Job,
+    JobExternalLink,
     JobRequirement,
     PartnerSubrentalItem,
     PartnerSubrentalRequest,
@@ -995,9 +996,25 @@ def list_jobs(
     db: Session = Depends(get_db),
     project_id: int | None = None,
     search: str | None = Query(None, description="Match job code, description or venue"),
+    external_source: str | None = Query(None, description="With external_reference: the job another app linked"),
+    external_reference: str | None = Query(None, description="With external_source: the other app's id"),
     pagination: PaginationParams = Depends(),
 ) -> PaginatedResponse[JobRead]:
-    stmt = select(Job).order_by(Job.id)
+    stmt = select(Job).options(selectinload(Job.external_links)).order_by(Job.id)
+    source = (external_source or "").strip()
+    reference = (external_reference or "").strip()
+    if source or reference:
+        if not (source and reference):
+            raise HTTPException(status_code=422, detail="external_source and external_reference must be given together")
+        linked = select(JobExternalLink.job_id).where(
+            JobExternalLink.source == source, JobExternalLink.reference == reference
+        )
+        stmt = stmt.where(
+            or_(
+                Job.id.in_(linked),
+                (Job.external_source == source) & (Job.external_reference == reference),
+            )
+        )
     if project_id is not None:
         stmt = stmt.where(Job.project_id == project_id)
     if search and search.strip():
@@ -1025,9 +1042,25 @@ def generate_job_code(db: Session = Depends(get_db), prefix: str = "JOB-") -> di
 
 @router.post("", response_model=JobRead)
 def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
-    job = Job(**_prepare_job_payload(payload.model_dump(), db))
+    data = payload.model_dump()
+    link_source, link_reference = data.pop("external_source"), data.pop("external_reference")
+    if link_source:
+        existing = _job_by_external_link(db, link_source, link_reference)
+        if existing is not None:
+            return _retried_create_or_conflict(existing, data, link_source, link_reference)
+    job = Job(**_prepare_job_payload(data, db))
+    if link_source:
+        job.external_links.append(JobExternalLink(source=link_source, reference=link_reference))
     db.add(job)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two retries raced: the other one made the job, so answer with it.
+        db.rollback()
+        existing = _job_by_external_link(db, link_source, link_reference) if link_source else None
+        if existing is not None:
+            return _retried_create_or_conflict(existing, data, link_source, link_reference)
+        raise
     db.refresh(job)
     record_activity(
         db,
@@ -1053,12 +1086,27 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     data = payload.model_dump(exclude_unset=True)
+    link_source = data.pop("external_source", None)
+    link_reference = data.pop("external_reference", None)
     before = capture_before(job, data)
     previous_status = job.status
     prepared = _prepare_job_payload(data, db)
     for key, value in prepared.items():
         setattr(job, key, value)
-    db.commit()
+    try:
+        # Inside the try: its queries flush the changes above, which can fail too.
+        if link_source:
+            _set_external_link(db, job, link_source, link_reference)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Only a racing link to the same reference is a clear conflict; anything else
+        # fails as it did before links existed.
+        if link_source and _job_by_external_link(db, link_source, link_reference) not in (None, job):
+            raise HTTPException(
+                status_code=409, detail=f"{link_source} reference {link_reference} is linked to another job"
+            ) from None
+        raise
     db.refresh(job)
     if previous_status != "cancelled" and job.status == "cancelled":
         _cancel_job_partner_subrentals(db, job, strict=False)
@@ -1144,6 +1192,41 @@ def _generate_next_job_code(db: Session, prefix: str = "JOB-") -> str:
         width = max(width, len(suffix))
 
     return f"{prefix}{max_number + 1:0{width}d}"
+
+
+def _job_by_external_link(db: Session, source: str, reference: str) -> Job | None:
+    return db.scalar(
+        select(Job).join(JobExternalLink).where(JobExternalLink.source == source, JobExternalLink.reference == reference)
+    )
+
+
+def _retried_create_or_conflict(existing: Job, data: dict, source: str, reference: str) -> Job:
+    """A create whose link already names a job: a retry gets that job back.
+
+    It counts as a retry only with the same job code (a client like Stagewire
+    derives the code from its own id); a different job is refused, not dropped.
+    """
+    if (data.get("job_code") or "").strip() == existing.job_code:
+        return existing
+    raise HTTPException(status_code=409, detail=f"{source} reference {reference} is linked to job {existing.job_code}")
+
+
+def _set_external_link(db: Session, job: Job, source: str, reference: str) -> None:
+    """Point the job's link for ``source`` at ``reference`` (one link per source).
+
+    An app's id names one job, so when the app links it to this job (e.g. Stagewire
+    relinks its job to another rental job) the link moves here from the old job.
+    """
+    owner = _job_by_external_link(db, source, reference)
+    if owner is not None and owner.id != job.id:
+        stale = next(row for row in owner.external_links if row.source == source)
+        owner.external_links.remove(stale)
+        db.flush()
+    link = next((row for row in job.external_links if row.source == source), None)
+    if link is None:
+        job.external_links.append(JobExternalLink(source=source, reference=reference))
+    else:
+        link.reference = reference
 
 
 def _prepare_job_payload(data: dict, db: Session) -> dict:
