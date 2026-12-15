@@ -44,6 +44,16 @@ defineProps({
   border-radius: 16px;
   color: var(--ec-text, #e9f1ee);
   text-align: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The root centres its children (align-items: center), so without an explicit
+   width the feedback wrapper sizes to its content and long messages overflow
+   the card on both sides instead of wrapping. */
+.ec-scanner-target__feedback {
+  width: 100%;
+  min-width: 0;
 }
 
 .ec-scanner-target__icon {
