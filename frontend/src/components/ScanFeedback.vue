@@ -2,8 +2,8 @@
   <div class="ec-scan-feedback" :class="`ec-scan-feedback--${type}`">
     <q-icon v-if="icon" :name="icon" class="ec-scan-feedback__icon" />
     <div class="ec-scan-feedback__content">
-      <div v-if="label" class="ec-scan-feedback__label">{{ label }}</div>
-      <div v-if="sublabel" class="ec-scan-feedback__sublabel">{{ sublabel }}</div>
+      <div v-if="label" class="ec-scan-feedback__label" :title="label">{{ label }}</div>
+      <div v-if="sublabel" class="ec-scan-feedback__sublabel" :title="sublabel">{{ sublabel }}</div>
     </div>
     <q-img
       v-if="thumbnail"
@@ -84,9 +84,14 @@ defineProps({
 .ec-scan-feedback__sublabel {
   font-size: 0.82rem;
   opacity: 0.82;
-  white-space: nowrap;
+  /* Scan messages can be long sentences; wrap them (max 3 lines) rather than
+     truncating to a single line on narrow phone screens. */
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ec-scan-feedback__thumb {

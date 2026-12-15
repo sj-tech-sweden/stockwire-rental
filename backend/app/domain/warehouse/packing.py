@@ -13,6 +13,7 @@ from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_ex
 from app.domain.cases.settings import get_case_rules, get_date_buffers
 from app.domain.inventory.models import Product
 from app.domain.inventory.router import SCAN_ALREADY_OUT_DETAIL, process_scan
+from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import InventoryScanRequest
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
@@ -112,14 +113,14 @@ def list_active_sessions(db: Session) -> list[ActivePackingSession]:
 def _load_job(db: Session, job_id: int) -> Job:
     job = db.get(Job, job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job not found")
+        raise ScanError(404, "Job not found", "job_not_found")
     return job
 
 
 def _load_session(db: Session, session_id: int) -> tuple[PackingSession, Job]:
     session = db.get(PackingSession, session_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="Packing session not found")
+        raise ScanError(404, "Packing session not found", "packing_session_not_found")
     return session, _load_job(db, session.job_id)
 
 
@@ -249,14 +250,14 @@ def submit_scan(
 ) -> PackingScanResult:
     session, job = _load_session(db, session_id)
     if session.status != "active":
-        raise HTTPException(status_code=409, detail="Packing session is closed")
+        raise ScanError(409, "Packing session is closed", "packing_session_closed")
 
     existing = db.scalar(select(PackingScan).where(PackingScan.scan_id == payload.scan_id))
     if existing is not None:
         return _duplicate_result(db, session, job, existing)
 
     if claim_scan_lock(payload.scan_id) is False:
-        raise HTTPException(status_code=409, detail="Scan is already being processed, retry shortly")
+        raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress")
 
     row = PackingScan(
         scan_id=payload.scan_id,
@@ -275,11 +276,13 @@ def submit_scan(
         session, job = _load_session(db, session_id)
         if existing is not None:
             return _duplicate_result(db, session, job, existing)
-        raise HTTPException(status_code=409, detail="Scan is already being processed, retry shortly") from None
+        raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress") from None
 
     row_id = row.id
     result = RESULT_REJECTED
     message = ""
+    message_code: str | None = None
+    message_params: dict = {}
     device_id: int | None = None
     device_ids: list[int] = []
     product_id: int | None = None
@@ -295,12 +298,14 @@ def submit_scan(
         if response.success:
             result = RESULT_PACKED
             message = response.message
+            message_code, message_params = response.message_code, response.message_params
             device_id = response.device_id
             device_ids = list(response.affected_device_ids or ([device_id] if device_id else []))
             product_id = response.product_id
             warnings = _over_pack_warning(db, job, product_id)
         else:
             message = response.message
+            message_code, message_params = response.message_code, response.message_params
             candidates = list(response.candidates or [])
     except HTTPException as exc:
         db.rollback()
@@ -309,10 +314,12 @@ def submit_scan(
             result = RESULT_ALREADY_PACKED
             warnings = ["already_packed"]
         message = str(exc.detail)
+        message_code, message_params = scan_error_code(exc)
     except Exception:  # a bad scan must not break the queue
         db.rollback()
         logger.exception("Packing scan failed for session %s", session_id)
         message = "Scan could not be processed"
+        message_code, message_params = "scan_failed", {}
 
     row = db.get(PackingScan, row_id)
     session, job = _load_session(db, session_id)
@@ -330,6 +337,8 @@ def submit_scan(
         result=result,
         duplicate=False,
         message=message,
+        message_code=message_code,
+        message_params=message_params,
         warnings=warnings,
         device_ids=device_ids,
         candidates=candidates,

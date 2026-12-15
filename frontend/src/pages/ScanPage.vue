@@ -1093,7 +1093,7 @@
                 {{ item.product_name || item.scan_code || t('scan.rental') }}
                 <span v-if="item.job_code"> · {{ item.job_code }}</span>
               </q-item-label>
-              <q-item-label caption>{{ item.message }}</q-item-label>
+              <q-item-label caption>{{ translateScanMessage(item) }}</q-item-label>
             </q-item-section>
             <q-item-section side>
               <q-item-label caption>{{ formatScanTime(item.created_at) }}</q-item-label>
@@ -1142,6 +1142,7 @@ import { useProductImage } from '../composables/useProductImage'
 import { shouldSuppressDuplicateCameraScan } from '../utils/scan-camera'
 import { createNfcReadQueue } from '../utils/scan-nfc'
 import { jobDateRange, orderJobsForScanOut, readScanContext, restorableScanContext, writeScanContext } from '../utils/scan-jobs'
+import { translateScanError as translateScanErrorFor, translateScanMessage as translateScanMessageFor } from '../utils/scan-messages'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
@@ -2476,7 +2477,7 @@ function formatScanTime(value) {
 function trackRecentMove(response, scannedCode) {
   const assetTag = String(response?.asset_tag || scannedCode || '').trim() || t('scan.unknownDevice')
   const productName = String(response?.product_name || '').trim()
-  const message = String(response?.message || t('scan.moved')).trim()
+  const message = String(translateScanMessage(response) || t('scan.moved')).trim()
   const destination = moveDestinationLabel.value
   const entry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -2665,7 +2666,7 @@ async function scanSelectedWorkflowDevice(row) {
     scanResultSuccess.value = !!response.success
     updateWorkflowDeviceSelection(row.product_id, null)
   } catch (error) {
-    scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+    scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
     scanResultSuccess.value = false
   } finally {
     workflowActionLoadingProductId.value = null
@@ -2673,9 +2674,17 @@ async function scanSelectedWorkflowDevice(row) {
   }
 }
 
+function translateScanMessage(response) {
+  return translateScanMessageFor(t, response)
+}
+
+function translateScanError(error, fallback) {
+  return translateScanErrorFor(t, error, fallback)
+}
+
 function scanResponseMessage(response, fallbackKey) {
   if (response?.queued) return t('warehouse.packing.savedOffline')
-  return response?.message || t(fallbackKey)
+  return translateScanMessage(response) || t(fallbackKey)
 }
 
 // Reload the progress of the jobs a scan changed, in the background. The scan
@@ -2733,7 +2742,7 @@ async function checkInCheckedOutDevice(row) {
     scanResultMessage.value = scanResponseMessage(response, 'scan.scanProcessed')
     scanResultSuccess.value = !!response.success
   } catch (error) {
-    scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+    scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
     scanResultSuccess.value = false
   } finally {
     checkInLoadingDeviceId.value = null
@@ -2760,7 +2769,7 @@ async function scheduleMaintenanceFromLookup() {
     scanResultMessage.value = scanResponseMessage(response, 'scan.maintenanceScheduled')
     scanResultSuccess.value = !!response.success
   } catch (error) {
-    scanResultMessage.value = error?.response?.data?.detail || t('scan.maintenanceScheduleFailed')
+    scanResultMessage.value = translateScanError(error, t('scan.maintenanceScheduleFailed'))
     scanResultSuccess.value = false
   } finally {
     saving.value = false
@@ -2823,11 +2832,11 @@ async function submitThroughPacking(code) {
       if (result.duplicate) scanResultMessage.value = t('scan.packingDuplicate')
       else if (result.result === 'already_packed') scanResultMessage.value = t('scan.packingAlreadyPacked')
       else if (result.result === 'rejected') {
-        scanResultMessage.value = result.message
+        scanResultMessage.value = translateScanMessage(result)
         offerScanCandidates(code, result.candidates)
       }
-      else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: result.message })
-      else scanResultMessage.value = t('scan.packingPacked', { message: result.message })
+      else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: translateScanMessage(result) })
+      else scanResultMessage.value = t('scan.packingPacked', { message: translateScanMessage(result) })
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
@@ -2835,11 +2844,12 @@ async function submitThroughPacking(code) {
     if (!outcome.queued) void refreshAfterPackingScan(packingLink.value?.jobCode, outcome.result?.device_ids || [])
   } catch (error) {
     const status = error?.response?.status
-    if (status === 404 || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
+    const code = error?.response?.data?.message_code
+    if (status === 404 || code === 'packing_session_closed' || (status === 409 && /closed/i.test(String(error?.response?.data?.detail || '')))) {
       writePackingLink(null)
       scanResultMessage.value = t('scan.packingSessionEnded')
     } else {
-      scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+      scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
     }
     scanResultSuccess.value = false
   } finally {
@@ -2884,7 +2894,7 @@ async function runScanAction() {
       scanResultMessage.value = t('scan.deviceMovedToZone', { zone: zone.name })
       scanResultSuccess.value = true
     } catch (error) {
-      scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+      scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
       scanResultSuccess.value = false
     } finally {
       pendingLocationForDevice.value = null
@@ -3051,19 +3061,16 @@ async function runScanAction() {
     if (scanAction.value === 'job_out' || scanAction.value === 'rental_job_out' || scanAction.value === 'job_in' || scanAction.value === 'rental_job_in') {
       void refreshJobsQuietly(response?.affected_job_ids?.length ? response.affected_job_ids : response?.job_id)
     }
-    const knownScanErrors = {
-      'Device not found': t('scan.deviceNotFound'),
-    }
     scanResultMessage.value = response.success
       ? scanResponseMessage(response, 'scan.scanProcessed')
-      : (knownScanErrors[response.message] || response.message || t('scan.scanFailed'))
+      : (translateScanMessage(response) || t('scan.scanFailed'))
     scanResultSuccess.value = !!response.success
     if ((scanAction.value === 'move' || scanAction.value === 'assign_component') && response.success) {
       trackRecentMove(response, code)
     }
     scanCode.value = ''
   } catch (error) {
-    scanResultMessage.value = error?.response?.data?.detail || t('scan.scanFailed')
+    scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
     scanResultSuccess.value = false
   } finally {
     saving.value = false

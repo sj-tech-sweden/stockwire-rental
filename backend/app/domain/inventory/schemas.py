@@ -644,7 +644,12 @@ class ScanCandidate(BaseModel):
 
 class InventoryScanResponse(BaseModel):
     success: bool
+    # English text, kept for the scan audit log and API clients.
     message: str
+    # Stable id and values for `message`, so clients can show it in the user's
+    # language instead of the English text.
+    message_code: str | None = None
+    message_params: dict = Field(default_factory=dict)
     action: str
     device_id: int | None = None
     asset_tag: str | None = None
@@ -682,6 +687,10 @@ class InventoryAuditRead(BaseModel):
     job_id: int | None = None
     job_code: str | None = None
     details: dict | None = None
+    # Stable id and values for `message` (see InventoryScanResponse); set for
+    # scan rows recorded after message codes were introduced.
+    message_code: str | None = None
+    message_params: dict = Field(default_factory=dict)
 
 
 class InventoryCheckedOutDeviceRead(BaseModel):

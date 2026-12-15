@@ -539,6 +539,21 @@ body.body--dark .ec-card .q-table tbody td {
     overflow: hidden;
   }
 
+  /* Dialog cards often carry a desktop inline min-width (320–700px). Dialogs
+     are teleported to <body>, so the .ec-page rule above never reaches them,
+     and the inline style needs !important to override. Fit them to the
+     viewport instead of pushing content off-screen. */
+  .q-dialog__inner--minimized > .q-card {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* Login / reset / setup cards use a fixed inline width. */
+  .ec-auth-card {
+    max-width: calc(100vw - 16px);
+  }
+
   /* Make rows wrap properly */
   .ec-page .row {
     min-width: 0;

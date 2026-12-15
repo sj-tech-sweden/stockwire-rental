@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import or_, select
@@ -253,6 +254,17 @@ def _shortages(db: Session, jobs: list[Job], buffers: dict[str, int]) -> list[Sh
     return items
 
 
+def _message_code_fields(details_json: str | None) -> dict:
+    """message_code/message_params a scan audit row stored in its details."""
+    try:
+        details = json.loads(details_json) if details_json else {}
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(details, dict) or not details.get("message_code"):
+        return {}
+    return {"message_code": details["message_code"], "message_params": details.get("message_params") or {}}
+
+
 def _recent_activity(db: Session) -> list[ActivityItem]:
     rows = list(
         db.scalars(
@@ -270,6 +282,7 @@ def _recent_activity(db: Session) -> list[ActivityItem]:
             action=row.action,
             success=bool(row.success),
             message=row.message,
+            **_message_code_fields(row.details_json),
             scan_code=row.scan_code,
             job_id=row.job_id,
             job_code=codes.get(row.job_id) if row.job_id is not None else None,

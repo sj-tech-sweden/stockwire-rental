@@ -5,7 +5,7 @@
       <q-item v-for="item in items" :key="item.id">
         <q-item-section>
           <q-item-label>
-            {{ item.message }}
+            {{ translateScanMessage(t, item) }}
             <span v-if="item.job_code" class="text-caption text-grey-7"> · {{ item.job_code }}</span>
           </q-item-label>
           <q-item-label caption>
@@ -23,6 +23,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 
+import { translateScanMessage } from '../../utils/scan-messages'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
 
 defineProps({

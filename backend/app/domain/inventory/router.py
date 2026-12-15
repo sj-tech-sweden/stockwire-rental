@@ -75,6 +75,7 @@ from app.domain.history.service import (
     record_change,
     track_update,
 )
+from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
     DeviceCreate,
     DeviceMaintenanceComplete,
@@ -3062,13 +3063,20 @@ def process_scan(
         if action in rental_scan_actions:
             product = _find_rental_product_by_scan_code(db, scan_code)
             if product is None:
-                response = InventoryScanResponse(success=False, message="Rental product not found", action=action)
+                response = InventoryScanResponse(
+                    success=False,
+                    message="Rental product not found",
+                    message_code="rental_product_not_found",
+                    action=action,
+                )
                 _record_scan_audit(
                     db,
                     action=action,
                     scan_code=scan_code,
                     success=False,
                     message=response.message,
+                    message_code=response.message_code,
+                    message_params=response.message_params,
                     user_id=current_user.id,
                     details={"payload": payload.model_dump()},
                 )
@@ -3082,13 +3090,15 @@ def process_scan(
             job_started = None
             balance_before = _rental_scan_balance(db, product.id)
             if action in {"rental_job_out", "rental_return_supplier"} and balance_before["on_hand"] <= 0:
-                raise HTTPException(
-                    status_code=400,
-                    detail="No received rental units are available for this product",
+                raise ScanError(
+                    400,
+                    "No received rental units are available for this product",
+                    "rental_none_on_hand",
                 )
 
             if action == "rental_receive":
                 message = "Rental received from supplier"
+                message_code, message_params = "rental_received", {}
             elif action == "rental_job_out":
                 req = db.scalar(
                     select(JobRequirement)
@@ -3098,6 +3108,7 @@ def process_scan(
                 if req is not None:
                     req.quantity_picked = int(req.quantity_picked or 0) + 1
                 message = f"Rental scanned out to job {job.job_code}"
+                message_code, message_params = "rental_scanned_out", {"job": job.job_code}
                 job_started = _start_job_on_scan_out(job)
             elif action == "rental_job_in":
                 req = db.scalar(
@@ -3108,12 +3119,16 @@ def process_scan(
                 if req is not None and int(req.quantity_picked or 0) > 0:
                     req.quantity_picked = max(int(req.quantity_picked or 0) - 1, 0)
                 message = f"Rental scanned back from job {job.job_code}"
+                message_code, message_params = "rental_scanned_in", {"job": job.job_code}
             else:
                 message = "Rental returned to supplier"
+                message_code, message_params = "rental_returned", {}
 
             response = InventoryScanResponse(
                 success=True,
                 message=message,
+                message_code=message_code,
+                message_params=message_params,
                 action=action,
                 asset_tag=scan_code,
                 product_id=product.id,
@@ -3126,6 +3141,8 @@ def process_scan(
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 product_id=product.id,
                 job_id=job.id if job else None,
@@ -3149,13 +3166,21 @@ def process_scan(
         try:
             device = _find_device_by_scan_code(db, scan_code)
             not_found_message = "Device not found"
+            not_found_code, not_found_params = "device_not_found", {}
         except AmbiguousScanCodeError as exc:
             device = None
             not_found_message = str(exc)
+            not_found_code = "ambiguous_code"
+            not_found_params = {"code": scan_code, "tags": ", ".join(d.asset_tag for d in exc.devices)}
             candidates = _scan_candidates(db, exc.devices)
         if device is None:
             response = InventoryScanResponse(
-                success=False, message=not_found_message, action=action, candidates=candidates
+                success=False,
+                message=not_found_message,
+                message_code=not_found_code,
+                message_params=not_found_params,
+                action=action,
+                candidates=candidates,
             )
             _record_scan_audit(
                 db,
@@ -3163,6 +3188,8 @@ def process_scan(
                 scan_code=scan_code,
                 success=False,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 details={"payload": payload.model_dump()},
             )
@@ -3172,13 +3199,17 @@ def process_scan(
         product = db.get(Product, device.product_id)
 
         if action == "lookup":
-            response = _scan_response(action, device, product, "Device found", db=db, include_full_details=True)
+            response = _scan_response(
+                action, device, product, "Device found", db=db, include_full_details=True, message_code="device_found"
+            )
             _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3194,25 +3225,34 @@ def process_scan(
             if payload.case_device_id is not None:
                 case_device = db.get(Device, payload.case_device_id)
                 if case_device is None:
-                    raise HTTPException(status_code=404, detail="Case device not found")
+                    raise ScanError(404, "Case device not found", "case_not_found")
                 if case_device.id == device.id:
-                    raise HTTPException(status_code=400, detail="Device cannot be moved into itself")
+                    raise ScanError(400, "Device cannot be moved into itself", "move_into_itself")
 
                 case_product = db.get(Product, case_device.product_id)
                 if case_product is None or case_product.product_type != "case":
-                    raise HTTPException(status_code=400, detail="Target device is not a case")
+                    raise ScanError(400, "Target device is not a case", "target_not_a_case")
 
                 device.case_device_id = case_device.id
                 device.location_zone_id = case_device.location_zone_id
                 db.commit()
                 db.refresh(device)
-                response = _scan_response(action, device, product, f"Moved device into case {case_device.asset_tag}")
+                response = _scan_response(
+                    action,
+                    device,
+                    product,
+                    f"Moved device into case {case_device.asset_tag}",
+                    message_code="moved_into_case",
+                    message_params={"case": case_device.asset_tag},
+                )
                 _record_scan_audit(
                     db,
                     action=action,
                     scan_code=scan_code,
                     success=True,
                     message=response.message,
+                    message_code=response.message_code,
+                    message_params=response.message_params,
                     user_id=current_user.id,
                     device_id=device.id,
                     product_id=product.id if product else None,
@@ -3223,18 +3263,28 @@ def process_scan(
 
             zone = db.get(Zone, payload.zone_id)
             if zone is None:
-                raise HTTPException(status_code=404, detail="Location not found")
+                raise ScanError(404, "Location not found", "location_not_found")
             device.location_zone_id = zone.id
             device.case_device_id = None
             db.commit()
             db.refresh(device)
-            response = _scan_response(action, device, product, f"Moved device to {zone.name}", zone_id=zone.id)
+            response = _scan_response(
+                action,
+                device,
+                product,
+                f"Moved device to {zone.name}",
+                zone_id=zone.id,
+                message_code="moved_to_zone",
+                message_params={"zone": zone.name},
+            )
             _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3250,20 +3300,29 @@ def process_scan(
 
             parent_device = db.get(Device, payload.parent_component_device_id)
             if parent_device is None:
-                raise HTTPException(status_code=404, detail="Parent device not found")
+                raise ScanError(404, "Parent device not found", "parent_device_not_found")
             if parent_device.id == device.id:
-                raise HTTPException(status_code=400, detail="Device cannot be a component of itself")
+                raise ScanError(400, "Device cannot be a component of itself", "component_of_itself")
 
             device.parent_component_device_id = parent_device.id
             db.commit()
             db.refresh(device)
-            response = _scan_response(action, device, product, f"Assigned device as component of {parent_device.asset_tag}")
+            response = _scan_response(
+                action,
+                device,
+                product,
+                f"Assigned device as component of {parent_device.asset_tag}",
+                message_code="assigned_component",
+                message_params={"parent": parent_device.asset_tag},
+            )
             _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3295,13 +3354,15 @@ def process_scan(
 
             db.add(DeviceMaintenance(**record_data))
             db.commit()
-            response = _scan_response(action, device, product, "Maintenance scheduled")
+            response = _scan_response(action, device, product, "Maintenance scheduled", message_code="maintenance_scheduled")
             _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3329,13 +3390,15 @@ def process_scan(
             db.commit()
             db.refresh(report)
             emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
-            response = _scan_response(action, device, product, "Defect reported")
+            response = _scan_response(action, device, product, "Defect reported", message_code="defect_reported")
             _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3360,13 +3423,15 @@ def process_scan(
             if action == "job_out":
                 # The scanned device itself must be free to go out on this job.
                 if current_jobs.get(device.id) == job.id:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"{SCAN_ALREADY_OUT_DETAIL} {job.job_code}",
+                    raise ScanError(
+                        409,
+                        f"{SCAN_ALREADY_OUT_DETAIL} {job.job_code}",
+                        "already_scanned_out",
+                        {"job": job.job_code},
                     )
                 blocker = _job_out_blocker(db, device, current_jobs.get(device.id))
                 if blocker:
-                    raise HTTPException(status_code=409, detail=blocker)
+                    raise blocker
 
                 # Devices inside a case that are already out (on any job) or not
                 # usable are left behind instead of blocking the whole case.
@@ -3400,9 +3465,20 @@ def process_scan(
                 db.refresh(device)
                 affected_count = len(target_devices)
                 message = "Scanned case and contained devices out to job" if affected_count > 1 else "Scanned out to job"
+                message_code = "case_scanned_out" if affected_count > 1 else "scanned_out"
+                message_params = {"job": job.job_code}
                 if skipped_devices:
                     message += f" ({len(skipped_devices)} inside skipped: already out or in maintenance)"
-                response = _scan_response(action, device, product, message, job_id=job.id)
+                    message_params["skipped"] = len(skipped_devices)
+                response = _scan_response(
+                    action,
+                    device,
+                    product,
+                    message,
+                    job_id=job.id,
+                    message_code=message_code,
+                    message_params=message_params,
+                )
                 response.affected_device_ids = [target.id for target in target_devices]
                 response.affected_job_ids = [job.id]
                 _record_scan_audit(
@@ -3411,6 +3487,8 @@ def process_scan(
                     scan_code=scan_code,
                     success=True,
                     message=response.message,
+                    message_code=response.message_code,
+                    message_params=response.message_params,
                     user_id=current_user.id,
                     device_id=device.id,
                     product_id=product.id if product else None,
@@ -3426,6 +3504,8 @@ def process_scan(
                         scan_code=scan_code,
                         success=True,
                         message=response.message,
+                        message_code=response.message_code,
+                        message_params=response.message_params,
                         user_id=current_user.id,
                         device_id=target.id,
                         product_id=target.product_id,
@@ -3448,13 +3528,18 @@ def process_scan(
             if payload.zone_id is not None:
                 return_zone = db.get(Zone, payload.zone_id)
                 if return_zone is None:
-                    raise HTTPException(status_code=404, detail="Location not found")
+                    raise ScanError(404, "Location not found", "location_not_found")
 
             # Only devices that are actually out come back in. A second scan-in of
             # the same device must not lower the picked count again, and a device
             # in maintenance must not be marked available by a return scan.
             if current_jobs.get(device.id) is None and device.status != "in_use":
-                raise HTTPException(status_code=409, detail=f"{_device_label(device)} is not scanned out")
+                raise ScanError(
+                    409,
+                    f"{_device_label(device)} is not scanned out",
+                    "device_not_scanned_out",
+                    {"device": _device_label(device)},
+                )
             target_devices = [
                 target
                 for target in target_devices
@@ -3501,6 +3586,14 @@ def process_scan(
                     else "Scanned in (global check-in)"
                 ),
                 job_id=job.id if job is not None else None,
+                message_code=(
+                    "case_scanned_in"
+                    if affected_count > 1 and job is not None
+                    else "scanned_in"
+                    if job is not None
+                    else "scanned_in_global"
+                ),
+                message_params={"job": job.job_code} if job is not None else {},
             )
             response.affected_device_ids = [target.id for target in target_devices]
             response.affected_job_ids = sorted(
@@ -3513,6 +3606,8 @@ def process_scan(
                 scan_code=scan_code,
                 success=True,
                 message=response.message,
+                message_code=response.message_code,
+                message_params=response.message_params,
                 user_id=current_user.id,
                 device_id=device.id,
                 product_id=product.id if product else None,
@@ -3528,6 +3623,8 @@ def process_scan(
                     scan_code=scan_code,
                     success=True,
                     message=response.message,
+                    message_code=response.message_code,
+                    message_params=response.message_params,
                     user_id=current_user.id,
                     device_id=target.id,
                     product_id=target.product_id,
@@ -3553,6 +3650,8 @@ def process_scan(
             scan_code=scan_code,
             success=False,
             message=str(exc.detail),
+            message_code=scan_error_code(exc)[0],
+            message_params=scan_error_code(exc)[1],
             user_id=current_user.id,
             device_id=device.id if device else None,
             product_id=product.id if product else None,
@@ -4681,14 +4780,19 @@ CLOSED_JOB_STATUSES = {"cancelled", "completed"}
 def _resolve_job_for_scan(db: Session, job_code: str | None, *, going_out: bool = False) -> Job:
     candidate = (job_code or "").strip()
     if not candidate:
-        raise HTTPException(status_code=400, detail="job_code is required for job scan actions")
+        raise ScanError(400, "job_code is required for job scan actions", "job_code_required")
 
     job = db.scalar(select(Job).where(Job.job_code == candidate))
     if job is None:
-        raise HTTPException(status_code=404, detail="Job not found")
+        raise ScanError(404, "Job not found", "job_not_found")
     # Gear can still come back from a closed job, but nothing new goes out on it.
     if going_out and job.status in CLOSED_JOB_STATUSES:
-        raise HTTPException(status_code=409, detail=f"Job {job.job_code} is {job.status}; nothing can be scanned out to it")
+        raise ScanError(
+            409,
+            f"Job {job.job_code} is {job.status}; nothing can be scanned out to it",
+            "job_cancelled" if job.status == "cancelled" else "job_completed",
+            {"job": job.job_code},
+        )
     return job
 
 
@@ -4762,16 +4866,17 @@ def _device_label(device: Device) -> str:
     return device.asset_tag or device.serial_number or f"Device #{device.id}"
 
 
-def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) -> str | None:
-    """Why a device cannot be scanned out right now, or None when it can."""
+def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) -> ScanError | None:
+    """Why a device cannot be scanned out right now (a 409 to raise), or None when it can."""
     label = _device_label(device)
     if current_job_id is not None:
         other = db.get(Job, current_job_id)
-        return f"{label} is out on job {other.job_code if other else current_job_id}"
+        job_code = other.job_code if other else str(current_job_id)
+        return ScanError(409, f"{label} is out on job {job_code}", "device_out_on_job", {"device": label, "job": job_code})
     if device.status == "maintenance":
-        return f"{label} is in maintenance"
+        return ScanError(409, f"{label} is in maintenance", "device_in_maintenance", {"device": label})
     if device.status not in SCAN_OUT_STATUSES:
-        return f"{label} is already in use"
+        return ScanError(409, f"{label} is already in use", "device_in_use", {"device": label})
     return None
 
 
@@ -4818,7 +4923,7 @@ def _lock_devices_for_update(db: Session, devices: list[Device]) -> list[Device]
     )
     locked_by_id = {row.id: row for row in locked_devices_result}
     if len(locked_by_id) != len(sorted_device_ids):
-        raise HTTPException(status_code=404, detail="One or more target devices were not found for scan")
+        raise ScanError(404, "One or more target devices were not found for scan", "scan_targets_missing")
     return [locked_by_id[row.id] for row in devices]
 
 
@@ -4842,6 +4947,8 @@ def _scan_response(
     zone_id: int | None = None,
     db: Session | None = None,
     include_full_details: bool = False,
+    message_code: str | None = None,
+    message_params: dict | None = None,
 ) -> InventoryScanResponse:
     device_details = None
     product_details = None
@@ -4858,6 +4965,8 @@ def _scan_response(
     return InventoryScanResponse(
         success=True,
         message=message,
+        message_code=message_code,
+        message_params=message_params or {},
         action=action,
         device_id=device.id,
         asset_tag=device.asset_tag,
@@ -5152,7 +5261,13 @@ def _record_scan_audit(
     job_id: int | None = None,
     details: dict[str, Any] | None = None,
     suppress_event: bool = False,
+    message_code: str | None = None,
+    message_params: dict[str, Any] | None = None,
 ) -> None:
+    if message_code:
+        # Kept with the row so history views can show the message in the
+        # reader's language (see InventoryAuditRead.message_code).
+        details = {**(details or {}), "message_code": message_code, "message_params": message_params or {}}
     db.add(
         InventoryAuditLog(
             source="scan",
@@ -5229,6 +5344,8 @@ def _to_inventory_audit_read(db: Session, row: InventoryAuditLog) -> InventoryAu
         job_id=row.job_id,
         job_code=job.job_code if job else None,
         details=details,
+        message_code=(details or {}).get("message_code"),
+        message_params=(details or {}).get("message_params") or {},
     )
 
 
