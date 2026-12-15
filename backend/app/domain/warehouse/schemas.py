@@ -137,6 +137,10 @@ class ActivityItem(BaseModel):
     action: str
     success: bool
     message: str
+    # Stable id and values for `message`, so the widget shows it in the
+    # reader's language (see InventoryScanResponse).
+    message_code: str | None = None
+    message_params: dict = Field(default_factory=dict)
     scan_code: str | None = None
     job_id: int | None = None
     job_code: str | None = None
@@ -221,6 +225,10 @@ class PackingScanResult(BaseModel):
     result: str
     duplicate: bool = False
     message: str
+    # Stable id and values for `message` (see InventoryScanResponse), so clients
+    # can show it in the user's language.
+    message_code: str | None = None
+    message_params: dict = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     # Devices the scan changed, so clients refresh just those.
     device_ids: list[int] = Field(default_factory=list)

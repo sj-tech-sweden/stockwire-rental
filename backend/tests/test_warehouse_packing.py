@@ -159,6 +159,7 @@ def test_unknown_code_is_rejected_without_breaking_the_queue(client, db_session,
     response = _scan(client, session_id, "scan-unknown-1", "NOPE-999")
     assert response.status_code == 200
     assert response.json()["result"] == "rejected"
+    assert response.json()["message_code"] == "device_not_found"
 
 
 def test_closed_session_refuses_new_scans(client, db_session, valkey):
@@ -170,6 +171,8 @@ def test_closed_session_refuses_new_scans(client, db_session, valkey):
 
     response = _scan(client, session_id, "scan-closed-01", "PK-0")
     assert response.status_code == 409
+    assert response.json()["detail"] == "Packing session is closed"
+    assert response.json()["message_code"] == "packing_session_closed"
 
 
 def test_presence_lists_clients_that_recently_checked_in(client, db_session, valkey):

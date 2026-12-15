@@ -66,6 +66,7 @@ import FieldScanDialog from '../components/FieldScanDialog.vue'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
+import { translateScanError, translateScanMessage } from '../utils/scan-messages'
 import { usePackingStore } from '../stores/packing'
 
 const PRESENCE_INTERVAL_MS = 20000
@@ -101,7 +102,7 @@ async function start() {
       await packing.loadSnapshot(Number(cached)).catch(() => {})
     }
     if (!packing.snapshot) {
-      loadError.value = error?.response?.data?.detail || t('warehouse.packing.loadFailed')
+      loadError.value = translateScanError(t, error, t('warehouse.packing.loadFailed'))
       return
     }
   }
@@ -154,7 +155,7 @@ function notifyForResult(result) {
     return
   }
   if (result.result === 'rejected') {
-    $q.notify({ type: 'negative', message: result.message, position: 'top' })
+    $q.notify({ type: 'negative', message: translateScanMessage(t, result), position: 'top' })
     return
   }
   if (result.warnings?.includes('over_pack')) {
@@ -177,7 +178,7 @@ async function submitCode(code) {
     if (record?.product_id) lastProductId.value = record.product_id
     notifyForResult(result)
   } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message, position: 'top' })
+    $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
   }
 }
 
@@ -202,7 +203,7 @@ function confirmClose() {
       $q.notify({ type: 'positive', message: t('warehouse.packing.closed'), position: 'top' })
       await router.push({ path: '/' })
     } catch (error) {
-      $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message, position: 'top' })
+      $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
     } finally {
       closing.value = false
     }

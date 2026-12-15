@@ -53,6 +53,9 @@ def test_device_out_on_another_job_cannot_be_scanned_out(client, db_session):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "SR-1 is out on job SR-A"
+    # Clients translate the error from its code and params; detail stays English.
+    assert response.json()["message_code"] == "device_out_on_job"
+    assert response.json()["message_params"] == {"device": "SR-1", "job": "SR-A"}
     assert _picked(db_session, job_a, product) == 1
     assert _picked(db_session, job_b, product) == 0
 
@@ -65,6 +68,23 @@ def test_device_in_maintenance_cannot_be_scanned_out(client, db_session):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "SR-M is in maintenance"
+    assert response.json()["message_code"] == "device_in_maintenance"
+    assert response.json()["message_params"] == {"device": "SR-M"}
+
+
+def test_scan_history_keeps_the_message_code(client, db_session):
+    product, _case, _jobs = _seed(db_session)
+    _device(db_session, product, "SR-H")
+    assert _scan(client, "SR-H", "job_out", "SR-A").json()["success"]
+    assert _scan(client, "SR-H", "job_out", "SR-B").status_code == 409
+
+    rows = client.get("/api/v1/inventory/audit").json()
+
+    by_success = {row["success"]: row for row in rows if row["scan_code"] == "SR-H"}
+    assert by_success[True]["message_code"] == "scanned_out"
+    assert by_success[True]["message_params"] == {"job": "SR-A"}
+    assert by_success[False]["message_code"] == "device_out_on_job"
+    assert by_success[False]["message_params"] == {"device": "SR-H", "job": "SR-A"}
 
 
 def test_reserved_device_can_be_scanned_out(client, db_session):
@@ -127,6 +147,9 @@ def test_case_scan_out_skips_contents_that_are_already_out(client, db_session):
 
     assert response.status_code == 200 and response.json()["success"], response.text
     assert "2 inside skipped" in response.json()["message"]
+    # Clients translate the message from its code and params.
+    assert response.json()["message_code"] == "case_scanned_out"
+    assert response.json()["message_params"] == {"job": "SR-A", "skipped": 2}
     assert _picked(db_session, job_a, product) == 2
     db_session.expire_all()
     assert db_session.query(Device).filter_by(asset_tag="SR-IN-3").one().status == "maintenance"

@@ -214,3 +214,18 @@ def test_preferences_clear_unknown_active_filter(client):
     )
     assert response.status_code == 200
     assert response.json()["active_filter_id"] is None
+
+
+def test_live_activity_carries_scan_message_codes(client, db_session):
+    product = _product(db_session, "WH-LIVE", "Live cable")
+    _job(db_session, "WH-LIVE-1", TODAY, TODAY)
+    db_session.add(Device(product_id=product.id, asset_tag="WH-LIVE-D1", status="available"))
+    db_session.commit()
+    scan = {"scan_code": "WH-LIVE-D1", "action": "job_out", "job_code": "WH-LIVE-1"}
+    assert client.post("/api/v1/inventory/scan/process", json=scan).json()["success"]
+
+    response = client.get("/api/v1/warehouse/dashboard", params={"today": TODAY.isoformat()})
+
+    item = next(row for row in response.json()["live_activity"] if row["scan_code"] == "WH-LIVE-D1")
+    assert item["message_code"] == "scanned_out"
+    assert item["message_params"] == {"job": "WH-LIVE-1"}

@@ -410,7 +410,7 @@
         <q-list bordered separator class="rounded-borders">
           <q-item v-for="row in deviceInfoAudits" :key="row.id">
             <q-item-section>
-              <q-item-label>{{ row.action }} · {{ row.message }}</q-item-label>
+              <q-item-label>{{ row.action }} · {{ translateScanMessage(t, row) }}</q-item-label>
               <q-item-label caption>
                 {{ formatDateTime(row.created_at) || '-' }}
                 <span v-if="row.job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.job_code }}</span>
@@ -556,6 +556,7 @@
 import { computed, ref, watch } from 'vue'
 import { confirmDeviceDelete } from '../utils/device-delete'
 import { buildScanJobLink } from '../utils/scan-workflow'
+import { translateScanMessage } from '../utils/scan-messages'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'

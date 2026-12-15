@@ -1,0 +1,64 @@
+// Scan responses (POST /inventory/scan/process and packing scans) carry a
+// stable `message_code` + `message_params` next to the English `message`.
+// Map each code to an i18n key so the result shows in the user's language.
+export const SCAN_MESSAGE_KEYS = {
+  rental_product_not_found: 'scan.rentalProductNotFound',
+  rental_received: 'scan.rentalReceived',
+  rental_scanned_out: 'scan.rentalScannedOut',
+  rental_scanned_in: 'scan.rentalScannedIn',
+  rental_returned: 'scan.rentalReturned',
+  device_not_found: 'scan.deviceNotFound',
+  ambiguous_code: 'scan.ambiguousCodeMessage',
+  device_found: 'scan.deviceFound',
+  moved_into_case: 'scan.movedIntoCase',
+  moved_to_zone: 'scan.deviceMovedToZone',
+  assigned_component: 'scan.assignedAsComponent',
+  maintenance_scheduled: 'scan.maintenanceScheduled',
+  defect_reported: 'settings.notifications.eventDefectReported',
+  scanned_out: 'scan.scannedOutToJob',
+  case_scanned_out: 'scan.caseScannedOutToJob',
+  scanned_in: 'scan.scannedInFromJob',
+  case_scanned_in: 'scan.caseScannedInFromJob',
+  scanned_in_global: 'scan.scannedInGlobal',
+  scan_failed: 'scan.scanFailed',
+  // Errors (409/404/400 bodies carry the same message_code/message_params)
+  rental_none_on_hand: 'scan.rentalNoneOnHand',
+  case_not_found: 'scan.caseNotFound',
+  move_into_itself: 'scan.moveIntoItself',
+  target_not_a_case: 'scan.targetNotACase',
+  location_not_found: 'scan.locationNotFound',
+  parent_device_not_found: 'scan.parentDeviceNotFound',
+  component_of_itself: 'scan.componentOfItself',
+  already_scanned_out: 'scan.alreadyScannedOutToJob',
+  device_out_on_job: 'scan.deviceOutOnOtherJob',
+  device_in_maintenance: 'scan.deviceInMaintenance',
+  device_in_use: 'scan.deviceAlreadyInUse',
+  device_not_scanned_out: 'scan.deviceNotScannedOut',
+  job_code_required: 'scan.jobCodeRequired',
+  job_not_found: 'jobs.jobNotFound',
+  job_completed: 'scan.jobCompletedNoScanOut',
+  job_cancelled: 'scan.jobCancelledNoScanOut',
+  scan_targets_missing: 'scan.scanTargetsMissing',
+  packing_session_not_found: 'scan.packingSessionNotFound',
+  packing_session_closed: 'scan.packingSessionClosed',
+  scan_in_progress: 'scan.scanInProgress',
+}
+
+// Unknown codes, or a response without one (older backend, queued replay),
+// fall back to the backend's text.
+export function translateScanMessage(t, response) {
+  const key = SCAN_MESSAGE_KEYS[response?.message_code]
+  if (!key) return response?.message || ''
+  const params = response.message_params || {}
+  let text = t(key, params)
+  if (params.skipped) text += ` (${t('scan.caseContentsSkipped', { count: params.skipped })})`
+  return text
+}
+
+// The text for a failed scan request: the translated message when the error
+// body has a message_code, else its `detail` string, else `fallback`.
+export function translateScanError(t, error, fallback = '') {
+  const data = error?.response?.data
+  const detail = typeof data?.detail === 'string' ? data.detail : ''
+  return translateScanMessage(t, { message: detail, message_code: data?.message_code, message_params: data?.message_params }) || fallback
+}

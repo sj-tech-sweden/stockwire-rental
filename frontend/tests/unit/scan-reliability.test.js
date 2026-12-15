@@ -131,7 +131,7 @@ describe('choosing between devices that share a scanned code', () => {
 
   it('offers the matching devices on a failed scan, both direct and while packing', () => {
     expect(page).toContain('if (!response.success) offerScanCandidates(code, response.candidates)')
-    expect(page).toMatch(/result\.result === 'rejected'\) \{\s+scanResultMessage\.value = result\.message\s+offerScanCandidates\(code, result\.candidates\)/)
+    expect(page).toMatch(/result\.result === 'rejected'\) \{\s+scanResultMessage\.value = translateScanMessage\(result\)\s+offerScanCandidates\(code, result\.candidates\)/)
   })
 
   it('redoes the scan with the chosen device\'s asset tag', () => {
