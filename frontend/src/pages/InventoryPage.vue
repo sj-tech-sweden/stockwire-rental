@@ -1238,8 +1238,7 @@ const productTypeOptions = [
   { label: t('inventory.productTypeCase'), value: 'case' },
 ]
 
-const DEVICE_STATUS_KEY_MAP = { available: 'Available', reserved: 'Reserved', in_use: 'InUse', maintenance: 'Maintenance' }
-const statusOptions = DEVICE_STATUSES.map(item => ({ label: t('inventory.deviceStatus' + DEVICE_STATUS_KEY_MAP[item.value]), value: item.value }))
+const statusOptions = DEVICE_STATUSES.map(item => ({ label: t(item.labelKey), value: item.value }))
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },
   { label: t('inventory.conditionGood'), value: 'good' },
@@ -1858,7 +1857,7 @@ async function applyFocusFromQuery() {
   const focusDeviceId = Number(route.query.focusDeviceId || 0)
   const focusLocationId = Number(route.query.focusLocationId || 0)
   const deviceStatus = String(route.query.deviceStatus || '').trim().toLowerCase()
-  const hasDeviceStatusFilter = ['available', 'reserved', 'in_use', 'maintenance'].includes(deviceStatus)
+  const hasDeviceStatusFilter = DEVICE_STATUSES.some(item => item.value === deviceStatus)
 
   if (hasDeviceStatusFilter) {
     tab.value = 'devices'

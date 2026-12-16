@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, model_validator
 
 from app.domain.crew.schemas import CrewSummary
+from app.domain.inventory.device_status import DeviceStatus
 
 
 class InventoryCategoryBase(BaseModel):
@@ -284,7 +285,7 @@ class DeviceBase(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
-    status: str = "available"
+    status: DeviceStatus = DeviceStatus.AVAILABLE
     condition: str = "good"
     purchase_date: date | None = None
     purchase_price: Decimal | None = None
@@ -312,7 +313,7 @@ class ProductDevicesBulkCreate(BaseModel):
     asset_tag: str | None = None
     asset_tag_prefix: str | None = None
     location_zone_id: int | None = None
-    status: str = "available"
+    status: DeviceStatus = DeviceStatus.AVAILABLE
     condition: str = "good"
     notes: str | None = None
 
@@ -327,7 +328,7 @@ class DeviceUpdate(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
-    status: str | None = None
+    status: DeviceStatus | None = None
     condition: str | None = None
     purchase_date: date | None = None
     purchase_price: Decimal | None = None
@@ -357,6 +358,8 @@ class DeviceBulkUpdateRequest(BaseModel):
 
 
 class DeviceRead(DeviceBase):
+    # Read back as stored, so a row from before the fixed status list still loads.
+    status: str = DeviceStatus.AVAILABLE.value
     id: int
     created_at: datetime
     case_asset_tag: str | None = None

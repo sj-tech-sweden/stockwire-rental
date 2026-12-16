@@ -2790,6 +2790,10 @@ export default {
     deviceStatusReserved: 'Reserverad',
     deviceStatusInUse: 'I användning',
     deviceStatusMaintenance: 'Underhåll',
+    deviceStatusQuarantine: 'Karantän',
+    deviceStatusMissing: 'Saknas',
+    deviceStatusRetired: 'Avvecklad',
+    deviceStatusSold: 'Såld',
     deviceDialog: {
       edit: 'Redigera enhet',
       new: 'Ny enhet',
@@ -4140,7 +4144,7 @@ export default {
           {
             heading: 'Ta till dig de dagliga vanorna',
             body: [
-              'Skanna i stället för att skriva: det går snabbare och förhindrar fel. Håll en enhet i rörelse genom sina statusar (Tillgänglig, Reserverad, I bruk, Underhåll) så att siffrorna är ärliga.',
+              'Skanna i stället för att skriva: det går snabbare och förhindrar fel. Håll en enhet i rörelse genom sina statusar (Tillgänglig, Reserverad, I användning, Underhåll, Karantän, Saknas, Avvecklad, Såld) så att siffrorna är ärliga.',
               'Arbeta offline utan oro — ändringar sparas på din enhet och synkroniseras när du återansluter. Aktivitetsloggen registrerar vem som ändrade vad, vilket är din säkerhetsvara.',
             ],
           },
@@ -4164,7 +4168,7 @@ export default {
             heading: 'Enhetsfält (lager)',
             body: [
               'En Enhet är ett fysiskt exemplar av en Produkt. Produkt kopplar den till det du hyr ut, och Tillgångsetikett är dess unika fysiska märkning.',
-              'Serienummer, Streckkod, QR-kod och RFID är skanningsbara identifierare som används för att slå upp enheten. Status (Tillgänglig, Reserverad, I bruk, Underhåll) och Skick visar dess tillstånd.',
+              'Serienummer, Streckkod, QR-kod och RFID är skanningsbara identifierare som används för att slå upp enheten. Status (Tillgänglig, Reserverad, I användning, Underhåll, Karantän, Saknas, Avvecklad, Såld) och Skick visar dess tillstånd.',
               'Plats anger var enheten förvaras, och Inköpsdatum, Inköpspris, Garantislut och Utfasningsdatum täcker dess ägardeliv.',
             ],
           },
@@ -4227,8 +4231,8 @@ export default {
           {
             heading: 'Lagerstatus',
             body: [
-              'Enheter går genom statusar som tillgänglig, uthyrd, i underhåll och avskriven. Lagerlistan visar aktuell status och låter dig filtrera.',
-              'En enhet som är ute på ett jobb visar vilket jobb. Skanningen styr dess status, så skanna in den i stället för att ändra status för hand; den kan inte raderas förrän den är tillbaka. Att radera ett case packar upp enheterna som ligger i det. Enhet in i enhetsdialogerna öppnar Skanna redo att skanna in den. En produkt kan inte raderas tillsammans med sina enheter medan någon av dem är ute på ett jobb.',
+              'Varje enhet har en av ett fast antal statusar: Tillgänglig, Reserverad, I användning (ute på ett jobb), Underhåll, Karantän (hålls kvar för kontroll innan den går ut igen), Saknas, Avvecklad och Såld. Bara vissa ändringar är tillåtna: en såld enhet behåller sin status, en avvecklad enhet kan bara gå tillbaka till Tillgänglig eller Karantän eller säljas, och bara tillgängliga eller reserverade enheter kan gå ut på ett jobb. Lagerlistan visar aktuell status och låter dig filtrera.',
+              'En enhet som är ute på ett jobb visar vilket jobb. Bara skanning sätter en enhet till I användning eller tar den från ett jobb, så skanna in den i stället för att ändra status för hand (det gäller även assistenten); den kan inte raderas förrän den är tillbaka. Att radera ett case packar upp enheterna som ligger i det. Enhet in i enhetsdialogerna öppnar Skanna redo att skanna in den. En produkt kan inte raderas tillsammans med sina enheter medan någon av dem är ute på ett jobb.',
             ],
           },
           {

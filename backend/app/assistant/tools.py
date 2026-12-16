@@ -14,6 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company
 from app.domain.inventory.availability import calculate_product_availability
+from app.domain.inventory.device_status import (
+    SCAN_ONLY_STATUSES,
+    DeviceStatus,
+    DeviceStatusError,
+    check_transition,
+    transition_device,
+)
 from app.domain.inventory.models import (
     DefectReport,
     Device,
@@ -23,10 +30,18 @@ from app.domain.inventory.models import (
     VendorProduct,
 )
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.realtime.events import emit_realtime_event
 
 PRODUCT_TYPES = ["equipment", "accessory", "consumable", "case", "bundle", "rental"]
 JOB_STATUSES = ["draft", "confirmed", "in_progress", "completed", "cancelled"]
-DEVICE_STATUSES = ["in_store", "on_site", "maintenance", "damaged"]
+# Statuses the assistant may set: every device status except in_use (only scanning
+# puts a device out on a job), plus "damaged", which files a defect report, and
+# "in_store", the older word for available.
+DEVICE_STATUSES = [
+    *(status.value for status in DeviceStatus if status not in SCAN_ONLY_STATUSES),
+    "damaged",
+    "in_store",
+]
 DEFECT_SEVERITIES = ["low", "medium", "high", "critical"]
 
 WRITE_TOOLS = {
@@ -300,7 +315,10 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "update_device_status",
-            "description": "Change a device's operational state by serial number or asset tag.",
+            "description": (
+                "Change a device's status by serial number or asset tag. "
+                "A device cannot be set out on a job (in_use) this way; only scanning does that."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -913,10 +931,13 @@ def _flag_damaged_device(args: dict, db: Session) -> dict:
         severity=severity,
     )
     device.condition = "damaged"
-    device.status = "maintenance"
+    # A device out on a job stays out until it is scanned in.
+    if device.status in (DeviceStatus.AVAILABLE, DeviceStatus.RESERVED, DeviceStatus.QUARANTINE):
+        transition_device(device, DeviceStatus.MAINTENANCE)
     db.add(defect)
     db.commit()
     db.refresh(defect)
+    emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
     return {
         "success": True,
         "defect_report_id": defect.id,
@@ -932,6 +953,10 @@ def _flag_damaged_device(args: dict, db: Session) -> dict:
 def _update_device_status(args: dict, db: Session) -> dict:
     identifier = str(args.get("identifier") or "").strip()
     state = str(args.get("status") or "").strip().lower()
+    if state in ("in_use", "on_site"):
+        return {
+            "error": "Only scanning can set a device out on a job. Scan the device out to the job instead."
+        }
     if not identifier or state not in DEVICE_STATUSES:
         return {"error": f"identifier and status ({', '.join(DEVICE_STATUSES)}) are required"}
     if state == "damaged":
@@ -948,12 +973,19 @@ def _update_device_status(args: dict, db: Session) -> dict:
     device = _find_device(identifier, db)
     if device is None:
         return {"error": f"Device not found: {identifier}"}
-    device.status = {
-        "in_store": "available",
-        "on_site": "in_use",
-        "maintenance": "maintenance",
-    }[state]
+    target = DeviceStatus.AVAILABLE if state == "in_store" else DeviceStatus(state)
+    # Same guard as the inventory API: scanning owns a device that is out on a job.
+    from app.domain.inventory.router import _current_job_by_device
+
+    if target != device.status and _current_job_by_device(db, [device.id]):
+        return {"error": f"{device.asset_tag or device.serial_number} is out on a job; scan it in first"}
+    try:
+        check_transition(device.status, target)
+    except DeviceStatusError as exc:
+        return {"error": exc.detail}
+    transition_device(device, target)
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
     return {
         "success": True,
         "device_id": device.id,

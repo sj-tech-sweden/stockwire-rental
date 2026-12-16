@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.domain.inventory.device_status import DeviceStatus
+
 
 class PurchaseDraftLineRead(BaseModel):
     id: int
@@ -159,7 +161,7 @@ class ReceiveDeviceFields(BaseModel):
     asset_tag: str | None = None
     barcode: str | None = None
     condition: str = "new"
-    status: str = "available"
+    status: DeviceStatus = DeviceStatus.AVAILABLE
     location_zone_id: int | None = None
     purchase_price: Decimal | None = None
     notes: str | None = None
@@ -170,7 +172,7 @@ class ReceivePOLineItem(BaseModel):
     received_qty: int
     devices: list[ReceiveDeviceFields] | None = None
     default_condition: str = "new"
-    default_status: str = "available"
+    default_status: DeviceStatus = DeviceStatus.AVAILABLE
     default_location_zone_id: int | None = None
     purchase_date: date | None = None
     notes: str | None = None

@@ -2790,6 +2790,10 @@ export default {
     deviceStatusReserved: 'Reserved',
     deviceStatusInUse: 'In Use',
     deviceStatusMaintenance: 'Maintenance',
+    deviceStatusQuarantine: 'Quarantine',
+    deviceStatusMissing: 'Missing',
+    deviceStatusRetired: 'Retired',
+    deviceStatusSold: 'Sold',
     deviceDialog: {
       edit: 'Edit device',
       new: 'New device',
@@ -4140,7 +4144,7 @@ export default {
           {
             heading: 'Adopt the daily habits',
             body: [
-              'Scan rather than type: it is faster and prevents mistakes. Keep a unit moving through its statuses (Available, Reserved, In use, Maintenance) so the counts stay honest.',
+              'Scan rather than type: it is faster and prevents mistakes. Keep a unit moving through its statuses (Available, Reserved, In use, Maintenance, Quarantine, Missing, Retired, Sold) so the counts stay honest.',
               'Work offline without worry — changes save on your device and sync when you reconnect. The Activity log records who changed what, which is your safety net.',
             ],
           },
@@ -4164,7 +4168,7 @@ export default {
             heading: 'Device (inventory unit) fields',
             body: [
               'A Device is one physical unit of a Product. Product links it to the item you rent out, and Asset tag is its unique physical label.',
-              'Serial number, Barcode, QR code, and RFID are scannable identifiers used to look the unit up. Status (Available, Reserved, In use, Maintenance) and Condition track its state.',
+              'Serial number, Barcode, QR code, and RFID are scannable identifiers used to look the unit up. Status (Available, Reserved, In use, Maintenance, Quarantine, Missing, Retired, Sold) and Condition track its state.',
               'Location says where the unit is stored, and Purchase date, Purchase price, Warranty end, and Retire date cover its ownership life.',
             ],
           },
@@ -4227,8 +4231,8 @@ export default {
           {
             heading: 'Stock status',
             body: [
-              'Units move through statuses like available, rented, in maintenance, and written off. The Inventory list shows the current status and lets you filter.',
-              'A device that is out on a job shows which job. Scanning decides its status, so scan it in instead of changing the status by hand; it cannot be deleted until it is back. Deleting a case unpacks the devices packed in it. Device In in the device dialogs opens Scan ready to scan it back in. A product cannot be deleted together with its devices while any of them is out on a job.',
+              'Every unit has one of a fixed set of statuses: Available, Reserved, In use (out on a job), Maintenance, Quarantine (held for a check before it goes out again), Missing, Retired and Sold. Only some changes are allowed: a sold unit keeps its status, a retired unit can only return to Available or Quarantine or be sold, and only Available or Reserved units can go out on a job. The Inventory list shows the current status and lets you filter.',
+              'A device that is out on a job shows which job. Only scanning sets a unit to In use or takes it off a job, so scan it in instead of changing the status by hand (this also applies to the assistant); it cannot be deleted until it is back. Deleting a case unpacks the devices packed in it. Device In in the device dialogs opens Scan ready to scan it back in. A product cannot be deleted together with its devices while any of them is out on a job.',
             ],
           },
           {

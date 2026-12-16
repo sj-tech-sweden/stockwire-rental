@@ -43,7 +43,7 @@
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
+import { MANUAL_DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -67,8 +67,7 @@ const form = ref({
   location_zone_id: null,
 })
 
-const DEVICE_STATUS_KEY_MAP = { available: 'Available', reserved: 'Reserved', in_use: 'InUse', maintenance: 'Maintenance' }
-const statusOptions = DEVICE_STATUSES.map(item => ({ label: t('inventory.deviceStatus' + DEVICE_STATUS_KEY_MAP[item.value]), value: item.value }))
+const statusOptions = MANUAL_DEVICE_STATUSES.map(item => ({ label: t(item.labelKey), value: item.value }))
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },
   { label: t('inventory.conditionGood'), value: 'good' },

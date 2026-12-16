@@ -335,8 +335,9 @@ async function confirmRedo() {
   if (!result.ok) $q.notify({ type: 'negative', message: result.error })
 }
 
-const statusKeyMap = { available: 'Available', reserved: 'Reserved', in_use: 'InUse', maintenance: 'Maintenance' }
-const statusOptions = DEVICE_STATUSES.map(item => ({ label: t('inventory.deviceStatus' + (statusKeyMap[item.value] || item.value)), value: item.value }))
+// In use is shown (a device out on a job has it) but cannot be picked: only
+// scanning sets it.
+const statusOptions = DEVICE_STATUSES.map(item => ({ label: t(item.labelKey), value: item.value, disable: Boolean(item.scanOnly) }))
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },
   { label: t('inventory.conditionGood'), value: 'good' },

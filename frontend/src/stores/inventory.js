@@ -12,12 +12,23 @@ import {
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { mergeById } from '../utils/merge-by-id'
 
+// The fixed list of device statuses. Keep it in step with DeviceStatus in
+// backend/app/domain/inventory/device_status.py, which also holds the changes
+// allowed between them.
 export const DEVICE_STATUSES = [
-  { label: 'Available', value: 'available', color: 'positive' },
-  { label: 'Reserved', value: 'reserved', color: 'warning' },
-  { label: 'In Use', value: 'in_use', color: 'info' },
-  { label: 'Maintenance', value: 'maintenance', color: 'negative' },
+  { label: 'Available', value: 'available', color: 'positive', labelKey: 'inventory.deviceStatusAvailable' },
+  { label: 'Reserved', value: 'reserved', color: 'warning', labelKey: 'inventory.deviceStatusReserved' },
+  { label: 'In Use', value: 'in_use', color: 'info', labelKey: 'inventory.deviceStatusInUse', scanOnly: true },
+  { label: 'Maintenance', value: 'maintenance', color: 'negative', labelKey: 'inventory.deviceStatusMaintenance' },
+  { label: 'Quarantine', value: 'quarantine', color: 'orange', labelKey: 'inventory.deviceStatusQuarantine' },
+  { label: 'Missing', value: 'missing', color: 'deep-orange', labelKey: 'inventory.deviceStatusMissing' },
+  { label: 'Retired', value: 'retired', color: 'grey', labelKey: 'inventory.deviceStatusRetired' },
+  { label: 'Sold', value: 'sold', color: 'blue-grey', labelKey: 'inventory.deviceStatusSold' },
 ]
+
+// Statuses a person can pick by hand. In use is set only by scanning a device
+// out to a job, so the server refuses it from a form.
+export const MANUAL_DEVICE_STATUSES = DEVICE_STATUSES.filter(item => !item.scanOnly)
 
 export const useInventoryStore = defineStore('inventory', () => {
   const products = ref([])
