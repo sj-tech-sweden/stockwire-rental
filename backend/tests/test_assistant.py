@@ -194,7 +194,6 @@ def test_job_manifest_add_update_and_remove_tools(db_session, client):
     from app.assistant.tools import execute_tool
     from app.domain.inventory.models import (
         Device,
-        InventoryAuditLog,
         Product,
     )
     from app.domain.jobs.models import Job, JobRequirement
@@ -217,6 +216,7 @@ def test_job_manifest_add_update_and_remove_tools(db_session, client):
         asset_tag="CASE-01",
         serial_number="CASE-SERIAL-01",
         status="in_use",
+        current_job_id=job.id,
         condition="good",
     )
     db_session.add_all([existing_line, case_device])
@@ -227,32 +227,10 @@ def test_job_manifest_add_update_and_remove_tools(db_session, client):
         serial_number="SPEAKER-SERIAL-01",
         case_device_id=case_device.id,
         status="in_use",
+        current_job_id=job.id,
         condition="good",
     )
     db_session.add(packed_device)
-    db_session.flush()
-    db_session.add_all(
-        [
-            InventoryAuditLog(
-                source="assistant-test",
-                action="job_out",
-                success=True,
-                message="Packed case",
-                device_id=case_device.id,
-                product_id=case_product.id,
-                job_id=job.id,
-            ),
-            InventoryAuditLog(
-                source="assistant-test",
-                action="job_out",
-                success=True,
-                message="Packed speaker",
-                device_id=packed_device.id,
-                product_id=equipment.id,
-                job_id=job.id,
-            ),
-        ]
-    )
     db_session.commit()
 
     manifest = execute_tool("get_job_manifest", {"job_code": "MANIFEST-01"}, db_session)

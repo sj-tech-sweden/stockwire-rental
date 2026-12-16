@@ -72,6 +72,9 @@ class Product(Base):
     external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     barcode: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     eventory_available_qty: Mapped[int] = mapped_column(Integer, default=0)
+    # Sub-rental units on hand (received from the supplier and not out on a job or
+    # sent back). Kept in step with the stock_movements rows that change it.
+    rental_on_hand: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     eventory_packlists_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     weight_kg: Mapped[float | None] = mapped_column(Numeric(10, 3), nullable=True)
     height_cm: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
@@ -161,6 +164,11 @@ class Device(Base):
     case_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
+    # The job the device is scanned out to. Set and cleared only by scanning, in the
+    # same transaction as the stock_movements row (see inventory/movements.py).
+    current_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     condition: Mapped[str] = mapped_column(String(50), default="good", index=True)
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
@@ -453,6 +461,58 @@ class InventoryAuditLog(Base):
     zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
     details_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
+    "scan_out",  # out to a job
+    "scan_in",  # back from a job
+    "move",  # to another zone or case in the warehouse
+    "receive",  # into stock from a supplier
+    "return_supplier",  # a sub-rental sent back to its supplier
+    "status_change",  # status changed with no stock leaving or arriving
+    "write_off",  # marked missing, retired or sold
+    "adjust",
+    "stocktake",
+    "transfer",
+    "consume",
+)
+
+
+class StockMovement(Base):
+    """One change to where stock is, or to what state it is in. Append-only.
+
+    A serialized device has ``device_id`` set and ``quantity`` 1. A movement of
+    stock that has no device row (sub-rental units) has only ``product_id``.
+    """
+
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        CheckConstraint(
+            "reason IN (" + ", ".join(f"'{value}'" for value in STOCK_MOVEMENT_REASONS) + ")",
+            name="ck_stock_movements_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    reason: Mapped[str] = mapped_column(String(40), index=True)
+    from_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    to_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    from_job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    to_job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    from_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    # The scan that caused the movement, when there was one.
+    scan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_audit_logs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    device: Mapped["Device | None"] = relationship("Device")
+    scan: Mapped["InventoryAuditLog | None"] = relationship("InventoryAuditLog")
 
 
 class VendorProduct(Base):

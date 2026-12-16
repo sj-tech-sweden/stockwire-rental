@@ -80,7 +80,15 @@ from app.domain.inventory.device_status import (
     DeviceStatusError,
     check_initial_status,
     check_transition,
-    transition_device,
+)
+from app.domain.inventory.movements import (
+    current_job_by_device,
+    lock_rental_product,
+    move_device,
+    record_rental_scan,
+    scan_device_in,
+    scan_device_out,
+    set_device_status,
 )
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
@@ -434,7 +442,7 @@ async def import_inventory(
                     if zone is None:
                         zone = db.scalar(select(Zone).where(Zone.name == depot))
                     if zone:
-                        exists_dev.location_zone_id = zone.id
+                        move_device(db, exists_dev, zone.id)
                 try:
                     db.commit()
                     db.refresh(exists_dev)
@@ -2045,31 +2053,12 @@ def list_devices(
         ref_devices = db.scalars(select(Device).where(Device.id.in_(ref_device_ids))).all()
         device_cache = {d.id: d for d in ref_devices}
 
-    # Batch-load job codes for in-use devices
-    in_use_ids = [d.id for d in rows if str(d.status or "").lower() == "in_use"]
+    # Batch-load job codes for devices out on a job
+    job_ids_needed = {d.current_job_id for d in rows if d.current_job_id is not None}
     job_cache: dict[int, dict] = {}
-    if in_use_ids:
-        audit_rows = db.scalars(
-            select(InventoryAuditLog)
-            .where(InventoryAuditLog.device_id.in_(in_use_ids))
-            .where(InventoryAuditLog.success.is_(True))
-            .where(InventoryAuditLog.job_id.is_not(None))
-            .where(InventoryAuditLog.action == "job_out")
-            .order_by(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc())
-        ).all()
-        # Keep only the latest audit per device
-        seen_devices: set[int] = set()
-        job_ids_needed: set[int] = set()
-        latest_audit_by_device: dict[int, InventoryAuditLog] = {}
-        for row in audit_rows:
-            if row.device_id not in seen_devices:
-                seen_devices.add(row.device_id)
-                latest_audit_by_device[row.device_id] = row
-                job_ids_needed.add(row.job_id)
-
-        if job_ids_needed:
-            jobs = db.scalars(select(Job).where(Job.id.in_(job_ids_needed))).all()
-            job_cache = {j.id: {"job_code": j.job_code} for j in jobs}
+    if job_ids_needed:
+        jobs = db.scalars(select(Job).where(Job.id.in_(job_ids_needed))).all()
+        job_cache = {j.id: {"job_code": j.job_code} for j in jobs}
 
     results = []
     product_cache: dict[int, Product] = {}
@@ -2234,7 +2223,10 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
         target_status = updates.pop("status")
         if target_status is None:
             raise HTTPException(status_code=422, detail="status cannot be empty")
-        _transition_or_409(device, target_status)
+        _check_transition_or_409(device, target_status)
+        set_device_status(db, device, target_status, user_id=current_user.id)
+    if "location_zone_id" in updates:
+        move_device(db, device, updates.pop("location_zone_id"), user_id=current_user.id)
 
     for key, value in updates.items():
         setattr(device, key, value)
@@ -2315,7 +2307,7 @@ def list_device_component_devices(
 def bulk_update_devices(
     payload: DeviceBulkUpdateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
 ) -> BulkOperationResult:
     updates = payload.patch.model_dump(exclude_unset=True)
     if not updates:
@@ -2332,9 +2324,13 @@ def bulk_update_devices(
         # Check every row first, so a refused change leaves all of them untouched.
         for row in rows:
             _check_transition_or_409(row, target_status)
+    zone_update = "location_zone_id" in updates
+    target_zone_id = updates.pop("location_zone_id", None)
     for row in rows:
         if target_status is not None:
-            transition_device(row, target_status)
+            set_device_status(db, row, target_status, user_id=current_user.id)
+        if zone_update:
+            move_device(db, row, target_zone_id, user_id=current_user.id)
         for key, value in updates.items():
             setattr(row, key, value)
 
@@ -3110,7 +3106,9 @@ def process_scan(
                 _ensure_job_requirement(db, job.id, product.id)
 
             job_started = None
-            balance_before = _rental_scan_balance(db, product.id)
+            # Lock the row so two scans cannot both take the last unit on hand.
+            product = lock_rental_product(db, product.id) or product
+            balance_before = _rental_scan_balance(product)
             if action in {"rental_job_out", "rental_return_supplier"} and balance_before["on_hand"] <= 0:
                 raise ScanError(
                     400,
@@ -3157,7 +3155,7 @@ def process_scan(
                 product_name=product.name,
                 job_id=job.id if job else None,
             )
-            _record_scan_audit(
+            scan_row = _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
@@ -3172,6 +3170,14 @@ def process_scan(
                     "payload": payload.model_dump(),
                     "rental_balance_before": balance_before,
                 },
+            )
+            record_rental_scan(
+                db,
+                product,
+                action,
+                job_id=job.id if job else None,
+                user_id=current_user.id,
+                scan=scan_row,
             )
             db.commit()
             if job_started is not None:
@@ -3256,7 +3262,7 @@ def process_scan(
                     raise ScanError(400, "Target device is not a case", "target_not_a_case")
 
                 device.case_device_id = case_device.id
-                device.location_zone_id = case_device.location_zone_id
+                movement = move_device(db, device, case_device.location_zone_id, user_id=current_user.id)
                 db.commit()
                 db.refresh(device)
                 response = _scan_response(
@@ -3267,7 +3273,7 @@ def process_scan(
                     message_code="moved_into_case",
                     message_params={"case": case_device.asset_tag},
                 )
-                _record_scan_audit(
+                scan_row = _record_scan_audit(
                     db,
                     action=action,
                     scan_code=scan_code,
@@ -3280,13 +3286,15 @@ def process_scan(
                     product_id=product.id if product else None,
                     details={"payload": payload.model_dump(), "case_device_id": case_device.id},
                 )
+                if movement is not None:
+                    movement.scan = scan_row
                 db.commit()
                 return response
 
             zone = db.get(Zone, payload.zone_id)
             if zone is None:
                 raise ScanError(404, "Location not found", "location_not_found")
-            device.location_zone_id = zone.id
+            movement = move_device(db, device, zone.id, user_id=current_user.id)
             device.case_device_id = None
             db.commit()
             db.refresh(device)
@@ -3299,7 +3307,7 @@ def process_scan(
                 message_code="moved_to_zone",
                 message_params={"zone": zone.name},
             )
-            _record_scan_audit(
+            scan_row = _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
@@ -3313,6 +3321,8 @@ def process_scan(
                 zone_id=zone.id,
                 details={"payload": payload.model_dump()},
             )
+            if movement is not None:
+                movement.scan = scan_row
             db.commit()
             return response
 
@@ -3467,10 +3477,11 @@ def process_scan(
                 target_devices = [target for target in target_devices if target.id not in skipped_ids]
 
                 picked_by_product: dict[int, int] = defaultdict(int)
+                movements = {}
                 for target in target_devices:
                     _ensure_job_requirement(db, job.id, target.product_id)
                     picked_by_product[target.product_id] += 1
-                    transition_device(target, DeviceStatus.IN_USE, by_scan=True)
+                    movements[target.id] = scan_device_out(db, target, job.id, user_id=current_user.id)
 
                 for product_id in sorted(picked_by_product):
                     increment = picked_by_product[product_id]
@@ -3503,7 +3514,7 @@ def process_scan(
                 )
                 response.affected_device_ids = [target.id for target in target_devices]
                 response.affected_job_ids = [job.id]
-                _record_scan_audit(
+                movements[device.id].scan = _record_scan_audit(
                     db,
                     action=action,
                     scan_code=scan_code,
@@ -3520,7 +3531,7 @@ def process_scan(
                 for target in target_devices:
                     if target.id == device.id:
                         continue
-                    _record_scan_audit(
+                    movements[target.id].scan = _record_scan_audit(
                         db,
                         action=action,
                         scan_code=scan_code,
@@ -3589,13 +3600,16 @@ def process_scan(
                 if req is not None and req.quantity_picked > 0:
                     req.quantity_picked = max(int(req.quantity_picked or 0) - int(decrement), 0)
 
+            movements = {}
             for target in target_devices:
                 # A device that went into maintenance or quarantine while out keeps
                 # that status; only a device marked out on the job becomes available.
-                if target.status == DeviceStatus.IN_USE:
-                    transition_device(target, DeviceStatus.AVAILABLE, by_scan=True)
-                if return_zone is not None:
-                    target.location_zone_id = return_zone.id
+                movements[target.id] = scan_device_in(
+                    db,
+                    target,
+                    to_zone_id=return_zone.id if return_zone is not None else None,
+                    user_id=current_user.id,
+                )
             db.flush()
             db.refresh(device)
             affected_count = len(target_devices)
@@ -3625,7 +3639,7 @@ def process_scan(
                 {target_job_id for (target_job_id, _product_id) in decremented}
                 | ({job.id} if job is not None else set())
             )
-            _record_scan_audit(
+            movements[device.id].scan = _record_scan_audit(
                 db,
                 action=action,
                 scan_code=scan_code,
@@ -3642,7 +3656,7 @@ def process_scan(
             for target in target_devices:
                 if target.id == device.id:
                     continue
-                _record_scan_audit(
+                movements[target.id].scan = _record_scan_audit(
                     db,
                     action=action,
                     scan_code=scan_code,
@@ -4421,11 +4435,11 @@ def _update_device_on_defect_change(db: Session, device_id: int) -> None:
         # A device out on a job stays out until it is scanned in; scanning owns
         # that status. A retired, sold or missing device keeps its status too.
         if device.status in (DeviceStatus.AVAILABLE, DeviceStatus.RESERVED, DeviceStatus.QUARANTINE):
-            transition_device(device, DeviceStatus.MAINTENANCE)
+            set_device_status(db, device, DeviceStatus.MAINTENANCE)
     else:
         device.condition = "good"
         if device.status == DeviceStatus.MAINTENANCE:
-            transition_device(device, DeviceStatus.AVAILABLE)
+            set_device_status(db, device, DeviceStatus.AVAILABLE)
     db.add(device)
 
 
@@ -4679,31 +4693,8 @@ def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | 
     )
 
 
-def _rental_scan_balance(db: Session, product_id: int) -> dict[str, int]:
-    def _count(action: str) -> int:
-        return int(
-            db.scalar(
-                select(func.count())
-                .select_from(InventoryAuditLog)
-                .where(InventoryAuditLog.success.is_(True))
-                .where(InventoryAuditLog.product_id == product_id)
-                .where(InventoryAuditLog.action == action)
-            )
-            or 0
-        )
-
-    received = _count("rental_receive")
-    job_in = _count("rental_job_in")
-    job_out = _count("rental_job_out")
-    returned_supplier = _count("rental_return_supplier")
-    on_hand = received + job_in - job_out - returned_supplier
-    return {
-        "received": received,
-        "job_in": job_in,
-        "job_out": job_out,
-        "returned_supplier": returned_supplier,
-        "on_hand": max(on_hand, 0),
-    }
+def _rental_scan_balance(product: Product) -> dict[str, int]:
+    return {"on_hand": int(product.rental_on_hand or 0)}
 
 
 def _trigger_eventory_auto_scan(db: Session, product: Product, scan_action: str) -> None:
@@ -4884,11 +4875,6 @@ def _check_transition_or_409(device: Device, target: str | DeviceStatus) -> None
         raise HTTPException(status_code=409, detail=f"{_device_label(device)}: {exc.detail}") from None
 
 
-def _transition_or_409(device: Device, target: str | DeviceStatus) -> None:
-    _check_transition_or_409(device, target)
-    transition_device(device, target)
-
-
 def _refuse_devices_out_on_job(db: Session, devices: list[Device]) -> None:
     """Refuse a change that would strand devices currently scanned out to a job."""
     current_jobs = _current_job_by_device(db, [device.id for device in devices])
@@ -4929,34 +4915,8 @@ def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) ->
 
 
 def _current_job_by_device(db: Session, device_ids: list[int]) -> dict[int, int]:
-    """Map each device to the job it is currently scanned out to (latest job scan is a job_out)."""
-    if not device_ids:
-        return {}
-    latest = (
-        select(
-            InventoryAuditLog.device_id,
-            InventoryAuditLog.action,
-            InventoryAuditLog.job_id,
-            func.row_number()
-            .over(
-                partition_by=InventoryAuditLog.device_id,
-                order_by=(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc()),
-            )
-            .label("rn"),
-        )
-        .where(InventoryAuditLog.source == "scan")
-        .where(InventoryAuditLog.success.is_(True))
-        .where(InventoryAuditLog.device_id.in_(device_ids))
-        .where(InventoryAuditLog.action.in_(("job_out", "job_in")))
-        .subquery()
-    )
-    rows = db.execute(
-        select(latest.c.device_id, latest.c.job_id)
-        .where(latest.c.rn == 1)
-        .where(latest.c.action == "job_out")
-        .where(latest.c.job_id.is_not(None))
-    ).all()
-    return {int(device_id): int(job_id) for device_id, job_id in rows}
+    """Map each device to the job it is currently scanned out to (``Device.current_job_id``)."""
+    return current_job_by_device(db, device_ids)
 
 
 def _lock_devices_for_update(db: Session, devices: list[Device]) -> list[Device]:
@@ -4968,6 +4928,9 @@ def _lock_devices_for_update(db: Session, devices: list[Device]) -> list[Device]
         .where(Device.id.in_(sorted_device_ids))
         .order_by(Device.id)
         .with_for_update()
+        # Reload the rows: the scan already loaded these devices, and their status
+        # and current job may have changed before the lock was granted.
+        .execution_options(populate_existing=True)
     )
     locked_by_id = {row.id: row for row in locked_devices_result}
     if len(locked_by_id) != len(sorted_device_ids):
@@ -5116,29 +5079,17 @@ def _to_device_read(
             device_cache[device.parent_component_device_id] = comp_device
         parent_component_asset_tag = comp_device.asset_tag if comp_device else None
 
-    current_job_id = None
+    current_job_id = device.current_job_id
     current_job_code = None
-    if str(device.status or "").lower() == "in_use":
-        latest_job_audit = db.scalar(
-            select(InventoryAuditLog)
-            .where(InventoryAuditLog.device_id == device.id)
-            .where(InventoryAuditLog.success.is_(True))
-            .where(InventoryAuditLog.job_id.is_not(None))
-            .order_by(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc())
-        )
-        if latest_job_audit and latest_job_audit.action == "job_out":
-            current_job_id = latest_job_audit.job_id
+    if current_job_id is not None:
+        if job_cache is not None and current_job_id in job_cache:
+            job_info = job_cache[current_job_id]
+        else:
+            job = db.get(Job, current_job_id)
+            job_info = {"job_code": job.job_code if job else None}
             if job_cache is not None:
-                if current_job_id in job_cache:
-                    job_info = job_cache[current_job_id]
-                else:
-                    job = db.get(Job, current_job_id)
-                    job_info = {"job_code": job.job_code if job else None}
-                    job_cache[current_job_id] = job_info
-            else:
-                job = db.get(Job, current_job_id)
-                job_info = {"job_code": job.job_code if job else None}
-            current_job_code = job_info["job_code"]
+                job_cache[current_job_id] = job_info
+        current_job_code = job_info["job_code"]
 
     # Effective owner: an explicit device owner overrides the product owner; if
     # neither is set the device is unowned. Mirrors COALESCE(device.owner_crew_id,
@@ -5311,26 +5262,25 @@ def _record_scan_audit(
     suppress_event: bool = False,
     message_code: str | None = None,
     message_params: dict[str, Any] | None = None,
-) -> None:
+) -> InventoryAuditLog:
     if message_code:
         # Kept with the row so history views can show the message in the
         # reader's language (see InventoryAuditRead.message_code).
         details = {**(details or {}), "message_code": message_code, "message_params": message_params or {}}
-    db.add(
-        InventoryAuditLog(
-            source="scan",
-            action=action,
-            success=success,
-            message=message,
-            scan_code=scan_code,
-            user_id=user_id,
-            device_id=device_id,
-            product_id=product_id,
-            zone_id=zone_id,
-            job_id=job_id,
-            details_json=json.dumps(details, ensure_ascii=True) if details else None,
-        )
+    row = InventoryAuditLog(
+        source="scan",
+        action=action,
+        success=success,
+        message=message,
+        scan_code=scan_code,
+        user_id=user_id,
+        device_id=device_id,
+        product_id=product_id,
+        zone_id=zone_id,
+        job_id=job_id,
+        details_json=json.dumps(details, ensure_ascii=True) if details else None,
     )
+    db.add(row)
     if not suppress_event:
         # Sent after the commit (see _emit_pending_scan_events): clients refetch on
         # this event and must not read the state from before the scan.
@@ -5347,6 +5297,7 @@ def _record_scan_audit(
                 "device_ids": list((details or {}).get("affected_device_ids") or []),
             }
         )
+    return row
 
 
 PENDING_SCAN_EVENTS_KEY = "pending_inventory_scan_events"

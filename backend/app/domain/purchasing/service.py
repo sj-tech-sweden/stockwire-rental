@@ -35,6 +35,7 @@ from app.domain.inventory.models import (
     ProductSupplier,
     VendorProduct,
 )
+from app.domain.inventory.movements import record_movement
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.purchasing.models import (
     PurchaseDraft,
@@ -1352,23 +1353,30 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
                 if spec and spec.asset_tag
                 else f"{po.po_number}-{line.id}-{target}-{i + 1}"[:64]
             )
-            db.add(
-                Device(
-                    product_id=line.product_id,
-                    asset_tag=asset_tag,
-                    serial_number=spec.serial_number if spec else None,
-                    barcode=spec.barcode if spec else None,
-                    status=check_initial_status(
-                        spec.status if spec and spec.status else item.default_status
-                    ).value,
-                    condition=spec.condition if spec and spec.condition else (item.default_condition or "new"),
-                    location_zone_id=spec.location_zone_id if spec else item.default_location_zone_id,
-                    purchase_date=item.purchase_date or today,
-                    purchase_price=spec.purchase_price if spec and spec.purchase_price is not None else line.unit_cost,
-                    purchased_from=supplier_name,
-                    supplier_id=None,
-                    notes=spec.notes if spec else item.notes,
-                )
+            device = Device(
+                product_id=line.product_id,
+                asset_tag=asset_tag,
+                serial_number=spec.serial_number if spec else None,
+                barcode=spec.barcode if spec else None,
+                status=check_initial_status(
+                    spec.status if spec and spec.status else item.default_status
+                ).value,
+                condition=spec.condition if spec and spec.condition else (item.default_condition or "new"),
+                location_zone_id=spec.location_zone_id if spec else item.default_location_zone_id,
+                purchase_date=item.purchase_date or today,
+                purchase_price=spec.purchase_price if spec and spec.purchase_price is not None else line.unit_cost,
+                purchased_from=supplier_name,
+                supplier_id=None,
+                notes=spec.notes if spec else item.notes,
+            )
+            db.add(device)
+            record_movement(
+                db,
+                reason="receive",
+                device=device,
+                product_id=line.product_id,
+                to_zone_id=device.location_zone_id,
+                to_status=device.status,
             )
 
     if all(l.received_qty >= l.qty for l in po.lines):
