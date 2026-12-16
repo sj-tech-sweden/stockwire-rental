@@ -30,7 +30,7 @@ dependencies = [
   "boto3==1.45.1",
   "prometheus-fastapi-instrumentator==8.1.1",
   "icalendar==7.3.3",
-  "openai>=3.69.1,<3.70.0",
+  "openai>=3.70.0,<3.71.0",
   # MCP server exposing the assistant tools to outside agents.
   # v2 high-level API (MCPServer). No upper bound: v3+ allowed; any API drift
   # (e.g. import path / tool() signature) will be fixed when we bump.
