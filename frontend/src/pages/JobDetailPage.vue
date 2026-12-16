@@ -509,6 +509,8 @@
         </q-card-section>
       </q-card>
 
+      <JobBulkStockCard v-if="currentJob?.id" :job-id="currentJob.id" />
+
       <q-card class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
           <div class="col">
@@ -822,6 +824,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import JobBulkStockCard from '../components/JobBulkStockCard.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

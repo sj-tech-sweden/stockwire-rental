@@ -27,6 +27,21 @@
       />
     </q-card>
 
+    <q-card v-if="waitingForQuantity.length" class="ec-card q-pa-md q-mb-md" flat bordered>
+      <div class="text-subtitle2 q-mb-sm">{{ t('bulkStock.waitingForQuantity') }}</div>
+      <div class="row q-gutter-sm">
+        <q-btn
+          v-for="scan in waitingForQuantity"
+          :key="scan.scan_id"
+          outline
+          color="primary"
+          icon="pin"
+          :label="scan.scan_code"
+          @click="answerQuantity(scan)"
+        />
+      </div>
+    </q-card>
+
     <q-card class="ec-card q-pa-sm packing-mode__scanbar" flat bordered>
       <div class="row q-col-gutter-sm items-center no-wrap">
         <div class="col">
@@ -53,6 +68,12 @@
       :field-label="t('warehouse.packing.scanLabel')"
       @captured="submitCode"
     />
+    <BulkQuantityDialog
+      v-model="bulkPrompt.open"
+      v-bind="bulkPrompt.props"
+      @submit="bulkPrompt.answer"
+      @cancel="bulkPrompt.cancel"
+    />
   </q-page>
 </template>
 
@@ -62,7 +83,10 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 
+import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
+import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
+import { needsBulkQuantity } from '../utils/bulk-stock'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
@@ -87,6 +111,10 @@ const captureOpen = ref(false)
 const closing = ref(false)
 const loadError = ref('')
 const lastProductId = ref(null)
+const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
+
+// Bulk-product scans that still need a quantity, e.g. ones taken offline.
+const waitingForQuantity = computed(() => (packing.snapshot?.recent_scans || []).filter(scan => scan.result === 'needs_quantity'))
 
 let unsubscribeRoom = null
 let unsubscribeRealtime = null
@@ -165,10 +193,35 @@ function notifyForResult(result) {
   $q.notify({ type: 'positive', message: t('warehouse.packing.packed', { code: result.snapshot?.recent_scans?.[0]?.scan_code || '' }), position: 'top' })
 }
 
+// Ask how many units a bulk-product scan is for and send the same scan again.
+async function sendQuantity(code, needs) {
+  const line = (packing.snapshot?.lines || []).find(item => item.product_id === needs.product_id)
+  const answer = await askBulkQuantity(
+    { ...needs, product_name: needs.product_name || line?.product_name || needs.message_params?.product || code },
+    { action: 'job_out' },
+  )
+  if (!answer) return null
+  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity })
+}
+
+async function answerQuantity(scan) {
+  try {
+    const line = (packing.snapshot?.lines || []).find(item => item.product_id === scan.product_id)
+    const outcome = await sendQuantity(scan.scan_code, { ...scan, suggested_quantity: line?.remaining || null })
+    if (outcome?.result) notifyForResult(outcome.result)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
+  }
+}
+
 async function submitCode(code) {
   if (!sessionId.value || !String(code || '').trim()) return
   try {
-    const outcome = await packing.submitScan(sessionId.value, code)
+    let outcome = await packing.submitScan(sessionId.value, code)
+    if (!outcome.queued && needsBulkQuantity(outcome.result)) {
+      outcome = await sendQuantity(code, outcome.result)
+      if (!outcome) return
+    }
     if (outcome.queued) {
       $q.notify({ type: 'info', message: t('warehouse.packing.savedOffline'), position: 'top' })
       return

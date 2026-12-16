@@ -35,7 +35,8 @@
       </q-card-section>
 
       <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
-        <div class="row q-col-gutter-sm q-mb-md">
+        <BulkStockPanel v-if="product?.tracking_mode === 'bulk' && product?.id" :product-id="product.id" class="q-mb-md" />
+        <div v-else class="row q-col-gutter-sm q-mb-md">
           <div class="col-12 col-md-4"><q-badge color="positive" text-color="white" :label="t('inventory.infoDialogs.available', { count: availability.available })" /></div>
           <div class="col-12 col-md-4"><q-badge color="warning" text-color="black" :label="t('inventory.infoDialogs.reserved', { count: availability.reserved })" /></div>
           <div class="col-12 col-md-4"><q-badge color="info" text-color="white" :label="t('inventory.infoDialogs.inUse', { count: availability.in_use })" /></div>
@@ -310,6 +311,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import BulkStockPanel from './BulkStockPanel.vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'

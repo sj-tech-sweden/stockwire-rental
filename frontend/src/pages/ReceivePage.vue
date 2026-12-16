@@ -152,8 +152,29 @@
             </div>
           </div>
 
+          <!-- Bulk (counted) product: the units go on a shelf, no devices -->
+          <template v-if="activeLine.bulk_stock">
+            <q-banner class="bg-info text-white q-mt-sm" dense>
+              {{ t('bulkStock.receiveBulkNote') }}
+            </q-banner>
+            <q-select
+              v-model="bulkZoneId"
+              :options="zoneOptions"
+              :label="t('inventory.location')"
+              class="q-mt-md"
+              outlined
+              dense
+              emit-value
+              map-options
+              use-input
+              input-debounce="0"
+              :rules="[value => !!value || t('bulkStock.locationRequired')]"
+              @filter="filterZones"
+            />
+          </template>
+
           <!-- Sale article: no device created, optional serials -->
-          <template v-if="!activeLine.creates_device">
+          <template v-else-if="!activeLine.creates_device">
             <q-banner class="bg-info text-white q-mt-sm" dense>
               {{ t('receiving.saleArticleNote') }}
             </q-banner>
@@ -264,6 +285,19 @@ const deviceDialogOpen = ref(false)
 const devicePrefill = ref(null)
 const submitting = ref(false)
 const receiveQtyInput = ref(0)
+const bulkZoneId = ref(null)
+const zoneFilter = ref('')
+
+const zoneOptions = computed(() => {
+  const needle = zoneFilter.value.toLowerCase()
+  return (store.zones || [])
+    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
+    .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
+})
+
+function filterZones(value, update) {
+  update(() => { zoneFilter.value = String(value || '') })
+}
 
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },
@@ -294,6 +328,7 @@ const receivedQty = computed(() => {
 
 const canFinish = computed(() => {
   const q = receivedQty.value
+  if (activeLine.value?.bulk_stock && !bulkZoneId.value) return false
   return q > 0 && q <= (activeLine.value?.remaining || 0)
 })
 
@@ -302,6 +337,8 @@ watch(createdDevices, (list) => {
 })
 
 onMounted(async () => {
+  // Locations for receiving bulk (counted) products onto a shelf.
+  if (!store.zones?.length) void store.fetchZones().catch(() => {})
   try {
     const data = await store.listPurchaseOrders()
     const rows = Array.isArray(data) ? data : (data.items || [])
@@ -351,6 +388,7 @@ function openReceive(line) {
     remaining: line.remaining,
     received_qty: line.received_qty || 0,
     creates_device: line.creates_device,
+    bulk_stock: !!line.bulk_stock,
     product_id: lookup.value?.product?.id ?? line.product_id,
     unit_cost: line.unit_cost,
   }
@@ -365,7 +403,9 @@ function openReceiveForPoLine(line) {
     line_id: line.id,
     name: line.name,
     remaining: line.remaining,
+    received_qty: line.received_qty || 0,
     creates_device: line.creates_device,
+    bulk_stock: !!line.bulk_stock,
     product_id: line.product_id,
     unit_cost: line.unit_cost,
   }
@@ -376,6 +416,7 @@ function openReceiveForPoLine(line) {
 
 function resetDialogState() {
   serialInput.value = ''
+  bulkZoneId.value = null
   saleSerials.value = []
   createdDevices.value = []
   devicePrefill.value = null
@@ -419,7 +460,9 @@ async function submitReceive() {
     const toAdd = receivedQty.value
     const absolute = (line.received_qty || 0) + toAdd
     const payload = { line_id: line.line_id, devices: [], received_qty: absolute }
-    if (line.creates_device) {
+    if (line.bulk_stock) {
+      payload.default_location_zone_id = bulkZoneId.value
+    } else if (line.creates_device) {
       if (createdDevices.value.length > 0) {
         // Send the captured device specs so the backend mints one Device per spec
         // (with the scanned asset tags / serials / condition).

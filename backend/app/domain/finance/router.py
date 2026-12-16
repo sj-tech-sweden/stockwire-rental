@@ -19,7 +19,7 @@ from app.domain.finance.schemas import (
     FinancialTransactionRead,
     FinancialTransactionUpdate,
 )
-from app.domain.inventory.models import Device, Product
+from app.domain.inventory.models import Device, Product, StockLevel
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
 
@@ -185,8 +185,9 @@ def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
     rows = list(db.scalars(select(FinancialTransaction)).all())
     today = datetime.now(UTC).date()
     # Business rule: products marked as rental (is_rental_product=True or product_type="rental")
-    # are excluded from warehouse valuation. Owned non-serialized products are valued per product
-    # replace_cost, and serialized owned inventory is valued via in-store devices.
+    # are excluded from warehouse valuation. Bulk products are valued at replace_cost per unit
+    # on the shelf, serialized owned inventory via in-store devices, and any other product
+    # without devices at one replace_cost.
     owned_product_filters = (
         Product.is_rental_product.is_(False),
         Product.product_type != "rental",
@@ -194,9 +195,23 @@ def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
     warehouse_products_sum = db.scalar(
         select(func.coalesce(func.sum(Product.replace_cost), 0)).where(
             *owned_product_filters,
+            Product.tracking_mode != "bulk",
             ~exists(select(1).where(Device.product_id == Product.id)),
         )
     )
+    # Bulk products: replace_cost for each unit on the shelf, like in-store devices.
+    bulk_on_hand = (
+        select(StockLevel.product_id, func.sum(StockLevel.on_hand).label("on_hand"))
+        .group_by(StockLevel.product_id)
+        .subquery()
+    )
+    warehouse_bulk_sum = db.scalar(
+        select(func.coalesce(func.sum(func.coalesce(Product.replace_cost, 0) * bulk_on_hand.c.on_hand), 0))
+        .select_from(Product)
+        .join(bulk_on_hand, bulk_on_hand.c.product_id == Product.id)
+        .where(*owned_product_filters, Product.tracking_mode == "bulk")
+    )
+    warehouse_products_sum = Decimal(str(warehouse_products_sum or 0)) + Decimal(str(warehouse_bulk_sum or 0))
     warehouse_devices_sum = db.scalar(
         select(func.coalesce(func.sum(func.coalesce(Device.purchase_price, Product.replace_cost, 0)), 0))
         .select_from(Device)

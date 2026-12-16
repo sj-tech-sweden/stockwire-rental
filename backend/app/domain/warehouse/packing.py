@@ -35,6 +35,9 @@ RESULT_PACKED = "packed"
 RESULT_ALREADY_PACKED = "already_packed"
 RESULT_REJECTED = "rejected"
 RESULT_PENDING = "pending"
+# A bulk product was scanned without a quantity. Sending the same scan_id again
+# with a quantity packs it.
+RESULT_NEEDS_QUANTITY = "needs_quantity"
 RECENT_SCAN_LIMIT = 10
 
 
@@ -253,21 +256,35 @@ def submit_scan(
         raise ScanError(409, "Packing session is closed", "packing_session_closed")
 
     existing = db.scalar(select(PackingScan).where(PackingScan.scan_id == payload.scan_id))
-    if existing is not None:
+    answering = (
+        existing is not None
+        and existing.result == RESULT_NEEDS_QUANTITY
+        and existing.session_id == session.id
+        and payload.quantity is not None
+    )
+    if existing is not None and not answering:
         return _duplicate_result(db, session, job, existing)
 
-    if claim_scan_lock(payload.scan_id) is False:
+    # The answer with a quantity takes a lock of its own: the first try still holds the scan's.
+    lock_key = f"{payload.scan_id}:quantity" if answering else payload.scan_id
+    if claim_scan_lock(lock_key) is False:
         raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress")
 
-    row = PackingScan(
-        scan_id=payload.scan_id,
-        session_id=session.id,
-        user_id=user.id,
-        scan_code=payload.scan_code.strip(),
-        result=RESULT_PENDING,
-        message="",
-    )
-    db.add(row)
+    if answering:
+        # The quantity for a bulk scan that asked for one: process it under the same scan_id.
+        row = existing
+        row.result = RESULT_PENDING
+        row.user_id = user.id
+    else:
+        row = PackingScan(
+            scan_id=payload.scan_id,
+            session_id=session.id,
+            user_id=user.id,
+            scan_code=payload.scan_code.strip(),
+            result=RESULT_PENDING,
+            message="",
+        )
+        db.add(row)
     try:
         db.commit()
     except IntegrityError:
@@ -279,6 +296,7 @@ def submit_scan(
         raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress") from None
 
     row_id = row.id
+    row_scan_code = row.scan_code
     result = RESULT_REJECTED
     message = ""
     message_code: str | None = None
@@ -288,9 +306,15 @@ def submit_scan(
     product_id: int | None = None
     warnings: list[str] = []
     candidates: list = []
+    suggested_quantity: int | None = None
     try:
         response = process_scan(
-            InventoryScanRequest(scan_code=payload.scan_code.strip(), action="job_out", job_code=job.job_code),
+            InventoryScanRequest(
+                scan_code=row_scan_code,
+                action="job_out",
+                job_code=job.job_code,
+                quantity=payload.quantity,
+            ),
             db,
             user,
             background_tasks,
@@ -303,6 +327,12 @@ def submit_scan(
             device_ids = list(response.affected_device_ids or ([device_id] if device_id else []))
             product_id = response.product_id
             warnings = _over_pack_warning(db, job, product_id)
+        elif response.message_code == "bulk_quantity_required":
+            result = RESULT_NEEDS_QUANTITY
+            message = response.message
+            message_code, message_params = response.message_code, response.message_params
+            product_id = response.product_id
+            suggested_quantity = response.suggested_quantity
         else:
             message = response.message
             message_code, message_params = response.message_code, response.message_params
@@ -342,5 +372,7 @@ def submit_scan(
         warnings=warnings,
         device_ids=device_ids,
         candidates=candidates,
+        product_id=product_id,
+        suggested_quantity=suggested_quantity,
         snapshot=build_snapshot(db, session, job),
     )

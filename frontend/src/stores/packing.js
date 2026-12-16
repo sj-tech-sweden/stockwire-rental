@@ -84,12 +84,15 @@ export const usePackingStore = defineStore('packing', () => {
 
   // Scans are queued as ordered POSTs, so the boot-level flush replays them in
   // the order they were taken and stops at the first failure.
-  async function submitScan(sessionId, scanCode) {
+  // `quantity` answers a bulk-product scan that came back "needs_quantity":
+  // send it with that scan's `scanId`.
+  async function submitScan(sessionId, scanCode, { scanId = null, quantity = null } = {}) {
     const payload = {
-      scan_id: newScanId(),
+      scan_id: scanId || newScanId(),
       scan_code: String(scanCode || '').trim(),
       client_id: packingClientId(),
     }
+    if (quantity) payload.quantity = Number(quantity)
     if (!payload.scan_code) return { queued: false, result: null }
 
     if (!isOnline()) {

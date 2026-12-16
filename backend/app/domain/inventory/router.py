@@ -33,6 +33,7 @@ from app.domain.inventory.models import (
     ProductAccessory,
     ProductComponent,
     ProductSupplier,
+    StockMovement,
     VendorProduct,
     Zone,
 )
@@ -90,6 +91,7 @@ from app.domain.inventory.movements import (
     scan_device_out,
     set_device_status,
 )
+from app.domain.inventory import bulk_stock
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
     DeviceCreate,
@@ -127,6 +129,16 @@ from app.domain.inventory.schemas import (
     CloneProduct,
     InventoryScanRequest,
     InventoryScanResponse,
+    BulkCountRequest,
+    BulkJobOutRead,
+    BulkMoveRequest,
+    BulkReceiveRequest,
+    BulkZoneLevelRead,
+    ConsumableReturnRequest,
+    ConsumableReturnResult,
+    ConsumableReturnResultLine,
+    JobBulkLineRead,
+    ProductStockRead,
     ScanCandidate,
     InventoryCheckedOutDeviceRead,
     ProductAccessoryRead,
@@ -584,6 +596,9 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
         return depth
 
     rows.sort(key=_depth, reverse=True)
+
+    # A location still holding bulk stock keeps it; count it out or move it first.
+    linked_device_zone_ids |= bulk_stock.zone_holds_bulk_stock(db, row_ids)
 
     deleted = 0
     skipped = max(len(ids) - len(rows), 0)
@@ -1083,6 +1098,9 @@ def list_products(
         .group_by(Device.product_id)
     ).all()
     device_counts = {row.product_id: row for row in device_count_rows}
+    bulk_ids = [product.id for product in products if bulk_stock.is_bulk(product)]
+    bulk_on_hand = bulk_stock.total_on_hand(db, bulk_ids)
+    bulk_out = bulk_stock.out_totals(db, bulk_ids)
 
     # Batch-load all accessories
     all_accessories = list(db.scalars(
@@ -1180,6 +1198,7 @@ def list_products(
             "brand": product.brand,
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
+            "tracking_mode": product.tracking_mode or "serialized",
             "is_public": product.is_public,
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
@@ -1201,6 +1220,8 @@ def list_products(
             "in_store_devices": int(counts.in_store) if counts else 0,
             "on_site_devices": int(counts.on_site) if counts else 0,
             "damaged_devices": int(counts.damaged) if counts else 0,
+            "on_hand_quantity": bulk_on_hand.get(product.id, 0),
+            "out_quantity": bulk_out.get(product.id, 0),
             "eventory_packlists": eventory_packlists,
             "accessories": [_to_product_accessory_read(db, row, product_cache) for row in accessories],
             "components": [_to_product_component_read(db, row, product_cache) for row in components],
@@ -1534,6 +1555,13 @@ def get_product_availability(
 def create_product(payload: ProductCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> ProductRead:
     data = payload.model_dump()
     _validate_product_type(data.get("product_type"))
+    data["tracking_mode"] = _resolve_tracking_mode_or_error(
+        db,
+        None,
+        requested=data.get("tracking_mode"),
+        product_type=data.get("product_type"),
+        is_rental_product=data.get("is_rental_product"),
+    )
 
     if data.get("category_id") is not None:
         category = db.get(InventoryCategory, data["category_id"])
@@ -1563,7 +1591,7 @@ def create_product(payload: ProductCreate, db: Session = Depends(get_db), curren
 # rows (supplier links, accessories, components, required certifications) and
 # stock/barcode/external linkage are handled separately or intentionally reset.
 _PRODUCT_CLONE_FIELDS = (
-    "brand", "manufacturer", "product_type", "category", "category_id",
+    "brand", "manufacturer", "product_type", "tracking_mode", "category", "category_id",
     "is_rental_product", "supplier_name", "rental_price", "weight_kg",
     "height_cm", "width_cm", "depth_cm", "maintenance_interval_days",
     "power_consumption_watts", "daily_rate", "replace_cost", "min_stock_level",
@@ -1646,6 +1674,14 @@ def update_product(product_id: int, payload: ProductUpdate, db: Session = Depend
     before = capture_before(product, updates)
     if "product_type" in updates:
         _validate_product_type(updates.get("product_type"))
+    if {"tracking_mode", "product_type", "is_rental_product"} & updates.keys():
+        updates["tracking_mode"] = _resolve_tracking_mode_or_error(
+            db,
+            product,
+            requested=updates.get("tracking_mode"),
+            product_type=updates.get("product_type"),
+            is_rental_product=updates.get("is_rental_product"),
+        )
 
     if "owner_crew_id" in updates and updates["owner_crew_id"] is not None:
         if db.get(CrewMember, updates["owner_crew_id"]) is None:
@@ -1712,7 +1748,16 @@ def bulk_update_products(
     ids = sorted(set(payload.ids))
     rows = list(db.scalars(select(Product).where(Product.id.in_(ids))).all())
     for row in rows:
-        for key, value in updates.items():
+        row_updates = dict(updates)
+        if {"tracking_mode", "product_type", "is_rental_product"} & updates.keys():
+            row_updates["tracking_mode"] = _resolve_tracking_mode_or_error(
+                db,
+                row,
+                requested=updates.get("tracking_mode"),
+                product_type=updates.get("product_type"),
+                is_rental_product=updates.get("is_rental_product"),
+            )
+        for key, value in row_updates.items():
             setattr(row, key, value)
 
     db.commit()
@@ -1976,6 +2021,8 @@ def create_devices_for_product(
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
+
+    _refuse_devices_for_bulk(product)
 
     if payload.quantity > 1 and not payload.auto_generate and not payload.asset_tag:
         raise HTTPException(status_code=400, detail="asset_tag is required when auto_generate is false")
@@ -3201,6 +3248,24 @@ def process_scan(
             not_found_code = "ambiguous_code"
             not_found_params = {"code": scan_code, "tags": ", ".join(d.asset_tag for d in exc.devices)}
             candidates = _scan_candidates(db, exc.devices)
+        if device is None and not candidates:
+            bulk_product = bulk_stock.find_bulk_product_by_scan_code(db, scan_code)
+            if bulk_product is not None:
+                product = bulk_product
+                try:
+                    return _process_bulk_scan(
+                        db,
+                        action=action,
+                        scan_code=scan_code,
+                        payload=payload,
+                        product=bulk_product,
+                        current_user=current_user,
+                        background_tasks=background_tasks,
+                    )
+                except HTTPException:
+                    # Nothing of a refused bulk scan is kept; only its audit row below.
+                    db.rollback()
+                    raise
         if device is None:
             response = InventoryScanResponse(
                 success=False,
@@ -3700,6 +3765,218 @@ def process_scan(
         )
         db.commit()
         raise
+
+
+# --- Bulk (quantity-tracked) scans ---------------------------------------------------
+
+BULK_SCAN_ACTIONS = {"lookup", "move", "job_out", "job_in"}
+
+
+def _bulk_levels_read(db: Session, product_id: int) -> list[BulkZoneLevelRead]:
+    levels = bulk_stock.levels_for_product(db, product_id)
+    zones = {zone.id: zone for zone in db.scalars(select(Zone).where(Zone.id.in_([lvl.zone_id for lvl in levels]))).all()} if levels else {}
+    return [
+        BulkZoneLevelRead(
+            zone_id=level.zone_id,
+            zone_name=zones[level.zone_id].name if level.zone_id in zones else "",
+            zone_code=zones[level.zone_id].code if level.zone_id in zones else None,
+            on_hand=int(level.on_hand),
+        )
+        for level in levels
+    ]
+
+
+def _bulk_scan_job(db: Session, action: str, payload: InventoryScanRequest, product: Product) -> Job | None:
+    if action == "job_out":
+        return _resolve_job_for_scan(db, payload.job_code, going_out=True)
+    if action != "job_in":
+        return None
+    if (payload.job_code or "").strip():
+        return _resolve_job_for_scan(db, payload.job_code)
+    # A check-in without a job: the product must be out on exactly one job.
+    job_ids = bulk_stock.jobs_with_product_out(db, product.id)
+    if not job_ids:
+        raise ScanError(409, f"{product.name} is not out on any job", "bulk_not_out", {"product": product.name})
+    if len(job_ids) > 1:
+        raise ScanError(
+            400,
+            f"{product.name} is out on several jobs; choose the job it comes back from",
+            "bulk_job_required",
+            {"product": product.name},
+        )
+    return db.get(Job, job_ids[0])
+
+
+def _bulk_from_zone(levels: list[BulkZoneLevelRead], payload: InventoryScanRequest, product: Product) -> int:
+    if payload.from_zone_id is not None:
+        return payload.from_zone_id
+    if len(levels) == 1:
+        return levels[0].zone_id
+    raise ScanError(
+        400,
+        f"{product.name} is in several locations; choose where to take it from",
+        "bulk_from_zone_required",
+        {"product": product.name},
+    )
+
+
+def _bulk_suggested_quantity(
+    db: Session, action: str, product: Product, job: Job | None, levels: list[BulkZoneLevelRead], payload: InventoryScanRequest
+) -> int | None:
+    on_hand = sum(level.on_hand for level in levels)
+    if action == "job_out" and job is not None:
+        req = db.scalar(
+            select(JobRequirement).where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
+        )
+        remaining = max(int(req.quantity_required or 0) - int(req.quantity_picked or 0), 0) if req else 0
+        return min(remaining, on_hand) if remaining else None
+    if action == "job_in" and job is not None:
+        return bulk_stock.out_on_job(db, product.id, job.id) or None
+    if action == "move":
+        zone_id = payload.from_zone_id if payload.from_zone_id is not None else (levels[0].zone_id if len(levels) == 1 else None)
+        return next((level.on_hand for level in levels if level.zone_id == zone_id), None)
+    return None
+
+
+def _process_bulk_scan(
+    db: Session,
+    *,
+    action: str,
+    scan_code: str,
+    payload: InventoryScanRequest,
+    product: Product,
+    current_user: User,
+    background_tasks: BackgroundTasks | None,
+) -> InventoryScanResponse:
+    """A scan of a bulk product's barcode, SKU or bin. Moves, job scans and check-ins
+    take a quantity; without one, the response asks for it (``bulk_quantity_required``)."""
+    if action not in BULK_SCAN_ACTIONS:
+        raise ScanError(
+            400,
+            f"{product.name} is counted by quantity; this scan needs a device",
+            "bulk_action_unsupported",
+            {"product": product.name},
+        )
+    levels = _bulk_levels_read(db, product.id)
+
+    def respond(success: bool, message: str, code: str, params: dict, **extra) -> InventoryScanResponse:
+        current_levels = _bulk_levels_read(db, product.id) if success else levels
+        return InventoryScanResponse(
+            success=success,
+            message=message,
+            message_code=code,
+            message_params=params,
+            action=action,
+            asset_tag=scan_code,
+            product_id=product.id,
+            product_name=product.name,
+            tracking_mode=product.tracking_mode,
+            on_hand=sum(level.on_hand for level in current_levels),
+            stock_levels=current_levels,
+            **extra,
+        )
+
+    if action == "lookup":
+        response = respond(True, "Product found", "bulk_product_found", {"product": product.name})
+        _record_scan_audit(
+            db,
+            action=action,
+            scan_code=scan_code,
+            success=True,
+            message=response.message,
+            message_code=response.message_code,
+            message_params=response.message_params,
+            user_id=current_user.id,
+            product_id=product.id,
+            details={"payload": payload.model_dump()},
+        )
+        db.commit()
+        return response
+
+    job = _bulk_scan_job(db, action, payload, product)
+    if payload.quantity is None:
+        # Not an error and not a stock change: the client asks how many and scans again.
+        return respond(
+            False,
+            f"How many {product.name}?",
+            "bulk_quantity_required",
+            {"product": product.name},
+            job_id=job.id if job else None,
+            suggested_quantity=_bulk_suggested_quantity(db, action, product, job, levels, payload),
+        )
+
+    product = bulk_stock.lock_product(db, product.id) or product
+    quantity = int(payload.quantity)
+    movements: list[StockMovement] = []
+    job_started = None
+    zone_id = None
+    if action == "job_out":
+        _ensure_job_requirement(db, job.id, product.id)
+        movements = bulk_stock.send_out(
+            db, product, job, quantity, from_zone_id=payload.from_zone_id, user_id=current_user.id
+        )
+        req = db.scalar(
+            select(JobRequirement)
+            .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
+            .with_for_update()
+        )
+        if req is not None:
+            req.quantity_picked = int(req.quantity_picked or 0) + quantity
+        message = f"{quantity} × {product.name} scanned out to job {job.job_code}"
+        code, params = "bulk_scanned_out", {"quantity": quantity, "product": product.name, "job": job.job_code}
+        job_started = _start_job_on_scan_out(job)
+    elif action == "job_in":
+        movement = bulk_stock.bring_back(
+            db, product, job, quantity, to_zone_id=payload.zone_id, user_id=current_user.id
+        )
+        movements = [movement]
+        zone_id = movement.to_zone_id
+        req = db.scalar(
+            select(JobRequirement)
+            .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
+            .with_for_update()
+        )
+        if req is not None:
+            req.quantity_picked = max(int(req.quantity_picked or 0) - quantity, 0)
+        message = f"{quantity} × {product.name} counted back in from job {job.job_code}"
+        code, params = "bulk_scanned_in", {"quantity": quantity, "product": product.name, "job": job.job_code}
+    else:
+        from_zone_id = _bulk_from_zone(levels, payload, product)
+        movement = bulk_stock.move(
+            db, product, quantity, from_zone_id, payload.zone_id, user_id=current_user.id
+        )
+        movements = [movement]
+        zone_id = movement.to_zone_id
+        zone = db.get(Zone, zone_id)
+        message = f"Moved {quantity} × {product.name} to {zone.name}"
+        code, params = "bulk_moved", {"quantity": quantity, "product": product.name, "zone": zone.name}
+
+    db.flush()
+    response = respond(True, message, code, params, job_id=job.id if job else None, zone_id=zone_id, quantity=quantity)
+    response.affected_job_ids = [job.id] if job else []
+    scan_row = _record_scan_audit(
+        db,
+        action=action,
+        scan_code=scan_code,
+        success=True,
+        message=response.message,
+        message_code=response.message_code,
+        message_params=response.message_params,
+        user_id=current_user.id,
+        product_id=product.id,
+        zone_id=zone_id,
+        job_id=job.id if job else None,
+        details={"payload": payload.model_dump(), "quantity": quantity},
+    )
+    for movement in movements:
+        movement.scan = scan_row
+    db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": action, "id": product.id})
+    if job is not None:
+        emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": f"bulk_{action}", "id": job.id})
+    if job_started is not None:
+        _announce_job_started(db, job, job_started, current_user, background_tasks)
+    return response
 
 
 @router.get("/audit", response_model=list[InventoryAuditRead])
@@ -4331,11 +4608,42 @@ def _validate_product_type(product_type: str | None) -> None:
         raise HTTPException(status_code=400, detail="product_type must be one of: equipment, accessory, consumable, case, rental, bundle, crew")
 
 
+def _refuse_devices_for_bulk(product: Product) -> None:
+    if bulk_stock.is_bulk(product):
+        raise ScanError(
+            400,
+            f"{product.name} is counted by quantity and has no devices",
+            "bulk_product_no_devices",
+            {"product": product.name},
+        )
+
+
+def _resolve_tracking_mode_or_error(
+    db: Session,
+    product: Product | None,
+    *,
+    requested: str | None,
+    product_type: str | None,
+    is_rental_product: bool | None,
+) -> str:
+    try:
+        return bulk_stock.resolve_tracking_mode(
+            db,
+            product=product,
+            requested=requested,
+            product_type=product_type,
+            is_rental_product=is_rental_product,
+        )
+    except bulk_stock.TrackingModeError as exc:
+        raise ScanError(exc.status_code, str(exc), exc.code) from exc
+
+
 def _validate_device_product_and_location(db: Session, payload: dict) -> None:
     if payload.get("product_id") is not None:
         product = db.get(Product, payload["product_id"])
         if product is None:
             raise HTTPException(status_code=404, detail="Product not found")
+        _refuse_devices_for_bulk(product)
 
     if payload.get("location_zone_id") is not None:
         zone = db.get(Zone, payload["location_zone_id"])
@@ -5204,6 +5512,7 @@ def _build_lookup_details(db: Session, device: Device, product: Product | None) 
             "brand": product.brand,
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
+            "tracking_mode": product.tracking_mode or "serialized",
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
             "rental_price": product.rental_price,
@@ -5377,6 +5686,10 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
         .where(Device.product_id == product.id)
         .where(Device.condition == "damaged")
     ) or 0
+    on_hand_quantity = out_quantity = 0
+    if bulk_stock.is_bulk(product):
+        on_hand_quantity = bulk_stock.total_on_hand(db, [product.id]).get(product.id, 0)
+        out_quantity = bulk_stock.out_totals(db, [product.id]).get(product.id, 0)
     accessories = list(
         db.scalars(
             select(ProductAccessory)
@@ -5432,6 +5745,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "brand": product.brand,
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
+            "tracking_mode": product.tracking_mode or "serialized",
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
             "rental_price": product.rental_price,
@@ -5460,6 +5774,8 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "in_store_devices": int(in_store_devices),
             "on_site_devices": int(on_site_devices),
             "damaged_devices": int(damaged_devices),
+            "on_hand_quantity": int(on_hand_quantity),
+            "out_quantity": int(out_quantity),
             "eventory_packlists": eventory_packlists,
             "accessories": [_to_product_accessory_read(db, row) for row in accessories],
             "components": [_to_product_component_read(db, row) for row in components],
@@ -5732,11 +6048,10 @@ def list_low_stock(db: Session = Depends(get_db)) -> list[dict]:
         select(Product).where(Product.min_stock_level.isnot(None))
     ).all())
 
+    available = bulk_stock.available_now(db, products)
     results = []
     for product in products:
-        device_count = db.scalar(
-            select(func.count()).select_from(Device).where(Device.product_id == product.id)
-        ) or 0
+        device_count = available.get(product.id, 0)
         if device_count < product.min_stock_level:
             primary_supplier_name = product.supplier_name
             primary_supplier_id = None
@@ -5756,6 +6071,7 @@ def list_low_stock(db: Session = Depends(get_db)) -> list[dict]:
                 "sku": product.sku,
                 "name": product.name,
                 "product_type": product.product_type,
+                "tracking_mode": product.tracking_mode,
                 "current_count": device_count,
                 "min_stock_level": product.min_stock_level,
                 "min_order_qty": product.min_order_qty,
@@ -5764,3 +6080,145 @@ def list_low_stock(db: Session = Depends(get_db)) -> list[dict]:
             })
 
     return results
+
+
+
+# --- Bulk (quantity-tracked) stock -------------------------------------------------
+
+
+def _bulk_product_or_404(db: Session, product_id: int, *, lock: bool = False) -> Product:
+    product = bulk_stock.lock_product(db, product_id) if lock else db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
+    if not bulk_stock.is_bulk(product):
+        return ProductStockRead(product_id=product.id, tracking_mode=product.tracking_mode or "serialized")
+    levels = _bulk_levels_read(db, product.id)
+    out = bulk_stock.out_by_job(db, product.id)
+    jobs = {job.id: job for job in db.scalars(select(Job).where(Job.id.in_(list(out)))).all()} if out else {}
+    out_on_jobs = [
+        BulkJobOutRead(
+            job_id=job_id,
+            job_code=jobs[job_id].job_code if job_id in jobs else str(job_id),
+            job_status=jobs[job_id].status if job_id in jobs else None,
+            quantity=quantity,
+        )
+        for job_id, quantity in sorted(out.items())
+    ]
+    return ProductStockRead(
+        product_id=product.id,
+        tracking_mode=product.tracking_mode,
+        consumable=bulk_stock.is_consumable(product),
+        on_hand=sum(level.on_hand for level in levels),
+        out=sum(out.values()),
+        levels=levels,
+        out_on_jobs=out_on_jobs,
+    )
+
+
+def _stock_changed(product_id: int, action: str) -> None:
+    emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": action, "id": product_id})
+
+
+@router.get("/products/{product_id}/stock", response_model=ProductStockRead)
+def get_product_stock(product_id: int, db: Session = Depends(get_db)) -> ProductStockRead:
+    """Where a bulk product's units are: on the shelf per location, and out per job."""
+    return _product_stock_read(db, _bulk_product_or_404(db, product_id))
+
+
+@router.post("/products/{product_id}/stock/receive", response_model=ProductStockRead)
+def receive_bulk_stock(
+    product_id: int,
+    payload: BulkReceiveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> ProductStockRead:
+    """Put units of a bulk product into stock without a purchase order (e.g. stock you already had)."""
+    product = _bulk_product_or_404(db, product_id, lock=True)
+    bulk_stock.receive(db, product, payload.quantity, payload.zone_id, user_id=current_user.id)
+    db.commit()
+    _stock_changed(product.id, "receive")
+    return _product_stock_read(db, product)
+
+
+@router.post("/products/{product_id}/stock/count", response_model=ProductStockRead)
+def count_bulk_stock(
+    product_id: int,
+    payload: BulkCountRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> ProductStockRead:
+    """Set the units in one location to what was counted on the shelf."""
+    product = _bulk_product_or_404(db, product_id, lock=True)
+    movement = bulk_stock.count(db, product, payload.zone_id, payload.counted, user_id=current_user.id)
+    db.commit()
+    if movement is not None:
+        _stock_changed(product.id, "count")
+    return _product_stock_read(db, product)
+
+
+@router.post("/products/{product_id}/stock/move", response_model=ProductStockRead)
+def move_bulk_stock(
+    product_id: int,
+    payload: BulkMoveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> ProductStockRead:
+    product = _bulk_product_or_404(db, product_id, lock=True)
+    bulk_stock.move(db, product, payload.quantity, payload.from_zone_id, payload.to_zone_id, user_id=current_user.id)
+    db.commit()
+    _stock_changed(product.id, "move")
+    return _product_stock_read(db, product)
+
+
+@router.get("/jobs/{job_id}/bulk-stock", response_model=list[JobBulkLineRead])
+def list_job_bulk_stock(job_id: int, db: Session = Depends(get_db)) -> list[JobBulkLineRead]:
+    """Bulk products that went out on a job: units still out, and units booked as used."""
+    if db.get(Job, job_id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return [JobBulkLineRead(**line) for line in bulk_stock.job_bulk_lines(db, job_id)]
+
+
+@router.post("/jobs/{job_id}/consumables/return", response_model=ConsumableReturnResult)
+def return_job_consumables(
+    job_id: int,
+    payload: ConsumableReturnRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> ConsumableReturnResult:
+    """Count consumables back in from a job, also after it is completed.
+
+    The returned units go back on the shelf and whatever is still out is booked
+    as used. Returning 0 books it all as used.
+    """
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    product_ids = [item.product_id for item in payload.items]
+    if len(set(product_ids)) != len(product_ids):
+        raise HTTPException(status_code=400, detail="Each product can only be listed once")
+    lines = []
+    for item in sorted(payload.items, key=lambda row: row.product_id):
+        product = _bulk_product_or_404(db, item.product_id, lock=True)
+        returned, consumed = bulk_stock.settle_consumable(
+            db, product, job, item.returned_quantity, to_zone_id=item.zone_id, user_id=current_user.id
+        )
+        if returned:
+            req = db.scalar(
+                select(JobRequirement)
+                .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
+                .with_for_update()
+            )
+            if req is not None:
+                req.quantity_picked = max(int(req.quantity_picked or 0) - returned, 0)
+        lines.append(
+            ConsumableReturnResultLine(product_id=product.id, returned_quantity=returned, consumed_quantity=consumed)
+        )
+    db.commit()
+    for line in lines:
+        _stock_changed(line.product_id, "consumable_return")
+    emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "consumable_return", "id": job.id})
+    return ConsumableReturnResult(job_id=job.id, lines=lines)

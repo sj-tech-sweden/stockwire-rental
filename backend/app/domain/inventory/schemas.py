@@ -73,6 +73,9 @@ class ProductBase(BaseModel):
     brand: str | None = None
     manufacturer: str | None = None
     product_type: str = "equipment"
+    # "serialized" (one device per unit) or "bulk" (counted by quantity).
+    # Consumables are always bulk; when left out the server picks it.
+    tracking_mode: str | None = None
     is_rental_product: bool = False
     supplier_name: str | None = None
     rental_price: Decimal = Decimal("0.00")
@@ -119,6 +122,7 @@ class ProductUpdate(BaseModel):
     brand: str | None = None
     manufacturer: str | None = None
     product_type: str | None = None
+    tracking_mode: str | None = None
     is_rental_product: bool | None = None
     supplier_name: str | None = None
     rental_price: Decimal | None = None
@@ -230,6 +234,9 @@ class ProductRead(ProductBase):
     in_store_devices: int = 0
     on_site_devices: int = 0
     damaged_devices: int = 0
+    # Bulk products: units on the shelf, and units out on jobs.
+    on_hand_quantity: int = 0
+    out_quantity: int = 0
     eventory_packlists: list[dict[str, object]] = Field(default_factory=list)
     accessories: list["ProductAccessoryRead"] = Field(default_factory=list)
     components: list["ProductComponentRead"] = Field(default_factory=list)
@@ -634,6 +641,10 @@ class InventoryScanRequest(BaseModel):
     defect_title: str | None = None
     defect_description: str | None = None
     defect_severity: str | None = None
+    # Bulk (quantity-tracked) products: how many units the scan is for, and for
+    # a move or job_out, the zone to take them from.
+    quantity: int | None = Field(default=None, ge=1, le=100000)
+    from_zone_id: int | None = None
 
 
 class ScanCandidate(BaseModel):
@@ -671,6 +682,13 @@ class InventoryScanResponse(BaseModel):
     affected_job_ids: list[int] = Field(default_factory=list)
     # Set when the code matched several devices: scan again with one's asset tag.
     candidates: list[ScanCandidate] = Field(default_factory=list)
+    # Bulk products. A scan without a quantity comes back with
+    # message_code "bulk_quantity_required" and a suggested quantity to confirm.
+    tracking_mode: str | None = None
+    quantity: int | None = None
+    suggested_quantity: int | None = None
+    on_hand: int | None = None
+    stock_levels: list["BulkZoneLevelRead"] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):
@@ -1007,3 +1025,80 @@ class BulkDeleteVendorProductsRequest(BaseModel):
 
 
 ProductRead.model_rebuild()
+
+
+# --- Bulk (quantity-tracked) stock ------------------------------------------------
+
+
+class BulkZoneLevelRead(BaseModel):
+    zone_id: int
+    zone_name: str
+    zone_code: str | None = None
+    on_hand: int
+
+
+class BulkJobOutRead(BaseModel):
+    job_id: int
+    job_code: str
+    job_status: str | None = None
+    quantity: int
+
+
+class ProductStockRead(BaseModel):
+    product_id: int
+    tracking_mode: str
+    consumable: bool = False
+    on_hand: int = 0
+    out: int = 0
+    levels: list[BulkZoneLevelRead] = Field(default_factory=list)
+    out_on_jobs: list[BulkJobOutRead] = Field(default_factory=list)
+
+
+class BulkReceiveRequest(BaseModel):
+    zone_id: int
+    quantity: int = Field(ge=1, le=1000000)
+
+
+class BulkCountRequest(BaseModel):
+    zone_id: int
+    counted: int = Field(ge=0, le=1000000)
+
+
+class BulkMoveRequest(BaseModel):
+    from_zone_id: int
+    to_zone_id: int
+    quantity: int = Field(ge=1, le=1000000)
+
+
+class JobBulkLineRead(BaseModel):
+    product_id: int
+    product_name: str
+    sku: str | None = None
+    consumable: bool
+    out_quantity: int
+    consumed_quantity: int
+    last_zone_id: int | None = None
+
+
+class ConsumableReturnItem(BaseModel):
+    product_id: int
+    returned_quantity: int = Field(ge=0, le=1000000)
+    zone_id: int | None = None
+
+
+class ConsumableReturnRequest(BaseModel):
+    items: list[ConsumableReturnItem] = Field(min_length=1)
+
+
+class ConsumableReturnResultLine(BaseModel):
+    product_id: int
+    returned_quantity: int
+    consumed_quantity: int
+
+
+class ConsumableReturnResult(BaseModel):
+    job_id: int
+    lines: list[ConsumableReturnResultLine]
+
+
+InventoryScanResponse.model_rebuild()

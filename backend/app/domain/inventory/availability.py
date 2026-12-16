@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.domain.inventory.bulk_stock import out_totals, total_on_hand
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs.models import (
     Job,
@@ -44,7 +45,7 @@ def calculate_product_availability(
     buffers: dict[str, int] | None = None,
     exclude_job_id: int | None = None,
 ) -> list[dict[str, int | date]]:
-    """Return each product's minimum available device quantity for an inclusive date range.
+    """Return each product's minimum available quantity (devices, or bulk units) for an inclusive date range.
 
     When ``buffers`` is provided, job windows are expanded by those pre/post-day
     buffers before the overlap sweep, so hand-over days count as contention.
@@ -74,6 +75,17 @@ def calculate_product_availability(
             .group_by(Device.product_id)
         )
     }
+
+    # Bulk products have no devices: what they own is on the shelf plus what is
+    # out on jobs that are still running (and so covered by their reservations).
+    bulk_ids = list(
+        db.scalars(select(Product.id).where(Product.id.in_(product_ids), Product.tracking_mode == "bulk")).all()
+    )
+    if bulk_ids:
+        on_hand = total_on_hand(db, bulk_ids)
+        out = out_totals(db, bulk_ids, active_jobs_only=True)
+        for product_id in bulk_ids:
+            device_counts[product_id] = on_hand.get(product_id, 0) + out.get(product_id, 0)
 
     reservation_query = (
         select(

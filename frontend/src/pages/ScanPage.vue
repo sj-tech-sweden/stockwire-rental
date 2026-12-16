@@ -1108,6 +1108,12 @@
       </q-card>
 
       <ShortcutHelpDialog v-model="showShortcutHelp" />
+      <BulkQuantityDialog
+        v-model="bulkPrompt.open"
+        v-bind="bulkPrompt.props"
+        @submit="bulkPrompt.answer"
+        @cancel="bulkPrompt.cancel"
+      />
 
       <DefectReportDialog
         v-model="defectDialogOpen"
@@ -1143,6 +1149,10 @@ import { shouldSuppressDuplicateCameraScan } from '../utils/scan-camera'
 import { createNfcReadQueue } from '../utils/scan-nfc'
 import { jobDateRange, orderJobsForScanOut, readScanContext, restorableScanContext, writeScanContext } from '../utils/scan-jobs'
 import { translateScanError as translateScanErrorFor, translateScanMessage as translateScanMessageFor } from '../utils/scan-messages'
+import { findBulkProductByCode, needsBulkQuantity } from '../utils/bulk-stock'
+import { isOnline } from '../services/offline/orbitSync'
+import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
+import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
@@ -1163,6 +1173,9 @@ import {
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
 const packing = usePackingStore()
+const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
+// Scan actions that take a quantity for a bulk (counted) product.
+const BULK_SCAN_ACTIONS = ['job_out', 'job_in', 'move']
 const warehouseLedsStore = useWarehouseLedsStore()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 const $q = useQuasar()
@@ -2819,6 +2832,19 @@ async function submitThroughPacking(code) {
   scanResultSuccess.value = false
   try {
     outcome = await packing.submitScan(packingLink.value.sessionId, code)
+    if (!outcome.queued && needsBulkQuantity(outcome.result)) {
+      // A bulk product: ask how many and send the same scan again with the quantity.
+      const answer = await askBulkQuantity(outcome.result, { action: 'job_out' })
+      if (!answer) {
+        scanResultMessage.value = t('bulkStock.scanCancelled')
+        scanCode.value = ''
+        return outcome
+      }
+      outcome = await packing.submitScan(packingLink.value.sessionId, code, {
+        scanId: outcome.result.scan_id,
+        quantity: answer.quantity,
+      })
+    }
     if (outcome.queued) {
       scanResultMessage.value = t('warehouse.packing.savedOffline')
       scanResultSuccess.value = true
@@ -3033,7 +3059,7 @@ async function runScanAction() {
   scanResultSuccess.value = false
   saving.value = true
   try {
-    const response = await store.processScan({
+    const payload = {
       scan_code: code,
       action: scanAction.value,
       zone_id: scanAction.value === 'move' ? scanZoneId.value : null,
@@ -3042,7 +3068,31 @@ async function runScanAction() {
       job_code: scanAction.value === 'job_in' && globalCheckin.value
         ? null
         : activeJobCode.value,
-    })
+    }
+    // Offline, the server can't ask how many: ask first for a known bulk product.
+    const offlineBulk = !isOnline() && BULK_SCAN_ACTIONS.includes(scanAction.value) ? findBulkProductByCode(store.products, code) : null
+    let response = offlineBulk
+      ? { success: false, message_code: 'bulk_quantity_required', product_id: offlineBulk.id, product_name: offlineBulk.name, on_hand: offlineBulk.on_hand_quantity ?? null }
+      : await store.processScan(payload)
+    if (needsBulkQuantity(response)) {
+      const answer = await askBulkQuantity(response, {
+        action: scanAction.value,
+        zones: store.zones,
+        presetToZoneId: scanAction.value === 'move' ? scanZoneId.value : null,
+      })
+      if (!answer) {
+        scanResultMessage.value = t('bulkStock.scanCancelled')
+        scanResultSuccess.value = false
+        scanCode.value = ''
+        return
+      }
+      response = await store.processScan({
+        ...payload,
+        quantity: answer.quantity,
+        from_zone_id: answer.from_zone_id,
+        zone_id: answer.zone_id ?? payload.zone_id,
+      })
+    }
     if (!response.success) offerScanCandidates(code, response.candidates)
     if (response.success) {
       lastLookupCode.value = response.asset_tag || code

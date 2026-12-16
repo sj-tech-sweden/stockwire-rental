@@ -11,6 +11,7 @@ import {
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { mergeById } from '../utils/merge-by-id'
+import { applyStockChangeLocally } from '../utils/bulk-stock'
 
 // The fixed list of device statuses. Keep it in step with DeviceStatus in
 // backend/app/domain/inventory/device_status.py, which also holds the changes
@@ -305,7 +306,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       const source = products.value.find(p => p.id === productId)
       if (source) {
-        const { id: _id, created_at: _c, total_devices: _t, in_store_devices: _i, on_site_devices: _o, damaged_devices: _d, eventory_packlists: _p, accessories: _a, components: _co, suppliers: _s, _offline_queued: _q, ...rest } = source
+        const { id: _id, created_at: _c, total_devices: _t, in_store_devices: _i, on_site_devices: _o, damaged_devices: _d, on_hand_quantity: _oh, out_quantity: _oq, eventory_packlists: _p, accessories: _a, components: _co, suppliers: _s, _offline_queued: _q, ...rest } = source
         const sku = overrides.sku || await generateProductSku('PRD-')
         const payload = {
           ...rest,
@@ -855,6 +856,83 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
 
+  // --- Bulk (quantity-tracked) stock ------------------------------------------
+  // Bulk products have no devices: units on the shelf per location, and units
+  // out per job. Snapshots keep the last read for offline viewing.
+
+  async function fetchProductStock(productId) {
+    const key = `inventory.productStock.${productId}`
+    try {
+      const { data } = await api.get(`/api/v1/inventory/products/${productId}/stock`)
+      await cacheSnapshot(key, data)
+      return data
+    } catch (error) {
+      if (error?.response) throw error
+      return (await readSnapshot(key)) || null
+    }
+  }
+
+  // Offline, a stock change is queued and the cached stock is updated as the
+  // server will, so the panel shows it right away.
+  async function changeProductStock(productId, kind, payload) {
+    const url = `/api/v1/inventory/products/${productId}/stock/${kind}`
+    const key = `inventory.productStock.${productId}`
+    if (!isOnline()) {
+      await queueMutation({ method: 'post', url, data: payload, conflictPolicy: 'guarded' })
+      const cached = (await readSnapshot(key)) || { product_id: productId, tracking_mode: 'bulk', on_hand: 0, out: 0, levels: [], out_on_jobs: [] }
+      const next = applyStockChangeLocally(cached, kind, payload, zones.value)
+      await cacheSnapshot(key, next)
+      return { ...next, _offline_queued: true }
+    }
+    const { data } = await api.post(url, payload)
+    await cacheSnapshot(key, data)
+    patchProductQuantities(productId, data)
+    return data
+  }
+
+  function patchProductQuantities(productId, stock) {
+    products.value = products.value.map(product => (
+      product.id === productId ? { ...product, on_hand_quantity: stock.on_hand, out_quantity: stock.out } : product
+    ))
+  }
+
+  const receiveBulkStock = (productId, payload) => changeProductStock(productId, 'receive', payload)
+  const countBulkStock = (productId, payload) => changeProductStock(productId, 'count', payload)
+  const moveBulkStock = (productId, payload) => changeProductStock(productId, 'move', payload)
+
+  async function fetchJobBulkStock(jobId) {
+    const key = `inventory.jobBulkStock.${jobId}`
+    try {
+      const { data } = await api.get(`/api/v1/inventory/jobs/${jobId}/bulk-stock`)
+      await cacheSnapshot(key, data)
+      return data
+    } catch (error) {
+      if (error?.response) throw error
+      return (await readSnapshot(key)) || []
+    }
+  }
+
+  // Count consumables back in from a job: what comes back goes on the shelf,
+  // the rest is booked as used.
+  async function returnJobConsumables(jobId, items) {
+    const url = `/api/v1/inventory/jobs/${jobId}/consumables/return`
+    const key = `inventory.jobBulkStock.${jobId}`
+    if (!isOnline()) {
+      await queueMutation({ method: 'post', url, data: { items }, conflictPolicy: 'guarded' })
+      const lines = (await readSnapshot(key)) || []
+      const byProduct = new Map(items.map(item => [item.product_id, item]))
+      await cacheSnapshot(key, lines.map(line => {
+        const item = byProduct.get(line.product_id)
+        if (!item) return line
+        const returned = Math.min(Number(item.returned_quantity) || 0, line.out_quantity)
+        return { ...line, out_quantity: 0, consumed_quantity: line.consumed_quantity + line.out_quantity - returned, _offline_queued: true }
+      }))
+      return { job_id: jobId, lines: [], queued: true }
+    }
+    const { data } = await api.post(url, { items })
+    return data
+  }
+
   // Queued scans carry no server message; the page shows its own localized
   // "saved offline" text when `queued` is set.
   async function queueScan(payload) {
@@ -1287,6 +1365,12 @@ export const useInventoryStore = defineStore('inventory', () => {
     fetchMaintenanceSchedule,
     updateMaintenanceSchedule,
     processScan,
+    fetchProductStock,
+    receiveBulkStock,
+    countBulkStock,
+    moveBulkStock,
+    fetchJobBulkStock,
+    returnJobConsumables,
     fetchCheckedOutDevices,
     refreshDevicesByIds,
     refreshDevicesAndProducts,
