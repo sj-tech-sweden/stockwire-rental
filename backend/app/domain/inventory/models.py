@@ -483,6 +483,9 @@ class StockMovement(Base):
 
     A serialized device has ``device_id`` set and ``quantity`` 1. A movement of
     stock that has no device row (sub-rental units) has only ``product_id``.
+
+    Order by ``(created_at, id)``: history rebuilt from the scan log (migration
+    0118) was inserted after newer movements, so ids alone are not in time order.
     """
 
     __tablename__ = "stock_movements"
