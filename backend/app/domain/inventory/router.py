@@ -75,6 +75,13 @@ from app.domain.history.service import (
     record_change,
     track_update,
 )
+from app.domain.inventory.device_status import (
+    DeviceStatus,
+    DeviceStatusError,
+    check_initial_status,
+    check_transition,
+    transition_device,
+)
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
     DeviceCreate,
@@ -1970,6 +1977,8 @@ def create_devices_for_product(
         if zone is None:
             raise HTTPException(status_code=404, detail="Location not found")
 
+    initial_status = _initial_status_or_409(payload.status)
+
     created: list[Device] = []
     for _ in range(payload.quantity):
         if payload.auto_generate:
@@ -1987,7 +1996,7 @@ def create_devices_for_product(
             product_id=product_id,
             asset_tag=asset_tag,
             location_zone_id=payload.location_zone_id,
-            status=payload.status,
+            status=initial_status.value,
             condition=payload.condition,
             notes=payload.notes,
         )
@@ -2188,6 +2197,7 @@ def list_checked_out_devices(
 def create_device(payload: DeviceCreate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> DeviceRead:
     data = payload.model_dump()
     _validate_device_product_and_location(db, data)
+    data["status"] = _initial_status_or_409(data.get("status")).value
 
     if not data.get("asset_tag"):
         product = db.get(Product, data["product_id"])
@@ -2220,6 +2230,11 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
     # hand left the device out on that job for scanning, and counted as picked.
     if "status" in updates and updates["status"] != device.status:
         _refuse_devices_out_on_job(db, [device])
+    if "status" in updates:
+        target_status = updates.pop("status")
+        if target_status is None:
+            raise HTTPException(status_code=422, detail="status cannot be empty")
+        _transition_or_409(device, target_status)
 
     for key, value in updates.items():
         setattr(device, key, value)
@@ -2312,7 +2327,14 @@ def bulk_update_devices(
     rows = list(db.scalars(select(Device).where(Device.id.in_(ids))).all())
     if "status" in updates:
         _refuse_devices_out_on_job(db, [row for row in rows if row.status != updates["status"]])
+    target_status = updates.pop("status", None)
+    if target_status is not None:
+        # Check every row first, so a refused change leaves all of them untouched.
+        for row in rows:
+            _check_transition_or_409(row, target_status)
     for row in rows:
+        if target_status is not None:
+            transition_device(row, target_status)
         for key, value in updates.items():
             setattr(row, key, value)
 
@@ -3448,7 +3470,7 @@ def process_scan(
                 for target in target_devices:
                     _ensure_job_requirement(db, job.id, target.product_id)
                     picked_by_product[target.product_id] += 1
-                    target.status = "in_use"
+                    transition_device(target, DeviceStatus.IN_USE, by_scan=True)
 
                 for product_id in sorted(picked_by_product):
                     increment = picked_by_product[product_id]
@@ -3568,7 +3590,10 @@ def process_scan(
                     req.quantity_picked = max(int(req.quantity_picked or 0) - int(decrement), 0)
 
             for target in target_devices:
-                target.status = "available"
+                # A device that went into maintenance or quarantine while out keeps
+                # that status; only a device marked out on the job becomes available.
+                if target.status == DeviceStatus.IN_USE:
+                    transition_device(target, DeviceStatus.AVAILABLE, by_scan=True)
                 if return_zone is not None:
                     target.location_zone_id = return_zone.id
             db.flush()
@@ -4392,11 +4417,15 @@ def _update_device_on_defect_change(db: Session, device_id: int) -> None:
         )
     )
     if open_count and open_count > 0:
-        device.status = "maintenance"
         device.condition = "damaged"
+        # A device out on a job stays out until it is scanned in; scanning owns
+        # that status. A retired, sold or missing device keeps its status too.
+        if device.status in (DeviceStatus.AVAILABLE, DeviceStatus.RESERVED, DeviceStatus.QUARANTINE):
+            transition_device(device, DeviceStatus.MAINTENANCE)
     else:
-        device.status = "available"
         device.condition = "good"
+        if device.status == DeviceStatus.MAINTENANCE:
+            transition_device(device, DeviceStatus.AVAILABLE)
     db.add(device)
 
 
@@ -4839,6 +4868,25 @@ def _refuse_product_out_on_jobs(db: Session, product: Product) -> None:
             status_code=409,
             detail=f"{units_out} units of {product.sku or product.name} are still out on jobs; scan them in first",
         )
+
+
+def _initial_status_or_409(value: str | DeviceStatus | None) -> DeviceStatus:
+    try:
+        return check_initial_status(value)
+    except DeviceStatusError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
+
+
+def _check_transition_or_409(device: Device, target: str | DeviceStatus) -> None:
+    try:
+        check_transition(device.status, target)
+    except DeviceStatusError as exc:
+        raise HTTPException(status_code=409, detail=f"{_device_label(device)}: {exc.detail}") from None
+
+
+def _transition_or_409(device: Device, target: str | DeviceStatus) -> None:
+    _check_transition_or_409(device, target)
+    transition_device(device, target)
 
 
 def _refuse_devices_out_on_job(db: Session, devices: list[Device]) -> None:

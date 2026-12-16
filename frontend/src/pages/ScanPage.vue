@@ -1133,7 +1133,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api } from '../boot/axios'
-import { useInventoryStore } from '../stores/inventory'
+import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { usePackingStore } from '../stores/packing'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
@@ -2182,12 +2182,7 @@ async function chooseScanCandidate(candidate) {
 }
 
 const caseScanLoadingDeviceId = ref(null)
-const DEVICE_STATUS_LABEL_KEYS = {
-  available: 'inventory.deviceStatusAvailable',
-  reserved: 'inventory.deviceStatusReserved',
-  in_use: 'inventory.deviceStatusInUse',
-  maintenance: 'inventory.deviceStatusMaintenance',
-}
+const DEVICE_STATUS_LABEL_KEYS = Object.fromEntries(DEVICE_STATUSES.map(item => [item.value, item.labelKey]))
 
 // Physical cases the case engine proposes for this job. Scanning a case out
 // also scans out every device packed in it, so offer it as one pick instead of

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 OPEN_PO_STATUSES = ("draft", "partial")
 
 from app.domain.customers.models import Company
+from app.domain.inventory.device_status import check_initial_status
 from app.domain.inventory.models import (
     Device,
     Product,
@@ -1357,7 +1358,9 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
                     asset_tag=asset_tag,
                     serial_number=spec.serial_number if spec else None,
                     barcode=spec.barcode if spec else None,
-                    status=spec.status if spec and spec.status else (item.default_status or "available"),
+                    status=check_initial_status(
+                        spec.status if spec and spec.status else item.default_status
+                    ).value,
                     condition=spec.condition if spec and spec.condition else (item.default_condition or "new"),
                     location_zone_id=spec.location_zone_id if spec else item.default_location_zone_id,
                     purchase_date=item.purchase_date or today,

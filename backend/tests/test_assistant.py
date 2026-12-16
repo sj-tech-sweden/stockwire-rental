@@ -356,12 +356,23 @@ def test_device_damage_and_status_tools(db_session, client):
     assert damage_result["status"] == "maintenance"
     assert db_session.get(DefectReport, damage_result["defect_report_id"]).severity == "high"
 
+    # Only scanning can put a device out on a job, so the assistant cannot.
+    for out_word in ("on_site", "in_use"):
+        refused = execute_tool(
+            "update_device_status",
+            {"identifier": "DEVICE-STATUS-01", "status": out_word},
+            db_session,
+        )
+        assert "Only scanning" in refused["error"]
+    db_session.refresh(status_device)
+    assert status_device.status == "available"
+
     status_result = execute_tool(
         "update_device_status",
-        {"identifier": "DEVICE-STATUS-01", "status": "on_site"},
+        {"identifier": "DEVICE-STATUS-01", "status": "quarantine"},
         db_session,
     )
-    assert status_result["status"] == "in_use"
+    assert status_result["status"] == "quarantine"
 
     invalid = execute_tool(
         "update_device_status",

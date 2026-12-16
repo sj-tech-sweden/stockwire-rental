@@ -617,7 +617,7 @@ def test_companies_and_persons_crud(client):
     assert person_info.json()["company_name"] == "Acme Corporation"
 
 
-def test_jobs_and_finance_crud(client):
+def test_jobs_and_finance_crud(client, db_session):
     rental_supplier_product = client.post(
         "/api/v1/inventory/products",
         json={
@@ -700,10 +700,14 @@ def test_jobs_and_finance_crud(client):
             "asset_tag": "LGT-01-003",
             "location_zone_id": zone.json()["id"],
             "purchase_price": "9999.00",
-            "status": "in_use",
         },
     )
     assert in_use_device.status_code == 200
+    # Only scanning sets a device out on a job; stand in for that scan here.
+    from app.domain.inventory.models import Device
+
+    db_session.get(Device, in_use_device.json()["id"]).status = "in_use"
+    db_session.commit()
 
     customer = client.post(
         "/api/v1/companies",
@@ -1616,7 +1620,7 @@ def test_inventory_defect_reports_comments_timeline(client):
         json={
             "product_id": product_id,
             "asset_tag": "DEF-01-001",
-            "status": "in_service",
+            "status": "available",
             "condition": "fair",
         },
     )
@@ -1727,7 +1731,7 @@ def test_inventory_maintenance_comments_crud(client):
         json={
             "product_id": product.json()["id"],
             "asset_tag": "MNC-01-001",
-            "status": "in_service",
+            "status": "available",
             "condition": "good",
         },
     )
@@ -1789,7 +1793,7 @@ def test_storage_upload_supports_defect_report_entity(client):
         json={
             "product_id": product.json()["id"],
             "asset_tag": "DEF-UP-001",
-            "status": "in_service",
+            "status": "available",
             "condition": "good",
         },
     )
