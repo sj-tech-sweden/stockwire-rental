@@ -19,16 +19,15 @@ from app.domain.inventory.device_status import (
     DeviceStatus,
     DeviceStatusError,
     check_transition,
-    transition_device,
 )
 from app.domain.inventory.models import (
     DefectReport,
     Device,
-    InventoryAuditLog,
     InventoryCategory,
     Product,
     VendorProduct,
 )
+from app.domain.inventory.movements import set_device_status
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
 
@@ -661,27 +660,9 @@ def _get_job_manifest(args: dict, db: Session) -> dict:
             }
         )
 
-    audit_rows = db.scalars(
-        select(InventoryAuditLog)
-        .where(
-            InventoryAuditLog.job_id == job.id,
-            InventoryAuditLog.device_id.is_not(None),
-            InventoryAuditLog.action.in_(("job_out", "job_in")),
-            InventoryAuditLog.success.is_(True),
-        )
-        .order_by(InventoryAuditLog.created_at.desc(), InventoryAuditLog.id.desc())
-    ).all()
-    latest_audit_by_device: dict[int, InventoryAuditLog] = {}
-    for row in audit_rows:
-        if row.device_id is not None:
-            latest_audit_by_device.setdefault(row.device_id, row)
-
-    packed_devices: list[Device] = []
-    for device_id, audit in latest_audit_by_device.items():
-        if audit.action == "job_out":
-            device = db.get(Device, device_id)
-            if device:
-                packed_devices.append(device)
+    packed_devices: list[Device] = list(
+        db.scalars(select(Device).where(Device.current_job_id == job.id).order_by(Device.id)).all()
+    )
 
     cases_by_id: dict[int, dict] = {}
     packed_equipment = []
@@ -933,7 +914,7 @@ def _flag_damaged_device(args: dict, db: Session) -> dict:
     device.condition = "damaged"
     # A device out on a job stays out until it is scanned in.
     if device.status in (DeviceStatus.AVAILABLE, DeviceStatus.RESERVED, DeviceStatus.QUARANTINE):
-        transition_device(device, DeviceStatus.MAINTENANCE)
+        set_device_status(db, device, DeviceStatus.MAINTENANCE)
     db.add(defect)
     db.commit()
     db.refresh(defect)
@@ -975,15 +956,13 @@ def _update_device_status(args: dict, db: Session) -> dict:
         return {"error": f"Device not found: {identifier}"}
     target = DeviceStatus.AVAILABLE if state == "in_store" else DeviceStatus(state)
     # Same guard as the inventory API: scanning owns a device that is out on a job.
-    from app.domain.inventory.router import _current_job_by_device
-
-    if target != device.status and _current_job_by_device(db, [device.id]):
+    if target != device.status and device.current_job_id is not None:
         return {"error": f"{device.asset_tag or device.serial_number} is out on a job; scan it in first"}
     try:
         check_transition(device.status, target)
     except DeviceStatusError as exc:
         return {"error": exc.detail}
-    transition_device(device, target)
+    set_device_status(db, device, target)
     db.commit()
     emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
     return {
