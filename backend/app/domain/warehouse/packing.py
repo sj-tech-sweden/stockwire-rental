@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import BackgroundTasks, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -127,6 +127,19 @@ def _load_session(db: Session, session_id: int) -> tuple[PackingSession, Job]:
     return session, _load_job(db, session.job_id)
 
 
+def _scan_record(row: PackingScan) -> PackingScanRecord:
+    return PackingScanRecord(
+        id=row.id,
+        scan_id=row.scan_id,
+        scan_code=row.scan_code,
+        result=row.result,
+        message=row.message,
+        device_id=row.device_id,
+        product_id=row.product_id,
+        created_at=row.created_at,
+    )
+
+
 def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
     requirements = db.scalars(
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
@@ -167,8 +180,16 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
         .limit(RECENT_SCAN_LIMIT)
     ).all()
 
+    # Bulk scans still waiting for a quantity, however old: they must stay answerable.
+    waiting = db.scalars(
+        select(PackingScan)
+        .where(PackingScan.session_id == session.id, PackingScan.result == RESULT_NEEDS_QUANTITY)
+        .order_by(PackingScan.created_at, PackingScan.id)
+    ).all()
+
     return PackingSnapshot(
         session=_session_read(session, job),
+        waiting_for_quantity=[_scan_record(row) for row in waiting],
         venue_name=job.venue_name,
         description=job.description,
         start_date=job.start_date,
@@ -181,19 +202,7 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
         suggestions=[item.model_dump(mode="json") for item in suggestions],
         reclaimable=[item.model_dump(mode="json") for item in reclaim],
         presence=active_presence(session.id),
-        recent_scans=[
-            PackingScanRecord(
-                id=row.id,
-                scan_id=row.scan_id,
-                scan_code=row.scan_code,
-                result=row.result,
-                message=row.message,
-                device_id=row.device_id,
-                product_id=row.product_id,
-                created_at=row.created_at,
-            )
-            for row in recent
-        ],
+        recent_scans=[_scan_record(row) for row in recent],
     )
 
 
@@ -271,10 +280,21 @@ def submit_scan(
         raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress")
 
     if answering:
-        # The quantity for a bulk scan that asked for one: process it under the same scan_id.
-        row = existing
-        row.result = RESULT_PENDING
-        row.user_id = user.id
+        # The quantity for a bulk scan that asked for one: process it under the same
+        # scan_id. Claim the row in one conditional update, so two answers to the
+        # same scan (even without the Valkey lock) send the units out only once.
+        claimed = db.execute(
+            update(PackingScan)
+            .where(PackingScan.id == existing.id, PackingScan.result == RESULT_NEEDS_QUANTITY)
+            .values(result=RESULT_PENDING, user_id=user.id)
+        ).rowcount
+        db.commit()
+        if not claimed:
+            db.expire_all()
+            session, job = _load_session(db, session_id)
+            return _duplicate_result(db, session, job, db.get(PackingScan, existing.id))
+        row = db.get(PackingScan, existing.id)
+        db.refresh(row)
     else:
         row = PackingScan(
             scan_id=payload.scan_id,

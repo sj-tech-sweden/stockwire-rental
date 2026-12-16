@@ -525,6 +525,11 @@ async def import_inventory(
             if zone:
                 device_data['location_zone_id'] = zone.id
 
+        # A product counted by quantity has no devices; its stock is not imported this way.
+        if bulk_stock.is_bulk(db.get(Product, product_id)):
+            skipped_devices += 1
+            continue
+
         # ensure asset_tag
         if not device_data.get('asset_tag'):
             product_obj = db.get(Product, product_id)
@@ -6048,7 +6053,7 @@ def list_low_stock(db: Session = Depends(get_db)) -> list[dict]:
         select(Product).where(Product.min_stock_level.isnot(None))
     ).all())
 
-    available = bulk_stock.available_now(db, products)
+    available = bulk_stock.stock_for_reorder(db, products)
     results = []
     for product in products:
         device_count = available.get(product.id, 0)
@@ -6206,14 +6211,17 @@ def return_job_consumables(
         returned, consumed = bulk_stock.settle_consumable(
             db, product, job, item.returned_quantity, to_zone_id=item.zone_id, user_id=current_user.id
         )
-        if returned:
+        if returned or consumed:
+            # Nothing of it is out on the job any more: what came back is on the
+            # shelf and the rest is used, so job and product checks for units
+            # still out (delete, returns due) no longer count it.
             req = db.scalar(
                 select(JobRequirement)
                 .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
                 .with_for_update()
             )
             if req is not None:
-                req.quantity_picked = max(int(req.quantity_picked or 0) - returned, 0)
+                req.quantity_picked = max(int(req.quantity_picked or 0) - returned - consumed, 0)
         lines.append(
             ConsumableReturnResultLine(product_id=product.id, returned_quantity=returned, consumed_quantity=consumed)
         )

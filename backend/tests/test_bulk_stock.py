@@ -305,7 +305,8 @@ def test_consumable_out_10_back_3_books_7_used(client, db_session):
     assert (stock["on_hand"], stock["out"]) == (43, 0)
     [line] = client.get(f"/api/v1/inventory/jobs/{job.id}/bulk-stock").json()
     assert (line["out_quantity"], line["consumed_quantity"]) == (0, 7)
-    assert _picked(db_session, job.id, tape.id) == 7
+    # Nothing is out on the job any more, so it can be deleted and leaves returns due.
+    assert _picked(db_session, job.id, tape.id) == 0
     reasons = [(m.reason, m.quantity) for m in _movements(db_session, tape.id)]
     assert reasons == [("receive", 50), ("scan_out", 10), ("scan_in", 3), ("consume", 7)]
 
@@ -400,12 +401,12 @@ def test_availability_counts_bulk_units(client, db_session):
     assert (body["total_quantity"], body["available_quantity"]) == (40, 25)
 
 
-def test_low_stock_uses_what_is_here_now(client, db_session):
+def test_low_stock_counts_stock_you_own_and_will_have_back(client, db_session):
     shelf = _zone(db_session, "BK-Z-LOW")
     tape = _bulk(db_session, "BK-LOW", product_type="consumable", min_stock_level=10)
     _receive(client, tape.id, shelf.id, 12)
     job = _job(db_session, "BK-JOB-LOW", tape.id, required=5)
-    serialized = Product(sku="BK-LOW-SER", name="Serialized", product_type="equipment", min_stock_level=2)
+    serialized = Product(sku="BK-LOW-SER", name="Serialized", product_type="equipment", min_stock_level=3)
     db_session.add(serialized)
     db_session.flush()
     db_session.add_all(
@@ -419,8 +420,10 @@ def test_low_stock_uses_what_is_here_now(client, db_session):
 
     low = {row["sku"]: row for row in client.get("/api/v1/inventory/low-stock").json()}
     assert "BK-LOW" not in low
-    assert low["BK-LOW-SER"]["current_count"] == 1
+    # The retired one is gone; the one in maintenance comes back.
+    assert low["BK-LOW-SER"]["current_count"] == 2
 
+    # Consumables that went out are likely used, so only the shelf counts.
     assert _scan(client, "BK-LOW", "job_out", job_code=job.job_code, quantity=5).json()["success"]
     low = {row["sku"]: row for row in client.get("/api/v1/inventory/low-stock").json()}
     assert low["BK-LOW"]["current_count"] == 7
@@ -469,3 +472,62 @@ def test_stock_levels_never_go_below_zero(db_session):
     with pytest.raises(Exception):
         db_session.commit()
     db_session.rollback()
+
+
+def test_a_legacy_consumable_with_devices_can_still_be_edited(client, db_session):
+    product = Product(sku="BK-OLD-CONS", name="Old consumable", product_type="consumable", tracking_mode="serialized")
+    db_session.add(product)
+    db_session.flush()
+    db_session.add(Device(product_id=product.id, asset_tag="BK-OLD-CONS-1"))
+    db_session.commit()
+
+    response = client.put(f"{PRODUCTS_URL}/{product.id}", json={"product_type": "consumable", "name": "Renamed"})
+    assert response.status_code == 200, response.text
+    assert response.json()["tracking_mode"] == "serialized"
+
+    rental = client.post(
+        PRODUCTS_URL,
+        json={"sku": "BK-RENT-CONS", "name": "Rented tape", "product_type": "consumable", "is_rental_product": True},
+    )
+    assert rental.status_code == 200, rental.text
+    assert rental.json()["tracking_mode"] == "serialized"
+
+
+def test_two_changes_to_one_shelf_in_one_request_both_count(db_session):
+    from app.domain.inventory import bulk_stock
+
+    shelf = _zone(db_session, "BK-Z-TWICE")
+    product = _bulk(db_session, "BK-TWICE")
+    bulk_stock.receive(db_session, product, 3, shelf.id)
+    bulk_stock.receive(db_session, product, 4, shelf.id)
+    db_session.commit()
+    db_session.expire_all()
+    assert bulk_stock.total_on_hand(db_session, [product.id]) == {product.id: 7}
+
+
+def test_a_packing_scan_waiting_for_a_quantity_stays_listed(client, db_session, valkey_fake):
+    shelf = _zone(db_session, "BK-Z-WAIT")
+    product = _bulk(db_session, "BK-WAIT")
+    other = Product(sku="BK-WAIT-DEV", name="Device product", product_type="equipment")
+    db_session.add(other)
+    db_session.flush()
+    job = _job(db_session, "BK-JOB-WAIT", product.id, required=3)
+    db_session.add(JobRequirement(job_id=job.id, product_id=other.id, quantity_required=12, quantity_picked=0))
+    for index in range(12):
+        db_session.add(Device(product_id=other.id, asset_tag=f"BK-WAIT-{index}", status="available"))
+    db_session.commit()
+    _receive(client, product.id, shelf.id, 5)
+    session_id = client.post(f"/api/v1/warehouse/packing/jobs/{job.id}/session").json()["session"]["id"]
+    url = f"/api/v1/warehouse/packing/sessions/{session_id}/scans"
+
+    assert client.post(url, json={"scan_id": "wait-scan-bulk", "scan_code": "BK-WAIT"}).json()["result"] == "needs_quantity"
+    for index in range(12):
+        client.post(url, json={"scan_id": f"wait-scan-{index:04d}", "scan_code": f"BK-WAIT-{index}"})
+
+    snapshot = client.get(f"/api/v1/warehouse/packing/sessions/{session_id}").json()
+    assert "wait-scan-bulk" not in [row["scan_id"] for row in snapshot["recent_scans"]]
+    assert [row["scan_id"] for row in snapshot["waiting_for_quantity"]] == ["wait-scan-bulk"]
+
+    packed = client.post(url, json={"scan_id": "wait-scan-bulk", "scan_code": "BK-WAIT", "quantity": 3})
+    assert packed.json()["result"] == "packed", packed.text
+    assert packed.json()["snapshot"]["waiting_for_quantity"] == []

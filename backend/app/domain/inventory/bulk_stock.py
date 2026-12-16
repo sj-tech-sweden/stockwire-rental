@@ -85,9 +85,14 @@ def resolve_tracking_mode(
         )
 
     if product_type == CONSUMABLE:
-        if requested == TrackingMode.SERIALIZED:
+        if requested == TrackingMode.SERIALIZED and current == TrackingMode.BULK:
             raise TrackingModeError("Consumables are always counted by quantity", "consumable_must_be_bulk")
         target = TrackingMode.BULK
+        # A consumable that can't be counted by quantity (a sub-rental, or one that
+        # already has devices from before) keeps one device per unit, unless bulk
+        # is asked for outright. Then the checks below say why it can't be.
+        if requested != TrackingMode.BULK and (is_rental or _has_devices(db, product)):
+            target = TrackingMode.SERIALIZED
     else:
         target = requested or current
 
@@ -99,8 +104,7 @@ def resolve_tracking_mode(
 
     if product is not None and product.id is not None and target != current:
         if target == TrackingMode.BULK:
-            has_devices = db.scalar(select(func.count()).select_from(Device).where(Device.product_id == product.id))
-            if has_devices:
+            if _has_devices(db, product):
                 raise TrackingModeError(
                     "This product has devices; remove them before counting it by quantity",
                     "bulk_product_has_devices",
@@ -114,6 +118,12 @@ def resolve_tracking_mode(
                     409,
                 )
     return str(target)
+
+
+def _has_devices(db: Session, product: Product | None) -> bool:
+    if product is None or product.id is None:
+        return False
+    return bool(db.scalar(select(func.count()).select_from(Device).where(Device.product_id == product.id)))
 
 
 # --- Reading stock --------------------------------------------------------------
@@ -261,24 +271,29 @@ def jobs_with_product_out(db: Session, product_id: int) -> list[int]:
     return sorted(out_by_job(db, product_id))
 
 
-def available_now(db: Session, products: list[Product]) -> dict[int, int]:
-    """Units of each product that are here and can go out now, for low-stock and restock.
+# Devices that are gone for good or until found: not stock to count on.
+WRITTEN_OFF_STATUSES = (DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD)
 
-    Bulk: units on the shelf. Serialized: devices available or reserved and not
-    out on a job (devices out, in maintenance, quarantined or written off don't count).
+
+def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
+    """Units of each product that you own and will have back, for low-stock and restock.
+
+    Serialized: devices that are not missing, retired or sold (devices out on a
+    job or in maintenance come back). Bulk: units on the shelf plus units out on
+    running jobs. Consumables: units on the shelf only, since what went out is
+    likely used.
     """
-    bulk_ids = [product.id for product in products if is_bulk(product)]
+    bulk = [product for product in products if is_bulk(product)]
     serialized_ids = [product.id for product in products if not is_bulk(product)]
     counts = {product.id: 0 for product in products}
-    counts.update(total_on_hand(db, bulk_ids))
+    counts.update(total_on_hand(db, [product.id for product in bulk]))
+    returning = [product.id for product in bulk if not is_consumable(product)]
+    for product_id, out in out_totals(db, returning, active_jobs_only=True).items():
+        counts[product_id] = counts.get(product_id, 0) + out
     if serialized_ids:
         rows = db.execute(
             select(Device.product_id, func.count())
-            .where(
-                Device.product_id.in_(serialized_ids),
-                Device.status.in_((DeviceStatus.AVAILABLE, DeviceStatus.RESERVED)),
-                Device.current_job_id.is_(None),
-            )
+            .where(Device.product_id.in_(serialized_ids), Device.status.not_in(WRITTEN_OFF_STATUSES))
             .group_by(Device.product_id)
         ).all()
         counts.update({int(product_id): int(quantity) for product_id, quantity in rows})
@@ -296,6 +311,9 @@ def lock_product(db: Session, product_id: int) -> Product | None:
 
 
 def _level(db: Session, product_id: int, zone_id: int) -> StockLevel:
+    # Write earlier changes first: populate_existing below reloads the row from the
+    # database, and an unflushed change to it in this session would be lost.
+    db.flush()
     level = db.scalar(
         select(StockLevel)
         .where(StockLevel.product_id == product_id, StockLevel.zone_id == zone_id)

@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 OPEN_PO_STATUSES = ("draft", "partial")
 
 from app.domain.customers.models import Company
-from app.domain.inventory.bulk_stock import available_now, is_bulk, lock_product
+from app.domain.inventory.bulk_stock import is_bulk, lock_product, stock_for_reorder
 from app.domain.inventory.bulk_stock import receive as bulk_receive
 from app.domain.inventory.device_status import check_initial_status
 from app.domain.inventory.models import (
@@ -576,8 +576,8 @@ def _collect_job_buy_lines(db: Session, job_ids: list[int]) -> list[dict[str, An
 
 def _collect_restock_lines(db: Session) -> list[dict[str, Any]]:
     products = db.scalars(select(Product).where(Product.min_stock_level.is_not(None))).all()
-    # Same count as the low-stock list: units here that can go out now.
-    available = available_now(db, list(products))
+    # Same count as the low-stock list: stock you own and will have back.
+    available = stock_for_reorder(db, list(products))
     lines: list[dict[str, Any]] = []
     for p in products:
         if p.min_stock_level is None:

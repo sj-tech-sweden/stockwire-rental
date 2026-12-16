@@ -66,3 +66,20 @@ describe('bulk stock helpers', () => {
     expect(text).toBe('3 × Gaffer utskannade till jobb J-1')
   })
 })
+
+describe('offline replay of a bulk scan without a quantity', () => {
+  it('is refused so it is set aside and the user is told', async () => {
+    const { throwIfBulkQuantityMissing } = await import('../../src/boot/orbit-sync.js')
+    const scan = { url: '/api/v1/inventory/scan/process' }
+    expect(() => throwIfBulkQuantityMissing(scan, { data: { success: true, message_code: 'bulk_scanned_out' } })).not.toThrow()
+    expect(() => throwIfBulkQuantityMissing({ url: '/api/v1/inventory/zones' }, { data: { message_code: 'bulk_quantity_required' } })).not.toThrow()
+    let error = null
+    try {
+      throwIfBulkQuantityMissing(scan, { data: { success: false, message: 'How many Tape?', message_code: 'bulk_quantity_required' } })
+    } catch (caught) {
+      error = caught
+    }
+    expect(error?.response?.status).toBe(409)
+    expect(error.response.data.message_code).toBe('bulk_quantity_required')
+  })
+})

@@ -114,7 +114,7 @@ const lastProductId = ref(null)
 const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
 
 // Bulk-product scans that still need a quantity, e.g. ones taken offline.
-const waitingForQuantity = computed(() => (packing.snapshot?.recent_scans || []).filter(scan => scan.result === 'needs_quantity'))
+const waitingForQuantity = computed(() => packing.snapshot?.waiting_for_quantity || [])
 
 let unsubscribeRoom = null
 let unsubscribeRealtime = null

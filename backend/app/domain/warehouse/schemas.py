@@ -208,6 +208,8 @@ class PackingSessionRead(BaseModel):
 
 class PackingSnapshot(BaseModel):
     session: PackingSessionRead
+    # Bulk-product scans still waiting for a quantity (send the scan_id again with one).
+    waiting_for_quantity: list[PackingScanRecord] = Field(default_factory=list)
     venue_name: str | None = None
     description: str | None = None
     start_date: date | None = None
