@@ -1,6 +1,6 @@
 """Stock movements: the ledger, and the current state stored on devices and products."""
 import importlib.util
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -247,13 +247,92 @@ def _old_rental_on_hand(audit_rows, product_id):
     return max(count("rental_receive") + count("rental_job_in") - count("rental_job_out") - count("rental_return_supplier"), 0)
 
 
-def test_the_backfill_matches_the_old_computation():
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "20261216_0117_stock_movements.py"
-    spec = importlib.util.spec_from_file_location("migration_0117", path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
+AUDIT_KEYS = ("id", "created_at", "source", "action", "success", "device_id", "product_id", "job_id")
 
-    t0 = datetime(2026, 12, 1, 12, 0)
+
+def _load_migration(filename):
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / filename
+    spec = importlib.util.spec_from_file_location(filename.removesuffix(".py"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _run_migrations(
+    audit_rows, *, zones=(), device_ids=range(1, 8), product_ids=(100, 101, 102), page=None, live_scans=()
+):
+    """Run migrations 0117 and 0118 on a minimal schema holding ``audit_rows``; return the results."""
+    migration = _load_migration("20261216_0117_stock_movements.py")
+    history = _load_migration("20261216_0118_stock_movements_history.py")
+    if page is not None:
+        history.HISTORY_PAGE = page
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        for table in ("jobs", "users", "zones"):
+            conn.execute(sa.text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)"))
+        for zone_id in zones:
+            conn.execute(sa.text("INSERT INTO zones (id) VALUES (:id)"), {"id": zone_id})
+        conn.execute(sa.text("CREATE TABLE devices (id INTEGER PRIMARY KEY, status VARCHAR(50))"))
+        conn.execute(sa.text("CREATE TABLE products (id INTEGER PRIMARY KEY)"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE inventory_audit_logs (id INTEGER PRIMARY KEY, created_at DATETIME, source VARCHAR(40),"
+                " action VARCHAR(80), success BOOLEAN, device_id INTEGER, product_id INTEGER, job_id INTEGER,"
+                " zone_id INTEGER, user_id INTEGER, details_json TEXT)"
+            )
+        )
+        for device_id in device_ids:
+            conn.execute(sa.text("INSERT INTO devices (id, status) VALUES (:id, 'available')"), {"id": device_id})
+        for product_id in product_ids:
+            conn.execute(sa.text("INSERT INTO products (id) VALUES (:id)"), {"id": product_id})
+        for row in audit_rows:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO inventory_audit_logs VALUES (:id, :created_at, :source, :action, :success,"
+                    " :device_id, :product_id, :job_id, :zone_id, :user_id, :details_json)"
+                ),
+                {"zone_id": None, "user_id": None, "details_json": None, **row},
+            )
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+            # A scan made after 0117 went live, which already has its movement.
+            for row in live_scans:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO inventory_audit_logs VALUES (:id, :created_at, :source, :action, :success,"
+                        " :device_id, :product_id, :job_id, :zone_id, :user_id, :details_json)"
+                    ),
+                    {"zone_id": None, "user_id": None, "details_json": None, **row},
+                )
+                if not row.get("_no_movement"):
+                    conn.execute(
+                        sa.text(
+                            "INSERT INTO stock_movements (created_at, device_id, product_id, quantity, reason, scan_id)"
+                            " VALUES (:created_at, :device_id, :product_id, 1, 'scan_in', :id)"
+                        ),
+                        row,
+                    )
+            history.upgrade()
+            # Running it again adds nothing.
+            history.upgrade()
+        current = dict(conn.execute(sa.text("SELECT id, current_job_id FROM devices WHERE current_job_id IS NOT NULL")).fetchall())
+        on_hand = dict(conn.execute(sa.text("SELECT id, rental_on_hand FROM products")).fetchall())
+        movements = [
+            dict(row._mapping)
+            for row in conn.execute(
+                sa.text(
+                    "SELECT scan_id, reason, device_id, product_id, from_zone_id, to_zone_id, from_job_id, to_job_id,"
+                    " to_status, user_id FROM stock_movements ORDER BY id"
+                )
+            )
+        ]
+    return current, on_hand, movements
+
+
+def test_the_backfill_matches_the_old_computation():
+
+    t0 = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
     audit = [
         # 1: out on job 10.
         (1, t0, "scan", "job_out", True, 1, None, 10),
@@ -283,37 +362,130 @@ def test_the_backfill_matches_the_old_computation():
         # Sub-rental product 101: more out than in (old data), clamps to 0.
         (19, t0, "scan", "rental_job_out", True, None, 101, 10),
     ]
-    keys = ("id", "created_at", "source", "action", "success", "device_id", "product_id", "job_id")
-    rows = [dict(zip(keys, row)) for row in audit]
-
-    engine = sa.create_engine("sqlite://")
-    with engine.begin() as conn:
-        for table in ("jobs", "users", "zones"):
-            conn.execute(sa.text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)"))
-        conn.execute(sa.text("CREATE TABLE devices (id INTEGER PRIMARY KEY, status VARCHAR(50))"))
-        conn.execute(sa.text("CREATE TABLE products (id INTEGER PRIMARY KEY)"))
-        conn.execute(
-            sa.text(
-                "CREATE TABLE inventory_audit_logs (id INTEGER PRIMARY KEY, created_at DATETIME, source VARCHAR(40),"
-                " action VARCHAR(80), success BOOLEAN, device_id INTEGER, product_id INTEGER, job_id INTEGER)"
-            )
-        )
-        for device_id in range(1, 8):
-            conn.execute(sa.text("INSERT INTO devices (id, status) VALUES (:id, 'available')"), {"id": device_id})
-        for product_id in (100, 101, 102):
-            conn.execute(sa.text("INSERT INTO products (id) VALUES (:id)"), {"id": product_id})
-        for row in rows:
-            conn.execute(
-                sa.text(
-                    "INSERT INTO inventory_audit_logs VALUES"
-                    " (:id, :created_at, :source, :action, :success, :device_id, :product_id, :job_id)"
-                ),
-                row,
-            )
-        with Operations.context(MigrationContext.configure(conn)):
-            migration.upgrade()
-        current = dict(conn.execute(sa.text("SELECT id, current_job_id FROM devices WHERE current_job_id IS NOT NULL")).fetchall())
-        on_hand = dict(conn.execute(sa.text("SELECT id, rental_on_hand FROM products")).fetchall())
+    rows = [dict(zip(AUDIT_KEYS, row)) for row in audit]
+    current, on_hand, _ = _run_migrations(rows)
 
     assert current == _old_current_job_by_device(rows) == {1: 10, 3: 11}
     assert on_hand == {pid: _old_rental_on_hand(rows, pid) for pid in (100, 101, 102)} == {100: 1, 101: 0, 102: 0}
+
+
+def _history_row(scan_id, reason, device_id=None, product_id=None, **extra):
+    return {
+        "scan_id": scan_id,
+        "reason": reason,
+        "device_id": device_id,
+        "product_id": product_id,
+        "from_zone_id": None,
+        "to_zone_id": None,
+        "from_job_id": None,
+        "to_job_id": None,
+        "to_status": None,
+        "user_id": None,
+        **extra,
+    }
+
+
+def _scans(*rows):
+    t0 = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    return [
+        {
+            "source": "scan",
+            "success": True,
+            "device_id": None,
+            "product_id": None,
+            "job_id": None,
+            **row,
+            "created_at": t0 + timedelta(minutes=row["id"]),
+        }
+        for row in rows
+    ]
+
+
+def test_the_history_is_rebuilt_from_the_scans():
+    rows = _scans(
+        # Device 1: moved to zone 5, out on job 10, back in to zone 6 (from the payload).
+        {"id": 1, "action": "move", "device_id": 1, "product_id": 1, "zone_id": 5, "user_id": 7},
+        {"id": 2, "action": "job_out", "device_id": 1, "product_id": 1, "job_id": 10},
+        {"id": 3, "action": "job_in", "device_id": 1, "product_id": 1, "details_json": '{"payload": {"zone_id": 6}}'},
+        # Device 2: out on 10, scanned in under job 11: the movement names job 10.
+        {"id": 4, "action": "job_out", "device_id": 2, "job_id": 10},
+        {"id": 5, "action": "job_in", "device_id": 2, "job_id": 11},
+        # Not movements: a failed scan, a lookup, and a scan from another source.
+        {"id": 6, "action": "job_out", "device_id": 4, "job_id": 10, "success": False},
+        {"id": 7, "action": "lookup", "device_id": 4},
+        {"id": 8, "action": "job_out", "device_id": 4, "job_id": 10, "source": "assistant"},
+        # Sub-rental product 100.
+        {"id": 9, "action": "rental_receive", "product_id": 100},
+        {"id": 10, "action": "rental_job_out", "product_id": 100, "job_id": 10},
+    )
+
+    # A page size of 3 makes the rebuild read the log in several pages.
+    _, _, movements = _run_migrations(rows, zones=(5, 6), page=3)
+
+    assert movements == [
+        _history_row(1, "move", 1, 1, to_zone_id=5, user_id=7),
+        # Where it came from is not guessed: zones also changed by hand, outside the log.
+        _history_row(2, "scan_out", 1, 1, to_job_id=10, to_status="in_use"),
+        _history_row(3, "scan_in", 1, 1, from_job_id=10, to_zone_id=6),
+        _history_row(4, "scan_out", 2, to_job_id=10, to_status="in_use"),
+        _history_row(5, "scan_in", 2, from_job_id=10),
+        _history_row(9, "receive", product_id=100),
+        _history_row(10, "scan_out", product_id=100, to_job_id=10),
+    ]
+
+
+def test_the_history_leaves_out_double_job_scans():
+    rows = _scans(
+        # Out on job 10 twice, then in twice (old double scans): one of each.
+        {"id": 1, "action": "job_out", "device_id": 1, "job_id": 10},
+        {"id": 2, "action": "job_out", "device_id": 1, "job_id": 10},
+        {"id": 3, "action": "job_in", "device_id": 1, "job_id": 10},
+        {"id": 4, "action": "job_in", "device_id": 1, "job_id": 10},
+        # Out again on another job: a new movement.
+        {"id": 5, "action": "job_out", "device_id": 1, "job_id": 11},
+    )
+
+    _, _, movements = _run_migrations(rows)
+
+    assert [(m["scan_id"], m["reason"]) for m in movements] == [(1, "scan_out"), (3, "scan_in"), (5, "scan_out")]
+
+
+def test_the_history_records_only_what_the_scans_say():
+    rows = _scans(
+        # Returned to zone 99, deleted since: the zone is left empty.
+        {"id": 1, "action": "job_out", "device_id": 1, "job_id": 10},
+        {"id": 2, "action": "job_in", "device_id": 1, "details_json": '{"payload": {"zone_id": 99}}'},
+        # Moved into a case: the log has no zone for it, so no movement.
+        {"id": 3, "action": "move", "device_id": 2, "details_json": '{"case_device_id": 3}'},
+        # A device deleted since: the scan still counts for its product and job.
+        {"id": 4, "action": "job_out", "product_id": 1, "job_id": 10},
+        # Odd payloads do not stop the migration.
+        {"id": 5, "action": "job_out", "device_id": 3, "job_id": 10},
+        {"id": 6, "action": "job_in", "device_id": 3, "details_json": '{"payload": "x"}'},
+        {"id": 7, "action": "job_out", "device_id": 4, "job_id": 10},
+        {"id": 8, "action": "job_in", "device_id": 4, "details_json": "not json"},
+    )
+
+    _, _, movements = _run_migrations(rows, zones=(5,), product_ids=(1,))
+    by_scan = {m["scan_id"]: m for m in movements}
+
+    assert by_scan[2]["to_zone_id"] is None
+    assert 3 not in by_scan
+    assert by_scan[4] == _history_row(4, "scan_out", None, 1, to_job_id=10, to_status="in_use")
+    assert (by_scan[6]["reason"], by_scan[8]["reason"]) == ("scan_in", "scan_in")
+
+
+def test_the_history_stops_where_the_ledger_started():
+    rows = _scans(
+        {"id": 1, "action": "job_out", "device_id": 1, "job_id": 10},
+    )
+    live = _scans(
+        # Scanned in after 0117 went live: its movement exists already.
+        {"id": 2, "action": "job_in", "device_id": 1, "job_id": 10},
+        # Moved to the zone it was in after 0117: the live code wrote no movement.
+        {"id": 3, "action": "move", "device_id": 1, "zone_id": 5, "_no_movement": True},
+    )
+
+    _, _, movements = _run_migrations(rows, zones=(5,), live_scans=live)
+
+    assert [(m["scan_id"], m["reason"]) for m in movements] == [(2, "scan_in"), (1, "scan_out")]
