@@ -1,0 +1,176 @@
+# Integration field ownership
+
+> Last reviewed: 2026-12-22
+
+Which system is the source of truth for which field, in each integration, and what
+happens when both sides changed. This describes what the code does today; where it does
+something surprising, it says so under **Known gaps**.
+
+## How a sync works
+
+| Piece | What it does | Where |
+|-------|--------------|-------|
+| `external_links` | One row per (record, system, instance): the record's id in the other system, the hash of what was last sent and when. | `integrations/links.py`, `ExternalLink` |
+| Outbox | A row per (system, record), written in the same transaction as a change. The scheduler sends only queued records. A daily sweep reads `updated_at` for changes made outside the ORM. | `integrations/outbox.py`, `auto_sync._outbox_stage` |
+| Payload hash | A record is not sent again when the fields the connector maps are unchanged since the last successful push. Only mapped fields count, so editing any other field never causes a push. | `links.payload_hash` |
+| `external_origin` | `stockwire` or `twenty` on companies, persons and jobs: which side created the record. | model columns |
+| `integration_sync_log` | One row per sync attempt, for every system. | `integrations/sync_log.py` |
+
+Three words are used below:
+
+- **Stockwire owns**: the integration writes the field to the other system and never reads it back.
+- **External owns**: the integration overwrites the field here on every sync; a local edit is lost at the next sync.
+- **Local after import**: the field is filled when the record is created and left alone afterwards.
+
+## Twenty CRM
+
+Direction: outbound through the outbox, inbound by a periodic pull and by webhooks.
+Triggered by the scheduler (`twenty-sync`, every *sync interval*) and by Twenty webhooks.
+
+### Companies
+
+| Field | Sent to Twenty | Read from Twenty | Rule |
+|-------|----------------|------------------|------|
+| `name` | yes | yes | Shared. Last writer wins. |
+| `address`, `city`, `postal_code`, `country` | yes | yes (only when non-empty) | Shared. A cleared field in Twenty does not clear it here. |
+| `notes` | yes (`stockwireNotes`) | yes (`stockwireNotes`, or `notes`) | Shared. |
+| `email`, `phone`, flags (`is_customer`, ...), freight, language, ... | no | no | Stockwire owns; Twenty never sees them. |
+| `external_source`, `external_reference`, `external_origin` | set on create | set on create | Link columns. Not synced as data. |
+
+### Persons
+
+| Field | Sent | Read | Rule |
+|-------|------|------|------|
+| `first_name`, `last_name` | yes | yes (when non-empty) | Shared. |
+| `email`, `phone` | yes (phone is sanitised) | yes (when non-empty) | Shared. |
+| `company_id` | yes, as the company's Twenty id | yes, resolved from the Twenty company id (only if that company is linked) | Shared. |
+
+### Jobs (Twenty opportunities)
+
+| Field | Sent | Read | Rule |
+|-------|------|------|------|
+| `job_code`, `company_name` | `name` = `"<job_code> - <company_name>"`, and `stockwireJobCode` | `job_code` only when the job has none | Stockwire owns the code. See known gaps for the name. |
+| `status` | `stage` (mapped) | `stage` (mapped back) | Shared. A change to `completed` or `cancelled` from Twenty puts unreturned gear on the follow-up list instead of silently closing the job. |
+| `sales_price` | `amount` (when set) | `amount` (when non-zero) | Shared. |
+| `start_date` | `stockwireStartDate` | `stockwireStartDate` | Shared. |
+| `end_date` | `closeDate` and `stockwireEndDate` | `closeDate` | Shared. |
+| `description` | no | yes | Twenty owns. |
+| the job's company | `companyId`, when the company is linked | no | Stockwire owns. |
+| quote PDF | posted as a note on the opportunity | no | Stockwire owns (separate quote sync, tracked by `quote_synced_at`). |
+
+Rules that apply to all three:
+
+- **Twenty-originated records are not pushed back.** A company, person or job with
+  `external_origin = "twenty"` is skipped by the outbound push, with one exception: right
+  after a company or person is created from Twenty, its `stockwire*` fields (id, url) are
+  written back once.
+- **Jobs are never created from Twenty.** An opportunity only updates a job that was
+  pushed from Stockwire (`external_source = "twenty"`).
+- **Deleted in Twenty:** the next push finds the record missing, clears the local link and
+  creates it again. A deletion in Stockwire is not sent to Twenty.
+
+## ProductionPlanner
+
+Direction: outbound only, for projects that have *ProductionPlanner sync* switched on.
+Queued by the outbox; a customer or venue rename queues the projects that show it.
+Nothing is read back.
+
+| Field | Rule |
+|-------|------|
+| `name`, `start_date`, `end_date` | Stockwire owns; updated on every push. |
+| description (project description, dates, customer name, venue name, in one text) | Stockwire owns; rebuilt and sent on every push. A description edited in ProductionPlanner is overwritten. |
+| venue (name and address line) | Local after import: added once when the project is first created. |
+| tasks (one per rental line of the project's jobs) | Local after import: added once when the project is first created. Later changes to a job's lines are **not** sent. |
+| ProductionPlanner project id | Stored in `external_links` and `projects.productionplanner_project_id`. |
+
+A create that fails part way is finished by the next push (`productionplanner_create_progress`),
+and nothing is added twice. Only one push of a project runs at a time.
+
+## Eventory
+
+### Products (inbound: Eventory to rental products)
+
+Triggered by the instance's *Sync interval* on the scheduler (`eventory-sync`) and by
+*Sync now*. One instance maps to one supplier company.
+
+| Field | Rule |
+|-------|------|
+| `name`, `category`, `supplier_name` | External owns. Overwritten on every sync. |
+| `rental_price` (Eventory's daily rate) | External owns. |
+| `eventory_available_qty`, `eventory_packlists_json` | External owns. |
+| `daily_rate` (what the customer pays) | Local after import. With a *price margin* above 0 it is set to the Eventory rate plus the margin on every sync (local edits are overwritten); with no margin it is set once and then left alone. |
+| everything else on the product (barcode, photos, weight, custom fields, ...) | Stockwire owns. |
+
+A rental whose detail request failed keeps its last price, availability and packlists
+until the next sync. A new rental is matched by `external_reference` (`<instance>:<rental id>`),
+then by SKU; a product that already has the SKU is adopted, not duplicated.
+
+### Bookings (outbound: a job to an Eventory job)
+
+Started from the job (and by the auto scan). Stockwire owns the booking: `name` is the job
+code, plus the dates and the pack list's rentals. The booking id is stored per instance in
+`external_links` (and `jobs.eventory_job_ids`). Nothing is read back except through the
+product sync above.
+
+## Stockwire partners
+
+### Catalog (inbound: partner products to rental products)
+
+Triggered by the partner's *Automatic sync* interval (`partner-catalog`) and by *Sync rental catalog*.
+
+| Field | Rule |
+|-------|------|
+| `name`, `category`, `brand`, `manufacturer`, `barcode`, `supplier_name` | External owns (a field the partner omits is kept). |
+| `rental_price` (partner's daily rate) | External owns. |
+| `daily_rate` | Local after import. Set once from the partner's rate; a locally edited resale price is kept. |
+| products already mapped to a local product | Skipped: they are served by the shortage flow. Partner products with no stock are skipped. |
+
+### Subrentals (outbound and inbound)
+
+The request, its items and its status are owned by the side that sent it
+(`partner_subrental_requests`, idempotent on `request_key`). The partner's job for an
+accepted outbound request is linked on the job in `external_links`. A request that arrives
+from a partner creates a job here (`external_source = "stockwire_subrental"`); that job is
+then ordinary local data.
+
+## Vendor catalog
+
+`vendor_products` is a copy of the vendor's catalog and **external owns every field**: a sync
+overwrites name, SKU, barcode, brand, category, description, dimensions, image, cost,
+currency, stock, availability, delivery data and the rest. Warehouse products are never
+changed by a catalog sync. Linking a warehouse product to a catalog item copies the item's
+barcode onto the product only when the product has none, and sets the supplier company.
+
+## Exchange rates
+
+`fx_rates` (an app setting) is owned by the provider for the currencies it returns. A
+manually entered currency the provider does not return is kept, as long as the base currency
+did not change.
+
+## Known gaps
+
+These are how the code behaves today; none of them is a decision. They are listed so a change
+can be made on purpose.
+
+1. **Shared Twenty fields are last-writer-wins, and both directions run.** A record that
+   Stockwire created and Twenty also edited is pushed whenever it changes here and
+   overwritten from Twenty on every pull. If both sides change a field between two syncs,
+   the one that syncs last wins. There is no per-field timestamp or merge. Records that
+   Twenty created are protected (they are never pushed back).
+2. **An inbound opportunity writes its whole name into the job's `company_name`.** The name
+   Stockwire sends is `"<job_code> - <company_name>"`, so after a round trip `company_name`
+   becomes `"J-100 - Acme"`.
+3. **Inbound fields that are empty are ignored**, so clearing a field in Twenty never
+   clears it in Stockwire.
+4. **Job lines are not kept in sync after a ProductionPlanner project is created.**
+5. **A deletion is not propagated** in either direction, for any system.
+6. **An Eventory sync overwrites a locally edited product name or category**; only
+   `daily_rate` is protected, and only without a margin.
+
+## When you change a mapping
+
+- Adding a field to a connector's `payload()` makes every record's hash change, so the next
+  run sends all of them once. That is intended.
+- A field that is not in `payload()` is not synced, and editing it does not queue a push.
+- Update this document and, if the behaviour is visible to users, the Help center article of
+  the integration (both `en.js` and `sv.js`).
