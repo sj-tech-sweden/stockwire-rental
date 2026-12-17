@@ -4,14 +4,12 @@ import ipaddress
 from types import SimpleNamespace
 import re
 import socket
-import threading
-from collections.abc import Callable
 from datetime import datetime
 from http.client import HTTPConnection, HTTPSConnection
 from importlib import metadata
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin, urlparse
+from urllib.parse import urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPHandler, HTTPSHandler, ProxyHandler
 import os
 from pathlib import Path
@@ -26,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db.session import SessionLocal, get_db
+from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.history.service import (
@@ -34,13 +32,19 @@ from app.domain.history.service import (
     get_autosave_meta,
     record_change,
 )
-from app.domain.inventory.models import Product, ProductSupplier, Zone
-from app.domain.customers.models import Company
+from app.domain.inventory.models import Zone
 from app.domain.settings.models import AppSetting
 from app.domain.auth.sso import default_sso_settings_payload, normalize_sso_settings_payload
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.integrations.deeplink import peek_deeplink_instance_id, sign_deeplink, verify_deeplink
-from app.domain.integrations.eventory.protocol import set_headers
+from app.domain.integrations.eventory.client import fetch_products, fetch_token
+from app.domain.integrations.eventory.sync import (
+    EVENTORY_SYNC_LOCK,
+    EVENTORY_SYNC_RUNNING,
+    get_instance_config,
+    run_sync_in_background,
+    set_runtime_status,
+)
 from app.domain.jobs.models import Job
 from app.domain.settings.schemas import (
     AuthSSOSettingsRead,
@@ -63,7 +67,6 @@ from app.domain.settings.schemas import (
     EventoryProductsRead,
     EventorySyncStartRead,
     EventorySyncStatusRead,
-    EventorySyncRead,
     EventoryInstanceConfig,
     IntegrationConnectionTestRead,
     IntegrationConnectionTestRequest,
@@ -167,8 +170,6 @@ DEFAULT_INTEGRATIONS = {
 }
 ALLOWED_INTEGRATION_PLUGINS = {"eventory", "productionplanner", "stockwire", "stagewire"}
 ALLOWED_SYNC_INTERVALS = {0, 15, 30, 60, 120, 240, 480, 1440}
-EVENTORY_SYNC_LOCK = threading.Lock()
-EVENTORY_SYNC_RUNNING: set[str] = set()
 
 GITHUB_RELEASES_API_URL = "https://api.github.com/repos/sj-tech-sweden/stockwire-rental/releases/latest"
 
@@ -1194,7 +1195,7 @@ def test_integration_connection(
 
     if username and password:
         try:
-            access_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
+            access_token = fetch_token(api_url, token_endpoint, username, password)
         except HTTPException as exc:
             # Allow API-key-only connectivity tests even if OAuth token probing fails.
             if not api_key:
@@ -1385,8 +1386,8 @@ def eventory_products_preview(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> EventoryProductsRead:
-    config = _get_eventory_instance_config(db, instance_id)
-    products = _fetch_eventory_products(config)
+    config = get_instance_config(db, instance_id)
+    products = fetch_products(config)
     normalized = [
         EventoryProductRead(
             id=str(item.get("id") or ""),
@@ -1413,27 +1414,33 @@ def eventory_sync(
     if not target:
         raise HTTPException(status_code=400, detail="Eventory instance id is required")
 
-    _get_eventory_instance_config(db, target)
+    get_instance_config(db, target)
 
     with EVENTORY_SYNC_LOCK:
         if target in EVENTORY_SYNC_RUNNING:
             return EventorySyncStartRead(started=False, message="Sync already running for this Eventory instance")
         EVENTORY_SYNC_RUNNING.add(target)
 
-    _set_eventory_sync_runtime_status(
-        db,
-        target,
-        {
-            "sync_running": True,
-            "sync_started_at": datetime.utcnow().isoformat() + "Z",
-            "sync_finished_at": None,
-            "sync_progress_current": 0,
-            "sync_progress_total": 0,
-            "sync_progress_percent": 0,
-            "sync_message": "Sync started",
-        },
-    )
-    background_tasks.add_task(_run_eventory_sync_in_background, target)
+    try:
+        set_runtime_status(
+            db,
+            target,
+            {
+                "sync_running": True,
+                "sync_started_at": datetime.utcnow().isoformat() + "Z",
+                "sync_finished_at": None,
+                "sync_progress_current": 0,
+                "sync_progress_total": 0,
+                "sync_progress_percent": 0,
+                "sync_message": "Sync started",
+            },
+        )
+        background_tasks.add_task(run_sync_in_background, target)
+    except Exception:
+        # The background task never started, so nothing else would release the instance.
+        with EVENTORY_SYNC_LOCK:
+            EVENTORY_SYNC_RUNNING.discard(target)
+        raise
     return EventorySyncStartRead(started=True, message="Sync started")
 
 
@@ -1443,7 +1450,7 @@ def eventory_sync_status(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> EventorySyncStatusRead:
-    config = _get_eventory_instance_config(db, instance_id)
+    config = get_instance_config(db, instance_id)
     current = max(0, int(config.get("sync_progress_current") or 0))
     total = max(0, int(config.get("sync_progress_total") or 0))
     percent = max(0, min(100, int(config.get("sync_progress_percent") or 0)))
@@ -1648,247 +1655,6 @@ def resolve_stagewire_deeplink(
         instance_id=instance_id,
         route=route,
     )
-
-
-def _run_eventory_sync_in_background(instance_id: str) -> None:
-    db = SessionLocal()
-    try:
-        _run_eventory_sync(db, instance_id)
-    except Exception as exc:
-        _set_eventory_sync_runtime_status(
-            db,
-            instance_id,
-            {
-                "sync_running": False,
-                "sync_finished_at": datetime.utcnow().isoformat() + "Z",
-                "sync_message": f"Sync failed: {str(exc)}",
-            },
-        )
-    finally:
-        with EVENTORY_SYNC_LOCK:
-            EVENTORY_SYNC_RUNNING.discard(instance_id)
-        db.close()
-
-
-def _run_eventory_sync(db: Session, instance_id: str) -> EventorySyncRead:
-    config = _get_eventory_instance_config(db, instance_id)
-
-    _set_eventory_sync_runtime_status(
-        db,
-        instance_id,
-        {
-            "sync_running": True,
-            "sync_progress_current": 0,
-            "sync_progress_total": 100,
-            "sync_progress_percent": 0,
-            "sync_message": "Preparing Eventory sync",
-        },
-    )
-
-    def on_fetch_progress(current: int, total: int, message: str) -> None:
-        safe_total = max(1, int(total or 1))
-        safe_current = max(0, int(current or 0))
-        fetch_percent = max(0, min(60, int(round((safe_current / safe_total) * 60))))
-        _set_eventory_sync_runtime_status(
-            db,
-            instance_id,
-            {
-                "sync_running": True,
-                "sync_progress_current": fetch_percent,
-                "sync_progress_total": 100,
-                "sync_progress_percent": fetch_percent,
-                "sync_message": message or "Fetching Eventory rental details",
-            },
-        )
-
-    products = _fetch_eventory_products(config, on_progress=on_fetch_progress)
-
-    imported = 0
-    updated = 0
-    skipped = 0
-    processed = 0
-    total = len(products)
-    now = datetime.utcnow()
-    supplier_name = str(config.get("supplier_name") or "").strip() or "Eventory"
-    margin = max(0.0, float(config.get("price_margin_percent") or 0.0))
-
-    supplier_company = db.scalar(
-        select(Company).where(Company.name == supplier_name)
-    )
-    if supplier_company is None:
-        supplier_company = Company(
-            name=supplier_name,
-            is_rental_supplier=True,
-        )
-        db.add(supplier_company)
-        db.flush()
-
-    _set_eventory_sync_runtime_status(
-        db,
-        instance_id,
-        {
-            "sync_running": True,
-            "sync_progress_current": 60 if total > 0 else 100,
-            "sync_progress_total": 100,
-            "sync_progress_percent": 60 if total > 0 else 100,
-            "sync_message": f"Syncing {total} products",
-        },
-    )
-
-    for item in products:
-        external_id = str(item.get("id") or "").strip()
-        name = str(item.get("name") or "").strip()
-        if not external_id or not name:
-            skipped += 1
-            processed += 1
-            if total > 0:
-                db_phase_percent = 60 + int(round((processed / total) * 40))
-                _set_eventory_sync_runtime_status(
-                    db,
-                    instance_id,
-                    {
-                        "sync_progress_current": max(0, min(100, db_phase_percent)),
-                        "sync_progress_total": 100,
-                        "sync_progress_percent": max(0, min(100, db_phase_percent)),
-                        "sync_message": f"Syncing products ({processed}/{total})",
-                    },
-                )
-            continue
-
-        category = str(item.get("category") or "").strip() or "general"
-        rental_price = max(0.0, float(item.get("price") or 0.0))
-        eventory_available_qty = max(0, int(item.get("quantity_available") or 0))
-        packlists = item.get("packlists") if isinstance(item.get("packlists"), list) else []
-        external_reference = f"{instance_id}:{external_id}"
-        sku = f"EVT-{instance_id.upper()}-{external_id}"[:64]
-
-        existing = db.scalar(
-            select(Product).where(
-                Product.external_source == "eventory",
-                Product.external_reference == external_reference,
-            )
-        )
-        if existing is None:
-            existing = db.scalar(select(Product).where(Product.sku == sku))
-
-        target_daily_rate = _apply_margin_price(rental_price, margin) if margin > 0 else rental_price
-
-        if existing is None:
-            row = Product(
-                sku=sku,
-                name=name,
-                category=category,
-                product_type="rental",
-                is_rental_product=True,
-                supplier_name=supplier_name,
-                rental_price=rental_price,
-                eventory_available_qty=eventory_available_qty,
-                eventory_packlists_json=json.dumps(packlists, ensure_ascii=True),
-                daily_rate=target_daily_rate,
-                external_source="eventory",
-                external_reference=external_reference,
-                created_at=now,
-            )
-            db.add(row)
-            db.flush()
-            ps_link = ProductSupplier(
-                product_id=row.id,
-                supplier_id=supplier_company.id,
-                is_primary=True,
-            )
-            db.add(ps_link)
-            imported += 1
-        else:
-            existing.name = name
-            existing.category = category
-            existing.product_type = "rental"
-            existing.is_rental_product = True
-            existing.supplier_name = supplier_name
-            existing.rental_price = rental_price
-            existing.eventory_available_qty = eventory_available_qty
-            existing.eventory_packlists_json = json.dumps(packlists, ensure_ascii=True)
-            if margin > 0:
-                existing.daily_rate = target_daily_rate
-            existing.external_source = "eventory"
-            existing.external_reference = external_reference
-            existing_link = db.scalar(
-                select(ProductSupplier).where(
-                    ProductSupplier.product_id == existing.id,
-                    ProductSupplier.supplier_id == supplier_company.id,
-                )
-            )
-            if existing_link is None:
-                ps_link = ProductSupplier(
-                    product_id=existing.id,
-                    supplier_id=supplier_company.id,
-                    is_primary=True,
-                )
-                db.add(ps_link)
-            updated += 1
-
-        processed += 1
-        if processed % 20 == 0:
-            db.commit()
-        if total > 0:
-            db_phase_percent = 60 + int(round((processed / total) * 40))
-            _set_eventory_sync_runtime_status(
-                db,
-                instance_id,
-                {
-                    "sync_progress_current": max(0, min(100, db_phase_percent)),
-                    "sync_progress_total": 100,
-                    "sync_progress_percent": max(0, min(100, db_phase_percent)),
-                    "sync_message": f"Syncing products ({processed}/{total})",
-                },
-            )
-
-    db.commit()
-    _record_eventory_sync_status(
-        db,
-        instance_id,
-        imported=imported,
-        updated=updated,
-        skipped=skipped,
-        total=total,
-    )
-    message = f"Sync complete: {imported} imported, {updated} updated, {skipped} skipped"
-    _set_eventory_sync_runtime_status(
-        db,
-        instance_id,
-        {
-            "sync_running": False,
-            "sync_finished_at": datetime.utcnow().isoformat() + "Z",
-            "sync_progress_current": 100,
-            "sync_progress_total": 100,
-            "sync_progress_percent": 100,
-            "sync_message": message,
-        },
-    )
-    emit_realtime_event(
-        "inventory.updated",
-        {
-            "entity": "product",
-            "action": "eventory_sync",
-            "instance_id": instance_id,
-            "imported": imported,
-            "updated": updated,
-            "skipped": skipped,
-            "total": total,
-        },
-    )
-    emit_realtime_event(
-        "settings.updated",
-        {
-            "entity": "integration",
-            "action": "eventory_sync_status",
-            "instance_id": instance_id,
-            "running": False,
-            "progress_current": 100,
-            "progress_total": 100,
-            "progress_percent": 100,
-        },
-    )
-    return EventorySyncRead(imported=imported, updated=updated, skipped=skipped, total=total, message=message)
 
 
 def _get_or_create_setting(db: Session, key: str, default_value: object) -> AppSetting:
@@ -2595,59 +2361,6 @@ def _find_matching_option(value: str, options: list[str]) -> str | None:
     return None
 
 
-def _get_eventory_instance_config(db: Session, instance_id: str) -> dict[str, object]:
-    key = str(instance_id or "").strip()
-    key_normalized = _normalize_instance_identifier(key)
-    if not key:
-        raise HTTPException(status_code=400, detail="Instance ID is required")
-
-    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
-    parsed = _parse_integrations(setting.value_json)
-    instances = parsed.get("eventory_instances") if isinstance(parsed, dict) else []
-    if not isinstance(instances, list):
-        instances = []
-
-    for item in instances:
-        item_id = str(item.get("id") or "").strip()
-        item_id_normalized = _normalize_instance_identifier(item_id)
-        item_name_normalized = _normalize_instance_identifier(item.get("name"))
-        if key not in {item_id, item_id_normalized, item_name_normalized} and key_normalized not in {
-            item_id,
-            item_id_normalized,
-            item_name_normalized,
-        }:
-            continue
-
-        cfg = dict(item)
-        if not bool(cfg.get("enabled")):
-            raise HTTPException(status_code=409, detail="Eventory instance is disabled")
-
-        _validate_integration_url(str(cfg.get("api_url") or ""), "API URL")
-        token_endpoint = str(cfg.get("token_endpoint") or "").strip()
-        if token_endpoint:
-            _validate_integration_url(token_endpoint, "Token endpoint")
-
-        username = str(cfg.get("username") or "").strip()
-        password = str(cfg.get("password") or "").strip()
-        api_url = str(cfg.get("api_url") or "").strip().lower()
-        api_key = str(cfg.get("api_key") or "").strip()
-
-        if (username or password) and not token_endpoint and not api_url.startswith("https://"):
-            raise HTTPException(status_code=400, detail="API URL must use HTTPS when username/password are configured")
-        if (username or password) and token_endpoint and not token_endpoint.lower().startswith("https://"):
-            raise HTTPException(status_code=400, detail="Token endpoint must use HTTPS when username/password are configured")
-        if api_key and not api_url.startswith("https://"):
-            raise HTTPException(status_code=400, detail="API URL must use HTTPS when API key is configured")
-
-        interval = int(cfg.get("sync_interval_minutes") or 0)
-        if interval not in ALLOWED_SYNC_INTERVALS:
-            raise HTTPException(status_code=400, detail="Invalid sync interval")
-
-        return cfg
-
-    raise HTTPException(status_code=404, detail=f"Unknown Eventory instance: {key}")
-
-
 def _get_stockwire_instance_config(db: Session, instance_id: str) -> dict[str, object]:
     key = str(instance_id or "").strip()
     key_normalized = _normalize_instance_identifier(key)
@@ -3236,50 +2949,6 @@ def _is_blocked_ip(ip_obj: ipaddress._BaseAddress) -> bool:
     )
 
 
-def _fetch_eventory_products(
-    config: dict[str, object],
-    on_progress: Callable[[int, int, str], None] | None = None,
-) -> list[dict[str, object]]:
-    api_url = str(config.get("api_url") or "").strip()
-    api_key = str(config.get("api_key") or "").strip()
-    username = str(config.get("username") or "").strip()
-    password = str(config.get("password") or "").strip()
-    token_endpoint = str(config.get("token_endpoint") or "").strip()
-
-    oauth_token = ""
-    if username and password:
-        oauth_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
-
-    inventory_url = urljoin(api_url.rstrip("/") + "/", "inventory-rentals")
-    headers = {
-        "User-Agent": "stockwire-rental-eventory-sync/1.0",
-        "Accept": "application/json",
-    }
-    set_headers(headers, oauth_token, api_key)
-
-    req = Request(inventory_url, headers=headers, method="GET")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as response:
-            if int(getattr(response, "status", 0) or 0) != 200:
-                raise HTTPException(status_code=502, detail=f"Eventory inventory endpoint returned status {getattr(response, 'status', 0)}")
-            payload = json.loads(response.read().decode("utf-8") or "[]")
-            if not isinstance(payload, list):
-                raise HTTPException(status_code=502, detail="Eventory inventory response has unsupported format")
-            leaf_total = _count_inventory_leaf_nodes(payload)
-            if on_progress:
-                try:
-                    on_progress(0, max(leaf_total, 1), "Fetching Eventory rental details")
-                except Exception:
-                    pass
-            return _flatten_inventory_nodes(api_url, headers, payload, on_progress=on_progress, progress_total=max(leaf_total, 1))
-    except HTTPError as exc:
-        if int(getattr(exc, "code", 0) or 0) == 404:
-            return _fetch_eventory_products_legacy(api_url, headers)
-        raise HTTPException(status_code=502, detail=f"Eventory inventory request failed ({exc.code})") from exc
-    except URLError as exc:
-        raise HTTPException(status_code=502, detail=f"Eventory inventory request failed: {exc.reason if hasattr(exc, 'reason') else str(exc)}") from exc
-
-
 def _url_origin(url: str) -> tuple[str, str, int] | None:
     parsed = urlparse(str(url or "").strip())
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -3363,393 +3032,6 @@ def _ensure_public_response_peer(response: object, label: str) -> None:
         raise HTTPException(status_code=502, detail=f"{label} connected to a non-public IP address")
 
 
-def _fetch_eventory_token(api_url: str, token_endpoint: str, username: str, password: str) -> str:
-    base_origin = _url_origin(api_url)
-    if base_origin is None:
-        raise HTTPException(status_code=400, detail="Invalid API URL for token request")
-    if base_origin[0] != "https":
-        raise HTTPException(status_code=400, detail="API URL must use HTTPS for token requests")
-
-    # Intentionally do not use user-provided token_endpoint as a request target.
-    # Token probing is restricted to server-derived, same-origin endpoints.
-    candidates = [
-        urljoin(api_url.rstrip("/") + "/", "login-json"),
-        urljoin(api_url.rstrip("/") + "/", "login"),
-        urljoin(api_url.rstrip("/") + "/", "oauth/token"),
-    ]
-
-    last_error: Exception | None = None
-    for candidate in candidates:
-        if not _is_same_origin_url(candidate, base_origin):
-            continue
-        if not _is_public_http_url(candidate):
-            raise HTTPException(
-                status_code=400,
-                detail="Token endpoint must be a valid public http(s) URL",
-            )
-        body = urlencode(
-            {
-                "grant_type": "password",
-                "username": username,
-                "password": password,
-            }
-        ).encode("utf-8")
-        req = Request(
-            candidate,
-            data=body,
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "Accept": "application/json",
-                "User-Agent": "stockwire-rental-eventory-sync/1.0",
-            },
-            method="POST",
-        )
-        try:
-            with _open_outbound_integration_request(req, timeout=10) as resp:
-                _ensure_public_response_peer(resp, "Token endpoint")
-                payload = json.loads(resp.read().decode("utf-8") or "{}")
-                if not isinstance(payload, dict):
-                    raise ValueError("token response is not an object")
-                token = str(
-                    payload.get("access_token")
-                    or payload.get("token")
-                    or payload.get("jwt")
-                    or payload.get("id_token")
-                    or ""
-                ).strip()
-                if not token and isinstance(payload.get("data"), dict):
-                    data = payload.get("data") or {}
-                    token = str(
-                        data.get("access_token")
-                        or data.get("token")
-                        or data.get("jwt")
-                        or data.get("id_token")
-                        or ""
-                    ).strip()
-                if token:
-                    return token
-                raise ValueError("token response contained no token field")
-        except HTTPError as exc:
-            try:
-                _ensure_public_response_peer(exc, "Token endpoint")
-            except HTTPException:
-                exc.close()
-                raise
-            last_error = exc
-            exc.close()
-            continue
-        except HTTPException:
-            raise
-        except URLError as exc:
-            if _is_disallowed_outbound_peer_error(exc):
-                raise HTTPException(status_code=502, detail="Token endpoint connected to a non-public IP address") from exc
-            last_error = exc
-            continue
-        except Exception as exc:
-            last_error = exc
-            continue
-
-    raise HTTPException(status_code=502, detail=f"Eventory token request failed: {last_error}")
-
-
-def _flatten_inventory_nodes(
-    api_url: str,
-    headers: dict[str, str],
-    nodes: list[object],
-    category_path: str = "",
-    on_progress: Callable[[int, int, str], None] | None = None,
-    progress_total: int = 0,
-    progress_state: dict[str, int] | None = None,
-) -> list[dict[str, object]]:
-    output: list[dict[str, object]] = []
-    state = progress_state if isinstance(progress_state, dict) else {"processed": 0}
-    for item in nodes:
-        if not isinstance(item, dict):
-            continue
-        children = item.get("children")
-        if isinstance(children, list):
-            node_name = str(item.get("name") or "").strip()
-            child_path = node_name if not category_path else (f"{category_path} > {node_name}" if node_name else category_path)
-            child_rows = _flatten_inventory_nodes(
-                api_url,
-                headers,
-                children,
-                child_path,
-                on_progress=on_progress,
-                progress_total=progress_total,
-                progress_state=state,
-            )
-            output.extend(child_rows)
-            continue
-
-        external_id = str(item.get("id") or "").strip()
-        name = str(item.get("name") or "").strip()
-        if not external_id or not name:
-            continue
-        description, daily_rate, detail_available_qty, detail_packlists = _fetch_eventory_rental_detail(api_url, headers, external_id)
-        item_available_qty = _parse_available_quantity(item)
-        output.append(
-            {
-                "id": external_id,
-                "name": name,
-                "description": description,
-                "category": category_path or None,
-                "price": daily_rate,
-                "quantity_available": max(detail_available_qty, item_available_qty),
-                "packlists": detail_packlists,
-            }
-        )
-        state["processed"] = max(0, int(state.get("processed") or 0)) + 1
-        if on_progress and progress_total > 0:
-            try:
-                current = max(0, int(state.get("processed") or 0))
-                on_progress(current, progress_total, f"Fetching Eventory rental details ({current}/{progress_total})")
-            except Exception:
-                pass
-    return output
-
-
-def _count_inventory_leaf_nodes(nodes: list[object]) -> int:
-    count = 0
-    for item in nodes:
-        if not isinstance(item, dict):
-            continue
-        children = item.get("children")
-        if isinstance(children, list):
-            count += _count_inventory_leaf_nodes(children)
-            continue
-        external_id = str(item.get("id") or "").strip()
-        name = str(item.get("name") or "").strip()
-        if external_id and name:
-            count += 1
-    return count
-
-
-def _fetch_eventory_rental_detail(api_url: str, headers: dict[str, str], rental_id: str) -> tuple[str | None, float, int, list[dict[str, object]]]:
-    detail_url = urljoin(api_url.rstrip("/") + "/", f"rentals/{rental_id}")
-    req = Request(detail_url, headers=headers, method="GET")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as resp:
-            if int(getattr(resp, "status", 0) or 0) != 200:
-                return None, 0.0, 0, []
-            data = json.loads(resp.read().decode("utf-8") or "{}")
-            if not isinstance(data, dict):
-                return None, 0.0, 0, []
-            rental = _resolve_eventory_rental_payload(data)
-            resolved_daily_rate = _parse_daily_rate(rental)
-            if resolved_daily_rate <= 0:
-                resolved_daily_rate = _parse_daily_rate(data)
-
-            resolved_available_qty = _parse_available_quantity(rental)
-            if resolved_available_qty <= 0:
-                resolved_available_qty = _parse_available_quantity(data)
-            resolved_packlists = _parse_eventory_packlists(data)
-            return (
-                str(rental.get("description") or "").strip() or None,
-                resolved_daily_rate,
-                resolved_available_qty,
-                resolved_packlists,
-            )
-    except Exception:
-        return None, 0.0, 0, []
-
-
-def _fetch_eventory_products_legacy(api_url: str, headers: dict[str, str]) -> list[dict[str, object]]:
-    endpoints = ["api/v1/products", "api/products", "products"]
-    last_error: Exception | None = None
-    for endpoint in endpoints:
-        target = urljoin(api_url.rstrip("/") + "/", endpoint)
-        req = Request(target, headers=headers, method="GET")
-        try:
-            with _open_outbound_integration_request(req, timeout=15) as response:
-                if int(getattr(response, "status", 0) or 0) != 200:
-                    raise ValueError(f"status {getattr(response, 'status', 0)}")
-                body = json.loads(response.read().decode("utf-8") or "[]")
-                return _parse_legacy_products_response(body)
-        except Exception as exc:
-            last_error = exc
-            continue
-
-    raise HTTPException(status_code=502, detail=f"Failed to fetch Eventory products from all known endpoints: {last_error}")
-
-
-def _parse_legacy_products_response(body: object) -> list[dict[str, object]]:
-    if isinstance(body, list):
-        rows = body
-    elif isinstance(body, dict):
-        rows = None
-        for key in ("data", "products", "items", "results"):
-            if isinstance(body.get(key), list):
-                rows = body.get(key)
-                break
-        if rows is None:
-            raise HTTPException(status_code=502, detail="Unsupported legacy Eventory response format")
-    else:
-        raise HTTPException(status_code=502, detail="Unsupported legacy Eventory response format")
-
-    output: list[dict[str, object]] = []
-    for item in rows:
-        if not isinstance(item, dict):
-            continue
-        external_id = str(item.get("id") or "").strip()
-        name = str(item.get("name") or "").strip()
-        if not external_id or not name:
-            continue
-        output.append(
-            {
-                "id": external_id,
-                "name": name,
-                "description": str(item.get("description") or "").strip() or None,
-                "category": str(item.get("category") or "").strip() or None,
-                "price": max(0.0, float(item.get("price") or 0.0)),
-                "quantity_available": _parse_available_quantity(item),
-            }
-        )
-    return output
-
-
-def _parse_available_quantity(row: object) -> int:
-    if not isinstance(row, dict):
-        return 0
-    candidates = [
-        row.get("available"),
-        row.get("available_qty"),
-        row.get("available_quantity"),
-        row.get("qty_available"),
-        row.get("quantity_available"),
-        row.get("stockLevel"),
-        row.get("stock_level"),
-        row.get("availableStock"),
-        row.get("available_stock"),
-        row.get("totalAvailable"),
-        row.get("numberAvailable"),
-        row.get("quantity"),
-        row.get("qty"),
-        row.get("inStock"),
-        row.get("stock"),
-    ]
-
-    stock_obj = row.get("stock") if isinstance(row.get("stock"), dict) else None
-    if isinstance(stock_obj, dict):
-        candidates.extend(
-            [
-                stock_obj.get("available"),
-                stock_obj.get("available_qty"),
-                stock_obj.get("available_quantity"),
-                stock_obj.get("stockLevel"),
-                stock_obj.get("stock_level"),
-                stock_obj.get("level"),
-                stock_obj.get("quantity"),
-                stock_obj.get("qty"),
-            ]
-        )
-
-    inventory_obj = row.get("inventory") if isinstance(row.get("inventory"), dict) else None
-    if isinstance(inventory_obj, dict):
-        candidates.extend(
-            [
-                inventory_obj.get("available"),
-                inventory_obj.get("available_qty"),
-                inventory_obj.get("available_quantity"),
-                inventory_obj.get("stockLevel"),
-                inventory_obj.get("stock_level"),
-                inventory_obj.get("level"),
-                inventory_obj.get("quantity"),
-                inventory_obj.get("qty"),
-            ]
-        )
-
-    for value in candidates:
-        if value in (None, ""):
-            continue
-        try:
-            return max(0, int(float(value)))
-        except (TypeError, ValueError):
-            continue
-    return 0
-
-
-def _resolve_eventory_rental_payload(data: dict[str, object]) -> dict[str, object]:
-    if isinstance(data.get("rental"), dict):
-        return data.get("rental")  # type: ignore[return-value]
-
-    if isinstance(data.get("data"), dict):
-        wrapped = data.get("data")
-        if isinstance(wrapped.get("rental"), dict):
-            return wrapped.get("rental")  # type: ignore[return-value]
-        return wrapped
-
-    if isinstance(data.get("item"), dict):
-        return data.get("item")  # type: ignore[return-value]
-
-    return data
-
-
-def _parse_daily_rate(row: dict[str, object]) -> float:
-    candidates = [
-        row.get("dailyRate"),
-        row.get("daily_rate"),
-        row.get("pricePerDay"),
-        row.get("price_per_day"),
-        row.get("price"),
-    ]
-    for value in candidates:
-        if value in (None, ""):
-            continue
-        try:
-            return max(0.0, float(value))
-        except (TypeError, ValueError):
-            continue
-    return 0.0
-
-
-def _parse_eventory_packlists(detail_payload: dict[str, object]) -> list[dict[str, object]]:
-    output: list[dict[str, object]] = []
-    sources: list[tuple[str, object]] = [
-        ("active", detail_payload.get("activePackLists")),
-        ("archived", detail_payload.get("archivedPackLists")),
-    ]
-
-    wrapped = detail_payload.get("data") if isinstance(detail_payload.get("data"), dict) else None
-    if isinstance(wrapped, dict):
-        sources.extend(
-            [
-                ("active", wrapped.get("activePackLists")),
-                ("archived", wrapped.get("archivedPackLists")),
-            ]
-        )
-
-    for source_name, rows in sources:
-        if not isinstance(rows, list):
-            continue
-        for item in rows:
-            if not isinstance(item, dict):
-                continue
-            pack_list_id = str(item.get("packListId") or item.get("pack_list_id") or "").strip()
-            if not pack_list_id:
-                continue
-            output.append(
-                {
-                    "pack_list_id": pack_list_id,
-                    "pack_list_name": str(item.get("packListName") or item.get("pack_list_name") or "").strip() or None,
-                    "job_id": str(item.get("jobId") or item.get("job_id") or "").strip() or None,
-                    "job_name": str(item.get("jobName") or item.get("job_name") or "").strip() or None,
-                    "quantity": max(0, int(item.get("quantity") or 0)),
-                    "out": max(0, int(item.get("out") or 0)),
-                    "start_date": str(item.get("startDate") or item.get("start_date") or "").strip() or None,
-                    "end_date": str(item.get("endDate") or item.get("end_date") or "").strip() or None,
-                    "job_status": str(item.get("jobStatus") or item.get("job_status") or "").strip() or None,
-                    "source": source_name,
-                }
-            )
-
-    return output
-
-
-def _apply_margin_price(rental_price: float, margin_percent: float) -> float:
-    return round(rental_price * (1 + (margin_percent / 100.0)), 2)
-
-
 def _merge_sync_metadata(current: dict[str, object], previous: dict[str, object] | None) -> dict[str, object]:
     if not isinstance(previous, dict):
         return current
@@ -3770,53 +3052,3 @@ def _merge_sync_metadata(current: dict[str, object], previous: dict[str, object]
     return merged
 
 
-def _update_eventory_instance_fields(db: Session, instance_id: str, updates: dict[str, object]) -> None:
-    """Merge ``updates`` into one Eventory instance of the stored integrations.
-
-    Works on the raw stored JSON so every other integration (Stockwire partners,
-    Stagewire, LLM, ...) and any server-managed fields are left untouched.
-    """
-    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
-    try:
-        data = json.loads(setting.value_json or "{}")
-    except (TypeError, ValueError):
-        return
-    instances = data.get("eventory_instances") if isinstance(data, dict) else None
-    if not isinstance(instances, list):
-        return
-    target = str(instance_id or "").strip()
-    for item in instances:
-        if isinstance(item, dict) and str(item.get("id") or "").strip() == target:
-            item.update(updates)
-            setting.value_json = json.dumps(data)
-            db.commit()
-            return
-
-
-def _record_eventory_sync_status(
-    db: Session,
-    instance_id: str,
-    imported: int,
-    updated: int,
-    skipped: int,
-    total: int,
-) -> None:
-    _update_eventory_instance_fields(
-        db,
-        instance_id,
-        {
-            "last_sync_at": datetime.utcnow().isoformat() + "Z",
-            "last_sync_imported": max(0, int(imported or 0)),
-            "last_sync_updated": max(0, int(updated or 0)),
-            "last_sync_skipped": max(0, int(skipped or 0)),
-            "last_sync_total": max(0, int(total or 0)),
-        },
-    )
-
-
-def _set_eventory_sync_runtime_status(
-    db: Session,
-    instance_id: str,
-    updates: dict[str, object],
-) -> None:
-    _update_eventory_instance_fields(db, instance_id, dict(updates))
