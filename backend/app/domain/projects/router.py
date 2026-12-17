@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.domain.integrations import sync_log
+from app.domain.integrations.connectors.base import SyncBusy
 from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
 from app.domain.integrations.links import ExternalLinkConflict, payload_hash, record_sync, set_link
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
@@ -191,6 +192,11 @@ async def _sync_project_to_productionplanner(project: Project, db: Session) -> P
     connector = ProductionPlannerConnector(client)
     try:
         pp_project_id = await connector.push(db, "project", project)
+    except SyncBusy:
+        return ProductionPlannerSyncResponse(
+            success=False,
+            message="A sync of this project is already running. Try again in a moment.",
+        )
     except Exception as exc:
         # Clear a failed transaction first so the log write cannot mask the real error.
         db.rollback()

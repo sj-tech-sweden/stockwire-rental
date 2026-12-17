@@ -16,6 +16,11 @@ from typing import Any, Protocol
 from sqlalchemy.orm import Session
 
 
+class SyncBusy(Exception):
+    """Another sync of this same record is running. Not a failure: skip it now, the next
+    run picks it up."""
+
+
 class OutboundConnector(Protocol):
     system: str
     entity_types: tuple[str, ...]

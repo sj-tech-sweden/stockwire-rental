@@ -102,6 +102,8 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
     from app.domain.integrations.links import get_link, payload_hash, record_sync, set_link
     from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
 
+    from app.domain.integrations.connectors.base import SyncBusy
+
     model = connector.model(entity_type)
     system = connector.system
     scope = getattr(connector, "scope", None)
@@ -140,6 +142,10 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
                     _log_outbound(db, system, entity_type, record_id, operation, external_id)
                 db.commit()
                 pushed += 1
+            except SyncBusy:
+                # Another sync of this record is running; the next run picks it up.
+                db.rollback()
+                continue
             except Exception as exc:
                 # Undo this record's half-applied writes; the others keep their own commits.
                 db.rollback()
@@ -341,7 +347,8 @@ def _scheduler_loop() -> None:
 
 
 _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS = 300
-_productionplanner_last_run: float | None = None
+# When the job last finished a run; a holder instead of a module global that is rebound.
+_productionplanner_state: dict[str, float | None] = {"last_run": None}
 
 
 async def _push_productionplanner_projects(db, client) -> tuple[int, int]:
@@ -363,8 +370,6 @@ def _run_productionplanner_sync() -> None:
     """Push the projects that have ProductionPlanner auto-sync on, when the integration
     is enabled. Runs at most every few minutes; raises when a push failed so the job
     runner backs off."""
-    global _productionplanner_last_run
-
     import time
 
     from app.db.session import SessionLocal
@@ -372,21 +377,19 @@ def _run_productionplanner_sync() -> None:
     from app.domain.projects.router import _get_productionplanner_client
     from app.domain.realtime.events import emit_realtime_event
 
-    if (
-        _productionplanner_last_run is not None
-        and time.monotonic() - _productionplanner_last_run < _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS
-    ):
+    last_run = _productionplanner_state["last_run"]
+    if last_run is not None and time.monotonic() - last_run < _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS:
         return
     db = SessionLocal()
     try:
         if not db.query(Project.id).filter(Project.productionplanner_auto_sync.is_(True)).first():
-            _productionplanner_last_run = time.monotonic()
+            _productionplanner_state["last_run"] = time.monotonic()
             return
         loop = asyncio.new_event_loop()
         try:
             client = loop.run_until_complete(_get_productionplanner_client(db))
             if client is None or not client.api_key:
-                _productionplanner_last_run = time.monotonic()
+                _productionplanner_state["last_run"] = time.monotonic()
                 return
             pushed, failed = loop.run_until_complete(_push_productionplanner_projects(db, client))
         finally:
@@ -396,7 +399,7 @@ def _run_productionplanner_sync() -> None:
         if failed:
             # Leave the timestamp alone so the job runner's backoff decides the retry.
             raise RuntimeError(f"ProductionPlanner auto-sync: {failed} project(s) failed")
-        _productionplanner_last_run = time.monotonic()
+        _productionplanner_state["last_run"] = time.monotonic()
     finally:
         db.close()
 

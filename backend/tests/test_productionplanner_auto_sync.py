@@ -184,3 +184,80 @@ def test_a_retry_after_a_partial_create_adds_the_missing_venue(db_session):
     assert second.updated == ["pp-auto-partial-1"] and second.created == []
     assert added == [("pp-auto-partial-1", "Retry Arena", "Road 1, Town, Sweden")]
     assert get_link(db_session, "project", project.id, "productionplanner") is not None
+
+
+def test_a_resumed_create_adds_only_the_steps_that_are_missing(db_session, monkeypatch):
+    from app.domain.integrations.connectors import productionplanner as connector_module
+    from app.domain.venues.models import Venue
+
+    venue = Venue(name="Resume Arena", address="Road 2", city="Town", country="Sweden")
+    db_session.add(venue)
+    db_session.commit()
+    project = Project(name="auto-resume-1", productionplanner_auto_sync=True, venue_id=venue.id)
+    db_session.add(project)
+    db_session.commit()
+    # 25 short labels make three task batches.
+    monkeypatch.setattr(connector_module, "_task_labels", lambda _project: [f"item {i}" for i in range(25)])
+
+    class _Recorder(_Client):
+        def __init__(self, fail_task_number=None):
+            super().__init__()
+            self.fail_task_number = fail_task_number
+            self.locations: list[str] = []
+            self.tasks: list[str] = []
+
+        async def add_location(self, project_id, name, kind, address):
+            self.locations.append(name)
+
+        async def add_task(self, project_id, label):
+            if self.fail_task_number == len(self.tasks) + 1:
+                raise RuntimeError("timeout")
+            self.tasks.append(label)
+
+    first = _Recorder(fail_task_number=2)
+    assert _run(db_session, first) == (0, 1)
+    assert first.locations == ["Resume Arena"] and len(first.tasks) == 1
+
+    second = _Recorder()
+    assert _run(db_session, second) == (1, 0)
+    assert second.created == [] and second.updated == ["pp-auto-resume-1"]
+    assert second.locations == []  # already added by the first attempt
+    assert len(second.tasks) == 2  # the two batches the first attempt did not reach
+    assert not set(first.tasks) & set(second.tasks)
+
+    third = _Recorder()
+    assert _run(db_session, third) == (0, 0)  # complete and unchanged: nothing is sent
+    assert third.locations == [] and third.tasks == []
+
+
+def test_a_project_being_synced_elsewhere_is_skipped_not_failed(db_session):
+    from app.domain.integrations.job_runner import job_lock
+
+    project = _project(db_session, "auto-busy-1", True)
+    client = _Client()
+
+    with job_lock(f"productionplanner-project-{project.id}") as claimed:
+        assert claimed
+        busy = _run(db_session, client)
+    assert busy == (0, 0)
+    assert client.created == []
+    assert not db_session.query(IntegrationSyncLog).filter_by(system="productionplanner", entity_id=project.id).count()
+
+    assert _run(db_session, client) == (1, 0)  # lock released: the next run syncs it
+
+
+def test_the_manual_sync_says_so_when_the_project_is_already_syncing(client, db_session):
+    from unittest.mock import patch
+
+    from app.domain.integrations.job_runner import job_lock
+    from tests.test_productionplanner_connector import _endpoint_client
+
+    project_id = client.post("/api/v1/projects", json={"name": "PP Busy", "status": "active"}).json()["id"]
+    with (
+        job_lock(f"productionplanner-project-{project_id}"),
+        patch("app.domain.projects.router._get_productionplanner_client", return_value=_endpoint_client()),
+    ):
+        result = client.post(f"/api/v1/projects/{project_id}/sync-productionplanner").json()
+
+    assert result["success"] is False
+    assert "already running" in result["message"]

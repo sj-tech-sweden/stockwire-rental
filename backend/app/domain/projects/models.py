@@ -33,6 +33,11 @@ class Project(Base):
     # Only projects with this on are pushed by the periodic ProductionPlanner sync.
     productionplanner_auto_sync: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
+    # Progress of a ProductionPlanner create, a JSON list of the follow-up steps already
+    # done (location, task batches) and "done" once all are. NULL for projects whose create
+    # needs no resuming, including every project synced before this column existed.
+    productionplanner_create_progress: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
 
     company: Mapped["Company | None"] = relationship("Company", back_populates="projects")
