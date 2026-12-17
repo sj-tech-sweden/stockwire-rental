@@ -71,6 +71,12 @@ def calculate_product_availability(
                 Device.product_id.in_(product_ids),
                 Device.status.in_(["available", "reserved", "in_use"]),
                 or_(Device.condition.is_(None), Device.condition != "damaged"),
+                # Still out on a job that is already closed (expected back later):
+                # no reservation covers it, so it must not count as free stock.
+                or_(
+                    Device.current_job_id.is_(None),
+                    Device.current_job_id.not_in(select(Job.id).where(Job.status.in_(["cancelled", "completed"]))),
+                ),
             )
             .group_by(Device.product_id)
         )

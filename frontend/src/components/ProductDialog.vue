@@ -201,6 +201,14 @@
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12">
               <q-toggle v-model="productForm.is_public" v-on="autoForm.discrete('is_public')" :label="t('inventory.isPublic')" />
+              <q-toggle
+                v-if="productForm.tracking_mode !== 'bulk'"
+                v-model="productForm.inspect_on_return"
+                v-on="autoForm.discrete('inspect_on_return')"
+                :label="t('returns.inspectOnReturn')"
+              >
+                <q-tooltip>{{ t('returns.inspectOnReturnHint') }}</q-tooltip>
+              </q-toggle>
             </div>
           </div>
 
@@ -1564,6 +1572,7 @@ const emptyProductForm = () => ({
   min_stock_level: null,
   min_order_qty: null,
   is_public: false,
+  inspect_on_return: false,
   owner_crew_id: null,
   specs: {},
 })
@@ -1705,6 +1714,7 @@ function buildProductPayload() {
     min_stock_level: productForm.value.min_stock_level != null ? Number(productForm.value.min_stock_level) : null,
     min_order_qty: productForm.value.min_order_qty != null ? Number(productForm.value.min_order_qty) : null,
     is_public: !!productForm.value.is_public,
+    inspect_on_return: !!productForm.value.inspect_on_return,
     owner_crew_id: productForm.value.owner_crew_id ?? null,
     specs: normalizeSpecs(productForm.value.specs),
   }
@@ -2328,6 +2338,7 @@ function openEditProduct(product) {
     min_stock_level: product.min_stock_level ?? null,
     min_order_qty: product.min_order_qty ?? null,
     is_public: product.is_public ?? false,
+    inspect_on_return: product.inspect_on_return ?? false,
     owner_crew_id: product.owner_crew_id ?? null,
     specs: product.specs && typeof product.specs === 'object' ? { ...product.specs } : {},
   }

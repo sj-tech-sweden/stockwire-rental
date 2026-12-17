@@ -16,6 +16,7 @@ from app.domain.inventory.router import SCAN_ALREADY_OUT_DETAIL, process_scan
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import InventoryScanRequest
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.returns import check_in_view
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse.models import PackingScan, PackingSession
 from app.domain.warehouse.schemas import (
@@ -40,6 +41,11 @@ RESULT_PENDING = "pending"
 RESULT_NEEDS_QUANTITY = "needs_quantity"
 RECENT_SCAN_LIMIT = 10
 
+# A packing session scans gear out to the job; a return session checks it back in.
+MODE_PACK = "pack"
+MODE_RETURN = "return"
+SESSION_MODES = frozenset({MODE_PACK, MODE_RETURN})
+
 
 def room_names(job_id: int) -> list[str]:
     return [f"job:{job_id}", "warehouse"]
@@ -51,6 +57,7 @@ def _session_read(session: PackingSession, job: Job) -> PackingSessionRead:
         job_id=job.id,
         job_code=job.job_code,
         status=session.status,
+        mode=session.mode or MODE_PACK,
         version=session.version,
         created_at=session.created_at,
         closed_at=session.closed_at,
@@ -72,15 +79,15 @@ def broadcast_session(session: PackingSession, action: str) -> None:
     )
 
 
-def get_or_create_session(db: Session, job: Job, user: User) -> PackingSession:
+def get_or_create_session(db: Session, job: Job, user: User, mode: str = MODE_PACK) -> PackingSession:
     session = db.scalar(
         select(PackingSession)
-        .where(PackingSession.job_id == job.id, PackingSession.status == "active")
+        .where(PackingSession.job_id == job.id, PackingSession.status == "active", PackingSession.mode == mode)
         .order_by(PackingSession.id.desc())
     )
     if session is not None:
         return session
-    session = PackingSession(job_id=job.id, status="active", version=0, created_by_user_id=user.id)
+    session = PackingSession(job_id=job.id, status="active", mode=mode, version=0, created_by_user_id=user.id)
     db.add(session)
     db.flush()
     return session
@@ -106,6 +113,7 @@ def list_active_sessions(db: Session) -> list[ActivePackingSession]:
                 session_id=session.id,
                 job_id=job.id,
                 job_code=job.job_code,
+                mode=session.mode or MODE_PACK,
                 version=session.version,
                 updated_at=last or session.created_at,
             )
@@ -140,7 +148,50 @@ def _scan_record(row: PackingScan) -> PackingScanRecord:
     )
 
 
+def _return_lines(db: Session, job: Job) -> list[PackingLine]:
+    """Check-in lines per product: units that went out, and how many are back or accounted for."""
+    view = check_in_view(db, job)
+    per_product: dict[int, dict] = {}
+    for group in view["groups"]:
+        for line in group["lines"]:
+            entry = per_product.setdefault(
+                line["product_id"], {"name": line["product_name"], "sku": None, "out": 0, "back": 0, "settled": 0}
+            )
+            entry["out"] += 1
+            if line["state"] == "returned":
+                entry["back"] += 1
+            elif line["state"] == "missing":
+                entry["settled"] += 1
+    for line in view["product_lines"]:
+        entry = per_product.setdefault(
+            line["product_id"], {"name": line["product_name"], "sku": line["sku"], "out": 0, "back": 0, "settled": 0}
+        )
+        entry["out"] += line["out_quantity"]
+        entry["back"] += line["returned_quantity"]
+        entry["settled"] += line["consumed_quantity"] + line["missing_quantity"] + line["partner_returned_quantity"]
+    lines = []
+    for product_id, entry in per_product.items():
+        remaining = max(entry["out"] - entry["back"] - entry["settled"], 0)
+        lines.append(
+            PackingLine(
+                requirement_id=0,
+                product_id=product_id,
+                product_name=entry["name"] or "Unknown product",
+                sku=entry["sku"],
+                needed=entry["out"],
+                packed=entry["back"],
+                remaining=remaining,
+                over=0,
+                complete=remaining == 0,
+            )
+        )
+    lines.sort(key=lambda line: line.product_name.lower())
+    return lines
+
+
 def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
+    if session.mode == MODE_RETURN:
+        return _build_return_snapshot(db, session, job)
     requirements = db.scalars(
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
     ).all()
@@ -201,6 +252,43 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
         lines_total=len(lines),
         suggestions=[item.model_dump(mode="json") for item in suggestions],
         reclaimable=[item.model_dump(mode="json") for item in reclaim],
+        presence=active_presence(session.id),
+        recent_scans=[_scan_record(row) for row in recent],
+    )
+
+
+def _recent_and_waiting(db: Session, session: PackingSession) -> tuple[list[PackingScan], list[PackingScan]]:
+    recent = db.scalars(
+        select(PackingScan)
+        .where(PackingScan.session_id == session.id)
+        .order_by(PackingScan.created_at.desc(), PackingScan.id.desc())
+        .limit(RECENT_SCAN_LIMIT)
+    ).all()
+    waiting = db.scalars(
+        select(PackingScan)
+        .where(PackingScan.session_id == session.id, PackingScan.result == RESULT_NEEDS_QUANTITY)
+        .order_by(PackingScan.created_at, PackingScan.id)
+    ).all()
+    return list(recent), list(waiting)
+
+
+def _build_return_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
+    lines = _return_lines(db, job)
+    recent, waiting = _recent_and_waiting(db, session)
+    return PackingSnapshot(
+        session=_session_read(session, job),
+        waiting_for_quantity=[_scan_record(row) for row in waiting],
+        venue_name=job.venue_name,
+        description=job.description,
+        start_date=job.start_date,
+        end_date=job.end_date,
+        lines=lines,
+        units_needed=sum(line.needed for line in lines),
+        units_packed=sum(line.needed - line.remaining for line in lines),
+        lines_complete=sum(1 for line in lines if line.complete),
+        lines_total=len(lines),
+        suggestions=[],
+        reclaimable=[],
         presence=active_presence(session.id),
         recent_scans=[_scan_record(row) for row in recent],
     )
@@ -331,7 +419,7 @@ def submit_scan(
         response = process_scan(
             InventoryScanRequest(
                 scan_code=row_scan_code,
-                action="job_out",
+                action="job_in" if session.mode == MODE_RETURN else "job_out",
                 job_code=job.job_code,
                 quantity=payload.quantity,
             ),
@@ -346,7 +434,7 @@ def submit_scan(
             device_id = response.device_id
             device_ids = list(response.affected_device_ids or ([device_id] if device_id else []))
             product_id = response.product_id
-            warnings = _over_pack_warning(db, job, product_id)
+            warnings = _over_pack_warning(db, job, product_id) if session.mode != MODE_RETURN else []
         elif response.message_code == "bulk_quantity_required":
             result = RESULT_NEEDS_QUANTITY
             message = response.message

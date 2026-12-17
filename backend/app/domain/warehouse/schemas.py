@@ -174,6 +174,7 @@ class PackingPresenceRequest(BaseModel):
 
 
 class PackingLine(BaseModel):
+    # In a check-in (return) session there is no requirement: 0.
     requirement_id: int
     product_id: int | None
     product_name: str
@@ -201,6 +202,8 @@ class PackingSessionRead(BaseModel):
     job_id: int
     job_code: str
     status: str
+    # "pack" (scan out to the job) or "return" (check-in: scan back in).
+    mode: str = "pack"
     version: int
     created_at: datetime
     closed_at: datetime | None = None
@@ -249,5 +252,6 @@ class ActivePackingSession(BaseModel):
     session_id: int
     job_id: int
     job_code: str
+    mode: str = "pack"
     version: int
     updated_at: datetime | None = None

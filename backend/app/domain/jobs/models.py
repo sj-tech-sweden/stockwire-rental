@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
@@ -161,6 +161,62 @@ class PartnerSubrentalItem(Base):
 
     request: Mapped["PartnerSubrentalRequest"] = relationship(back_populates="items")
     product: Mapped["Product"] = relationship()
+
+
+# What can go wrong with a line when gear comes back from a job.
+RETURN_EXCEPTION_KINDS: tuple[str, ...] = (
+    "missing",  # did not come back; a follow-up until found or written off
+    "damaged",  # came back with a defect (a defect report holds the details)
+    "consumed",  # bulk consumable used up on the job
+    "partner_return",  # sub-rented units handed back to the supplier from the job
+    "return_later",  # still out when the job was closed; expected back later
+)
+# Kinds that stay on the follow-up list until resolved.
+FOLLOW_UP_KINDS = frozenset({"missing", "return_later"})
+RETURN_EXCEPTION_RESOLUTIONS: tuple[str, ...] = ("found", "returned", "written_off", "missing")
+
+
+class ReturnException(Base):
+    """One exception noted while checking a job's gear back in.
+
+    ``missing`` and ``return_later`` rows are open follow-ups until
+    ``resolved_at`` is set; the other kinds are a record and are created resolved.
+    """
+
+    __tablename__ = "return_exceptions"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN (" + ", ".join(f"'{value}'" for value in RETURN_EXCEPTION_KINDS) + ")",
+            name="ck_return_exceptions_kind",
+        ),
+        CheckConstraint("quantity > 0", name="ck_return_exceptions_quantity"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    defect_report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("defect_reports.id", ondelete="SET NULL"), nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    resolution: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    resolved_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    job: Mapped["Job"] = relationship()
 
 
 @event.listens_for(Session, "before_flush")

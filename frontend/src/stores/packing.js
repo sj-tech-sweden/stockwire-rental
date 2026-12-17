@@ -31,10 +31,11 @@ export const usePackingStore = defineStore('packing', () => {
     return true
   }
 
-  async function openJob(jobId) {
+  // mode "pack" scans gear out to the job; "return" checks it back in.
+  async function openJob(jobId, mode = 'pack') {
     loading.value = true
     try {
-      const response = await api.post(`${WAREHOUSE}/jobs/${jobId}/session`)
+      const response = await api.post(`${WAREHOUSE}/jobs/${jobId}/session`, null, { params: { mode } })
       applySnapshot(response.data)
       await cacheSnapshot(cacheKey(response.data.session.id), response.data)
       fetchSource.value = 'live'

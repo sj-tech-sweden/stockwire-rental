@@ -151,13 +151,18 @@ def levels_for_product(db: Session, product_id: int) -> list[StockLevel]:
     )
 
 
+# Movements that take units off a job: counted back in, used up, written off
+# as missing, or handed back to the supplier straight from the job.
+JOB_RETURN_REASONS = ("scan_in", "consume", "write_off", "return_supplier")
+
+
 def _job_balance_columns():
     """Signed sums over bulk movements: units out, and units booked as used."""
     out = func.coalesce(
         func.sum(
             case(
                 (StockMovement.reason == "scan_out", StockMovement.quantity),
-                (StockMovement.reason.in_(("scan_in", "consume")), -StockMovement.quantity),
+                (StockMovement.reason.in_(JOB_RETURN_REASONS), -StockMovement.quantity),
                 else_=0,
             )
         ),
@@ -178,7 +183,7 @@ def _bulk_job_rows(db: Session, *, product_ids: list[int] | None = None, job_id:
         .where(
             StockMovement.device_id.is_(None),
             Product.tracking_mode == TrackingMode.BULK,
-            StockMovement.reason.in_(("scan_out", "scan_in", "consume")),
+            StockMovement.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
             job_col.is_not(None),
         )
         .group_by(StockMovement.product_id, job_col)

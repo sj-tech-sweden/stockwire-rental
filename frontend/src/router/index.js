@@ -58,6 +58,8 @@ const routes = [
       { path: 'labels', component: () => import('../pages/LabelsPage.vue') },
       { path: 'scan', component: () => import('../pages/ScanPage.vue') },
       { path: 'packing/:jobId', component: () => import('../pages/PackingModePage.vue') },
+      { path: 'check-in/:jobId', component: () => import('../pages/PackingModePage.vue') },
+      { path: 'returns/follow-ups', component: () => import('../pages/ReturnFollowUpsPage.vue') },
       { path: 'displays', component: () => import('../pages/DisplaysPage.vue') },
       { path: 'maintenance', component: () => import('../pages/MaintenancePage.vue') },
       { path: 'defects', redirect: '/maintenance' },

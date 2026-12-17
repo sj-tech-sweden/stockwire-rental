@@ -19,6 +19,12 @@ describe('packing helpers', () => {
     expect(isNewerSnapshot(current, null)).toBe(false)
   })
 
+  it('a snapshot of another session always replaces the current one', () => {
+    const packing = { session: { id: 5, version: 40 } }
+    expect(isNewerSnapshot(packing, { session: { id: 6, version: 0 } })).toBe(true)
+    expect(isNewerSnapshot(packing, { session: { id: 5, version: 39 } })).toBe(false)
+  })
+
   it('line progress is bounded between 0 and 1', () => {
     expect(linePercent({ needed: 4, packed: 1 })).toBe(0.25)
     expect(linePercent({ needed: 2, packed: 5 })).toBe(1)

@@ -5,7 +5,7 @@
         <div class="row items-center q-col-gutter-sm">
           <div class="col-12 col-md">
             <div class="text-subtitle1">
-              <q-icon name="inventory_2" class="q-mr-xs" />{{ t('scan.packingLinkedTo', { job: packingLink.jobCode }) }}
+              <q-icon name="inventory_2" class="q-mr-xs" />{{ t('scan.packingLinkedTo', { job: packingLink.jobCode }) }}<span v-if="packingLink.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span>
             </div>
             <div class="text-caption text-grey-6">{{ t('scan.packingLinkHint') }}</div>
           </div>
@@ -35,7 +35,7 @@
                 @click="linkPackingSession(session); packingPickerOpen = false"
               >
                 <q-item-section>
-                  <q-item-label>{{ session.job_code }}</q-item-label>
+                  <q-item-label>{{ session.job_code }}<span v-if="session.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span></q-item-label>
                   <q-item-label caption>{{ t('scan.packingSessionVersion', { version: session.version }) }}</q-item-label>
                 </q-item-section>
                 <q-item-section side>
@@ -2799,7 +2799,7 @@ function writePackingLink(value) {
 }
 
 function linkPackingSession(session) {
-  writePackingLink({ sessionId: session.session_id, jobId: session.job_id, jobCode: session.job_code })
+  writePackingLink({ sessionId: session.session_id, jobId: session.job_id, jobCode: session.job_code, mode: session.mode || 'pack' })
   const job = jobsStore.jobs.find(item => item.id === session.job_id)
   if (job) setActiveJob(job, { showMessage: false })
   scanResultMessage.value = t('scan.packingLinked', { jobCode: session.job_code })
@@ -2880,9 +2880,10 @@ async function submitThroughPacking(code) {
   return outcome
 }
 
+// A packing session takes job-out scans; a check-in (return) session takes job-in scans.
 function isPackingJobOut() {
   return Boolean(packingLink.value)
-    && scanAction.value === 'job_out'
+    && scanAction.value === (packingLink.value.mode === 'return' ? 'job_in' : 'job_out')
     && activeJobCode.value === packingLink.value.jobCode
 }
 
@@ -3325,7 +3326,8 @@ onMounted(async () => {
     writePackingLink(null)
   }
   const followJobId = Number(firstQueryValue(route.query.packingJob) || 0)
-  const session = packing.activeSessions.find(item => item.job_id === followJobId)
+  const followMode = firstQueryValue(route.query.packingMode) || 'pack'
+  const session = packing.activeSessions.find(item => item.job_id === followJobId && (item.mode || 'pack') === followMode)
   if (session) linkPackingSession(session)
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onGlobalScanHotkey)

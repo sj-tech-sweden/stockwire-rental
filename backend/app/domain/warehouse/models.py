@@ -19,13 +19,15 @@ class UserWarehousePreference(Base):
 
 
 class PackingSession(Base):
-    """One open packing session per job. Several devices may join it."""
+    """One open packing (or check-in) session per job and mode. Several devices may join it."""
 
     __tablename__ = "packing_sessions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", index=True)
+    # "pack" scans gear out to the job; "return" scans it back in (check-in).
+    mode: Mapped[str] = mapped_column(String(10), nullable=False, default="pack", server_default="pack")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

@@ -18,7 +18,7 @@
     <div v-if="snapshot" class="packing-board__totals q-mb-md">
       <div class="packing-board__total">
         <span class="packing-board__total-value">{{ snapshot.units_packed }}</span>
-        <span class="packing-board__total-label">/ {{ snapshot.units_needed }} {{ t('warehouse.packing.unitsPacked') }}</span>
+        <span class="packing-board__total-label">/ {{ snapshot.units_needed }} {{ snapshot.session?.mode === 'return' ? t('returns.unitsBack') : t('warehouse.packing.unitsPacked') }}</span>
       </div>
       <div class="packing-board__total">
         <span class="packing-board__total-value">{{ snapshot.lines_complete }}</span>
@@ -47,7 +47,7 @@
           <q-badge v-if="line.over > 0" color="negative" :label="t('warehouse.packing.overPacked', { count: line.over })" />
         </div>
       </div>
-      <div v-if="!snapshot.lines.length" class="ec-empty-state__text">{{ t('warehouse.packing.noLines') }}</div>
+      <div v-if="!snapshot.lines.length" class="ec-empty-state__text">{{ snapshot.session?.mode === 'return' ? t('returns.nothingWentOut') : t('warehouse.packing.noLines') }}</div>
     </div>
 
     <div v-if="snapshot && snapshot.suggestions.length" class="q-mb-md">

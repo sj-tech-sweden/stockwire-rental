@@ -92,6 +92,7 @@ from app.domain.inventory.movements import (
     set_device_status,
 )
 from app.domain.inventory import bulk_stock
+from app.domain.jobs import returns as job_returns
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
     DeviceCreate,
@@ -1204,6 +1205,7 @@ def list_products(
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
             "tracking_mode": product.tracking_mode or "serialized",
+            "inspect_on_return": bool(product.inspect_on_return),
             "is_public": product.is_public,
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
@@ -1596,7 +1598,7 @@ def create_product(payload: ProductCreate, db: Session = Depends(get_db), curren
 # rows (supplier links, accessories, components, required certifications) and
 # stock/barcode/external linkage are handled separately or intentionally reset.
 _PRODUCT_CLONE_FIELDS = (
-    "brand", "manufacturer", "product_type", "tracking_mode", "category", "category_id",
+    "brand", "manufacturer", "product_type", "tracking_mode", "inspect_on_return", "category", "category_id",
     "is_rental_product", "supplier_name", "rental_price", "weight_kg",
     "height_cm", "width_cm", "depth_cm", "maintenance_interval_days",
     "power_consumption_watts", "daily_rate", "replace_cost", "min_stock_level",
@@ -3231,6 +3233,8 @@ def process_scan(
                 user_id=current_user.id,
                 scan=scan_row,
             )
+            if action == "rental_job_in":
+                job_returns.product_returned(db, job.id, product.id, current_user.id)
             db.commit()
             if job_started is not None:
                 _announce_job_started(db, job, job_started, current_user, background_tasks)
@@ -3633,6 +3637,46 @@ def process_scan(
                 if return_zone is None:
                     raise ScanError(404, "Location not found", "location_not_found")
 
+            # A device marked missing that turns up again: back in stock, follow-up closed.
+            if current_jobs.get(device.id) is None and device.status == DeviceStatus.MISSING:
+                found = job_returns.find_missing_device(
+                    db,
+                    device,
+                    to_zone_id=return_zone.id if return_zone is not None else None,
+                    user_id=current_user.id,
+                )
+                if found is not None:
+                    found_job = db.get(Job, found.job_id)
+                    db.flush()
+                    response = _scan_response(
+                        action,
+                        device,
+                        product,
+                        f"Found again (missing from job {found_job.job_code if found_job else ''})",
+                        job_id=found.job_id,
+                        message_code="missing_found",
+                        message_params={"job": found_job.job_code if found_job else ""},
+                    )
+                    response.affected_device_ids = [device.id]
+                    response.affected_job_ids = [found.job_id]
+                    _record_scan_audit(
+                        db,
+                        action=action,
+                        scan_code=scan_code,
+                        success=True,
+                        message=response.message,
+                        message_code=response.message_code,
+                        message_params=response.message_params,
+                        user_id=current_user.id,
+                        device_id=device.id,
+                        product_id=product.id if product else None,
+                        job_id=found.job_id,
+                        details={"payload": payload.model_dump(), "return_exception_id": found.id},
+                    )
+                    db.commit()
+                    emit_realtime_event("jobs.updated", {"entity": "return_exception", "action": "found", "id": found.job_id})
+                    return response
+
             # Only devices that are actually out come back in. A second scan-in of
             # the same device must not lower the picked count again, and a device
             # in maintenance must not be marked available by a return scan.
@@ -3680,6 +3724,7 @@ def process_scan(
                     to_zone_id=return_zone.id if return_zone is not None else None,
                     user_id=current_user.id,
                 )
+                job_returns.device_returned(db, current_jobs.get(target.id), target.id, current_user.id)
             db.flush()
             db.refresh(device)
             affected_count = len(target_devices)
@@ -3943,6 +3988,7 @@ def _process_bulk_scan(
         )
         if req is not None:
             req.quantity_picked = max(int(req.quantity_picked or 0) - quantity, 0)
+        job_returns.product_returned(db, job.id, product.id, current_user.id)
         message = f"{quantity} × {product.name} counted back in from job {job.job_code}"
         code, params = "bulk_scanned_in", {"quantity": quantity, "product": product.name, "job": job.job_code}
     else:
@@ -5518,6 +5564,7 @@ def _build_lookup_details(db: Session, device: Device, product: Product | None) 
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
             "tracking_mode": product.tracking_mode or "serialized",
+            "inspect_on_return": bool(product.inspect_on_return),
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
             "rental_price": product.rental_price,
@@ -5751,6 +5798,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "manufacturer": product.manufacturer,
             "product_type": product.product_type,
             "tracking_mode": product.tracking_mode or "serialized",
+            "inspect_on_return": bool(product.inspect_on_return),
             "is_rental_product": product.is_rental_product,
             "supplier_name": product.supplier_name,
             "rental_price": product.rental_price,
@@ -6222,6 +6270,7 @@ def return_job_consumables(
             )
             if req is not None:
                 req.quantity_picked = max(int(req.quantity_picked or 0) - returned - consumed, 0)
+            job_returns.product_returned(db, job.id, product.id, current_user.id)
         lines.append(
             ConsumableReturnResultLine(product_id=product.id, returned_quantity=returned, consumed_quantity=consumed)
         )

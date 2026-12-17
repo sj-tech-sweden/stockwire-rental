@@ -4,10 +4,10 @@
       <div class="col-auto">
         <q-btn flat round icon="arrow_back" :aria-label="t('warehouse.packing.back')" @click="goBack" />
       </div>
-      <div class="col text-h6">{{ t('warehouse.packing.title') }}</div>
+      <div class="col text-h6">{{ isReturn ? t('returns.checkInTitle') : t('warehouse.packing.title') }}</div>
       <div class="col-auto row q-gutter-sm">
         <q-btn flat color="primary" icon="devices" :label="t('warehouse.packing.openScanPage')" @click="openScanPage" />
-        <q-btn flat color="negative" icon="stop_circle" :label="t('warehouse.packing.closeSession')" :disable="!sessionId || closing" @click="confirmClose" />
+        <q-btn flat color="negative" icon="stop_circle" :label="isReturn ? t('returns.closeSession') : t('warehouse.packing.closeSession')" :disable="!sessionId || closing" @click="confirmClose" />
       </div>
     </div>
 
@@ -25,6 +25,10 @@
         :pending-count="packing.pendingScans.length"
         :highlight-product-id="lastProductId"
       />
+    </q-card>
+
+    <q-card v-if="isReturn" class="ec-card q-pa-md q-mb-md">
+      <ReturnCheckInPanel :job-id="jobId" :refresh-key="scanCount" />
     </q-card>
 
     <q-card v-if="waitingForQuantity.length" class="ec-card q-pa-md q-mb-md" flat bordered>
@@ -88,13 +92,14 @@ import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
 import { needsBulkQuantity } from '../utils/bulk-stock'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
+import ReturnCheckInPanel from '../components/warehouse/ReturnCheckInPanel.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { translateScanError, translateScanMessage } from '../utils/scan-messages'
 import { usePackingStore } from '../stores/packing'
 
 const PRESENCE_INTERVAL_MS = 20000
-const SESSION_KEY = jobId => `sw_packing_session_${jobId}`
+const SESSION_KEY = (jobId, mode) => (mode === 'return' ? `sw_return_session_${jobId}` : `sw_packing_session_${jobId}`)
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -103,6 +108,10 @@ const router = useRouter()
 const packing = usePackingStore()
 
 const jobId = computed(() => Number(route.params.jobId))
+// The same multi-scanner session checks gear back in on /check-in/:jobId.
+const isReturn = computed(() => route.path.startsWith('/check-in/'))
+const mode = computed(() => (isReturn.value ? 'return' : 'pack'))
+const scanCount = ref(0)
 const sessionId = computed(() => packing.snapshot?.session?.id ?? null)
 const connected = ref(isRealtimeOpen())
 const scanInput = ref('')
@@ -123,9 +132,9 @@ let presenceTimer = null
 async function start() {
   loadError.value = ''
   try {
-    await packing.openJob(jobId.value)
+    await packing.openJob(jobId.value, mode.value)
   } catch (error) {
-    const cached = window.localStorage.getItem(SESSION_KEY(jobId.value))
+    const cached = window.localStorage.getItem(SESSION_KEY(jobId.value, mode.value))
     if (cached) {
       await packing.loadSnapshot(Number(cached)).catch(() => {})
     }
@@ -135,7 +144,7 @@ async function start() {
     }
   }
   if (sessionId.value) {
-    window.localStorage.setItem(SESSION_KEY(jobId.value), String(sessionId.value))
+    window.localStorage.setItem(SESSION_KEY(jobId.value, mode.value), String(sessionId.value))
     await packing.refreshPending(sessionId.value)
     void packing.postPresence(sessionId.value)
   }
@@ -190,7 +199,9 @@ function notifyForResult(result) {
     $q.notify({ type: 'warning', message: t('warehouse.packing.overPackWarning'), position: 'top' })
     return
   }
-  $q.notify({ type: 'positive', message: t('warehouse.packing.packed', { code: result.snapshot?.recent_scans?.[0]?.scan_code || '' }), position: 'top' })
+  scanCount.value += 1
+  const code = result.snapshot?.recent_scans?.[0]?.scan_code || ''
+  $q.notify({ type: 'positive', message: isReturn.value ? t('returns.checkedIn', { code }) : t('warehouse.packing.packed', { code }), position: 'top' })
 }
 
 // Ask how many units a bulk-product scan is for and send the same scan again.
@@ -198,7 +209,7 @@ async function sendQuantity(code, needs) {
   const line = (packing.snapshot?.lines || []).find(item => item.product_id === needs.product_id)
   const answer = await askBulkQuantity(
     { ...needs, product_name: needs.product_name || line?.product_name || needs.message_params?.product || code },
-    { action: 'job_out' },
+    { action: isReturn.value ? 'job_in' : 'job_out' },
   )
   if (!answer) return null
   return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity })
@@ -244,15 +255,15 @@ async function submitTyped() {
 
 function confirmClose() {
   $q.dialog({
-    title: t('warehouse.packing.closeSession'),
-    message: t('warehouse.packing.closeConfirm'),
+    title: isReturn.value ? t('returns.closeSession') : t('warehouse.packing.closeSession'),
+    message: isReturn.value ? t('returns.closeConfirm') : t('warehouse.packing.closeConfirm'),
     cancel: true,
     persistent: true,
   }).onOk(async () => {
     closing.value = true
     try {
       await packing.closeSession(sessionId.value)
-      window.localStorage.removeItem(SESSION_KEY(jobId.value))
+      window.localStorage.removeItem(SESSION_KEY(jobId.value, mode.value))
       $q.notify({ type: 'positive', message: t('warehouse.packing.closed'), position: 'top' })
       await router.push({ path: '/' })
     } catch (error) {
@@ -264,7 +275,7 @@ function confirmClose() {
 }
 
 async function openScanPage() {
-  await router.push({ path: '/scan', query: { packingJob: String(jobId.value) } })
+  await router.push({ path: '/scan', query: { packingJob: String(jobId.value), packingMode: mode.value } })
 }
 
 async function goBack() {
