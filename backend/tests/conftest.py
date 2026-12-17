@@ -122,9 +122,6 @@ class FakeValkey:
     def get(self, key):
         return self.values.get(key)
 
-    def expire(self, key, seconds):
-        return key in self.values
-
     def delete(self, *keys):
         for key in keys:
             self.values.pop(key, None)
