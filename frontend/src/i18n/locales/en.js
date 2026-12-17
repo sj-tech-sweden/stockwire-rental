@@ -5795,6 +5795,7 @@ export default {
             body: [
               'Open Settings > Integrations > Eventory and add an instance with the API URL (https://api.eventory.se), token endpoint, API key, username, and password.',
               'Set the price margin %, choose whether to create Eventory jobs for rentals, and map rental products to this instance. Use Test connection, then Sync now.',
+              'Set the Sync interval on the instance (every 15 minutes up to every 24 hours) to import the rental products automatically. A failed attempt shows its message on the instance and is tried again at the next interval.',
             ],
           },
         ],

@@ -426,6 +426,35 @@ def _run_partner_catalog_syncs() -> None:
     run_due_catalog_syncs()
 
 
+def _run_eventory_syncs() -> None:
+    """Start the Eventory instances whose automatic sync is due.
+
+    A sync can take minutes (one request per rental), so each runs in its own thread and
+    this returns at once; the scheduler loop keeps serving the other jobs. An instance is
+    claimed before its thread starts, so a manual sync or another worker's run is not
+    doubled.
+    """
+    from app.db.session import SessionLocal
+    from app.domain.integrations.eventory.sync import claim_sync, due_instance_ids, run_sync_in_background
+
+    db = SessionLocal()
+    try:
+        for instance_id in due_instance_ids(db):
+            try:
+                if not claim_sync(db, instance_id, respect_stored_flag=True):
+                    continue
+            except Exception:
+                logger.exception("Eventory auto-sync: could not start %s", instance_id)
+                db.rollback()
+                continue
+            logger.info("Eventory auto-sync: starting %s", instance_id)
+            threading.Thread(
+                target=run_sync_in_background, args=(instance_id,), name=f"eventory-sync-{instance_id}", daemon=True
+            ).start()
+    finally:
+        db.close()
+
+
 def _run_return_reminders() -> None:
     from app.domain.jobs.returns import run_overdue_reminders
 
@@ -441,6 +470,7 @@ def _scheduler_loop() -> None:
             ("productionplanner-sync", _run_productionplanner_sync),
             ("vendor-catalog", _run_vendor_catalog_sync),
             ("partner-catalog", _run_partner_catalog_syncs),
+            ("eventory-sync", _run_eventory_syncs),
             ("return-reminders", _run_return_reminders),
         ):
             run_job(name, job)

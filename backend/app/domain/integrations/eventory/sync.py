@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -41,10 +41,149 @@ def _session_local():
     return session.SessionLocal
 
 
+def claim_sync(db: Session, instance_id: str, *, respect_stored_flag: bool = False) -> bool:
+    """Mark the instance as syncing, or return False when a sync of it already runs.
+
+    On True the caller must start ``run_sync_in_background``, which releases the claim.
+
+    The in-process set stops a second sync in this worker. With ``respect_stored_flag``
+    (the scheduler) the stored "running" flag is checked and set under a row lock too, so
+    two workers that find the instance due at the same moment do not both start it. A manual
+    start does not look at the stored flag: after a crash it can still be set, and the
+    person pressing Sync should not be refused for it.
+    """
+    with EVENTORY_SYNC_LOCK:
+        if instance_id in EVENTORY_SYNC_RUNNING:
+            return False
+        EVENTORY_SYNC_RUNNING.add(instance_id)
+    try:
+        claimed = _claim_in_settings(db, instance_id, respect_stored_flag)
+    except Exception:
+        # The background run never started, so nothing else would release the instance.
+        with EVENTORY_SYNC_LOCK:
+            EVENTORY_SYNC_RUNNING.discard(instance_id)
+        raise
+    if not claimed:
+        with EVENTORY_SYNC_LOCK:
+            EVENTORY_SYNC_RUNNING.discard(instance_id)
+    return claimed
+
+
+def _claim_in_settings(db: Session, instance_id: str, respect_stored_flag: bool) -> bool:
+    setting = _settings()._get_or_create_setting(db, _settings().INTEGRATIONS_KEY, _settings().DEFAULT_INTEGRATIONS)
+    db.refresh(setting, with_for_update=True)
+    try:
+        data = json.loads(setting.value_json or "{}")
+    except (TypeError, ValueError):
+        data = None
+    instances = data.get("eventory_instances") if isinstance(data, dict) else None
+    target = str(instance_id or "").strip()
+    for item in instances if isinstance(instances, list) else []:
+        if not isinstance(item, dict) or str(item.get("id") or "").strip() != target:
+            continue
+        if respect_stored_flag and item.get("sync_running"):
+            started = _parse_time(item.get("sync_started_at"))
+            if started is None or datetime.now(UTC) - started < STALE_RUNNING_AFTER:
+                db.rollback()
+                return False
+        item.update(
+            {
+                "sync_running": True,
+                "sync_started_at": datetime.utcnow().isoformat() + "Z",
+                "sync_finished_at": None,
+                "sync_progress_current": 0,
+                "sync_progress_total": 0,
+                "sync_progress_percent": 0,
+                "sync_message": "Sync started",
+            }
+        )
+        setting.value_json = json.dumps(data)
+        db.commit()
+        return True
+    db.rollback()
+    return True  # not stored (yet): nothing to guard, the run itself reports an unknown instance
+
+
+# A sync that has shown "running" longer than this is taken as dead (a crashed worker).
+STALE_RUNNING_AFTER = timedelta(hours=2)
+
+
+def _parse_time(value: object) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def is_due(instance: dict[str, object], now: datetime) -> bool:
+    """True when the instance has automatic sync on and its interval has passed since the
+    last attempt. A failed attempt counts, so a broken instance is retried at the next
+    interval and not every minute."""
+    if not instance.get("enabled") or not str(instance.get("api_url") or "").strip():
+        return False
+    interval = int(instance.get("sync_interval_minutes") or 0)
+    if interval <= 0:
+        return False
+    started = _parse_time(instance.get("sync_started_at"))
+    if instance.get("sync_running"):
+        # Another worker or a manual sync is running it, unless it died.
+        return started is not None and now - started >= STALE_RUNNING_AFTER
+    last_attempt = max(
+        (t for t in (_parse_time(instance.get("sync_finished_at")), _parse_time(instance.get("last_sync_at"))) if t),
+        default=None,
+    )
+    return last_attempt is None or now - last_attempt >= timedelta(minutes=interval)
+
+
+def due_instance_ids(db: Session, now: datetime | None = None) -> list[str]:
+    """Ids of the Eventory instances whose automatic sync is due."""
+    now = now or datetime.now(UTC)
+    setting = _settings()._get_or_create_setting(db, _settings().INTEGRATIONS_KEY, _settings().DEFAULT_INTEGRATIONS)
+    try:
+        data = json.loads(setting.value_json or "{}")
+    except (TypeError, ValueError):
+        return []
+    instances = data.get("eventory_instances") if isinstance(data, dict) else None
+    if not isinstance(instances, list):
+        return []
+    return [
+        str(item.get("id") or "").strip()
+        for item in instances
+        if isinstance(item, dict) and str(item.get("id") or "").strip() and is_due(item, now)
+    ]
+
+
+def _log_run(db: Session, instance_id: str, error: str | None, message: str | None = None) -> None:
+    """One row in the shared sync log for a finished run. Never raises."""
+    from app.domain.integrations import sync_log
+
+    try:
+        sync_log.record(
+            db,
+            "eventory",
+            direction="inbound",
+            entity_type="product",
+            operation="sync",
+            status=sync_log.FAILED if error else sync_log.SUCCESS,
+            external_id=instance_id,
+            error_message=error[:500] if error else None,
+            payload=message,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not log the Eventory sync of %s", instance_id)
+
+
 def run_sync_in_background(instance_id: str) -> None:
     db = _session_local()()
     try:
-        run_sync(db, instance_id)
+        result = run_sync(db, instance_id)
+        _log_run(db, instance_id, None, result.message)
     except Exception as exc:
         # A failed commit leaves the session unusable until it is rolled back, and the status
         # write must not hide the real error or leave the instance shown as running.
@@ -70,6 +209,7 @@ def run_sync_in_background(instance_id: str) -> None:
             )
         except Exception:
             logger.exception("Could not record the failed Eventory sync for %s", instance_id)
+        _log_run(db, instance_id, str(getattr(exc, "detail", None) or exc))
     finally:
         with EVENTORY_SYNC_LOCK:
             EVENTORY_SYNC_RUNNING.discard(instance_id)
