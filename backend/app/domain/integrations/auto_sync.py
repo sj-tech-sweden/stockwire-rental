@@ -49,22 +49,18 @@ def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
         db.close()
 
 
-async def _outbound_stage(
-    db,
-    client,
-    model,
-    entity_type: str,
-    sync_outbound,
-    payload_of,
-    since,
-) -> tuple[int, int]:
-    """Push the records of one type that changed since ``since`` (all of them when None).
+async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, int]:
+    """Push the records of one type through ``connector`` that changed since ``since``
+    (all of them when None).
 
-    A record is skipped when its mapped fields hash to the value stored after its
-    last successful push. Returns (pushed, failed).
+    A record is skipped when its payload hashes to the value stored after its last
+    successful push. Returns (pushed, failed).
     """
     from app.domain.integrations.links import get_link, payload_hash, record_sync, set_link
     from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
+
+    model = connector.model(entity_type)
+    system = connector.system
 
     pushed = 0
     failed = 0
@@ -79,15 +75,14 @@ async def _outbound_stage(
         for record in batch:
             last_id = record.id
             try:
-                current = payload_hash(payload_of(record))
-                link = get_link(db, entity_type, record.id, "twenty")
+                current = payload_hash(connector.payload(entity_type, record))
+                link = get_link(db, entity_type, record.id, system)
                 if link is not None and link.last_hash == current:
                     continue
-                await sync_outbound(db, client, record)
-                external_id = record.external_reference if record.external_source == "twenty" else None
+                external_id = await connector.push(db, entity_type, record)
                 if external_id:
-                    link = set_link(db, entity_type, record.id, "twenty", external_id)
-                    record_sync(link, payload_hash(payload_of(record)))
+                    link = set_link(db, entity_type, record.id, system, external_id)
+                    record_sync(link, payload_hash(connector.payload(entity_type, record)))
                 db.commit()
                 pushed += 1
             except Exception:
@@ -105,31 +100,26 @@ async def _do_sync(db, client) -> None:
     from app.domain.integrations.models import TwentyConfig
     from app.domain.integrations.sync_engine import (
         SYNC_PAGE_SIZE,
-        _company_to_company_payload,
-        _job_to_opportunity_payload,
-        _person_to_person_payload,
         sync_company_inbound,
         sync_company_outbound,
         sync_job_inbound,
-        sync_job_outbound,
         sync_person_inbound,
         sync_person_outbound,
         sync_quotes_to_twenty,
     )
-    from app.domain.jobs.models import Job
 
     run_started = datetime.now(UTC)
     config = db.query(TwentyConfig).first()
     since = config.outbound_synced_at if config else None
 
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+
+    connector = TwentyConnector(client)
     outbound_failed = 0
-    for stage, model, entity_type, sync_fn, payload_fn in (
-        ("companies", Company, "company", sync_company_outbound, _company_to_company_payload),
-        ("persons", Person, "person", sync_person_outbound, _person_to_person_payload),
-        ("jobs", Job, "job", sync_job_outbound, _job_to_opportunity_payload),
-    ):
+    for entity_type in connector.entity_types:
+        stage = f"{entity_type}s"
         logger.info("Auto-sync stage: outbound %s (since %s)", stage, since or "beginning")
-        pushed, failed = await _outbound_stage(db, client, model, entity_type, sync_fn, payload_fn, since)
+        pushed, failed = await _outbound_stage(db, connector, entity_type, since)
         outbound_failed += failed
         logger.info("Auto-sync stage complete: outbound %s (%d pushed, %d failed)", stage, pushed, failed)
 
