@@ -49,6 +49,15 @@ def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
         db.close()
 
 
+# How often the outbound sweep runs next to the outbox, and how far before the last one it reads.
+_OUTBOUND_SWEEP_INTERVAL = timedelta(hours=24)
+_OUTBOUND_SWEEP_OVERLAP = timedelta(hours=1)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 STAGE_LABELS = {"company": "companies", "person": "persons", "job": "jobs"}
 
 
@@ -92,22 +101,68 @@ def _log_failure_once(db, system, entity_type, entity_id, operation, error) -> N
         logger.exception("Auto-sync: could not write the failure log for %s %s", entity_type, entity_id)
 
 
+_PUSHED, _SKIPPED, _BUSY, _FAILED = "pushed", "skipped", "busy", "failed"
+
+
+async def _sync_record(db, connector, entity_type: str, record) -> tuple[str, str | None]:
+    """Push one record unless its payload is unchanged since the last successful push.
+
+    Commits its own writes on success and rolls them back on failure, so the other
+    records keep theirs. Returns (outcome, error): outcome is pushed, skipped (nothing
+    changed), busy (another sync of the record is running) or failed.
+    """
+    from app.domain.integrations.connectors.base import SyncBusy
+    from app.domain.integrations.links import get_link, payload_hash, record_sync, set_link
+
+    system = connector.system
+    stage_logs = not getattr(connector, "logs_itself", False)
+    # record_id, not record.id: a rollback expires the record, and reloading it afterwards
+    # could raise (the row deleted mid-run) and abort the whole stage.
+    record_id = record.id
+    operation = "create"
+    try:
+        current = payload_hash(connector.payload(entity_type, record))
+        link = get_link(db, entity_type, record_id, system)
+        if link is not None and link.last_hash == current:
+            return _SKIPPED, None
+        operation = "update" if link is not None else "create"
+        external_id = await connector.push(db, entity_type, record)
+        if external_id:
+            link = set_link(db, entity_type, record_id, system, external_id)
+            record_sync(link, payload_hash(connector.payload(entity_type, record)))
+        if stage_logs and not external_id:
+            # A connector that logs here must return an id; without one nothing is
+            # linked, so this is a failure, not a push.
+            raise RuntimeError(f"{system} returned no id")
+        if stage_logs:
+            _log_outbound(db, system, entity_type, record_id, operation, external_id)
+        db.commit()
+        return _PUSHED, None
+    except SyncBusy:
+        # Another sync of this record is running; the next run picks it up.
+        db.rollback()
+        return _BUSY, None
+    except Exception as exc:
+        db.rollback()
+        error = getattr(exc, "message", str(exc))
+        logger.exception("Auto-sync: failed to sync %s %s", entity_type, record_id)
+        if stage_logs:
+            _log_failure_once(db, system, entity_type, record_id, operation, error)
+        return _FAILED, error
+
+
 async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, int]:
     """Push the records of one type through ``connector`` that changed since ``since``
-    (all of them when None).
+    (all of them when None). This reads ``updated_at``, so it is the sweep that backs up
+    the outbox, not the way changes are normally found.
 
     A record is skipped when its payload hashes to the value stored after its last
     successful push. Returns (pushed, failed).
     """
-    from app.domain.integrations.links import get_link, payload_hash, record_sync, set_link
     from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
 
-    from app.domain.integrations.connectors.base import SyncBusy
-
     model = connector.model(entity_type)
-    system = connector.system
     scope = getattr(connector, "scope", None)
-    stage_logs = not getattr(connector, "logs_itself", False)
 
     pushed = 0
     failed = 0
@@ -122,42 +177,80 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
         if not batch:
             break
         for record in batch:
-            last_id = record_id = record.id
-            operation = "create"
-            try:
-                current = payload_hash(connector.payload(entity_type, record))
-                link = get_link(db, entity_type, record_id, system)
-                if link is not None and link.last_hash == current:
-                    continue
-                operation = "update" if link is not None else "create"
-                external_id = await connector.push(db, entity_type, record)
-                if external_id:
-                    link = set_link(db, entity_type, record_id, system, external_id)
-                    record_sync(link, payload_hash(connector.payload(entity_type, record)))
-                if stage_logs and not external_id:
-                    # A connector that logs here must return an id; without one nothing is
-                    # linked, so this is a failure, not a push.
-                    raise RuntimeError(f"{system} returned no id")
-                if stage_logs:
-                    _log_outbound(db, system, entity_type, record_id, operation, external_id)
-                db.commit()
+            last_id = record.id
+            outcome, _ = await _sync_record(db, connector, entity_type, record)
+            if outcome == _PUSHED:
                 pushed += 1
-            except SyncBusy:
-                # Another sync of this record is running; the next run picks it up.
-                db.rollback()
-                continue
-            except Exception as exc:
-                # Undo this record's half-applied writes; the others keep their own commits.
-                db.rollback()
+            elif outcome == _FAILED:
                 failed += 1
-                # record_id, not record.id: the rollback expired the record, and reloading it
-                # here could raise (the row deleted mid-run) and abort the whole stage.
-                logger.exception("Auto-sync: failed to sync %s %s", entity_type, record_id)
-                if stage_logs:
-                    _log_failure_once(
-                        db, system, entity_type, record_id, operation, getattr(exc, "message", str(exc))
-                    )
         if len(batch) < SYNC_PAGE_SIZE:
+            break
+    return pushed, failed
+
+
+async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
+    """Push the records of one type that have a row in the outbox for this connector.
+
+    A row is removed once its record was pushed, found unchanged, or is gone or out of
+    the connector's scope, but only if the record was not changed again meanwhile (the
+    row's version). A failed push keeps the row, with the error, for the next run; a busy
+    record keeps it untouched. Returns (pushed, failed).
+    """
+    from app.domain.integrations.models import IntegrationOutbox
+    from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
+
+    model = connector.model(entity_type)
+    scope = getattr(connector, "scope", None)
+    system = connector.system
+
+    def finish(row_id: int, version: int) -> None:
+        db.query(IntegrationOutbox).filter(
+            IntegrationOutbox.id == row_id, IntegrationOutbox.version == version
+        ).delete(synchronize_session=False)
+        db.commit()
+
+    pushed = 0
+    failed = 0
+    last_id = 0
+    while True:
+        rows = (
+            db.query(IntegrationOutbox.id, IntegrationOutbox.entity_id, IntegrationOutbox.version)
+            .filter(
+                IntegrationOutbox.system == system,
+                IntegrationOutbox.entity_type == entity_type,
+                IntegrationOutbox.id > last_id,
+            )
+            .order_by(IntegrationOutbox.id)
+            .limit(SYNC_PAGE_SIZE)
+            .all()
+        )
+        if not rows:
+            break
+        for row_id, entity_id, version in rows:
+            last_id = row_id
+            query = db.query(model).filter(model.id == entity_id)
+            if scope is not None:
+                query = scope(entity_type, query)
+            record = query.first()
+            if record is None:
+                finish(row_id, version)  # deleted, or no longer one this system syncs
+                continue
+            outcome, error = await _sync_record(db, connector, entity_type, record)
+            if outcome == _FAILED:
+                failed += 1
+                db.query(IntegrationOutbox).filter(
+                    IntegrationOutbox.id == row_id, IntegrationOutbox.version == version
+                ).update(
+                    {IntegrationOutbox.attempts: IntegrationOutbox.attempts + 1, IntegrationOutbox.last_error: (error or "")[:500]},
+                    synchronize_session=False,
+                )
+                db.commit()
+            elif outcome == _PUSHED or outcome == _SKIPPED:
+                if outcome == _PUSHED:
+                    pushed += 1
+                finish(row_id, version)
+        db.expire_all()
+        if len(rows) < SYNC_PAGE_SIZE:
             break
     return pushed, failed
 
@@ -178,20 +271,29 @@ async def _do_sync(db, client) -> None:
 
     run_started = datetime.now(UTC)
     config = db.query(TwentyConfig).first()
-    since = config.outbound_synced_at if config else None
+    swept_at = config.outbound_synced_at if config else None
 
     connector = TwentyConnector(client)
-    outbound_failed = 0
+    # The outbox says what changed; the sweep (the first run, then daily) also reads what
+    # changed outside the ORM, with an hour of overlap for transactions that commit late.
+    sweep_due = swept_at is None or run_started - _aware(swept_at) >= _OUTBOUND_SWEEP_INTERVAL
+    since = None if swept_at is None else _aware(swept_at) - _OUTBOUND_SWEEP_OVERLAP
+    sweep_failed_total = 0
     for entity_type in connector.entity_types:
         stage = STAGE_LABELS[entity_type]
-        logger.info("Auto-sync stage: outbound %s (since %s)", stage, since or "beginning")
-        pushed, failed = await _outbound_stage(db, connector, entity_type, since)
-        outbound_failed += failed
+        logger.info("Auto-sync stage: outbound %s (outbox%s)", stage, ", sweep" if sweep_due else "")
+        pushed, failed = await _outbox_stage(db, connector, entity_type)
+        if sweep_due:
+            sweep_pushed, sweep_failed = await _outbound_stage(db, connector, entity_type, since)
+            pushed += sweep_pushed
+            failed += sweep_failed
+            sweep_failed_total += sweep_failed
         logger.info("Auto-sync stage complete: outbound %s (%d pushed, %d failed)", stage, pushed, failed)
 
-    # Advance the watermark only when every outbound push succeeded, so a failed
-    # record is read again on the next run.
-    if config is not None and outbound_failed == 0:
+    # Move the sweep watermark only when every push of the sweep succeeded, so a failed
+    # record is read again by the next one. A record stuck in the outbox keeps its own row
+    # and does not hold the sweep back.
+    if sweep_due and config is not None and sweep_failed_total == 0:
         config.outbound_synced_at = run_started
         db.commit()
 
@@ -348,21 +450,32 @@ def _scheduler_loop() -> None:
 
 _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS = 300
 # When the job last finished a run; a holder instead of a module global that is rebound.
-_productionplanner_state: dict[str, float | None] = {"last_run": None}
+_productionplanner_state: dict[str, float | None] = {"last_run": None, "last_sweep": None}
 
 
 async def _push_productionplanner_projects(db, client) -> tuple[int, int]:
+    import time
+
     from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
 
     connector = ProductionPlannerConnector(client)
     pushed = failed = 0
     for entity_type in connector.entity_types:
-        # No watermark: a project's payload also depends on its customer and venue, which
-        # do not bump the project's updated_at, so the stored payload hash decides what
-        # to push. Only projects with auto-sync switched on are read.
-        stage_pushed, stage_failed = await _outbound_stage(db, connector, entity_type, None)
+        # The outbox names the projects that changed, including those whose customer or
+        # venue name changed. Once a day every opted-in project is read too, the payload
+        # hash deciding what is pushed, to catch changes made outside the ORM and the
+        # projects that were opted in before the outbox existed.
+        stage_pushed, stage_failed = await _outbox_stage(db, connector, entity_type)
         pushed += stage_pushed
         failed += stage_failed
+        now = time.monotonic()
+        last_sweep = _productionplanner_state["last_sweep"]
+        if last_sweep is None or now - last_sweep >= _OUTBOUND_SWEEP_INTERVAL.total_seconds():
+            stage_pushed, stage_failed = await _outbound_stage(db, connector, entity_type, None)
+            pushed += stage_pushed
+            failed += stage_failed
+            if not stage_failed:
+                _productionplanner_state["last_sweep"] = now
     return pushed, failed
 
 

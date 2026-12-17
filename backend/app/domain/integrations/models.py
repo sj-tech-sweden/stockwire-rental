@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -90,3 +90,31 @@ class ExternalLink(Base):
     last_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class IntegrationOutbox(Base):
+    """A change waiting to be sent to one external system.
+
+    A row is written in the same transaction as the change it describes (see
+    ``integrations/outbox.py``), so a committed change is never missed and a rolled back
+    one leaves nothing. There is at most one row per (system, entity_type, entity_id): a
+    record changed again while a row is pending bumps ``version`` instead of adding a
+    row. The sender deletes the row only if ``version`` is still the one it read, so a
+    change made during a push is sent by the next run.
+    """
+
+    __tablename__ = "integration_outbox"
+    __table_args__ = (
+        UniqueConstraint("system", "entity_type", "entity_id", name="uq_integration_outbox_record"),
+        Index("ix_integration_outbox_queue", "system", "entity_type", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    system: Mapped[str] = mapped_column(String(40))
+    entity_type: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

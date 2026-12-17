@@ -155,6 +155,7 @@ async def test_do_sync_syncs_companies_persons_and_jobs():
 
     db = MagicMock()
     db.query.return_value.offset.return_value.limit.return_value.all.return_value = []
+    db.query.return_value.first.return_value = MagicMock(outbound_synced_at=None)  # no sweep yet
 
     client = MagicMock()
 
