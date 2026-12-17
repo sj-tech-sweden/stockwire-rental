@@ -40,6 +40,7 @@ from app.domain.settings.models import AppSetting
 from app.domain.auth.sso import default_sso_settings_payload, normalize_sso_settings_payload
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.integrations.deeplink import peek_deeplink_instance_id, sign_deeplink, verify_deeplink
+from app.domain.integrations.eventory.protocol import set_headers
 from app.domain.jobs.models import Job
 from app.domain.settings.schemas import (
     AuthSSOSettingsRead,
@@ -3235,43 +3236,6 @@ def _is_blocked_ip(ip_obj: ipaddress._BaseAddress) -> bool:
     )
 
 
-def _eventory_set_headers(headers: dict[str, str], oauth_token: str | None, api_key: str | None) -> None:
-    token = str(oauth_token or "").strip()
-    key = str(api_key or "").strip()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    elif key:
-        headers["Authorization"] = f"Bearer {key}"
-    if key:
-        headers["X-API-Key"] = key
-
-
-def _eventory_scan_out_pack_list(api_url: str, headers: dict[str, str], pack_list_id: str) -> None:
-    """Mark an Eventory pack list as scanned out (items dispatched to client)."""
-    scan_url = urljoin(api_url.rstrip("/") + "/", f"pack-lists/{pack_list_id}/scan-out")
-    req = Request(scan_url, data=b"{}", headers=headers, method="POST")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as _resp:
-            pass
-    except HTTPError:  # non-2xx response – best-effort, ignore
-        pass
-    except (URLError, Exception):  # noqa: BLE001 – network/unexpected error; best-effort
-        pass
-
-
-def _eventory_scan_in_pack_list(api_url: str, headers: dict[str, str], pack_list_id: str) -> None:
-    """Mark an Eventory pack list as scanned in (items returned from client)."""
-    scan_url = urljoin(api_url.rstrip("/") + "/", f"pack-lists/{pack_list_id}/scan-in")
-    req = Request(scan_url, data=b"{}", headers=headers, method="POST")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as _resp:
-            pass
-    except HTTPError:  # non-2xx response – best-effort, ignore
-        pass
-    except (URLError, Exception):  # noqa: BLE001 – network/unexpected error; best-effort
-        pass
-
-
 def _fetch_eventory_products(
     config: dict[str, object],
     on_progress: Callable[[int, int, str], None] | None = None,
@@ -3291,7 +3255,7 @@ def _fetch_eventory_products(
         "User-Agent": "stockwire-rental-eventory-sync/1.0",
         "Accept": "application/json",
     }
-    _eventory_set_headers(headers, oauth_token, api_key)
+    set_headers(headers, oauth_token, api_key)
 
     req = Request(inventory_url, headers=headers, method="GET")
     try:

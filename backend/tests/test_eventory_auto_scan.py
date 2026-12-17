@@ -3,12 +3,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
-from app.domain.inventory.router import _trigger_eventory_auto_scan
-from app.domain.settings.router import (
-    _eventory_scan_in_pack_list,
-    _eventory_scan_out_pack_list,
-)
-
+from app.domain.integrations.eventory.auto_scan import trigger_auto_scan
+from app.domain.integrations.eventory.protocol import scan_in_pack_list, scan_out_pack_list
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -53,7 +49,7 @@ def _make_db(instance_cfg: dict | None = None) -> MagicMock:
 
 
 # ---------------------------------------------------------------------------
-# _eventory_scan_out_pack_list / _eventory_scan_in_pack_list
+# scan_out_pack_list / scan_in_pack_list
 # ---------------------------------------------------------------------------
 
 
@@ -75,7 +71,7 @@ def test_scan_out_calls_correct_endpoint(monkeypatch):
         "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
     )
 
-    _eventory_scan_out_pack_list(
+    scan_out_pack_list(
         "https://api.eventory.se", {"Accept": "application/json"}, "pl-123"
     )
 
@@ -101,7 +97,7 @@ def test_scan_in_calls_correct_endpoint(monkeypatch):
         "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
     )
 
-    _eventory_scan_in_pack_list(
+    scan_in_pack_list(
         "https://api.eventory.se", {"Accept": "application/json"}, "pl-456"
     )
 
@@ -124,7 +120,7 @@ def test_scan_out_is_silent_on_network_error(monkeypatch):
     )
 
     # Must not raise
-    _eventory_scan_out_pack_list(
+    scan_out_pack_list(
         "https://api.eventory.se", {"Accept": "application/json"}, "pl-000"
     )
 
@@ -144,13 +140,13 @@ def test_scan_in_is_silent_on_network_error(monkeypatch):
     )
 
     # Must not raise
-    _eventory_scan_in_pack_list(
+    scan_in_pack_list(
         "https://api.eventory.se", {"Accept": "application/json"}, "pl-000"
     )
 
 
 # ---------------------------------------------------------------------------
-# _trigger_eventory_auto_scan – unit tests
+# trigger_auto_scan – unit tests
 # ---------------------------------------------------------------------------
 
 
@@ -173,8 +169,8 @@ def test_trigger_scan_out_skips_when_flag_disabled():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out:
+        trigger_auto_scan(db, product, scan_action="scan_out")
         mock_out.assert_not_called()
 
 
@@ -197,8 +193,8 @@ def test_trigger_scan_in_skips_when_flag_disabled():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_in_pack_list") as mock_in:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_in")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_in_pack_list") as mock_in:
+        trigger_auto_scan(db, product, scan_action="scan_in")
         mock_in.assert_not_called()
 
 
@@ -211,8 +207,8 @@ def test_trigger_scan_out_skips_already_fully_scanned():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out:
+        trigger_auto_scan(db, product, scan_action="scan_out")
         mock_out.assert_not_called()
 
 
@@ -225,8 +221,8 @@ def test_trigger_scan_in_skips_when_nothing_scanned_out():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_in_pack_list") as mock_in:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_in")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_in_pack_list") as mock_in:
+        trigger_auto_scan(db, product, scan_action="scan_in")
         mock_in.assert_not_called()
 
 
@@ -241,10 +237,10 @@ def test_trigger_scan_out_calls_for_active_packlists_with_remaining():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out, \
-         patch("app.domain.inventory.router._eventory_set_headers"), \
-         patch("app.domain.inventory.router._fetch_eventory_token", return_value=""):
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out, \
+         patch("app.domain.integrations.eventory.instance.set_headers"), \
+         patch("app.domain.integrations.eventory.instance.fetch_token", return_value=""):
+        trigger_auto_scan(db, product, scan_action="scan_out")
         # Only pl-1 qualifies (active, out < quantity)
         mock_out.assert_called_once()
         args = mock_out.call_args[0]
@@ -262,10 +258,10 @@ def test_trigger_scan_in_calls_for_active_packlists_with_out_gt_zero():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_in_pack_list") as mock_in, \
-         patch("app.domain.inventory.router._eventory_set_headers"), \
-         patch("app.domain.inventory.router._fetch_eventory_token", return_value=""):
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_in")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_in_pack_list") as mock_in, \
+         patch("app.domain.integrations.eventory.instance.set_headers"), \
+         patch("app.domain.integrations.eventory.instance.fetch_token", return_value=""):
+        trigger_auto_scan(db, product, scan_action="scan_in")
         # Only pl-1 qualifies (active, out > 0)
         mock_in.assert_called_once()
         args = mock_in.call_args[0]
@@ -291,8 +287,8 @@ def test_trigger_scan_skips_disabled_instance():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out:
+        trigger_auto_scan(db, product, scan_action="scan_out")
         mock_out.assert_not_called()
 
 
@@ -301,8 +297,8 @@ def test_trigger_scan_skips_product_without_external_reference():
     db = _make_db()
     product = _make_product(external_reference=None, eventory_packlists_json="[]")
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out:
+        trigger_auto_scan(db, product, scan_action="scan_out")
         mock_out.assert_not_called()
 
 
@@ -326,8 +322,8 @@ def test_trigger_scan_skips_missing_instance():
         ])
     )
 
-    with patch("app.domain.inventory.router._eventory_scan_out_pack_list") as mock_out:
-        _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    with patch("app.domain.integrations.eventory.auto_scan.scan_out_pack_list") as mock_out:
+        trigger_auto_scan(db, product, scan_action="scan_out")
         mock_out.assert_not_called()
 
 
@@ -343,7 +339,7 @@ def test_trigger_scan_is_silent_on_unexpected_exception():
     )
 
     # Must not raise
-    _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+    trigger_auto_scan(db, product, scan_action="scan_out")
 
 
 # ---------------------------------------------------------------------------
@@ -378,8 +374,8 @@ def test_eventory_instance_config_accepts_true_values():
 
 
 def test_normalize_plugin_config_preserves_auto_scan_fields():
-    from app.domain.settings.schemas import EventoryInstanceConfig
     from app.domain.settings.router import _normalize_plugin_config
+    from app.domain.settings.schemas import EventoryInstanceConfig
 
     cfg = EventoryInstanceConfig(
         id="x",
@@ -393,8 +389,8 @@ def test_normalize_plugin_config_preserves_auto_scan_fields():
 
 
 def test_normalize_plugin_config_defaults_auto_scan_fields():
-    from app.domain.settings.schemas import EventoryInstanceConfig
     from app.domain.settings.router import _normalize_plugin_config
+    from app.domain.settings.schemas import EventoryInstanceConfig
 
     cfg = EventoryInstanceConfig(id="x", name="X")
     result = _normalize_plugin_config(cfg)
