@@ -148,11 +148,28 @@ def _sanitize_phone(phone: str) -> str:
 
 
 
+def _customer_part_of_name(job_code: str | None, name: str | None) -> str:
+    """The customer name in an opportunity name of the form ``"<job_code> - <customer>"``.
+
+    The opportunity name is built from the job code and the customer, so reading it back
+    must take the code off again, or the customer name grows by one prefix on every round
+    trip. Repeated prefixes left by earlier round trips are removed too.
+    """
+    text = (name or "").strip()
+    prefix = f"{job_code} - " if job_code else ""
+    while prefix and text.startswith(prefix):
+        text = text[len(prefix):].lstrip()
+    if job_code and text == job_code:
+        return ""
+    return text
+
+
 def _job_to_opportunity_payload(job: Job) -> dict:
     from app.config import settings
 
+    customer = _customer_part_of_name(job.job_code, job.company_name)
     payload: dict = {
-        "name": f"{job.job_code} - {job.company_name or ''}".strip(" -"),
+        "name": f"{job.job_code} - {customer}".strip(" -"),
         "stage": STAGE_MAP.get(job.status, "SCREENING"),
     }
     if job.sales_price:
@@ -333,9 +350,11 @@ async def sync_job_inbound(db: Session, client: TwentyClient, twenty_opp: dict) 
         "Inbound job update: job_id=%s opp_id=%s name=%r status=%r amount=%s",
         existing.id, opp_id, opp_name, stockwire_status, amount,
     )
-    # Truncate company_name to fit in VARCHAR(255)
-    if opp_name:
-        existing.company_name = opp_name[:255]
+    # The opportunity name is "<job_code> - <customer>": only the customer part is the job's
+    # company name. Truncated to fit in VARCHAR(255).
+    customer = _customer_part_of_name(existing.job_code, opp_name)
+    if customer:
+        existing.company_name = customer[:255]
     if stockwire_status in ("completed", "cancelled") and existing.status not in ("completed", "cancelled"):
         # No one to ask here: gear still out stays on the job, on the follow-up list.
         from app.domain.jobs.returns import flag_return_later

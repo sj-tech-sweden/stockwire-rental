@@ -223,3 +223,50 @@ async def test_do_sync_syncs_companies_persons_and_jobs():
     assert len(person_inbound_calls) == 1, (
         f"sync_person_inbound should be called 1 time, but was called {len(person_inbound_calls)} times"
     )
+
+
+# -- the opportunity name and the job's company name ----------------------------
+
+
+def test_the_opportunity_name_is_the_job_code_and_the_customer():
+    from app.domain.integrations.sync_engine import _job_to_opportunity_payload
+    from app.domain.jobs.models import Job
+
+    job = Job(job_code="J-100", company_name="Acme", status="confirmed")
+    assert _job_to_opportunity_payload(job)["name"] == "J-100 - Acme"
+
+
+def test_a_company_name_that_already_carries_the_job_code_is_not_prefixed_again():
+    from app.domain.integrations.sync_engine import _job_to_opportunity_payload
+    from app.domain.jobs.models import Job
+
+    job = Job(job_code="J-100", company_name="J-100 - J-100 - Acme", status="confirmed")
+    assert _job_to_opportunity_payload(job)["name"] == "J-100 - Acme"
+
+
+@pytest.mark.asyncio
+async def test_an_inbound_opportunity_does_not_put_the_job_code_into_the_company_name(db_session):
+    from app.domain.integrations.sync_engine import sync_job_inbound
+    from app.domain.jobs.models import Job
+
+    job = Job(
+        job_code="J-INB-1", company_name="Acme", status="confirmed", external_source="twenty", external_reference="opp-inb-1"
+    )
+    db_session.add(job)
+    db_session.commit()
+
+    await sync_job_inbound(db_session, MagicMock(), {"id": "opp-inb-1", "name": "J-INB-1 - Acme", "stage": "CUSTOMER"})
+    db_session.refresh(job)
+    assert job.company_name == "Acme"  # the round trip does not change it
+
+    await sync_job_inbound(db_session, MagicMock(), {"id": "opp-inb-1", "name": "J-INB-1 - J-INB-1 - Acme AB", "stage": "CUSTOMER"})
+    db_session.refresh(job)
+    assert job.company_name == "Acme AB"  # a name damaged by earlier round trips is repaired
+
+    await sync_job_inbound(db_session, MagicMock(), {"id": "opp-inb-1", "name": "Renamed gig", "stage": "CUSTOMER"})
+    db_session.refresh(job)
+    assert job.company_name == "Renamed gig"  # a free-form name is still taken as it is
+
+    await sync_job_inbound(db_session, MagicMock(), {"id": "opp-inb-1", "name": "J-INB-1", "stage": "CUSTOMER"})
+    db_session.refresh(job)
+    assert job.company_name == "Renamed gig"  # a name with no customer part leaves it alone
