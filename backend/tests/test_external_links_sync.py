@@ -72,16 +72,31 @@ def test_record_sync_stores_hash_and_time(db_session):
     assert link.last_synced_at is not None
 
 
-class _Client:
-    """Stands in for TwentyClient; the stage only passes it through."""
+class _FakeConnector:
+    """Stands in for a connector: maps with payload_fn, pushes with push_fn."""
+
+    system = "twenty"
+    entity_types = ("company", "person")
+
+    def __init__(self, model, push_fn, payload_fn):
+        self._model = model
+        self._push = push_fn
+        self._payload = payload_fn
+
+    def model(self, entity_type):
+        return self._model
+
+    def payload(self, entity_type, record):
+        return self._payload(record)
+
+    async def push(self, db, entity_type, record):
+        return await self._push(db, entity_type, record)
 
 
 def _fake_push(calls):
-    async def push(db, client, record):
+    async def push(db, entity_type, record):
         calls.append(record.id)
-        # What a successful outbound push leaves on the record.
-        record.external_source = "twenty"
-        record.external_reference = f"tw-{record.id}"
+        return f"tw-{record.id}"
 
     return push
 
@@ -96,14 +111,14 @@ def test_outbound_stage_pushes_only_changed_companies(db_session):
 
     # First run: nothing is linked yet, so every company in the database is pushed.
     total = db_session.query(Company).count()
-    pushed, failed = asyncio.run(_outbound_stage(db_session, _Client(), Company, "company", push, payload, None))
+    pushed, failed = asyncio.run(_outbound_stage(db_session, _FakeConnector(Company, push, payload), "company", None))
     assert (pushed, failed) == (total, 0)
     assert {company.id for company in companies} <= set(calls)
 
     # Second run, nothing changed since the first: the hashes match, nothing is pushed.
     since = datetime.now(UTC)
     calls.clear()
-    pushed, failed = asyncio.run(_outbound_stage(db_session, _Client(), Company, "company", push, payload, since))
+    pushed, failed = asyncio.run(_outbound_stage(db_session, _FakeConnector(Company, push, payload), "company", since))
     assert (pushed, failed) == (0, 0)
     assert calls == []
 
@@ -113,7 +128,7 @@ def test_outbound_stage_pushes_only_changed_companies(db_session):
     changed.name = "Renamed"
     db_session.commit()
     calls.clear()
-    pushed, failed = asyncio.run(_outbound_stage(db_session, _Client(), Company, "company", push, payload, since))
+    pushed, failed = asyncio.run(_outbound_stage(db_session, _FakeConnector(Company, push, payload), "company", since))
     assert (pushed, failed) == (1, 0)
     assert calls == [changed.id]
 
@@ -123,17 +138,17 @@ def test_failed_push_is_counted_and_retried(db_session):
     db_session.add(company)
     db_session.commit()
 
-    async def broken(db, client, record):
+    async def broken(db, entity_type, record):
         raise RuntimeError("Twenty is down")
 
     payload = lambda record: {"name": record.name}
-    pushed, failed = asyncio.run(_outbound_stage(db_session, _Client(), Company, "company", broken, payload, None))
+    pushed, failed = asyncio.run(_outbound_stage(db_session, _FakeConnector(Company, broken, payload), "company", None))
     assert (pushed, failed) == (0, 1)
     assert get_link(db_session, "company", company.id, "twenty") is None
 
     calls: list[int] = []
     pushed, failed = asyncio.run(
-        _outbound_stage(db_session, _Client(), Company, "company", _fake_push(calls), payload, None)
+        _outbound_stage(db_session, _FakeConnector(Company, _fake_push(calls), payload), "company", None)
     )
     assert (pushed, failed) == (1, 0)
     assert calls == [company.id]
@@ -146,7 +161,7 @@ def test_person_outbound_uses_the_same_stage(db_session):
     calls: list[int] = []
     payload = lambda record: {"name": record.first_name}
 
-    pushed, _ = asyncio.run(_outbound_stage(db_session, _Client(), Person, "person", _fake_push(calls), payload, None))
+    pushed, _ = asyncio.run(_outbound_stage(db_session, _FakeConnector(Person, _fake_push(calls), payload), "person", None))
 
     assert pushed == 1
     assert get_link(db_session, "person", person.id, "twenty").external_id == f"tw-{person.id}"
@@ -182,17 +197,16 @@ def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
     db_session.add_all([keep, broken])
     db_session.commit()
 
-    async def half_done(db, client, record):
+    async def half_done(db, entity_type, record):
         if record.name == "Broken":
             record.name = "Half written"
             db.flush()
             raise RuntimeError("Twenty rejected it")
-        record.external_source = "twenty"
-        record.external_reference = f"tw-{record.id}"
+        return f"tw-{record.id}"
 
     payload = lambda record: {"name": record.name}
     pushed, failed = asyncio.run(
-        _outbound_stage(db_session, _Client(), Company, "company", half_done, payload, None)
+        _outbound_stage(db_session, _FakeConnector(Company, half_done, payload), "company", None)
     )
 
     assert (pushed, failed) == (1, 1)
@@ -200,3 +214,37 @@ def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
     assert db_session.get(Company, broken.id).name == "Broken"
     assert get_link(db_session, "company", keep.id, "twenty").external_id == f"tw-{keep.id}"
     assert get_link(db_session, "company", broken.id, "twenty") is None
+
+
+def test_twenty_connector_maps_each_entity_type_to_its_model_and_payload(db_session):
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+    from app.domain.integrations.sync_engine import _company_to_company_payload
+    from app.domain.jobs.models import Job
+
+    connector = TwentyConnector(client=None)
+    company = Company(name="Mapped")
+    db_session.add(company)
+    db_session.commit()
+
+    assert connector.system == "twenty"
+    assert connector.entity_types == ("company", "person", "job")
+    assert connector.model("job") is Job
+    assert connector.model("company") is Company
+    assert connector.payload("company", company) == _company_to_company_payload(company)
+
+
+def test_twenty_connector_refuses_an_unknown_entity_type():
+    import pytest
+
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+
+    with pytest.raises(KeyError):
+        TwentyConnector(client=None).model("invoice")
+
+
+def test_every_connector_entity_type_has_a_log_label():
+    from app.domain.integrations.auto_sync import STAGE_LABELS
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+
+    assert set(STAGE_LABELS) == set(TwentyConnector.entity_types)
+    assert STAGE_LABELS["company"] == "companies"
