@@ -60,6 +60,7 @@ SKIP = {
     ("POST", "/displays/pairings"): TRANSIENT,
     ("POST", "/displays/me/heartbeat"): TRANSIENT,
     ("POST", "/warehouse/packing/sessions/{session_id}/presence"): TRANSIENT,
+    ("POST", "/warehouse/packing/jobs/{job_id}/pick-list/light"): TRANSIENT,
     ("POST", "/warehouse-leds/highlight"): TRANSIENT,
     ("POST", "/warehouse-leds/locate/{device_id}"): TRANSIENT,
     ("POST", "/warehouse-leds/return/{zone_id}"): TRANSIENT,

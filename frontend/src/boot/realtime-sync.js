@@ -23,6 +23,7 @@ import { usePersonsStore } from '../stores/persons'
 import { useProjectsStore } from '../stores/projects'
 import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
+import { usePackingStore } from '../stores/packing'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
 import { setBackendReachable } from '../services/offline/orbitSync'
@@ -57,6 +58,10 @@ export default ({ store }) => {
   const purchasingStore = usePurchasingStore(store)
   const routePlannerStore = useRoutePlannerStore(store)
   const warehouseLedsStore = useWarehouseLedsStore(store)
+  const packingStore = usePackingStore(store)
+  window.addEventListener('online', () => {
+    void packingStore.reconnectPickLists()
+  })
   const notificationsStore = useNotificationsStore(store)
   const financeStore = useFinanceStore(store)
   const usersStore = useUsersStore(store)
@@ -428,6 +433,7 @@ export default ({ store }) => {
     if (topic.startsWith('inventory.')) onInventoryEvent(topic, event?.payload)
     if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
+    if (topic === 'packing.updated') packingStore.onPackingUpdated(event?.payload)
     // After a reconnect, replay queued offline scans and re-read what may have
     // changed while the socket was down (events sent then were missed; the
     // server drops sockets that are too slow to keep up).
@@ -436,6 +442,8 @@ export default ({ store }) => {
     if (topic === 'realtime.connected') {
       setBackendReachable(true)
       void flushQueue()
+      // Scans flushed now emit packing.updated, which refreshes the lists again.
+      void packingStore.reconnectPickLists()
     }
     if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       refreshInventory()

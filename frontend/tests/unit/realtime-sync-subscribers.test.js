@@ -51,6 +51,7 @@ vi.mock('../../src/stores/persons', () => ({ usePersonsStore: () => fakeStore('p
 vi.mock('../../src/stores/projects', () => ({ useProjectsStore: () => fakeStore('projects') }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))
+vi.mock('../../src/stores/packing', () => ({ usePackingStore: () => fakeStore('packing') }))
 
 import boot from '../../src/boot/realtime-sync'
 

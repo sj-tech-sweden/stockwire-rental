@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { api } from '../boot/axios'
 import {
@@ -13,6 +13,14 @@ import { isNewerSnapshot, newScanId, packingClientId, packingScansUrl } from '..
 
 const WAREHOUSE = '/api/v1/warehouse/packing'
 
+function readStoredJson(key) {
+  try {
+    return JSON.parse(window.localStorage.getItem(key)) || {}
+  } catch {
+    return {}
+  }
+}
+
 export const usePackingStore = defineStore('packing', () => {
   const snapshot = ref(null)
   const activeSessions = ref([])
@@ -20,6 +28,17 @@ export const usePackingStore = defineStore('packing', () => {
   const pendingScans = ref([])
   const loading = ref(false)
   const fetchSource = ref('none')
+  // Pick lists by job id. A job is kept fresh while a page follows it.
+  const pickLists = ref({})
+  const pickFollowers = new Map()
+  const LIGHT_COUNT_KEY = 'sw_pick_light_count'
+  const LIT_BINS_KEY = 'sw_pick_lit_bins'
+  const lightCount = ref(Number(window.localStorage.getItem(LIGHT_COUNT_KEY)) || 0)
+  // Bins this device lit, per job. Only these are switched off again.
+  const litBins = ref(readStoredJson(LIT_BINS_KEY))
+  const lightFollowers = new Map()
+  const lastLightKey = new Map()
+  const lightChains = new Map()
 
   function cacheKey(sessionId) {
     return `packing.session.${sessionId}`
@@ -73,6 +92,186 @@ export const usePackingStore = defineStore('packing', () => {
     }
   }
 
+  function pickCacheKey(jobId) {
+    return `packing.pickList.${jobId}`
+  }
+
+  function setPickList(jobId, list) {
+    pickLists.value = { ...pickLists.value, [jobId]: list }
+  }
+
+  // Online: the server's list, cached for offline use. Offline or failed: the
+  // list in memory, or the last cached one. Never an error for the page.
+  async function refreshOnePickList(jobId) {
+    if (!jobId) return
+    if (isOnline()) {
+      try {
+        const response = await api.get(`${WAREHOUSE}/jobs/${jobId}/pick-list`)
+        setPickList(jobId, response.data)
+        await cacheSnapshot(pickCacheKey(jobId), response.data)
+        if (lightFollowers.has(Number(jobId))) void syncLights(jobId)
+        return
+      } catch {
+        // Fall through to the cached list below.
+      }
+    }
+    if (!pickLists.value[jobId]) {
+      const cached = await readSnapshot(pickCacheKey(jobId))
+      if (cached) setPickList(jobId, cached)
+    }
+  }
+
+  async function refreshPickList(jobId = null) {
+    const ids = jobId ? [Number(jobId)] : [...pickFollowers.keys()]
+    await Promise.all(ids.map(refreshOnePickList))
+  }
+
+  // Keep a job's pick list fresh while a page shows it. Returns the release
+  // function; the list is refreshed by every packing.updated event for the job.
+  function followPickList(jobId) {
+    const id = Number(jobId)
+    if (!id) return () => {}
+    pickFollowers.set(id, (pickFollowers.get(id) || 0) + 1)
+    void refreshOnePickList(id)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const left = (pickFollowers.get(id) || 1) - 1
+      if (left > 0) pickFollowers.set(id, left)
+      else pickFollowers.delete(id)
+    }
+  }
+
+  function onPackingUpdated(payload) {
+    const id = Number(payload?.job_id)
+    if (pickFollowers.has(id)) void refreshOnePickList(id)
+  }
+
+  // A scan taken offline is not on the server yet, so take its unit off the
+  // cached lists right away. The next online refresh is authoritative.
+  function applyOfflinePick(scanCode) {
+    const code = String(scanCode || '').trim().toLowerCase()
+    if (!code) return
+    for (const [key, list] of Object.entries(pickLists.value)) {
+      const matches = item => (item.asset_tag || '').toLowerCase() === code
+      if (!list.groups.some(group => group.items.some(matches))) continue
+      const groups = list.groups
+        .map(group => ({ ...group, items: group.items.filter(item => !matches(item)) }))
+        .filter(group => group.items.length)
+      const next = { ...list, groups, next_item: groups[0]?.items[0] ?? null }
+      setPickList(key, next)
+      void cacheSnapshot(pickCacheKey(key), next)
+    }
+  }
+
+  // Only a pack session takes units out of a pick list; a check-in does not.
+  function markQueuedScan(sessionId, scanCode) {
+    const session = snapshot.value?.session
+    if (session && session.id === sessionId && session.mode === 'return') return
+    applyOfflinePick(scanCode)
+  }
+
+  function setLightCount(count) {
+    lightCount.value = count
+    window.localStorage.setItem(LIGHT_COUNT_KEY, String(count))
+  }
+
+  function setLitBins(jobId, ids) {
+    litBins.value = { ...litBins.value, [jobId]: ids }
+    window.localStorage.setItem(LIT_BINS_KEY, JSON.stringify(litBins.value))
+  }
+
+  // LEDs need the server, so offline this does nothing and returns null.
+  async function lightNext(jobId, count, previousMappingIds = []) {
+    if (!jobId || !isOnline()) return null
+    try {
+      const response = await api.post(`${WAREHOUSE}/jobs/${jobId}/pick-list/light`, {
+        count,
+        previous_mapping_ids: previousMappingIds,
+      })
+      return response.data
+    } catch {
+      return null
+    }
+  }
+
+  // The lights should show the first `lightCount` proposed units. Only a changed
+  // walk is sent; the bins this device lit before are the only ones switched off.
+  // Syncs for one job run one after another, so each sees the bins the last one lit.
+  function syncLights(jobId, { force = false } = {}) {
+    const id = Number(jobId)
+    if (!id) return Promise.resolve()
+    const next = (lightChains.get(id) || Promise.resolve()).then(() => runLightSync(id, force))
+    lightChains.set(id, next.catch(() => {}))
+    return next
+  }
+
+  async function runLightSync(id, force) {
+    const count = lightCount.value
+    const list = pickLists.value[id]
+    if (count > 0 && !list) return
+    const items = count > 0 ? list.groups.flatMap(group => group.items).slice(0, count) : []
+    const key = count > 0 ? `${count}|${items.map(item => `${item.device_id ?? ''}:${item.zone_id ?? ''}:${item.quantity}`).join('|')}` : 'off'
+    const previous = litBins.value[id] || []
+    if (!force && key === lastLightKey.get(id)) return
+    if (key === 'off' && !previous.length) {
+      lastLightKey.set(id, key)
+      return
+    }
+    const result = await lightNext(id, count, previous)
+    if (!result) return
+    lastLightKey.set(id, key)
+    setLitBins(id, count > 0 ? result.lit_mapping_ids : [])
+  }
+
+  // Switch off this device's bins for a job (page closed, link removed).
+  function releaseLights(jobId) {
+    const id = Number(jobId)
+    if (!id) return Promise.resolve()
+    const next = (lightChains.get(id) || Promise.resolve()).then(() => runLightRelease(id))
+    lightChains.set(id, next.catch(() => {}))
+    return next
+  }
+
+  async function runLightRelease(id) {
+    const previous = litBins.value[id] || []
+    lastLightKey.delete(id)
+    if (!previous.length) return
+    const result = await lightNext(id, 0, previous)
+    if (result) setLitBins(id, [])
+  }
+
+  // Keep a job's lights in step with its pick list while a page shows it.
+  function followLights(jobId) {
+    const id = Number(jobId)
+    if (!id) return () => {}
+    lightFollowers.set(id, (lightFollowers.get(id) || 0) + 1)
+    void syncLights(id)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const left = (lightFollowers.get(id) || 1) - 1
+      if (left > 0) {
+        lightFollowers.set(id, left)
+        return
+      }
+      lightFollowers.delete(id)
+      void releaseLights(id)
+    }
+  }
+
+  // After a reconnect the bins may have reset on the controllers: re-send them.
+  async function reconnectPickLists() {
+    await refreshPickList()
+    for (const id of lightFollowers.keys()) await syncLights(id, { force: true })
+  }
+
+  watch(lightCount, () => {
+    for (const id of lightFollowers.keys()) void syncLights(id)
+  })
+
   async function refreshPending(sessionId) {
     try {
       const rows = await listQueuedMutations()
@@ -98,6 +297,7 @@ export const usePackingStore = defineStore('packing', () => {
 
     if (!isOnline()) {
       await queueScan(sessionId, payload)
+      markQueuedScan(sessionId, payload.scan_code)
       return { queued: true, result: null }
     }
 
@@ -108,6 +308,7 @@ export const usePackingStore = defineStore('packing', () => {
     } catch (error) {
       if (error?.response) throw error
       await queueScan(sessionId, payload)
+      markQueuedScan(sessionId, payload.scan_code)
       return { queued: true, result: null }
     }
   }
@@ -140,6 +341,8 @@ export const usePackingStore = defineStore('packing', () => {
 
   return {
     snapshot,
+    pickLists,
+    lightCount,
     activeSessions,
     sessionsLoaded,
     pendingScans,
@@ -147,6 +350,12 @@ export const usePackingStore = defineStore('packing', () => {
     fetchSource,
     openJob,
     loadSnapshot,
+    followPickList,
+    refreshPickList,
+    onPackingUpdated,
+    followLights,
+    reconnectPickLists,
+    setLightCount,
     loadActiveSessions,
     refreshPending,
     submitScan,

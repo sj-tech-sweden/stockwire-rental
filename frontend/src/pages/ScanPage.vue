@@ -15,6 +15,11 @@
             <q-btn flat dense color="negative" icon="link_off" :label="t('scan.packingUnlink')" @click="unlinkPacking" />
           </div>
         </div>
+        <div v-if="packingLink.mode !== 'return'" class="row items-center q-gutter-sm q-mt-sm">
+          <span class="text-subtitle2">{{ t('warehouse.packing.lightsLabel') }}</span>
+          <PickLightToggle :model-value="packing.lightCount" @update:model-value="packing.setLightCount" />
+        </div>
+        <PickList v-if="packingLink.mode !== 'return' && linkedPickList" :pick-list="linkedPickList" class="q-mt-sm" />
       </q-card>
       <q-card v-else-if="packing.activeSessions.length" class="ec-card q-pa-md q-mb-md packing-link-card">
         <div class="row items-center q-gutter-sm">
@@ -1159,6 +1164,8 @@ import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue'
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
+import PickList from '../components/warehouse/PickList.vue'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import {
   buildScanJobLink,
@@ -1197,6 +1204,19 @@ const globalCheckin = ref(false)
 const activeJobCode = ref('')
 const PACKING_LINK_KEY = 'sw_packing_link'
 const packingLink = ref(readPackingLink())
+const linkedPickList = computed(() => (packingLink.value ? packing.pickLists[packingLink.value.jobId] || null : null))
+let releasePickList = null
+let releaseLinkedLights = null
+function followLinkedPickList(link) {
+  releasePickList?.()
+  releaseLinkedLights?.()
+  releasePickList = null
+  releaseLinkedLights = null
+  if (link && link.mode !== 'return') {
+    releasePickList = packing.followPickList(link.jobId)
+    releaseLinkedLights = packing.followLights(link.jobId)
+  }
+}
 const packingCompact = ref(false)
 const packingPickerOpen = ref(false)
 const activeJobId = ref(null)
@@ -2804,9 +2824,11 @@ function linkPackingSession(session) {
   if (job) setActiveJob(job, { showMessage: false })
   scanResultMessage.value = t('scan.packingLinked', { jobCode: session.job_code })
   scanResultSuccess.value = true
+  followLinkedPickList(packingLink.value)
 }
 
 function unlinkPacking() {
+  followLinkedPickList(null)
   writePackingLink(null)
   packingCompact.value = false
 }
@@ -2821,6 +2843,7 @@ async function refreshAfterPackingScan(jobCode, deviceIds = []) {
     store.fetchCheckedOutDevices(jobCode || null),
     store.fetchNewAuditLogs(100),
     refreshJobsQuietly(packingLink.value?.jobId),
+    packing.refreshPickList(packingLink.value?.jobId),
   ])
 }
 
@@ -3329,6 +3352,7 @@ onMounted(async () => {
   const followMode = firstQueryValue(route.query.packingMode) || 'pack'
   const session = packing.activeSessions.find(item => item.job_id === followJobId && (item.mode || 'pack') === followMode)
   if (session) linkPackingSession(session)
+  else followLinkedPickList(packingLink.value)
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onGlobalScanHotkey)
   }
@@ -3433,6 +3457,10 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  releaseLinkedLights?.()
+  releaseLinkedLights = null
+  releasePickList?.()
+  releasePickList = null
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onGlobalScanHotkey)
   }

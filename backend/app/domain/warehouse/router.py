@@ -24,12 +24,16 @@ from app.domain.warehouse.packing import (
     submit_scan,
 )
 from app.domain.warehouse.models import PackingSession
+from app.domain.warehouse.pick_list import build_pick_list, light_next_items
 from app.domain.warehouse.schemas import (
     ActivePackingSession,
     PackingPresenceRequest,
     PackingScanRequest,
     PackingScanResult,
     PackingSnapshot,
+    PickLightRead,
+    PickLightRequest,
+    PickListRead,
     WarehouseDashboardRead,
     WarehousePreferencesRead,
     WarehousePreferencesUpdate,
@@ -100,6 +104,27 @@ def open_packing_session(
     if existing is None:
         broadcast_session(session, "open")
     return snapshot
+
+
+@router.get("/packing/jobs/{job_id}/pick-list", response_model=PickListRead)
+def read_pick_list(job_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> PickListRead:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return build_pick_list(db, job)
+
+
+@router.post("/packing/jobs/{job_id}/pick-list/light", response_model=PickLightRead)
+def light_pick_list(
+    job_id: int,
+    payload: PickLightRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> PickLightRead:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return light_next_items(db, build_pick_list(db, job), payload.count, payload.previous_mapping_ids)
 
 
 @router.get("/packing/sessions/{session_id}", response_model=PackingSnapshot)

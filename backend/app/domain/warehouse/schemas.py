@@ -186,6 +186,57 @@ class PackingLine(BaseModel):
     complete: bool
 
 
+class PickItem(BaseModel):
+    requirement_id: int
+    product_id: int
+    product_name: str
+    sku: str | None = None
+    # "device": one serialized unit. "bulk": a quantity taken from one zone.
+    kind: Literal["device", "bulk"]
+    quantity: int = 1
+    device_id: int | None = None
+    asset_tag: str | None = None
+    zone_id: int | None = None
+    zone_path: str | None = None
+    usage_hours: float | None = None
+
+
+class PickGroup(BaseModel):
+    zone_id: int | None = None
+    zone_path: str | None = None
+    items: list[PickItem]
+
+
+class PickShortage(BaseModel):
+    requirement_id: int
+    product_name: str
+    short: int
+
+
+class PickListRead(BaseModel):
+    job_id: int
+    job_code: str
+    groups: list[PickGroup]
+    next_item: PickItem | None = None
+    shortages: list[PickShortage]
+
+
+class PickLightRequest(BaseModel):
+    count: int = Field(default=3, ge=0, le=10)
+    # Bins this user lit on an earlier call (from PickLightRead.lit_mapping_ids).
+    # Only these are switched off, so other users' highlights are left alone.
+    previous_mapping_ids: list[int] = Field(default_factory=list, max_length=200)
+
+
+class PickLightRead(BaseModel):
+    lit_bins: int
+    controllers_notified: int
+    # Zone paths of the next items that have no LED bin mapped.
+    unlit_zones: list[str]
+    # The bins lit by this call; send them back as previous_mapping_ids next time.
+    lit_mapping_ids: list[int] = Field(default_factory=list)
+
+
 class PackingScanRecord(BaseModel):
     id: int
     scan_id: str
