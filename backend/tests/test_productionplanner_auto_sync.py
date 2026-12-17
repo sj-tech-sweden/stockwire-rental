@@ -151,3 +151,36 @@ def test_a_null_auto_sync_on_update_keeps_the_value(client):
 
     assert result.status_code == 200
     assert result.json()["productionplanner_auto_sync"] is True
+
+
+def test_a_retry_after_a_partial_create_adds_the_missing_venue(db_session):
+    from app.domain.venues.models import Venue
+
+    venue = Venue(name="Retry Arena", address="Road 1", city="Town", country="Sweden")
+    db_session.add(venue)
+    db_session.commit()
+    project = Project(name="auto-partial-1", productionplanner_auto_sync=True, venue_id=venue.id)
+    db_session.add(project)
+    db_session.commit()
+
+    class _FailsOnLocation(_Client):
+        async def add_location(self, project_id, name, kind, address):
+            raise RuntimeError("timeout")
+
+    first = _FailsOnLocation()
+    assert _run(db_session, first) == (0, 1)
+    db_session.refresh(project)
+    assert project.productionplanner_project_id == "pp-auto-partial-1"
+    assert get_link(db_session, "project", project.id, "productionplanner") is None
+
+    added = []
+
+    class _Recovers(_Client):
+        async def add_location(self, project_id, name, kind, address):
+            added.append((project_id, name, address))
+
+    second = _Recovers()
+    assert _run(db_session, second) == (1, 0)
+    assert second.updated == ["pp-auto-partial-1"] and second.created == []
+    assert added == [("pp-auto-partial-1", "Retry Arena", "Road 1, Town, Sweden")]
+    assert get_link(db_session, "project", project.id, "productionplanner") is not None

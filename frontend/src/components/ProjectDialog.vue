@@ -103,13 +103,13 @@
           />
 
           <q-toggle
-            v-if="productionplannerEnabled"
+            v-if="showAutoSyncToggle"
             v-model="form.productionplanner_auto_sync"
             v-on="autoForm.discrete('productionplanner_auto_sync')"
             :label="t('projects.productionPlannerAutoSync')"
             class="q-mt-sm"
           />
-          <div v-if="productionplannerEnabled" class="text-caption text-grey-7">
+          <div v-if="showAutoSyncToggle" class="text-caption text-grey-7">
             {{ t('projects.productionPlannerAutoSyncHint') }}
           </div>
 
@@ -162,6 +162,9 @@ const projectsStore = useProjectsStore()
 const settingsStore = useSettingsStore()
 
 const productionplannerEnabled = computed(() => settingsStore.integrations?.productionplanner?.enabled === true)
+// Keep showing the switch while it is on, even if the integration is switched off, so an
+// opted-in project can still be reviewed and turned off.
+const showAutoSyncToggle = computed(() => productionplannerEnabled.value || form.value.productionplanner_auto_sync === true)
 
 const isPhone = computed(() => $q.screen.width < 600)
 const dialogOpen = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })

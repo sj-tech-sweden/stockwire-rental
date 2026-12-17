@@ -120,35 +120,36 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
         if not batch:
             break
         for record in batch:
-            last_id = record.id
+            last_id = record_id = record.id
             operation = "create"
             try:
                 current = payload_hash(connector.payload(entity_type, record))
-                link = get_link(db, entity_type, record.id, system)
+                link = get_link(db, entity_type, record_id, system)
                 if link is not None and link.last_hash == current:
                     continue
                 operation = "update" if link is not None else "create"
                 external_id = await connector.push(db, entity_type, record)
                 if external_id:
-                    link = set_link(db, entity_type, record.id, system, external_id)
+                    link = set_link(db, entity_type, record_id, system, external_id)
                     record_sync(link, payload_hash(connector.payload(entity_type, record)))
                 if stage_logs and not external_id:
                     # A connector that logs here must return an id; without one nothing is
                     # linked, so this is a failure, not a push.
                     raise RuntimeError(f"{system} returned no id")
                 if stage_logs:
-                    _log_outbound(db, system, entity_type, record.id, operation, external_id)
+                    _log_outbound(db, system, entity_type, record_id, operation, external_id)
                 db.commit()
                 pushed += 1
             except Exception as exc:
                 # Undo this record's half-applied writes; the others keep their own commits.
                 db.rollback()
                 failed += 1
-                logger.exception("Auto-sync: failed to sync %s %s", entity_type, getattr(record, "id", "?"))
+                # record_id, not record.id: the rollback expired the record, and reloading it
+                # here could raise (the row deleted mid-run) and abort the whole stage.
+                logger.exception("Auto-sync: failed to sync %s %s", entity_type, record_id)
                 if stage_logs:
                     _log_failure_once(
-                        db, system, entity_type, getattr(record, "id", None), operation,
-                        getattr(exc, "message", str(exc)),
+                        db, system, entity_type, record_id, operation, getattr(exc, "message", str(exc))
                     )
         if len(batch) < SYNC_PAGE_SIZE:
             break
@@ -340,7 +341,7 @@ def _scheduler_loop() -> None:
 
 
 _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS = 300
-_productionplanner_last_run = 0.0
+_productionplanner_last_run: float | None = None
 
 
 async def _push_productionplanner_projects(db, client) -> tuple[int, int]:
@@ -371,7 +372,10 @@ def _run_productionplanner_sync() -> None:
     from app.domain.projects.router import _get_productionplanner_client
     from app.domain.realtime.events import emit_realtime_event
 
-    if time.monotonic() - _productionplanner_last_run < _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS:
+    if (
+        _productionplanner_last_run is not None
+        and time.monotonic() - _productionplanner_last_run < _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS
+    ):
         return
     db = SessionLocal()
     try:

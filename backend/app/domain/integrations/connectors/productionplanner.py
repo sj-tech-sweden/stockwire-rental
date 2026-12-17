@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.domain.integrations.links import get_link
 from app.domain.projects.models import Project
 from app.services.productionplanner import ProductionPlannerClient, batch_task_labels
 
@@ -67,6 +68,10 @@ class ProductionPlannerConnector:
                 if project.end_date and project.end_date != project.start_date:
                     date_entries.append((project.end_date.isoformat(), "Project End"))
                 await self.client.sync_project_dates(pp_project_id, date_entries)
+                if get_link(db, "project", project.id, "productionplanner") is None:
+                    # The id is stored but the link is not: an earlier create failed after
+                    # create_project, so venue and tasks were never completed. Add them now.
+                    await self._add_location_and_tasks(pp_project_id, project)
                 return pp_project_id
 
             pp_project = await self.client.create_project(
@@ -87,13 +92,15 @@ class ProductionPlannerConnector:
             if project.end_date and project.end_date != project.start_date:
                 await self.client.add_date(pp_project_id, project.end_date.isoformat(), "Project End")
 
-            venue = _venue_fields(project)
-            if venue:
-                await self.client.add_location(pp_project_id, venue["name"], "physical", venue["address"])
-
-            for task_label in batch_task_labels(_task_labels(project)):
-                await self.client.add_task(pp_project_id, task_label)
+            await self._add_location_and_tasks(pp_project_id, project)
             return pp_project_id
+
+    async def _add_location_and_tasks(self, pp_project_id: str, project: Any) -> None:
+        venue = _venue_fields(project)
+        if venue:
+            await self.client.add_location(pp_project_id, venue["name"], "physical", venue["address"])
+        for task_label in batch_task_labels(_task_labels(project)):
+            await self.client.add_task(pp_project_id, task_label)
 
 
 def _description(project: Any) -> str:
