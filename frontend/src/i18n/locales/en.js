@@ -1959,6 +1959,21 @@ export default {
     syncToPP: 'Sync to ProductionPlanner',
     openInPP: 'Open in ProductionPlanner',
     externalLinksTitle: 'Linked records',
+    linkedRecords: {
+      open: 'Open',
+      copyId: 'Copy ID',
+      idCopied: 'ID copied',
+      lastSynced: 'Last synced {time}',
+      fromApp: 'Other app',
+      instanceRental: 'Rental',
+      systems: {
+        twenty: 'Twenty',
+        productionplanner: 'ProductionPlanner',
+        eventory: 'Eventory',
+        stagewire: 'Stagewire',
+        stockwire_subrental: 'Stockwire subrental',
+      },
+    },
     openInProductionPlanner: 'Open in ProductionPlanner',
     openInTwenty: 'Open in Twenty',
     syncPPSuccess: 'Job synced to ProductionPlanner',
@@ -4545,6 +4560,13 @@ export default {
               'Track a job through its lifecycle from draft to completed. The timeline shows when items are pulled, delivered, and returned.',
               'A job with items still out cannot be deleted until they are scanned in, and cancelling or completing it asks you to confirm first.',
               'The first scan out moves a draft or confirmed job to In progress. When everything is back and the job dates are over, the job page offers Mark completed.',
+            ],
+          },
+          {
+            heading: 'Linked records',
+            body: [
+              'When a job is linked to records in other systems, the job page lists them under Linked records: Twenty, ProductionPlanner, Eventory (one line per Eventory instance) and other apps such as Stagewire.',
+              'Open takes you to the record in Twenty or ProductionPlanner, Copy ID copies the external id, and Last synced shows when this app last pushed the job, where that is known. Nothing is listed when the job has no links.',
             ],
           },
           {

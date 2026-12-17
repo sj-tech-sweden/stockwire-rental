@@ -71,6 +71,13 @@ class Job(Base):
         order_by="ExternalLink.system",
     )
 
+    @property
+    def linked_records(self) -> list[dict]:
+        """Every external id of this job in one list (see integrations/links.py)."""
+        from app.domain.integrations.links import unified_job_links
+
+        return unified_job_links(self)
+
 
 # external_source/external_reference on Job belong to the integrations this app runs
 # itself (Twenty sync, partner subrentals) and are never written through the API.

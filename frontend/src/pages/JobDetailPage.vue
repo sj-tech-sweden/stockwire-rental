@@ -122,19 +122,12 @@
                 />
               </div>
             </div>
-            <div v-if="currentJob?.links?.length" class="col-12">
-              <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.externalLinksTitle') }}</div>
-              <div class="row q-gutter-xs">
-                <q-chip
-                  v-for="link in currentJob.links"
-                  :key="`${link.system}:${link.instance_id}:${link.external_id}`"
-                  dense
-                  square
-                  icon="link"
-                >
-                  {{ link.system }}<span v-if="link.instance_id"> · {{ link.instance_id }}</span>: {{ link.external_id }}
-                </q-chip>
-              </div>
+            <div v-if="currentJob?.linked_records?.length" class="col-12">
+              <JobLinkedRecords
+                :records="currentJob.linked_records"
+                :twenty-base-url="twentyConfig?.base_url || ''"
+                :instance-labels="eventoryInstanceLabels"
+              />
             </div>
             <div class="col-12 col-md-auto">
               <div class="row q-gutter-sm" data-tour="job-scan">
@@ -883,6 +876,7 @@ import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getTwentyJobUrl } from '../utils/twenty-links'
+import JobLinkedRecords from '../components/JobLinkedRecords.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { api } from '../boot/axios'
@@ -1197,6 +1191,9 @@ watch(
 )
 
 const eventoryInstances = computed(() => settingsStore.integrations?.eventory_instances || [])
+const eventoryInstanceLabels = computed(() =>
+  Object.fromEntries(eventoryInstances.value.map(inst => [inst.id, inst.name || inst.id])),
+)
 const eventorySyncInstances = computed(() => {
   if (!rentalRequirementRows.value.length) return []
   const instanceIds = new Set()
