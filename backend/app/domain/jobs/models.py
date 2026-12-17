@@ -215,6 +215,12 @@ class ReturnException(Base):
     resolved_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # When the overdue reminder went out (sent once per follow-up).
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The optional charge-back to the customer (a job transaction) for a lost or damaged item.
+    charge_transaction_id: Mapped[int | None] = mapped_column(
+        ForeignKey("financial_transactions.id", ondelete="SET NULL"), nullable=True
+    )
 
     job: Mapped["Job"] = relationship()
 

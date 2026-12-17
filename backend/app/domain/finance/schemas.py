@@ -11,6 +11,8 @@ ALLOWED_TRANSACTION_TYPES = {
     "refund",
     "fee",
     "discount",
+    # Billed to the customer for gear lost or damaged on a job (see jobs/returns.py).
+    "charge_back",
 }
 
 ALLOWED_TRANSACTION_STATUSES = {

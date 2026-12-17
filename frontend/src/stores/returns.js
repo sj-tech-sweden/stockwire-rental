@@ -109,6 +109,55 @@ export const useReturnsStore = defineStore('returns', () => {
     return { queued: false }
   }
 
+  // Bill the customer for a missing or damaged item (a pending charge-back on the job).
+  // Without an amount the server uses the product's replace cost.
+  async function chargeBack(exceptionId, amount = null) {
+    const url = `${RETURNS}/exceptions/${exceptionId}/charge-back`
+    const data = amount ? { amount: String(amount) } : {}
+    if (!isOnline()) {
+      await queueMutation({ method: 'post', url, data, conflictPolicy: 'guarded' })
+      return { queued: true, row: null }
+    }
+    const { data: row } = await api.post(url, data)
+    followUps.value = followUps.value.map(item => (item.id === row.id ? row : item))
+    for (const [jobId, view] of Object.entries(checkIns.value)) {
+      if (!view?.exceptions?.some(item => item.id === row.id)) continue
+      checkIns.value = {
+        ...checkIns.value,
+        [jobId]: { ...view, exceptions: view.exceptions.map(item => (item.id === row.id ? row : item)) },
+      }
+    }
+    return { queued: false, row }
+  }
+
+  const settings = ref({ follow_up_days: 7 })
+
+  async function fetchSettings() {
+    try {
+      const { data } = await api.get(`${RETURNS}/settings`)
+      settings.value = data
+      await cacheSnapshot('returns.settings', data)
+    } catch (error) {
+      const cached = await readSnapshot('returns.settings')
+      if (!cached) throw error
+      settings.value = cached
+    }
+    return settings.value
+  }
+
+  async function saveSettings(payload) {
+    if (!isOnline()) {
+      await queueMutation({ method: 'put', url: `${RETURNS}/settings`, data: payload, conflictPolicy: 'lww' })
+      settings.value = { ...settings.value, ...payload }
+      await cacheSnapshot('returns.settings', settings.value)
+      return { queued: true }
+    }
+    const { data } = await api.put(`${RETURNS}/settings`, payload)
+    settings.value = data
+    await cacheSnapshot('returns.settings', data)
+    return { queued: false }
+  }
+
   async function releaseQuarantine(deviceId, payload) {
     if (!isOnline()) {
       await queueMutation({
@@ -133,6 +182,10 @@ export const useReturnsStore = defineStore('returns', () => {
     fetchFollowUps,
     writeOff,
     markFound,
+    chargeBack,
+    settings,
+    fetchSettings,
+    saveSettings,
     releaseQuarantine,
   }
 })

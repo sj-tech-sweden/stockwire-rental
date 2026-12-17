@@ -160,6 +160,7 @@ const typeOptions = computed(() => [
   { label: t('finance.typeRefund'), value: 'refund' },
   { label: t('finance.typeFee'), value: 'fee' },
   { label: t('finance.typeDiscount'), value: 'discount' },
+  { label: t('finance.typeChargeBack'), value: 'charge_back' },
 ])
 
 const jobOptions = computed(() => {

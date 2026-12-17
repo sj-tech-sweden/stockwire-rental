@@ -494,3 +494,173 @@ def test_a_packing_display_ignores_a_check_in_session(client, db_session, valkey
     db_session.commit()
 
     assert active_packing_session(db_session, display).id == pack["session"]["id"]
+
+
+def test_a_missing_item_can_be_charged_to_the_customer_at_replace_cost(client, db_session):
+    from decimal import Decimal
+
+    from app.domain.finance.models import FinancialTransaction
+
+    product = _product(db_session, "RC-CB", replace_cost=Decimal("1250.00"))
+    [device] = _devices(db_session, product, "RC-CB-1")
+    job = _job(db_session)
+    _out(client, "RC-CB-1")
+    view = _exception(client, job.id, kind="missing", device_id=device.id).json()
+    [row] = view["exceptions"]
+    assert (row["chargeable"], row["suggested_charge"]) == (True, "1250.00")
+
+    charged = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={})
+    assert charged.status_code == 200, charged.text
+    body = charged.json()
+    assert (body["charge_amount"], body["charge_status"]) == ("1250.00", "pending")
+    tx = db_session.get(FinancialTransaction, body["charge_transaction_id"])
+    assert (tx.job_id, tx.transaction_type) == (job.id, "charge_back")
+
+    assert client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={}).status_code == 409
+
+    # Found again before it was billed: the charge no longer applies.
+    _scan(client, "RC-CB-1", "job_in", job_code="")
+    db_session.expire_all()
+    assert db_session.get(FinancialTransaction, tx.id).status == "cancelled"
+
+
+def test_a_charge_back_needs_an_amount_without_replace_cost(client, db_session):
+    product = _product(db_session, "RC-CB2")
+    [device] = _devices(db_session, product, "RC-CB2-1")
+    job = _job(db_session)
+    _out(client, "RC-CB2-1")
+    [row] = _exception(
+        client, job.id, kind="damaged", device_id=device.id, defect_title="Dented"
+    ).json()["exceptions"]
+
+    refused = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={})
+    assert refused.status_code == 400
+    assert refused.json()["message_code"] == "charge_back_amount_required"
+    charged = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={"amount": "300"})
+    assert charged.json()["charge_amount"] == "300.00"
+
+
+def test_overdue_follow_ups_remind_the_job_owner_once(client, db_session, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.jobs import returns as job_returns
+
+    sent = []
+    monkeypatch.setattr(
+        "app.domain.notifications.service.send_notification", lambda db, payload: sent.append(payload) or []
+    )
+    product = _product(db_session, "RC-REM")
+    [device] = _devices(db_session, product, "RC-REM-1")
+    job = _job(db_session)
+    _out(client, "RC-REM-1")
+    _exception(client, job.id, kind="missing", device_id=device.id)
+
+    assert client.put(f"{RETURNS}/settings", json={"follow_up_days": 3}).json() == {"follow_up_days": 3}
+    db_session.expire_all()
+    now = datetime.now(UTC)
+    assert job_returns.send_overdue_reminders(db_session, now + timedelta(days=2)) == 0
+    assert job_returns.send_overdue_reminders(db_session, now + timedelta(days=4)) == 1
+    db_session.commit()
+    assert job_returns.send_overdue_reminders(db_session, now + timedelta(days=5)) == 0
+
+    [payload] = sent  # no owner on the job: goes to the admins (one in the test DB)
+    assert payload["template_key"] == "returns.follow_up_overdue"
+    assert payload["context"]["missing_items"] == "Item RC-REM RC-REM-1"
+
+    assert client.put(f"{RETURNS}/settings", json={"follow_up_days": 0}).status_code == 200
+    db_session.expire_all()
+    assert job_returns.get_settings(db_session) == {"follow_up_days": 0}
+
+
+def test_finding_some_missing_units_lowers_the_pending_charge(client, db_session):
+    from decimal import Decimal
+
+    from app.domain.finance.models import FinancialTransaction
+
+    shelf = _zone(db_session)
+    cable = _product(db_session, "RC-PF", tracking_mode="bulk", replace_cost=Decimal("50"))
+    job = _job(db_session)
+    client.post(f"/api/v1/inventory/products/{cable.id}/stock/receive", json={"zone_id": shelf.id, "quantity": 10})
+    assert _scan(client, "RC-PF", "job_out", quantity=10)["success"]
+    [row] = _exception(client, job.id, kind="missing", product_id=cable.id, quantity=10).json()["exceptions"]
+    charged = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={}).json()
+    assert charged["charge_amount"] == "500.00"
+
+    client.post(f"{RETURNS}/follow-ups/{row['id']}/found", json={"quantity": 8})
+    db_session.expire_all()
+    tx = db_session.get(FinancialTransaction, charged["charge_transaction_id"])
+    assert (tx.amount, tx.status) == (Decimal("100.00"), "pending")
+
+
+def test_a_found_item_cannot_be_charged(client, db_session):
+    from decimal import Decimal
+
+    product = _product(db_session, "RC-FC", replace_cost=Decimal("10"))
+    [device] = _devices(db_session, product, "RC-FC-1")
+    job = _job(db_session)
+    _out(client, "RC-FC-1")
+    [row] = _exception(client, job.id, kind="missing", device_id=device.id).json()["exceptions"]
+    _scan(client, "RC-FC-1", "job_in", job_code="")
+
+    refused = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={})
+    assert refused.status_code == 409
+    assert _check_in(client, job.id)["exceptions"][0]["chargeable"] is False
+
+
+def test_writing_off_an_expected_later_device_closes_it_for_good(client, db_session):
+    product = _product(db_session, "RC-WL")
+    [device] = _devices(db_session, product, "RC-WL-1")
+    job = _job(db_session)
+    _out(client, "RC-WL-1")
+    client.post(f"{RETURNS}/jobs/{job.id}/close", json={"outstanding": "return_later"})
+    [follow_up] = client.get(f"{RETURNS}/follow-ups").json()
+
+    response = client.post(f"{RETURNS}/follow-ups/{follow_up['id']}/write-off")
+    assert response.json()["resolution"] == "written_off"
+    assert client.get(f"{RETURNS}/follow-ups").json() == []
+    db_session.expire_all()
+    assert db_session.get(Device, device.id).status == "retired"
+    assert _lines(_check_in(client, job.id))["RC-WL-1"]["state"] == "missing"
+
+
+def test_setting_a_missing_device_back_by_hand_closes_its_follow_up_and_charge(client, db_session):
+    from decimal import Decimal
+
+    from app.domain.finance.models import FinancialTransaction
+
+    product = _product(db_session, "RC-MAN", replace_cost=Decimal("80"))
+    [device] = _devices(db_session, product, "RC-MAN-1")
+    job = _job(db_session)
+    _out(client, "RC-MAN-1")
+    [row] = _exception(client, job.id, kind="missing", device_id=device.id).json()["exceptions"]
+    charged = client.post(f"{RETURNS}/exceptions/{row['id']}/charge-back", json={}).json()
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"status": "available"})
+    assert response.status_code == 200, response.text
+    assert client.get(f"{RETURNS}/follow-ups").json() == []
+    db_session.expire_all()
+    assert db_session.get(FinancialTransaction, charged["charge_transaction_id"]).status == "cancelled"
+
+
+def test_a_reminder_is_not_sent_again_when_sending_fails(client, db_session, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.jobs import returns as job_returns
+
+    calls = []
+
+    def failing_send(db, payload):
+        calls.append(payload)
+        raise RuntimeError("smtp down")
+
+    monkeypatch.setattr("app.domain.notifications.service.send_notification", failing_send)
+    product = _product(db_session, "RC-FAIL")
+    [device] = _devices(db_session, product, "RC-FAIL-1")
+    job = _job(db_session)
+    _out(client, "RC-FAIL-1")
+    _exception(client, job.id, kind="missing", device_id=device.id)
+
+    later = datetime.now(UTC) + timedelta(days=30)
+    assert job_returns.send_overdue_reminders(db_session, later) == 1
+    assert job_returns.send_overdue_reminders(db_session, later) == 0
+    assert len(calls) == 1

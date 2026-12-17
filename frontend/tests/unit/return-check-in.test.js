@@ -26,6 +26,13 @@ describe('return check-in i18n', () => {
     expect(sv.app.nav.returnFollowUps).toBeTruthy()
   })
 
+  it('labels the charge-back transaction type and the reminder event in both languages', () => {
+    expect(sv.finance.typeChargeBack).toBeTruthy()
+    expect(en.finance.typeChargeBack).toBeTruthy()
+    expect(sv.settings.notifications.eventReturnFollowUpOverdue).toBeTruthy()
+    expect(en.settings.notifications.eventReturnFollowUpOverdue).toBeTruthy()
+  })
+
   it('maps every check-in error code to a key that exists in both languages', () => {
     const codes = Object.entries(SCAN_MESSAGE_KEYS).filter(([, key]) => key.startsWith('returns.'))
     expect(codes.length).toBeGreaterThan(5)
@@ -63,6 +70,9 @@ describe('return check-in wiring', () => {
     const store = read('src/stores/returns.js')
     for (const url of ['/exceptions', '/close', '/write-off', '/release-quarantine']) {
       expect(store).toMatch(new RegExp(`queueMutation\\(\\{[\\s\\S]{0,120}${url}`))
+    }
+    for (const fn of ['chargeBack', 'markFound', 'saveSettings']) {
+      expect(store).toMatch(new RegExp(`async function ${fn}\\([\\s\\S]{0,400}if \\(!isOnline\\(\\)\\) \\{\\s+await queueMutation`))
     }
   })
 })

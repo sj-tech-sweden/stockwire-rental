@@ -92,6 +92,30 @@
       </q-list>
     </div>
 
+    <div v-if="chargeableExceptions.length" class="q-mb-md">
+      <div class="return-check-in__group">{{ t('returns.lostAndDamaged') }}</div>
+      <q-list dense separator bordered class="rounded-borders">
+        <q-item v-for="row in chargeableExceptions" :key="row.id">
+          <q-item-section avatar>
+            <q-icon :name="row.kind === 'missing' ? 'help' : 'report_problem'" :color="row.kind === 'missing' ? 'negative' : 'warning'" />
+          </q-item-section>
+          <q-item-section>
+            <q-item-label>
+              <span v-if="!row.device_label">{{ row.quantity }} × </span>{{ row.product_name }}<span v-if="row.device_label"> · {{ row.device_label }}</span>
+            </q-item-label>
+            <q-item-label caption>
+              {{ t(`returns.state.${row.kind === 'missing' ? 'missing' : 'returned'}`) }}<span v-if="row.kind === 'damaged'"> · {{ t('returns.damaged') }}</span>
+              <span v-if="row.resolution === 'found'"> · {{ t('returns.foundBack') }}</span>
+              <span v-if="row.charge_amount && row.charge_status !== 'cancelled'"> · {{ t('returns.chargedAmount', { amount: formatMoney(row.charge_amount, row.charge_currency || 'SEK') }) }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section v-if="canEdit && canCharge(row)" side>
+            <q-btn dense flat no-caps color="primary" icon="request_quote" :label="t('returns.chargeBack')" @click="askChargeBack(row)" />
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </div>
+
     <q-dialog v-model="damaged.open">
       <q-card style="min-width: 320px">
         <q-card-section class="text-h6">{{ t('returns.damagedTitle', { device: damaged.line?.label || '' }) }}</q-card-section>
@@ -114,9 +138,11 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 
+import { useChargeBackPrompt } from '../../composables/useChargeBackPrompt'
 import { subscribeRealtime } from '../../services/realtime/client'
 import { useAuthStore } from '../../stores/auth'
 import { useReturnsStore } from '../../stores/returns'
+import { formatMoney } from '../../utils/inventory-helpers'
 import { translateScanError } from '../../utils/scan-messages'
 
 const props = defineProps({
@@ -135,6 +161,14 @@ const saving = ref(false)
 const view = computed(() => returns.checkIns[props.jobId] || null)
 const canEdit = computed(() => authStore.canEdit)
 const damaged = reactive({ open: false, line: null, title: '', description: '', severity: 'medium' })
+const { askChargeBack } = useChargeBackPrompt()
+const chargeableExceptions = computed(() => (view.value?.exceptions || []).filter(row => row.chargeable))
+
+// Not found again, and not already charged (a cancelled charge can be made again).
+function canCharge(row) {
+  return row.resolution !== 'found' && (!row.charge_transaction_id || row.charge_status === 'cancelled')
+}
+
 const severityOptions = computed(() => ['low', 'medium', 'high', 'critical'].map(value => ({
   value,
   label: t(`returns.severity.${value}`),
