@@ -240,3 +240,11 @@ def test_twenty_connector_refuses_an_unknown_entity_type():
 
     with pytest.raises(KeyError):
         TwentyConnector(client=None).model("invoice")
+
+
+def test_every_connector_entity_type_has_a_log_label():
+    from app.domain.integrations.auto_sync import STAGE_LABELS
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+
+    assert set(STAGE_LABELS) == set(TwentyConnector.entity_types)
+    assert STAGE_LABELS["company"] == "companies"

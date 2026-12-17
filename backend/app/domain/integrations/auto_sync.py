@@ -49,6 +49,9 @@ def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
         db.close()
 
 
+STAGE_LABELS = {"company": "companies", "person": "persons", "job": "jobs"}
+
+
 async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, int]:
     """Push the records of one type through ``connector`` that changed since ``since``
     (all of them when None).
@@ -97,6 +100,7 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
 
 async def _do_sync(db, client) -> None:
     from app.domain.customers.models import Company, Person
+    from app.domain.integrations.connectors.twenty import TwentyConnector
     from app.domain.integrations.models import TwentyConfig
     from app.domain.integrations.sync_engine import (
         SYNC_PAGE_SIZE,
@@ -112,12 +116,10 @@ async def _do_sync(db, client) -> None:
     config = db.query(TwentyConfig).first()
     since = config.outbound_synced_at if config else None
 
-    from app.domain.integrations.connectors.twenty import TwentyConnector
-
     connector = TwentyConnector(client)
     outbound_failed = 0
     for entity_type in connector.entity_types:
-        stage = f"{entity_type}s"
+        stage = STAGE_LABELS[entity_type]
         logger.info("Auto-sync stage: outbound %s (since %s)", stage, since or "beginning")
         pushed, failed = await _outbound_stage(db, connector, entity_type, since)
         outbound_failed += failed
