@@ -1972,6 +1972,7 @@ export default {
         eventory: 'Eventory',
         stagewire: 'Stagewire',
         stockwire_subrental: 'Stockwire subrental',
+        partner: 'Partner subrental',
       },
     },
     openInProductionPlanner: 'Open in ProductionPlanner',
@@ -4565,7 +4566,7 @@ export default {
           {
             heading: 'Linked records',
             body: [
-              'When a job is linked to records in other systems, the job page lists them under Linked records: Twenty, ProductionPlanner, Eventory (one line per Eventory instance) and other apps such as Stagewire.',
+              'When a job is linked to records in other systems, the job page lists them under Linked records: Twenty, ProductionPlanner, Eventory (one line per Eventory instance), the partner job of an accepted subrental request (one line per partner) and other apps such as Stagewire.',
               'Open takes you to the record in Twenty or ProductionPlanner, Copy ID copies the external id, and Last synced shows when this app last pushed the job, where that is known. Nothing is listed when the job has no links.',
             ],
           },

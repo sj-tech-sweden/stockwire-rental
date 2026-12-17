@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import date, timedelta
 from urllib.request import Request
@@ -48,6 +49,7 @@ from app.domain.history.service import (
     record_action,
     record_change,
 )
+from app.domain.integrations.links import ExternalLinkConflict, set_link
 from app.domain.integrations.outbound import push_job_to_twenty
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
@@ -89,6 +91,8 @@ from app.domain.settings.router import (
 from app.config import settings
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
+logger = logging.getLogger(__name__)
+
 partner_subrental_router = APIRouter(
     prefix="/jobs/subrentals",
     tags=["partner subrentals"],
@@ -210,6 +214,24 @@ def _record_subrental_failure(db: Session, record: PartnerSubrentalRequest, mess
     )
 
 
+def _link_partner_job(db: Session, record: PartnerSubrentalRequest) -> None:
+    """Record the partner's job for this subrental in external_links, so the job page lists it
+    with the other external ids. A job with several accepted requests to one partner links
+    to the latest. A link that cannot be written (the partner's id already belongs to another
+    job) must not undo the accepted subrental."""
+    try:
+        with db.begin_nested():
+            set_link(db, "job", record.job_id, "partner", record.remote_job_id, record.partner_instance_id)
+    except (ExternalLinkConflict, IntegrityError):
+        # Already linked to another job (or a concurrent request just linked it).
+        logger.warning(
+            "Partner job %s of %s could not be linked to job %s",
+            record.remote_job_id,
+            record.partner_instance_id,
+            record.job_id,
+        )
+
+
 def _send_stockwire_subrental(
     db: Session,
     record: PartnerSubrentalRequest,
@@ -270,6 +292,7 @@ def _send_stockwire_subrental(
     record.remote_job_id = str(data["job_id"])
     record.error_message = None
     record_link_health(db, record.partner_instance_id, "connected")
+    _link_partner_job(db, record)
     db.commit()
     emit_realtime_event(
         "jobs.updated",

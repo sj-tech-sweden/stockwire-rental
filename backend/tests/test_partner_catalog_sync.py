@@ -249,6 +249,12 @@ def test_create_stockwire_subrentals_requests_only_the_difference(client, db_ses
     assert [r["items"][0]["quantity"] for r in listing] == [3, 2]
     assert _instance(db_session)["link_status"] == "connected"
 
+    # The partner's job is linked on the job, the latest accepted request winning.
+    from app.domain.integrations.links import get_link
+
+    link = get_link(db_session, "job", job.id, "partner", "p1")
+    assert link is not None and link.external_id == "52"
+
     nothing = client.post(f"/api/v1/jobs/{job.id}/create-stockwire-subrentals", json={"instance_id": "p3"})
     assert nothing.status_code == 403
 
@@ -342,3 +348,76 @@ def test_interval_setting_is_validated_and_saved(client, db_session):
         json={**current, "stockwire_instances": [{**instance, "catalog_sync_interval_minutes": 99999}]},
     )
     assert too_big.status_code == 422
+
+
+def test_a_partner_job_id_already_linked_to_another_job_does_not_undo_the_accepted_subrental(
+    client, db_session, monkeypatch
+):
+    from app.domain.integrations.links import get_link, set_link
+
+    synced = Product(sku="SWP-P1-R-7", name="Synced 7", external_source="stockwire", external_reference="p1:R-7", is_rental_product=True)
+    db_session.add(synced)
+    db_session.flush()
+    other_job = Job(job_code="J-OTHER", company_name="C", status="confirmed")
+    job = Job(job_code="J-LINK", company_name="C", status="confirmed", start_date=date(2026, 9, 10), end_date=date(2026, 9, 11))
+    db_session.add_all([other_job, job])
+    db_session.flush()
+    db_session.add(JobRequirement(job_id=job.id, product_id=synced.id, quantity_required=2))
+    _seed_partner(db_session)
+    set_link(db_session, "job", other_job.id, "partner", "777", "p1")
+    db_session.commit()
+
+    def fake_open(req, timeout, **kwargs):
+        body = json.loads(req.data)
+        return _FakeResponse({"request_key": body["request_key"], "status": "accepted", "job_id": 777})
+
+    monkeypatch.setattr(jobs_router, "_validate_stockwire_subrental_url", lambda url, key: url + "/api/v1/jobs/subrentals/incoming")
+    monkeypatch.setattr(jobs_router, "_open_outbound_integration_request", fake_open)
+
+    response = client.post(f"/api/v1/jobs/{job.id}/create-stockwire-subrentals", json={"instance_id": "p1"})
+
+    assert response.status_code == 200 and response.json()["status"] == "accepted"
+    assert response.json()["remote_job_id"] == "777"
+    assert get_link(db_session, "job", job.id, "partner", "p1") is None
+    assert get_link(db_session, "job", other_job.id, "partner", "p1").external_id == "777"
+
+
+def test_the_scheduler_does_not_claim_a_partner_another_worker_is_syncing_but_a_manual_start_does(db_session):
+    from app.domain.partners.sync import CATALOG_SYNC_RUNNING, claim_catalog_sync
+
+    _seed_partner(
+        db_session,
+        catalog_sync_running=True,
+        catalog_sync_started_at=(datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+    )
+
+    # This worker's set is empty, as in a second process; the stored flag says it is taken.
+    assert claim_catalog_sync(db_session, "p1", respect_stored_flag=True) is False
+    assert "p1" not in CATALOG_SYNC_RUNNING
+
+    assert claim_catalog_sync(db_session, "p1") is True  # a flag left by a crash must not lock the button
+    CATALOG_SYNC_RUNNING.discard("p1")
+
+
+def test_catalog_syncs_are_written_to_the_sync_log(client, db_session, monkeypatch):
+    from app.domain.integrations.models import IntegrationSyncLog
+    from app.domain.partners.service import PartnerRequestError
+
+    _seed_partner(db_session)
+    before = db_session.query(IntegrationSyncLog).filter_by(system="partner").count()
+
+    monkeypatch.setattr(partners_sync, "partner_json_request", lambda *a, **k: [{"sku": "L-1", "name": "Logged", "daily_rate": 5}])
+    client.post("/api/v1/partner-links/p1/sync-catalog")
+
+    def boom(*a, **k):
+        raise PartnerRequestError("Partner returned HTTP 401", 401)
+
+    monkeypatch.setattr(partners_sync, "partner_json_request", boom)
+    client.post("/api/v1/partner-links/p1/sync-catalog")
+
+    db_session.expire_all()
+    rows = db_session.query(IntegrationSyncLog).filter_by(system="partner").order_by(IntegrationSyncLog.id).all()
+    assert len(rows) == before + 2
+    ok, failed = rows[-2], rows[-1]
+    assert ok.status == "success" and ok.external_id == "p1" and ok.entity_type == "product"
+    assert failed.status == "failed" and "401" in failed.error_message
