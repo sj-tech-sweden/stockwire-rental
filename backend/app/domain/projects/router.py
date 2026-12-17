@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.domain.integrations.links import ExternalLinkConflict, set_link
+from app.domain.integrations import sync_log
+from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
+from app.domain.integrations.links import ExternalLinkConflict, payload_hash, record_sync, set_link
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
 from app.db.session import get_db
 from app.domain.audit.service import record_activity
@@ -25,7 +27,6 @@ from app.services.metrics import created_total, deleted_total, entities_count
 from app.services.productionplanner import (
     ProductionPlannerClient,
     ProductionPlannerError,
-    batch_task_labels,
 )
 from app.domain.settings.router import _parse_integrations, INTEGRATIONS_KEY
 from app.domain.settings.router import _get_or_create_setting, DEFAULT_INTEGRATIONS
@@ -144,6 +145,31 @@ async def _get_productionplanner_client(db: Session) -> ProductionPlannerClient 
     return ProductionPlannerClient(api_key=api_key, base_url=base_url)
 
 
+def _log_productionplanner_sync(
+    db: Session,
+    project: Project,
+    operation: str,
+    status: str,
+    *,
+    external_id: str | None = None,
+    error_message: str | None = None,
+) -> None:
+    """Write one outbound ProductionPlanner row to the shared sync log and commit it
+    together with whatever the caller has pending."""
+    sync_log.record(
+        db,
+        "productionplanner",
+        direction="outbound",
+        entity_type="project",
+        entity_id=project.id,
+        external_id=external_id,
+        operation=operation,
+        status=status,
+        error_message=error_message,
+    )
+    db.commit()
+
+
 async def _sync_project_to_productionplanner(project: Project, db: Session) -> ProductionPlannerSyncResponse:
     """Sync a project to ProductionPlanner as a project."""
     client = await _get_productionplanner_client(db)
@@ -158,96 +184,45 @@ async def _sync_project_to_productionplanner(project: Project, db: Session) -> P
             message="ProductionPlanner API key not configured",
         )
 
-    project_name = project.name
-    description_parts = []
-    if project.description:
-        description_parts.append(project.description)
-    if project.start_date:
-        description_parts.append(f"Project dates: {project.start_date} to {project.end_date or project.start_date}")
-    if project.company_id:
-        company = db.get(Company, project.company_id)
-        if company:
-            description_parts.append(f"Customer: {company.name}")
-    if project.venue_id:
-        venue = db.get(Venue, project.venue_id)
-        if venue:
-            description_parts.append(f"Venue: {venue.name}")
-
-    description = "\n\n".join(description_parts) if description_parts else ""
-
-    async with client:
-        if project.productionplanner_project_id:
-            await client.update_project(
-                project.productionplanner_project_id,
-                name=project_name,
-                description=description,
-            )
-            pp_project_id = project.productionplanner_project_id
-            date_entries: list[tuple[str, str]] = []
-            if project.start_date:
-                date_entries.append((project.start_date.isoformat(), "Project Start"))
-            if project.end_date and project.end_date != project.start_date:
-                date_entries.append((project.end_date.isoformat(), "Project End"))
-            await client.sync_project_dates(pp_project_id, date_entries)
-        else:
-            pp_project = await client.create_project(
-                name=project_name,
-                description=description,
-                timezone="UTC",
-            )
-            pp_project_id = pp_project.get("data", {}).get("id")
-            if not pp_project_id:
-                return ProductionPlannerSyncResponse(
-                    success=False,
-                    message="Failed to create project in ProductionPlanner",
-                )
-
-            if project.start_date:
-                await client.add_date(
-                    pp_project_id, project.start_date.isoformat(), "Project Start"
-                )
-            if project.end_date and project.end_date != project.start_date:
-                await client.add_date(
-                    pp_project_id, project.end_date.isoformat(), "Project End"
-                )
-
-            if project.venue_id:
-                venue = db.get(Venue, project.venue_id)
-                if venue:
-                    details = []
-                    if venue.address:
-                        details.append(venue.address)
-                    if venue.city:
-                        details.append(venue.city)
-                    if venue.country:
-                        details.append(venue.country)
-                    await client.add_location(
-                        pp_project_id, venue.name, "physical", ", ".join(details)
-                    )
-
-            jobs = list(
-                db.scalars(
-                    select(Job)
-                    .where(Job.project_id == project.id)
-                    .options(selectinload(Job.requirements).selectinload(JobRequirement.product))
-                ).all()
-            )
-            task_labels = [
-                f"[{job.job_code}] {req.product.name} x{req.quantity_required}"
-                for job in jobs
-                for req in job.requirements
-                if req.quantity_required > 0 and req.product
-            ]
-            for task_label in batch_task_labels(task_labels):
-                await client.add_task(pp_project_id, task_label)
+    operation = "update" if project.productionplanner_project_id else "create"
+    connector = ProductionPlannerConnector(client)
+    try:
+        pp_project_id = await connector.push(db, "project", project)
+    except Exception as exc:
+        # Clear a failed transaction first so the log write cannot mask the real error.
+        db.rollback()
+        _log_productionplanner_sync(
+            db,
+            project,
+            operation,
+            sync_log.FAILED,
+            external_id=project.productionplanner_project_id,
+            error_message=getattr(exc, "message", str(exc))[:500],
+        )
+        raise
+    if not pp_project_id:
+        _log_productionplanner_sync(
+            db, project, operation, sync_log.FAILED, error_message="ProductionPlanner returned no project id"
+        )
+        return ProductionPlannerSyncResponse(
+            success=False,
+            message="Failed to create project in ProductionPlanner",
+        )
 
     project.productionplanner_project_id = pp_project_id
     try:
-        set_link(db, "project", project.id, "productionplanner", pp_project_id)
+        link = set_link(db, "project", project.id, "productionplanner", pp_project_id)
     except ExternalLinkConflict as exc:
         db.rollback()
+        _log_productionplanner_sync(db, project, operation, sync_log.FAILED, error_message=str(exc)[:500])
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    db.commit()
+    if operation == "create":
+        # A create sends the whole payload. An update sends only name, description and
+        # dates, so it must not claim venue and tasks are in sync: clear the hash instead.
+        record_sync(link, payload_hash(connector.payload("project", project)))
+    else:
+        record_sync(link, "")
+    _log_productionplanner_sync(db, project, operation, sync_log.SUCCESS, external_id=pp_project_id)
 
     return ProductionPlannerSyncResponse(
         success=True,
@@ -262,7 +237,15 @@ async def sync_project_to_productionplanner(
     project_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_editor)
 ) -> ProductionPlannerSyncResponse:
     """Create or update a ProductionPlanner project from this project."""
-    project = db.get(Project, project_id)
+    project = db.get(
+        Project,
+        project_id,
+        options=[
+            selectinload(Project.company),
+            selectinload(Project.venue),
+            selectinload(Project.jobs).selectinload(Job.requirements).selectinload(JobRequirement.product),
+        ],
+    )
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
