@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.domain.integrations.links import ExternalLinkConflict, set_link
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
 from app.db.session import get_db
 from app.domain.audit.service import record_activity
@@ -241,6 +242,11 @@ async def _sync_project_to_productionplanner(project: Project, db: Session) -> P
                 await client.add_task(pp_project_id, task_label)
 
     project.productionplanner_project_id = pp_project_id
+    try:
+        set_link(db, "project", project.id, "productionplanner", pp_project_id)
+    except ExternalLinkConflict as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     db.commit()
 
     return ProductionPlannerSyncResponse(

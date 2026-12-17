@@ -1001,7 +1001,7 @@ def list_jobs(
     external_reference: str | None = Query(None, description="With external_source: the other app's id"),
     pagination: PaginationParams = Depends(),
 ) -> PaginatedResponse[JobRead]:
-    stmt = select(Job).options(selectinload(Job.external_links)).order_by(Job.id)
+    stmt = select(Job).options(selectinload(Job.external_links), selectinload(Job.links)).order_by(Job.id)
     source = (external_source or "").strip()
     reference = (external_reference or "").strip()
     if source or reference:

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -22,6 +22,9 @@ class TwentyConfig(Base):
     webhook_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
     webhook_base_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     schema_provisioned: Mapped[bool] = mapped_column(Boolean, default=False)
+    # When the last outbound run that finished without errors started. Only records
+    # changed since then are read on the next run.
+    outbound_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -39,3 +42,31 @@ class TwentySyncLog(Base):
     error_message: Mapped[str] = mapped_column(Text, nullable=True)
     payload: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ExternalLink(Base):
+    """One record's id in an external system: a job's Twenty opportunity, a
+    company's Twenty id, a project's ProductionPlanner project, and so on.
+
+    One row per (entity, system, instance). ``instance_id`` is "" for systems with
+    one instance, a sub-role such as "rental", or the instance id for multi-instance
+    systems (Eventory). ``last_hash`` is the hash of the mapped fields as they were
+    last synced, so an unchanged record is not pushed again.
+    """
+
+    __tablename__ = "external_links"
+    __table_args__ = (
+        UniqueConstraint("entity_type", "entity_id", "system", "instance_id", name="uq_external_links_entity"),
+        UniqueConstraint("system", "instance_id", "entity_type", "external_id", name="uq_external_links_external"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(40), index=True)  # job, company, person, product, project
+    entity_id: Mapped[int] = mapped_column(Integer, index=True)
+    system: Mapped[str] = mapped_column(String(40), index=True)  # twenty, productionplanner, eventory, ...
+    instance_id: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    external_id: Mapped[str] = mapped_column(String(255))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

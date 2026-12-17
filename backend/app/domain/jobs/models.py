@@ -1,12 +1,16 @@
-from datetime import date, datetime
+from datetime import date, datetime, UTC
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
 
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 class Job(Base):
     __tablename__ = "jobs"
@@ -38,6 +42,10 @@ class Job(Base):
     eventory_job_ids: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     quote_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Bumped on every ORM update; the Twenty outbound sync reads only records changed since its last run.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # New Company/Person FKs (Phase 1 of entity split)
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -55,6 +63,12 @@ class Job(Base):
     transactions: Mapped[list["FinancialTransaction"]] = relationship(back_populates="job")
     external_links: Mapped[list["JobExternalLink"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", order_by="JobExternalLink.source"
+    )
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Job.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'job')",
+        viewonly=True,
+        order_by="ExternalLink.system",
     )
 
 

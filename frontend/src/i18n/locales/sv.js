@@ -1958,6 +1958,7 @@ export default {
     productionPlanner: 'Produktionsplanerare',
     syncToPP: 'Synka till ProductionPlanner',
     openInPP: 'Öppna i ProductionPlanner',
+    externalLinksTitle: 'Kopplade poster',
     openInProductionPlanner: 'Öppna i ProductionPlanner',
     openInTwenty: 'Öppna i Twenty',
     syncPPSuccess: 'Jobb synkat till ProductionPlanner',
