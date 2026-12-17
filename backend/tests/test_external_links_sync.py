@@ -90,7 +90,7 @@ def test_outbound_stage_pushes_only_changed_companies(db_session):
     companies = [Company(name=f"Co {n}") for n in range(3)]
     db_session.add_all(companies)
     db_session.commit()
-    payload = lambda company: {"name": company.name}  # noqa: E731
+    payload = lambda company: {"name": company.name}
     calls: list[int] = []
     push = _fake_push(calls)
 
@@ -126,7 +126,7 @@ def test_failed_push_is_counted_and_retried(db_session):
     async def broken(db, client, record):
         raise RuntimeError("Twenty is down")
 
-    payload = lambda record: {"name": record.name}  # noqa: E731
+    payload = lambda record: {"name": record.name}
     pushed, failed = asyncio.run(_outbound_stage(db_session, _Client(), Company, "company", broken, payload, None))
     assert (pushed, failed) == (0, 1)
     assert get_link(db_session, "company", company.id, "twenty") is None
@@ -144,7 +144,7 @@ def test_person_outbound_uses_the_same_stage(db_session):
     db_session.add(person)
     db_session.commit()
     calls: list[int] = []
-    payload = lambda record: {"name": record.first_name}  # noqa: E731
+    payload = lambda record: {"name": record.first_name}
 
     pushed, _ = asyncio.run(_outbound_stage(db_session, _Client(), Person, "person", _fake_push(calls), payload, None))
 
@@ -174,3 +174,29 @@ def test_job_read_lists_all_its_external_links(db_session):
         ("productionplanner", "", "pp-job-7"),
         ("twenty", "", "tw-opp-7"),
     ]
+
+
+def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
+    keep = Company(name="Keep")
+    broken = Company(name="Broken")
+    db_session.add_all([keep, broken])
+    db_session.commit()
+
+    async def half_done(db, client, record):
+        if record.name == "Broken":
+            record.name = "Half written"
+            db.flush()
+            raise RuntimeError("Twenty rejected it")
+        record.external_source = "twenty"
+        record.external_reference = f"tw-{record.id}"
+
+    payload = lambda record: {"name": record.name}
+    pushed, failed = asyncio.run(
+        _outbound_stage(db_session, _Client(), Company, "company", half_done, payload, None)
+    )
+
+    assert (pushed, failed) == (1, 1)
+    db_session.expire_all()
+    assert db_session.get(Company, broken.id).name == "Broken"
+    assert get_link(db_session, "company", keep.id, "twenty").external_id == f"tw-{keep.id}"
+    assert get_link(db_session, "company", broken.id, "twenty") is None

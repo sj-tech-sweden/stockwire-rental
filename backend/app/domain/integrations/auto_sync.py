@@ -81,11 +81,13 @@ async def _outbound_stage(
                 if external_id:
                     link = set_link(db, entity_type, record.id, "twenty", external_id)
                     record_sync(link, payload_hash(payload_of(record)))
+                db.commit()
                 pushed += 1
             except Exception:
+                # Undo this record's half-applied writes; the others keep their own commits.
+                db.rollback()
                 failed += 1
                 logger.exception("Auto-sync: failed to sync %s %s", entity_type, getattr(record, "id", "?"))
-        db.commit()
         if len(batch) < SYNC_PAGE_SIZE:
             break
     return pushed, failed
