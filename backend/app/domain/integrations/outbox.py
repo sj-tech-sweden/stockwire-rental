@@ -174,4 +174,7 @@ def _queue_changes(session: Session) -> None:
             )
 
 
-event.listen(Session, "after_flush", _after_flush)
+def register() -> None:
+    """Start queueing changes for every session. Safe to call more than once."""
+    if not event.contains(Session, "after_flush", _after_flush):
+        event.listen(Session, "after_flush", _after_flush)
