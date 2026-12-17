@@ -20,6 +20,7 @@ import httpx
 from sqlalchemy import select
 
 from app.db.session import SessionLocal
+from app.domain.integrations.job_runner import run_job
 from app.domain.settings.accessors import get_company_profile_currency
 from app.domain.settings.models import AppSetting
 
@@ -132,10 +133,7 @@ def _fx_loop() -> None:
             if _stop_event.is_set():
                 return
             time.sleep(30)
-        try:
-            refresh_fx_rates()
-        except Exception as exc:  # never let the scheduler die
-            logger.warning(f"FX auto-sync error: {exc}")
+        run_job("fx-rates", refresh_fx_rates)
 
 
 def start_fx_auto_sync() -> None:
