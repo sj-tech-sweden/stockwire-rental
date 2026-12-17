@@ -407,7 +407,8 @@ def _notify_vendor_sync_failure(db, source: dict, exc: Exception) -> None:
 def _check_and_sync() -> None:
     """Check whether a periodic sync is due and run it if so."""
     from app.db.session import SessionLocal
-    from app.domain.integrations.models import TwentyConfig, TwentySyncLog
+    from app.domain.integrations import sync_log
+    from app.domain.integrations.models import TwentyConfig
 
     db = SessionLocal()
     try:
@@ -418,12 +419,7 @@ def _check_and_sync() -> None:
         if interval <= 0:
             return
 
-        last_log = (
-            db.query(TwentySyncLog)
-            .filter(TwentySyncLog.status == "success")
-            .order_by(TwentySyncLog.created_at.desc())
-            .first()
-        )
+        last_log = sync_log.last_success(db, "twenty")
 
         now = datetime.now(timezone.utc)
         if last_log is None:

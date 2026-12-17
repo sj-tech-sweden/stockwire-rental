@@ -15,7 +15,7 @@ from app.domain.integrations.schemas import (
     TwentyConfigRead,
     TwentyConfigUpdate,
     TwentySyncJobStatus,
-    TwentySyncLogRead,
+    SyncLogEntryRead,
     TwentySyncStatus,
     TwentySyncTrigger,
     TwentyTestResult,
@@ -619,28 +619,17 @@ async def get_sync_job(job_id: str) -> dict:
 def get_sync_status(db: Session = Depends(get_db)):
     from datetime import timedelta
 
-    from app.domain.integrations.models import TwentyConfig, TwentySyncLog
+    from app.domain.integrations import sync_log
+    from app.domain.integrations.models import TwentyConfig
 
     config = db.query(TwentyConfig).first()
     if not config:
         return TwentySyncStatus(is_configured=False)
 
-    last_log = (
-        db.query(TwentySyncLog)
-        .filter(TwentySyncLog.status == "success")
-        .order_by(TwentySyncLog.created_at.desc())
-        .first()
-    )
-
-    total_synced = db.query(TwentySyncLog).filter(TwentySyncLog.status == "success").count()
-    total_failed = db.query(TwentySyncLog).filter(TwentySyncLog.status == "failed").count()
-
-    recent_logs = (
-        db.query(TwentySyncLog)
-        .order_by(TwentySyncLog.created_at.desc())
-        .limit(20)
-        .all()
-    )
+    last_log = sync_log.last_success(db, "twenty")
+    total_synced = sync_log.count(db, "twenty", sync_log.SUCCESS)
+    total_failed = sync_log.count(db, "twenty", sync_log.FAILED)
+    recent_logs = sync_log.recent(db, "twenty", limit=20)
 
     interval = config.sync_interval_minutes or 0
     next_sync_at = None
@@ -657,5 +646,5 @@ def get_sync_status(db: Session = Depends(get_db)):
         sync_interval_minutes=interval,
         total_synced=total_synced,
         total_failed=total_failed,
-        recent_logs=[TwentySyncLogRead.model_validate(log) for log in recent_logs],
+        recent_logs=[SyncLogEntryRead.model_validate(log) for log in recent_logs],
     )

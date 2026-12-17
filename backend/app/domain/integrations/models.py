@@ -44,6 +44,26 @@ class TwentySyncLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class IntegrationSyncLog(Base):
+    """One row per sync attempt, for every connector. ``system`` says which one:
+    twenty, productionplanner, eventory, partner, vendor_catalog, fx. Replaces
+    TwentySyncLog for new writes; that table keeps the rows written before."""
+
+    __tablename__ = "integration_sync_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    system: Mapped[str] = mapped_column(String(40), index=True)
+    direction: Mapped[str] = mapped_column(String(20), index=True)  # "outbound" or "inbound"
+    entity_type: Mapped[str] = mapped_column(String(50), index=True)  # "company", "person", "job", "project", ...
+    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    operation: Mapped[str] = mapped_column(String(20))  # "create", "update", "delete"
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # "pending", "success", "failed"
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
 class ExternalLink(Base):
     """One record's id in an external system: a job's Twenty opportunity, a
     company's Twenty id, a project's ProductionPlanner project, and so on.
