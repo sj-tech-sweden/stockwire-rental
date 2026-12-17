@@ -16,12 +16,21 @@ from typing import Any, Protocol
 from sqlalchemy.orm import Session
 
 
+class SyncBusy(Exception):
+    """Another sync of this same record is running. Not a failure: skip it now, the next
+    run picks it up."""
+
+
 class OutboundConnector(Protocol):
     system: str
     entity_types: tuple[str, ...]
 
     def model(self, entity_type: str) -> type:
         """The SQLAlchemy model of this entity type. Needs ``id`` and ``updated_at``."""
+
+    # Optional: ``scope(entity_type, query)`` narrows which records are synced (a
+    # connector that syncs only opted-in records), and ``logs_itself = True`` says the
+    # connector writes its own sync log rows, so the stage does not.
 
     def payload(self, entity_type: str, record: Any) -> dict[str, Any]:
         """The fields that are synced for this record. Equal fields give equal payloads."""

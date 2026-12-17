@@ -2000,6 +2000,8 @@ export default {
     projectDeleted: 'Project deleted',
     syncPPSuccess: 'Project synced to ProductionPlanner',
     syncPPFailed: 'Failed to sync project to ProductionPlanner',
+    productionPlannerAutoSync: 'Keep in sync with ProductionPlanner',
+    productionPlannerAutoSyncHint: 'Changes to this project are pushed to ProductionPlanner automatically.',
   },
   inventory: {
     name: 'Name',
@@ -4870,6 +4872,7 @@ export default {
             body: [
               'Track a project as Active, Completed, or Cancelled. Each project lists the jobs linked to it.',
               'Projects can be synced to an external ProductionPlanner if that integration is configured.',
+              'Switch on Keep in sync with ProductionPlanner in a project to push its changes to ProductionPlanner automatically, about every five minutes. Projects with it off are only synced when you use the sync button.',
             ],
           },
           {
@@ -5790,7 +5793,7 @@ export default {
             heading: 'In Stockwire Rental',
             body: [
               'Open Settings > Integrations > ProductionPlanner, enable it, and paste the API key and base URL.',
-              'Use Test connection to verify, then save. Projects can be synced to ProductionPlanner from the project view.',
+              'Use Test connection to verify, then save. Projects can be synced to ProductionPlanner from the project view, or kept in sync automatically with the Keep in sync with ProductionPlanner switch.',
             ],
           },
         ],

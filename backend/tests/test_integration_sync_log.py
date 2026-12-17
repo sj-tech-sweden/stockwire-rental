@@ -50,7 +50,7 @@ def test_the_twenty_writer_logs_to_the_shared_table(db_session):
     _log_sync(db_session, "outbound", "company", 7, "tw-co-7", "update", "success")
     db_session.commit()
 
-    row = db_session.query(IntegrationSyncLog).filter_by(entity_id=7).one()
+    row = db_session.query(IntegrationSyncLog).filter_by(system="twenty", entity_id=7).one()
     assert row.system == "twenty"
     assert row.external_id == "tw-co-7"
     assert row.status == "success"

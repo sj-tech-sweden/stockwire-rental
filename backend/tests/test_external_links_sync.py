@@ -77,6 +77,7 @@ class _FakeConnector:
 
     system = "twenty"
     entity_types = ("company", "person")
+    logs_itself = True  # like the real Twenty connector, so the stage writes no log rows
 
     def __init__(self, model, push_fn, payload_fn):
         self._model = model

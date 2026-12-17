@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.domain.integrations.connectors.base import SyncBusy
+from app.domain.integrations.job_runner import job_lock
 from app.domain.projects.models import Project
 from app.services.productionplanner import ProductionPlannerClient, batch_task_labels
 
@@ -20,25 +24,47 @@ class ProductionPlannerConnector:
     def model(self, entity_type: str) -> type:
         return {"project": Project}[entity_type]
 
+    def scope(self, entity_type: str, query: Any) -> Any:
+        """Only projects a user switched ProductionPlanner auto-sync on for."""
+        return query.filter(Project.productionplanner_auto_sync.is_(True))
+
     def payload(self, entity_type: str, record: Any) -> dict[str, Any]:
-        """The fields sent to ProductionPlanner. Reads relationships, so no session is needed."""
+        """The fields a push sends to ProductionPlanner. Reads relationships, so no session
+        is needed.
+
+        A first push sends everything. An update of an already linked project sends only
+        name, description and dates (venue and tasks are not changed after creation), so
+        the payload, and the hash stored from it, cover exactly what is kept in sync.
+        """
         if entity_type != "project":
             raise KeyError(entity_type)
-        return {
+        payload = {
             "name": record.name,
             "description": _description(record),
             "start_date": record.start_date.isoformat() if record.start_date else None,
             "end_date": record.end_date.isoformat() if record.end_date else None,
-            "venue": _venue_fields(record),
-            "tasks": _task_labels(record),
         }
+        if not record.productionplanner_project_id:
+            payload["venue"] = _venue_fields(record)
+            payload["tasks"] = _task_labels(record)
+        return payload
 
     async def push(self, db: Session, entity_type: str, record: Any) -> str | None:
         """Create or update the ProductionPlanner project. Returns its id, or None if
-        ProductionPlanner did not return one on create."""
+        ProductionPlanner did not return one on create.
+
+        Only one sync of a project runs at a time: a second one raises SyncBusy. A create
+        that fails part way is finished by the next push: it adds only the venue and task
+        steps that are missing, so nothing is added twice.
+        """
         if entity_type != "project":
             raise KeyError(entity_type)
-        project = record
+        with job_lock(f"productionplanner-project-{record.id}") as claimed:
+            if not claimed:
+                raise SyncBusy(f"project {record.id} is already being synced")
+            return await self._push_project(db, record)
+
+    async def _push_project(self, db: Session, project: Any) -> str | None:
         description = _description(project)
 
         async with self.client:
@@ -55,6 +81,8 @@ class ProductionPlannerConnector:
                 if project.end_date and project.end_date != project.start_date:
                     date_entries.append((project.end_date.isoformat(), "Project End"))
                 await self.client.sync_project_dates(pp_project_id, date_entries)
+                if _create_unfinished(project):
+                    await self._finish_create(db, pp_project_id, project)
                 return pp_project_id
 
             pp_project = await self.client.create_project(
@@ -65,23 +93,62 @@ class ProductionPlannerConnector:
             pp_project_id = pp_project.get("data", {}).get("id")
             if not pp_project_id:
                 return None
-            # Keep the id now: if a later call fails, a retry updates this project
-            # instead of creating a duplicate.
+            # Keep the id now, with an empty progress: if a later call fails, the next
+            # push updates this project and finishes the create instead of duplicating it.
             project.productionplanner_project_id = pp_project_id
+            project.productionplanner_create_progress = "[]"
             db.commit()
 
             if project.start_date:
                 await self.client.add_date(pp_project_id, project.start_date.isoformat(), "Project Start")
             if project.end_date and project.end_date != project.start_date:
                 await self.client.add_date(pp_project_id, project.end_date.isoformat(), "Project End")
-
-            venue = _venue_fields(project)
-            if venue:
-                await self.client.add_location(pp_project_id, venue["name"], "physical", venue["address"])
-
-            for task_label in batch_task_labels(_task_labels(project)):
-                await self.client.add_task(pp_project_id, task_label)
+            await self._finish_create(db, pp_project_id, project)
             return pp_project_id
+
+    async def _finish_create(self, db: Session, pp_project_id: str, project: Any) -> None:
+        """Add the venue and the task batches that earlier attempts did not, saving each
+        step as it succeeds, and mark the create done."""
+        done = set(_load_progress(project))
+
+        def save() -> None:
+            project.productionplanner_create_progress = json.dumps(sorted(done))
+            db.commit()
+
+        venue = _venue_fields(project)
+        if venue and "location" not in done:
+            await self.client.add_location(pp_project_id, venue["name"], "physical", venue["address"])
+            done.add("location")
+            save()
+        for batch in batch_task_labels(_task_labels(project)):
+            key = "task:" + hashlib.sha1(batch.encode()).hexdigest()[:16]
+            if key in done:
+                continue
+            await self.client.add_task(pp_project_id, batch)
+            done.add(key)
+            save()
+        done.add(DONE)
+        save()
+
+
+DONE = "done"
+
+
+def _load_progress(project: Any) -> list[str]:
+    raw = project.productionplanner_create_progress
+    if not raw:
+        return []
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return []
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def _create_unfinished(project: Any) -> bool:
+    """True for a project whose create stored an id but did not reach its last step.
+    NULL progress (every project synced before the column existed) counts as finished."""
+    return project.productionplanner_create_progress is not None and DONE not in _load_progress(project)
 
 
 def _description(project: Any) -> str:

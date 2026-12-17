@@ -195,20 +195,28 @@ def test_a_failure_after_create_keeps_the_new_id_so_a_retry_updates(client, db_s
     retry.update_project.assert_called_once()
 
 
-def test_an_update_does_not_claim_the_whole_payload_is_synced(client, db_session):
-    from unittest.mock import AsyncMock, patch
+def test_the_stored_hash_covers_exactly_what_later_updates_send(client, db_session):
+    from unittest.mock import patch
 
-    from app.domain.integrations.links import get_link
+    from app.domain.integrations.links import get_link, payload_hash
+    from app.domain.projects.models import Project
 
     project_id = client.post("/api/v1/projects", json={"name": "PP Hash", "status": "active"}).json()["id"]
-    first = _endpoint_client()
-    with patch("app.domain.projects.router._get_productionplanner_client", return_value=first):
+    with patch("app.domain.projects.router._get_productionplanner_client", return_value=_endpoint_client()):
         client.post(f"/api/v1/projects/{project_id}/sync-productionplanner")
     db_session.expire_all()
-    assert get_link(db_session, "project", project_id, "productionplanner").last_hash
+    project = db_session.get(Project, project_id)
+    link = get_link(db_session, "project", project_id, "productionplanner")
 
-    second = _endpoint_client(update_project=AsyncMock(return_value={}), sync_project_dates=AsyncMock())
-    with patch("app.domain.projects.router._get_productionplanner_client", return_value=second):
-        client.post(f"/api/v1/projects/{project_id}/sync-productionplanner")
-    db_session.expire_all()
-    assert not get_link(db_session, "project", project_id, "productionplanner").last_hash
+    # Linked projects hash the update-shaped payload, so venue and tasks never make the
+    # hash claim something an update does not send.
+    assert link.last_hash == payload_hash(ProductionPlannerConnector(_RecordingClient()).payload("project", project))
+
+
+def test_a_linked_projects_payload_leaves_out_venue_and_tasks(db_session):
+    unlinked = ProductionPlannerConnector(_RecordingClient()).payload("project", _project(db_session))
+    linked = ProductionPlannerConnector(_RecordingClient()).payload(
+        "project", _project(db_session, productionplanner_project_id="pp-1")
+    )
+    assert {"venue", "tasks"} <= set(unlinked)
+    assert not ({"venue", "tasks"} & set(linked))

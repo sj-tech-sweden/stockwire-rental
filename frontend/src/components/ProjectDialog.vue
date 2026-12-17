@@ -102,6 +102,17 @@
             class="q-mt-sm"
           />
 
+          <q-toggle
+            v-if="showAutoSyncToggle"
+            v-model="form.productionplanner_auto_sync"
+            v-on="autoForm.discrete('productionplanner_auto_sync')"
+            :label="t('projects.productionPlannerAutoSync')"
+            class="q-mt-sm"
+          />
+          <div v-if="showAutoSyncToggle" class="text-caption text-grey-7">
+            {{ t('projects.productionPlannerAutoSyncHint') }}
+          </div>
+
           <div class="row justify-end q-mt-md q-gutter-sm">
             <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
             <q-btn color="primary" type="submit" :label="t('projects.create')" :loading="saving" unelevated />
@@ -126,6 +137,7 @@ import { useI18n } from 'vue-i18n'
 import { useCompaniesStore } from '../stores/companies'
 import { useVenuesStore } from '../stores/venues'
 import { useProjectsStore } from '../stores/projects'
+import { useSettingsStore } from '../stores/settings'
 import CompanyCreateInline from './CompanyCreateInline.vue'
 import VenueCreateInline from './VenueCreateInline.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
@@ -147,6 +159,12 @@ const { t } = useI18n()
 const companiesStore = useCompaniesStore()
 const venuesStore = useVenuesStore()
 const projectsStore = useProjectsStore()
+const settingsStore = useSettingsStore()
+
+const productionplannerEnabled = computed(() => settingsStore.integrations?.productionplanner?.enabled === true)
+// Keep showing the switch while it is on, even if the integration is switched off, so an
+// opted-in project can still be reviewed and turned off.
+const showAutoSyncToggle = computed(() => productionplannerEnabled.value || form.value.productionplanner_auto_sync === true)
 
 const isPhone = computed(() => $q.screen.width < 600)
 const dialogOpen = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })
@@ -220,6 +238,7 @@ function emptyForm() {
     end_date: null,
     notes: null,
     status: 'active',
+    productionplanner_auto_sync: false,
   }
 }
 
@@ -274,6 +293,7 @@ watch(() => props.modelValue, (open) => {
         end_date: props.project.end_date || null,
         notes: props.project.notes || null,
         status: props.project.status || 'active',
+        productionplanner_auto_sync: props.project.productionplanner_auto_sync === true,
       }
       autoBaseline.value = { ...form.value }
     } else {
