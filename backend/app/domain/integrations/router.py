@@ -319,6 +319,17 @@ async def provision_schema(
 
 
 async def _run_sync_job(job_id: str, payload: TwentySyncTrigger) -> None:
+    """Run a sync job in the background, one at a time with the scheduled Twenty sync."""
+    from app.domain.integrations.job_runner import job_lock
+
+    with job_lock("twenty-sync") as claimed:
+        if not claimed:
+            _update_job(job_id, status="failed", error="A Twenty sync is already running")
+            return
+        await _run_sync_job_body(job_id, payload)
+
+
+async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
     """Run a sync job in the background and update INTEGRATION_JOBS with progress."""
     from app.db.session import SessionLocal
 
