@@ -164,6 +164,9 @@ class PackingScanRequest(BaseModel):
     scan_id: str = Field(min_length=8, max_length=64)
     scan_code: str = Field(min_length=1, max_length=255)
     client_id: str | None = Field(default=None, max_length=64)
+    # Units of a bulk product. Left out, a bulk scan comes back as
+    # "needs_quantity"; send the same scan_id again with the quantity.
+    quantity: int | None = Field(default=None, ge=1, le=100000)
 
 
 class PackingPresenceRequest(BaseModel):
@@ -205,6 +208,8 @@ class PackingSessionRead(BaseModel):
 
 class PackingSnapshot(BaseModel):
     session: PackingSessionRead
+    # Bulk-product scans still waiting for a quantity (send the scan_id again with one).
+    waiting_for_quantity: list[PackingScanRecord] = Field(default_factory=list)
     venue_name: str | None = None
     description: str | None = None
     start_date: date | None = None
@@ -234,6 +239,9 @@ class PackingScanResult(BaseModel):
     device_ids: list[int] = Field(default_factory=list)
     # Devices an ambiguous code matched; pack again with one's asset tag.
     candidates: list[ScanCandidate] = Field(default_factory=list)
+    # Set when result is "needs_quantity": the bulk product, and how many are still needed.
+    product_id: int | None = None
+    suggested_quantity: int | None = None
     snapshot: PackingSnapshot
 
 

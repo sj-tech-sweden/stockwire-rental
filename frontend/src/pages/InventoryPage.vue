@@ -236,7 +236,7 @@
           </template>
           <template #body-cell-actions="props">
             <q-td :props="props" auto-width>
-              <q-btn flat dense round icon="add_box" color="positive" class="q-mr-xs" @click="openQuickCreateDevices(props.row)" />
+              <q-btn v-if="!isBulkProduct(props.row)" flat dense round icon="add_box" color="positive" class="q-mr-xs" @click="openQuickCreateDevices(props.row)" />
               <q-btn flat dense round icon="info" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductInfo(props.row)" />
               <q-btn flat dense round icon="calendar_month" :color="calendarActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
               <q-btn flat dense round icon="edit" color="primary" @click="openEditProduct(props.row)" />
@@ -261,14 +261,14 @@
                 <q-card-section class="q-pt-none q-pb-sm">
                   <div class="row q-col-gutter-xs">
                     <div class="col-6"><q-badge :color="productAvailableNow(props.row.id) > 0 ? 'positive' : 'negative'" text-color="white" :label="t('inventory.availableLabelCount', { count: productAvailableNow(props.row.id) })" /></div>
-                    <div class="col-6"><q-badge color="grey-8" text-color="white" :label="t('inventory.inStoreLabelCount', { count: props.row.in_store_devices || 0 })" /></div>
-                    <div class="col-6"><q-badge color="info" text-color="white" :label="t('inventory.onSiteLabelCount', { count: props.row.on_site_devices || 0 })" /></div>
+                    <div class="col-6"><q-badge color="grey-8" text-color="white" :label="t('inventory.inStoreLabelCount', { count: productCounts(props.row).inStore })" /></div>
+                    <div class="col-6"><q-badge color="info" text-color="white" :label="t('inventory.onSiteLabelCount', { count: productCounts(props.row).onSite })" /></div>
                     <div class="col-6"><q-badge color="negative" text-color="white" :label="t('inventory.damagedLabelCount', { count: props.row.damaged_devices || 0 })" /></div>
-                    <div class="col-6"><q-badge color="primary" text-color="white" :label="t('inventory.totalLabelCount', { count: props.row.total_devices || 0 })" /></div>
+                    <div class="col-6"><q-badge color="primary" text-color="white" :label="t('inventory.totalLabelCount', { count: productCounts(props.row).total })" /></div>
                   </div>
                 </q-card-section>
                 <q-card-actions align="right">
-                  <q-btn flat dense icon="add_box" color="positive" @click="openQuickCreateDevices(props.row)" />
+                  <q-btn v-if="!isBulkProduct(props.row)" flat dense icon="add_box" color="positive" @click="openQuickCreateDevices(props.row)" />
                   <q-btn flat dense icon="info" :color="infoActionColor" class="inventory-action-contrast" @click="openProductInfo(props.row)" />
                   <q-btn flat dense icon="calendar_month" :color="calendarActionColor" class="inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
                   <q-btn flat dense icon="edit" color="primary" @click="openEditProduct(props.row)" />
@@ -1079,6 +1079,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -1255,10 +1256,10 @@ const productColumns = [
   { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', sortable: false, align: 'left' },
   { name: 'product_type', label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
   { name: 'category', label: t('inventory.columnCategory'), field: 'category', sortable: true, align: 'left' },
-  { name: 'in_store_devices', label: t('inventory.columnInStore'), field: 'in_store_devices', sortable: true, align: 'left' },
-  { name: 'on_site_devices', label: t('inventory.columnOnSite'), field: 'on_site_devices', sortable: true, align: 'left' },
+  { name: 'in_store_devices', label: t('inventory.columnInStore'), field: row => productCounts(row).inStore, sortable: true, align: 'left' },
+  { name: 'on_site_devices', label: t('inventory.columnOnSite'), field: row => productCounts(row).onSite, sortable: true, align: 'left' },
   { name: 'damaged_devices', label: t('inventory.columnDamaged'), field: 'damaged_devices', sortable: true, align: 'left' },
-  { name: 'total_devices', label: t('inventory.columnTotal'), field: 'total_devices', sortable: true, align: 'left' },
+  { name: 'total_devices', label: t('inventory.columnTotal'), field: row => productCounts(row).total, sortable: true, align: 'left' },
   { name: 'daily_rate', label: t('inventory.columnDailyRate'), field: 'daily_rate', sortable: true, align: 'left' },
   { name: 'replace_cost', label: t('inventory.columnReplaceCost'), field: 'replace_cost', sortable: true, align: 'left' },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
@@ -1339,8 +1340,8 @@ const filteredProducts = computed(() => {
     const nameB = String(b.name || '').toLowerCase()
     const availA = productAvailableNow(a.id)
     const availB = productAvailableNow(b.id)
-    const totalA = Number(a.total_devices || 0)
-    const totalB = Number(b.total_devices || 0)
+    const totalA = productCounts(a).total
+    const totalB = productCounts(b).total
 
     if (sortMode === 'sku_desc') return skuB.localeCompare(skuA)
     if (sortMode === 'name_asc') return nameA.localeCompare(nameB)
@@ -1524,8 +1525,26 @@ const productAvailabilityById = computed(() => {
     if (status === 'in_use') counters.in_use += 1
     if (status === 'maintenance') counters.maintenance += 1
   }
+  // Bulk products have no devices: what is on the shelf is available now.
+  for (const product of store.products || []) {
+    if (!isBulkProduct(product)) continue
+    const onHand = Number(product.on_hand_quantity || 0)
+    const out = Number(product.out_quantity || 0)
+    byId.set(product.id, { available: onHand, reserved: 0, in_use: out, maintenance: 0, damaged: 0, total: onHand + out })
+  }
   return byId
 })
+
+// In store / on site / total for a product row: device counts, or for a bulk
+// product the units on the shelf and out on jobs.
+function productCounts(row) {
+  if (isBulkProduct(row)) {
+    const onHand = Number(row.on_hand_quantity || 0)
+    const out = Number(row.out_quantity || 0)
+    return { inStore: onHand, onSite: out, total: onHand + out }
+  }
+  return { inStore: Number(row.in_store_devices || 0), onSite: Number(row.on_site_devices || 0), total: Number(row.total_devices || 0) }
+}
 
 function productAvailableNow(productId) {
   return Number(productAvailabilityById.value.get(productId)?.available || 0)

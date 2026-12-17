@@ -303,6 +303,8 @@ export default ({ store }) => {
     if (entity === 'device' && single && id) return { devices: [id], availability: true }
     if (entity === 'device_component' && deviceId) return { devices: [deviceId], availability: true }
     if (entity === 'product' && single && id) return { products: [id], availability: true }
+    // Bulk (counted) stock changed: refresh that product's on-hand and out counts.
+    if (entity === 'stock_level' && id) return { products: [id], availability: true }
     if ((entity === 'product_component' || entity === 'product_accessory') && productId) return { products: [productId], availability: true }
     if (entity === 'defect_report' && single) return { lists: ['defects'], devices: deviceId ? [deviceId] : [], availability: Boolean(deviceId) }
     if (entity === 'defect_comment') return { lists: ['defects'] }
@@ -319,6 +321,8 @@ export default ({ store }) => {
       // A failed scan or a lookup changes nothing.
       if (!payload?.success || payload?.action === 'lookup') return
       const ids = [...(payload.device_ids || []), payload.device_id].map(Number).filter(id => id > 0)
+      // A bulk-product scan has no devices; its stock_level event refreshes the product.
+      if (!ids.length && SCAN_DEVICE_ACTIONS.has(payload.action) && payload.product_id) return
       if (SCAN_DEVICE_ACTIONS.has(payload.action) && ids.length) {
         ids.forEach(id => pendingScanDevices.add(id))
         refreshScannedDevices()

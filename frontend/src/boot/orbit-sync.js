@@ -21,13 +21,15 @@ export async function flushQueue() {
     api.defaults.headers.common['Authorization'] = `Bearer ${token}`
   }
   const result = await flushQueuedMutations(async (mutation) => {
-    return api.request({
+    const response = await api.request({
       method: mutation.method,
       url: mutation.url,
       data: mutation.data,
       params: mutation.params,
       headers: mutation.headers,
     })
+    throwIfBulkQuantityMissing(mutation, response)
+    return response
   })
   // Tell the user once about scans newly refused, not on every flush.
   const fresh = (result?.rejectedIds || []).filter(id => !announcedRejections.has(id))
@@ -43,6 +45,24 @@ export async function flushQueue() {
 }
 
 const announcedRejections = new Set()
+
+// A scan queued offline for a counted (bulk) product without a quantity books
+// nothing: the server only asks how many. Refuse it like any other scan the
+// server won't take, so it is set aside and the user is told, not dropped.
+export function throwIfBulkQuantityMissing(mutation, response) {
+  if (!String(mutation?.url || '').endsWith('/inventory/scan/process')) return
+  if (response?.data?.message_code !== 'bulk_quantity_required') return
+  const error = new Error('Bulk scan needs a quantity')
+  error.response = {
+    status: 409,
+    data: {
+      detail: `${response.data.message} Scan it again and enter how many.`,
+      message_code: 'bulk_quantity_required',
+      message_params: response.data.message_params || {},
+    },
+  }
+  throw error
+}
 
 export default async () => {
   await initOrbitSync()

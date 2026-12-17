@@ -45,6 +45,20 @@
               />
             </div>
             <div class="col-12 col-md-4">
+              <q-select
+                v-model="productForm.tracking_mode"
+                v-on="autoForm.discrete('tracking_mode')"
+                :options="trackingModeOptions"
+                :label="t('bulkStock.trackingMode')"
+                :hint="productForm.product_type === 'consumable' ? t('bulkStock.consumableAlwaysBulk') : t('bulkStock.trackingModeHint')"
+                :disable="!trackingModeEditable"
+                outlined
+                dense
+                emit-value
+                map-options
+              />
+            </div>
+            <div class="col-12 col-md-4">
               <q-input v-model="productForm.supplier_name" v-on="autoForm.typed('supplier_name')" :label="t('customers.supplier')" outlined dense />
             </div>
             <div class="col-12 col-md-4">
@@ -1283,6 +1297,7 @@ import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomField
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { translateCategory } from '../utils/translate-helpers'
 import { isRentalProduct } from '../utils/inventory-overview'
+import { BULK_PRODUCT_TYPES, trackingModeForType } from '../utils/bulk-stock'
 import {
   calculateCameraSensorWidth,
   calculateSpeakerThrow,
@@ -1540,6 +1555,7 @@ const emptyProductForm = () => ({
   brand_url: '',
   manufacturer_url: '',
   product_type: 'equipment',
+  tracking_mode: 'serialized',
   accessories: [],
   components: [],
   suppliers: [],
@@ -1677,6 +1693,7 @@ function buildProductPayload() {
     brand: productForm.value.brand || null,
     manufacturer: productForm.value.manufacturer || null,
     product_type: productForm.value.product_type,
+    tracking_mode: productForm.value.tracking_mode || 'serialized',
     weight_kg: productForm.value.weight_kg,
     height_cm: productForm.value.height_cm,
     width_cm: productForm.value.width_cm,
@@ -1731,6 +1748,22 @@ const productTypeOptions = [
   { label: t('inventory.productTypeCase'), value: 'case' },
   { label: t('inventory.productTypeBundle'), value: 'bundle' },
 ]
+
+// Counted by quantity (bulk) or one device per unit. Consumables are always
+// bulk; the server applies the same rule (see bulk_stock.resolve_tracking_mode).
+const trackingModeOptions = [
+  { label: t('bulkStock.trackingSerialized'), value: 'serialized' },
+  { label: t('bulkStock.trackingBulk'), value: 'bulk' },
+]
+const trackingModeEditable = computed(() => (
+  productForm.value.product_type !== 'consumable'
+  && BULK_PRODUCT_TYPES.includes(productForm.value.product_type)
+))
+// Only when the type is changed in the form, not when another product is loaded.
+watch(() => [productForm.value, productForm.value.product_type], ([form, type], [previousForm]) => {
+  if (form !== previousForm) return
+  form.tracking_mode = trackingModeForType(type, form.tracking_mode)
+})
 
 const productOptions = computed(() => store.products.map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id })))
 const accessoryProductOptions = computed(() => {
@@ -2257,6 +2290,7 @@ function openEditProduct(product) {
     brand_url: brand ? (brandLinks.value[brand] || '') : '',
     manufacturer_url: manufacturer ? (manufacturerLinks.value[manufacturer] || '') : '',
     product_type: product.product_type ?? 'equipment',
+    tracking_mode: product.tracking_mode ?? 'serialized',
     accessories: Array.isArray(product.accessories)
       ? product.accessories.map(item => ({
           accessory_product_id: item.accessory_product_id,

@@ -56,6 +56,12 @@ class ProductTypeTranslation(Base):
 
 class Product(Base):
     __tablename__ = "products"
+    __table_args__ = (
+        CheckConstraint(
+            "tracking_mode IN ('serialized', 'bulk')",
+            name="ck_products_tracking_mode",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sku: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -65,6 +71,11 @@ class Product(Base):
     brand: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     manufacturer: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     product_type: Mapped[str] = mapped_column(String(50), default="equipment", index=True)
+    # "serialized": one Device row per unit. "bulk": counted by quantity, with the
+    # units on the shelf in stock_levels (see inventory/bulk_stock.py).
+    tracking_mode: Mapped[str] = mapped_column(
+        String(20), default="serialized", server_default="serialized", index=True
+    )
     is_rental_product: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     rental_price: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
@@ -478,11 +489,32 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
 )
 
 
+class StockLevel(Base):
+    """Units of a bulk (quantity-tracked) product on the shelf in one zone.
+
+    Changed only through inventory/bulk_stock.py, together with the
+    stock_movements row that explains the change. Units out on a job are not
+    here: they are the sum of that job's movements.
+    """
+
+    __tablename__ = "stock_levels"
+    __table_args__ = (
+        UniqueConstraint("product_id", "zone_id", name="uq_stock_levels_product_zone"),
+        CheckConstraint("on_hand >= 0", name="ck_stock_levels_on_hand"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    zone_id: Mapped[int] = mapped_column(ForeignKey("zones.id", ondelete="CASCADE"), index=True)
+    on_hand: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
 class StockMovement(Base):
     """One change to where stock is, or to what state it is in. Append-only.
 
     A serialized device has ``device_id`` set and ``quantity`` 1. A movement of
-    stock that has no device row (sub-rental units) has only ``product_id``.
+    stock that has no device row (sub-rental units, bulk stock) has only
+    ``product_id`` and the number of units in ``quantity``.
 
     Order by ``(created_at, id)``: history rebuilt from the scan log (migration
     0118) was inserted after newer movements, so ids alone are not in time order.

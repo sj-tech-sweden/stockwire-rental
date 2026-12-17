@@ -20,7 +20,7 @@ from decimal import Decimal
 from difflib import SequenceMatcher
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # Statuses under which a PO can still be edited / received against. Kept in one
@@ -28,6 +28,8 @@ from sqlalchemy.orm import Session
 OPEN_PO_STATUSES = ("draft", "partial")
 
 from app.domain.customers.models import Company
+from app.domain.inventory.bulk_stock import is_bulk, lock_product, stock_for_reorder
+from app.domain.inventory.bulk_stock import receive as bulk_receive
 from app.domain.inventory.device_status import check_initial_status
 from app.domain.inventory.models import (
     Device,
@@ -573,15 +575,14 @@ def _collect_job_buy_lines(db: Session, job_ids: list[int]) -> list[dict[str, An
 
 
 def _collect_restock_lines(db: Session) -> list[dict[str, Any]]:
-    products = db.scalars(select(Product)).all()
+    products = db.scalars(select(Product).where(Product.min_stock_level.is_not(None))).all()
+    # Same count as the low-stock list: stock you own and will have back.
+    available = stock_for_reorder(db, list(products))
     lines: list[dict[str, Any]] = []
     for p in products:
         if p.min_stock_level is None:
             continue
-        # Current stock is represented by Device records for this product.
-        current = db.scalar(
-            select(func.count(Device.id)).where(Device.product_id == p.id)
-        ) or 0
+        current = available.get(p.id, 0)
         if current >= p.min_stock_level:
             continue
         ps = db.scalars(
@@ -1278,6 +1279,21 @@ def add_lines_to_po(
     return po
 
 
+def _line_receives_bulk_stock(db: Session, line) -> bool:
+    """Whether receiving a PO line puts units of a bulk (counted) product on the shelf.
+
+    A sale line (sourced from a non-scannable job requirement) never does: it
+    is sold on to the customer, not kept in stock.
+    """
+    if not line.product_id or not is_bulk(db.get(Product, line.product_id)):
+        return False
+    if line.requirement_id is not None:
+        req = db.get(JobRequirement, line.requirement_id)
+        if req is not None and req.is_scannable is False:
+            return False
+    return True
+
+
 def _line_creates_device(db: Session, line) -> bool:
     """Whether receiving a PO line should mint individual Device records.
 
@@ -1287,6 +1303,8 @@ def _line_creates_device(db: Session, line) -> bool:
     creating Device rows.
     """
     if not line.product_id:
+        return False
+    if is_bulk(db.get(Product, line.product_id)):
         return False
     if line.requirement_id is not None:
         req = db.get(JobRequirement, line.requirement_id)
@@ -1329,6 +1347,15 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
                     existing.append(s)
             line.serials = existing
         if delta <= 0:
+            continue
+        if _line_receives_bulk_stock(db, line):
+            # Counted by quantity: the units go on the shelf, no devices.
+            bulk_receive(
+                db,
+                lock_product(db, line.product_id) or db.get(Product, line.product_id),
+                delta,
+                item.default_location_zone_id,
+            )
             continue
         if not _line_creates_device(db, line):
             # Sale article (no linked product, or sourced from a non-scannable

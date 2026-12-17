@@ -308,6 +308,7 @@ def get_purchase_order(
     data = PurchaseOrderRead.model_validate(po)
     for orm_line, read_line in zip(po.lines, data.lines):
         read_line.creates_device = purchasing._line_creates_device(db, orm_line)
+        read_line.bulk_stock = purchasing._line_receives_bulk_stock(db, orm_line)
     return data
 
 
@@ -368,6 +369,8 @@ def receive_purchase_order(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     emit_realtime_event("purchasing.updated", {"entity": "po", "action": "update", "id": po_id})
+    # Received units are new devices or bulk stock on the shelf.
+    emit_realtime_event("inventory.updated", {"entity": "purchase_order", "action": "receive", "id": po_id})
     return po
 
 
@@ -410,6 +413,7 @@ def receiving_lookup(
                     unit_cost=ln.unit_cost,
                     currency=ln.currency,
                     creates_device=purchasing._line_creates_device(db, ln),
+                    bulk_stock=purchasing._line_receives_bulk_stock(db, ln),
                 )
             )
     return ReceivingLookupRead(

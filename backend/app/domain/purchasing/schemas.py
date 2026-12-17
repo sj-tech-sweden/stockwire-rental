@@ -76,6 +76,8 @@ class PurchaseOrderLineRead(BaseModel):
     is_manual: bool = False
     is_restock: bool = False
     creates_device: bool = True
+    # A bulk (counted) product: received units go on the shelf in a location.
+    bulk_stock: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -196,6 +198,8 @@ class ReceivingLineRead(BaseModel):
     unit_cost: Decimal | None = None
     currency: str | None = None
     creates_device: bool = True
+    # A bulk (counted) product: received units go on the shelf in a location.
+    bulk_stock: bool = False
 
     model_config = {"from_attributes": True}
 
