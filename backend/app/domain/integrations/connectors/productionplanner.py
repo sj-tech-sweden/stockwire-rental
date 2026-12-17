@@ -20,18 +20,30 @@ class ProductionPlannerConnector:
     def model(self, entity_type: str) -> type:
         return {"project": Project}[entity_type]
 
+    def scope(self, entity_type: str, query: Any) -> Any:
+        """Only projects a user switched ProductionPlanner auto-sync on for."""
+        return query.filter(Project.productionplanner_auto_sync.is_(True))
+
     def payload(self, entity_type: str, record: Any) -> dict[str, Any]:
-        """The fields sent to ProductionPlanner. Reads relationships, so no session is needed."""
+        """The fields a push sends to ProductionPlanner. Reads relationships, so no session
+        is needed.
+
+        A first push sends everything. An update of an already linked project sends only
+        name, description and dates (venue and tasks are not changed after creation), so
+        the payload, and the hash stored from it, cover exactly what is kept in sync.
+        """
         if entity_type != "project":
             raise KeyError(entity_type)
-        return {
+        payload = {
             "name": record.name,
             "description": _description(record),
             "start_date": record.start_date.isoformat() if record.start_date else None,
             "end_date": record.end_date.isoformat() if record.end_date else None,
-            "venue": _venue_fields(record),
-            "tasks": _task_labels(record),
         }
+        if not record.productionplanner_project_id:
+            payload["venue"] = _venue_fields(record)
+            payload["tasks"] = _task_labels(record)
+        return payload
 
     async def push(self, db: Session, entity_type: str, record: Any) -> str | None:
         """Create or update the ProductionPlanner project. Returns its id, or None if

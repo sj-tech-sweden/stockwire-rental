@@ -2000,6 +2000,8 @@ export default {
     projectDeleted: 'Projekt borttaget',
     syncPPSuccess: 'Projekt synkat till ProductionPlanner',
     syncPPFailed: 'Misslyckades att synka projekt till ProductionPlanner',
+    productionPlannerAutoSync: 'Håll synkad med ProductionPlanner',
+    productionPlannerAutoSyncHint: 'Ändringar i det här projektet skickas automatiskt till ProductionPlanner.',
   },
   inventory: {
     name: 'Namn',
@@ -4870,6 +4872,7 @@ export default {
             body: [
               'Följ ett projekt som Aktivt, Slutfört eller Avbrutet. Varje projekt listar de jobb som är kopplade till det.',
               'Projekt kan synkroniseras till en extern ProductionPlanner om den integrationen är konfigurerad.',
+              'Slå på Håll synkad med ProductionPlanner i ett projekt för att skicka dess ändringar till ProductionPlanner automatiskt, ungefär var femte minut. Projekt där det är av synkas bara när du använder synkknappen.',
             ],
           },
           {
@@ -5790,7 +5793,7 @@ export default {
             heading: 'I Stockwire Rental',
             body: [
               'Öppna Inställningar > Integrationer > ProductionPlanner, aktivera den och klistra in API-nyckel och bas-URL.',
-              'Använd Testa anslutning för att verifiera och spara sedan. Projekt kan synkroniseras till ProductionPlanner från projektvyn.',
+              'Använd Testa anslutning för att verifiera och spara sedan. Projekt kan synkroniseras till ProductionPlanner från projektvyn, eller hållas synkade automatiskt med reglaget Håll synkad med ProductionPlanner.',
             ],
           },
         ],

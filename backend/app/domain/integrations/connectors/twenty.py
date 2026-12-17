@@ -14,6 +14,8 @@ from app.domain.jobs.models import Job
 class TwentyConnector:
     system = "twenty"
     entity_types = ("company", "person", "job")
+    # The Twenty outbound functions write their own sync log rows.
+    logs_itself = True
 
     def __init__(self, client: TwentyClient) -> None:
         self.client = client

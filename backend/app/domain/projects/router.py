@@ -86,6 +86,9 @@ def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
         raise HTTPException(status_code=404, detail="Project not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if data.get("productionplanner_auto_sync", True) is None:
+        # The column is NOT NULL: a null means "leave it", not "clear it".
+        del data["productionplanner_auto_sync"]
     if "company_id" in data and data["company_id"] is not None:
         company = db.get(Company, data["company_id"])
         if company is None:
@@ -216,12 +219,7 @@ async def _sync_project_to_productionplanner(project: Project, db: Session) -> P
         db.rollback()
         _log_productionplanner_sync(db, project, operation, sync_log.FAILED, error_message=str(exc)[:500])
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    if operation == "create":
-        # A create sends the whole payload. An update sends only name, description and
-        # dates, so it must not claim venue and tasks are in sync: clear the hash instead.
-        record_sync(link, payload_hash(connector.payload("project", project)))
-    else:
-        record_sync(link, "")
+    record_sync(link, payload_hash(connector.payload("project", project)))
     _log_productionplanner_sync(db, project, operation, sync_log.SUCCESS, external_id=pp_project_id)
 
     return ProductionPlannerSyncResponse(

@@ -1,0 +1,153 @@
+"""The periodic ProductionPlanner push: only opted-in projects, only when changed."""
+
+import asyncio
+from datetime import date
+
+import pytest
+
+from app.domain.integrations import auto_sync
+from app.domain.integrations.links import get_link
+from app.domain.integrations.models import IntegrationSyncLog
+from app.domain.projects.models import Project
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_opted_in_projects(db_session):
+    """The test database is shared: projects an earlier test left opted in would be pushed too."""
+    db_session.query(Project).update({Project.productionplanner_auto_sync: False})
+    db_session.commit()
+
+
+class _Client:
+    def __init__(self):
+        self.created: list[str] = []
+        self.updated: list[str] = []
+        self.fail_on: str | None = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def create_project(self, name, description="", timezone="UTC"):
+        if name == self.fail_on:
+            raise RuntimeError("boom")
+        self.created.append(name)
+        return {"data": {"id": f"pp-{name}"}}
+
+    async def update_project(self, project_id, **kwargs):
+        self.updated.append(project_id)
+
+    async def sync_project_dates(self, *args):
+        return None
+
+    async def add_date(self, *args):
+        return None
+
+    async def add_location(self, *args):
+        return None
+
+    async def add_task(self, *args):
+        return None
+
+
+def _project(db, name, auto_sync):
+    project = Project(name=name, start_date=date(2026, 8, 1), productionplanner_auto_sync=auto_sync)
+    db.add(project)
+    db.commit()
+    return project
+
+
+def _run(db, client):
+    return asyncio.run(auto_sync._push_productionplanner_projects(db, client))
+
+
+def test_only_projects_with_auto_sync_on_are_pushed(db_session):
+    on = _project(db_session, "auto-on-1", True)
+    off = _project(db_session, "auto-off-1", False)
+    client = _Client()
+
+    pushed, failed = _run(db_session, client)
+
+    assert (pushed, failed) == (1, 0)
+    assert "auto-on-1" in client.created and "auto-off-1" not in client.created
+    assert get_link(db_session, "project", on.id, "productionplanner").external_id == "pp-auto-on-1"
+    assert get_link(db_session, "project", off.id, "productionplanner") is None
+
+
+def test_an_unchanged_project_is_not_pushed_again_but_a_changed_one_is(db_session):
+    project = _project(db_session, "auto-change-1", True)
+    first = _Client()
+    _run(db_session, first)
+    assert "auto-change-1" in first.created
+
+    second = _Client()
+    assert _run(db_session, second) == (0, 0)
+    assert second.created == [] and second.updated == []
+
+    project.name = "auto-change-1b"
+    db_session.commit()
+    third = _Client()
+    assert _run(db_session, third) == (1, 0)
+    assert third.updated == ["pp-auto-change-1"]
+
+
+def test_updated_at_moves_when_a_project_changes(db_session):
+    project = _project(db_session, "auto-stamp-1", False)
+    before = project.updated_at
+    project.name = "auto-stamp-1b"
+    db_session.commit()
+    db_session.refresh(project)
+    assert project.updated_at > before
+
+
+def test_a_failure_is_logged_and_does_not_stop_the_other_projects(db_session):
+    _project(db_session, "auto-fail-1", True)
+    good = _project(db_session, "auto-fail-2", True)
+    client = _Client()
+    client.fail_on = "auto-fail-1"
+
+    pushed, failed = _run(db_session, client)
+
+    assert failed == 1 and pushed >= 1
+    rows = db_session.query(IntegrationSyncLog).filter_by(system="productionplanner", entity_type="project").all()
+    assert any(row.status == "failed" and row.operation == "create" and "boom" in row.error_message for row in rows)
+    assert any(row.status == "success" and row.entity_id == good.id for row in rows)
+
+
+def test_a_push_without_an_id_is_a_failure_not_a_push(db_session):
+    class _NoId(_Client):
+        async def create_project(self, name, description="", timezone="UTC"):
+            return {"data": {}}
+
+    project = _project(db_session, "auto-noid-1", True)
+
+    pushed, failed = _run(db_session, _NoId())
+
+    assert (pushed, failed) == (0, 1)
+    assert get_link(db_session, "project", project.id, "productionplanner") is None
+
+
+def test_a_repeating_failure_is_logged_once(db_session):
+    project = _project(db_session, "auto-repeat-1", True)
+    client = _Client()
+    client.fail_on = "auto-repeat-1"
+
+    _run(db_session, client)
+    _run(db_session, client)
+
+    rows = db_session.query(IntegrationSyncLog).filter_by(system="productionplanner", entity_id=project.id).all()
+    assert len(rows) == 1
+
+
+def test_a_null_auto_sync_on_update_keeps_the_value(client):
+    project = client.post(
+        "/api/v1/projects", json={"name": "Null Switch", "status": "active", "productionplanner_auto_sync": True}
+    ).json()
+    assert project["productionplanner_auto_sync"] is True
+
+    result = client.put(f"/api/v1/projects/{project['id']}", json={"productionplanner_auto_sync": None})
+
+    assert result.status_code == 200
+    assert result.json()["productionplanner_auto_sync"] is True

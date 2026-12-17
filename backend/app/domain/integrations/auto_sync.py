@@ -52,6 +52,46 @@ def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
 STAGE_LABELS = {"company": "companies", "person": "persons", "job": "jobs"}
 
 
+def _log_outbound(db, system, entity_type, entity_id, operation, external_id, error=None) -> None:
+    """One outbound row in the shared sync log. The caller commits."""
+    from app.domain.integrations import sync_log
+
+    ok = error is None and bool(external_id)
+    sync_log.record(
+        db,
+        system,
+        direction="outbound",
+        entity_type=entity_type,
+        entity_id=entity_id,
+        external_id=external_id,
+        operation=operation,
+        status=sync_log.SUCCESS if ok else sync_log.FAILED,
+        error_message=None if ok else (error or f"{system} returned no id")[:500],
+    )
+
+
+def _log_failure_once(db, system, entity_type, entity_id, operation, error) -> None:
+    """Log a failed push unless the latest row for this record is the same failure, so a
+    record that keeps failing every run does not grow the log. Never raises: a broken
+    log write must not stop the other records."""
+    from app.domain.integrations.models import IntegrationSyncLog
+
+    try:
+        last = (
+            db.query(IntegrationSyncLog)
+            .filter_by(system=system, entity_type=entity_type, entity_id=entity_id)
+            .order_by(IntegrationSyncLog.id.desc())
+            .first()
+        )
+        if last is not None and last.status == "failed" and last.error_message == error[:500]:
+            return
+        _log_outbound(db, system, entity_type, entity_id, operation, None, error=error)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Auto-sync: could not write the failure log for %s %s", entity_type, entity_id)
+
+
 async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, int]:
     """Push the records of one type through ``connector`` that changed since ``since``
     (all of them when None).
@@ -64,12 +104,16 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
 
     model = connector.model(entity_type)
     system = connector.system
+    scope = getattr(connector, "scope", None)
+    stage_logs = not getattr(connector, "logs_itself", False)
 
     pushed = 0
     failed = 0
     last_id = 0
     while True:
         query = db.query(model).filter(model.id > last_id)
+        if scope is not None:
+            query = scope(entity_type, query)
         if since is not None:
             query = query.filter(model.updated_at >= since)
         batch = query.order_by(model.id).limit(SYNC_PAGE_SIZE).all()
@@ -77,22 +121,35 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
             break
         for record in batch:
             last_id = record.id
+            operation = "create"
             try:
                 current = payload_hash(connector.payload(entity_type, record))
                 link = get_link(db, entity_type, record.id, system)
                 if link is not None and link.last_hash == current:
                     continue
+                operation = "update" if link is not None else "create"
                 external_id = await connector.push(db, entity_type, record)
                 if external_id:
                     link = set_link(db, entity_type, record.id, system, external_id)
                     record_sync(link, payload_hash(connector.payload(entity_type, record)))
+                if stage_logs and not external_id:
+                    # A connector that logs here must return an id; without one nothing is
+                    # linked, so this is a failure, not a push.
+                    raise RuntimeError(f"{system} returned no id")
+                if stage_logs:
+                    _log_outbound(db, system, entity_type, record.id, operation, external_id)
                 db.commit()
                 pushed += 1
-            except Exception:
+            except Exception as exc:
                 # Undo this record's half-applied writes; the others keep their own commits.
                 db.rollback()
                 failed += 1
                 logger.exception("Auto-sync: failed to sync %s %s", entity_type, getattr(record, "id", "?"))
+                if stage_logs:
+                    _log_failure_once(
+                        db, system, entity_type, getattr(record, "id", None), operation,
+                        getattr(exc, "message", str(exc)),
+                    )
         if len(batch) < SYNC_PAGE_SIZE:
             break
     return pushed, failed
@@ -272,6 +329,7 @@ def _scheduler_loop() -> None:
     while not _stop_event.is_set():
         for name, job in (
             ("twenty-sync", _check_and_sync),
+            ("productionplanner-sync", _run_productionplanner_sync),
             ("vendor-catalog", _run_vendor_catalog_sync),
             ("partner-catalog", _run_partner_catalog_syncs),
             ("return-reminders", _run_return_reminders),
@@ -279,6 +337,64 @@ def _scheduler_loop() -> None:
             run_job(name, job)
         _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
     logger.info("Periodic integration scheduler stopped")
+
+
+_PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS = 300
+_productionplanner_last_run = 0.0
+
+
+async def _push_productionplanner_projects(db, client) -> tuple[int, int]:
+    from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
+
+    connector = ProductionPlannerConnector(client)
+    pushed = failed = 0
+    for entity_type in connector.entity_types:
+        # No watermark: a project's payload also depends on its customer and venue, which
+        # do not bump the project's updated_at, so the stored payload hash decides what
+        # to push. Only projects with auto-sync switched on are read.
+        stage_pushed, stage_failed = await _outbound_stage(db, connector, entity_type, None)
+        pushed += stage_pushed
+        failed += stage_failed
+    return pushed, failed
+
+
+def _run_productionplanner_sync() -> None:
+    """Push the projects that have ProductionPlanner auto-sync on, when the integration
+    is enabled. Runs at most every few minutes; raises when a push failed so the job
+    runner backs off."""
+    global _productionplanner_last_run
+
+    import time
+
+    from app.db.session import SessionLocal
+    from app.domain.projects.models import Project
+    from app.domain.projects.router import _get_productionplanner_client
+    from app.domain.realtime.events import emit_realtime_event
+
+    if time.monotonic() - _productionplanner_last_run < _PRODUCTIONPLANNER_SYNC_INTERVAL_SECONDS:
+        return
+    db = SessionLocal()
+    try:
+        if not db.query(Project.id).filter(Project.productionplanner_auto_sync.is_(True)).first():
+            _productionplanner_last_run = time.monotonic()
+            return
+        loop = asyncio.new_event_loop()
+        try:
+            client = loop.run_until_complete(_get_productionplanner_client(db))
+            if client is None or not client.api_key:
+                _productionplanner_last_run = time.monotonic()
+                return
+            pushed, failed = loop.run_until_complete(_push_productionplanner_projects(db, client))
+        finally:
+            loop.close()
+        if pushed:
+            emit_realtime_event("projects.updated", {"entity": "project", "action": "sync"})
+        if failed:
+            # Leave the timestamp alone so the job runner's backoff decides the retry.
+            raise RuntimeError(f"ProductionPlanner auto-sync: {failed} project(s) failed")
+        _productionplanner_last_run = time.monotonic()
+    finally:
+        db.close()
 
 
 def _run_vendor_catalog_sync() -> None:
