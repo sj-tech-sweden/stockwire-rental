@@ -69,24 +69,79 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def claim_catalog_sync(db: Session, instance_id: str) -> bool:
-    """Mark a catalog sync as running. Returns False if one is already running for this partner."""
+def claim_catalog_sync(db: Session, instance_id: str, *, respect_stored_flag: bool = False) -> bool:
+    """Mark a catalog sync as running. Returns False if one is already running for this partner.
+
+    The in-process set stops a second sync in this worker. With ``respect_stored_flag`` (the
+    scheduler) the stored "running" flag is checked and set under a row lock as well, so two
+    workers that find the partner due at the same moment do not both sync it. A manual start
+    ignores the stored flag, which a crash can leave set.
+    """
     with CATALOG_SYNC_LOCK:
         if instance_id in CATALOG_SYNC_RUNNING:
             return False
         CATALOG_SYNC_RUNNING.add(instance_id)
-    set_instance_fields(
-        db,
-        instance_id,
-        {
-            "catalog_sync_running": True,
-            "catalog_sync_started_at": _now(),
-            "catalog_sync_finished_at": None,
-            "catalog_sync_message": "Sync started",
-        },
-    )
+    try:
+        claimed = _claim_in_settings(db, instance_id, respect_stored_flag)
+    except Exception:
+        with CATALOG_SYNC_LOCK:
+            CATALOG_SYNC_RUNNING.discard(instance_id)
+        raise
+    if not claimed:
+        with CATALOG_SYNC_LOCK:
+            CATALOG_SYNC_RUNNING.discard(instance_id)
+        return False
     emit_realtime_event("settings.updated", {"entity": "partner", "action": "sync", "id": instance_id})
     return True
+
+
+def _claim_in_settings(db: Session, instance_id: str, respect_stored_flag: bool) -> bool:
+    setting, data = load_integrations(db)
+    db.refresh(setting, with_for_update=True)  # re-read under a lock: another worker may have claimed it
+    setting, data = load_integrations(db)
+    for item in data["stockwire_instances"]:
+        if not isinstance(item, dict) or str(item.get("id")) != instance_id:
+            continue
+        if respect_stored_flag and item.get("catalog_sync_running"):
+            started = _parse_time(item.get("catalog_sync_started_at"))
+            if started is None or datetime.now(UTC) - started < STALE_SYNC_AFTER:
+                db.rollback()
+                return False
+        item.update(
+            {
+                "catalog_sync_running": True,
+                "catalog_sync_started_at": _now(),
+                "catalog_sync_finished_at": None,
+                "catalog_sync_message": "Sync started",
+            }
+        )
+        setting.value_json = json.dumps(data)
+        db.commit()
+        return True
+    db.rollback()
+    return True  # not stored (yet): nothing to guard, the run itself reports an unknown partner
+
+
+def _log_run(db: Session, instance_id: str, error: str | None, message: str | None = None) -> None:
+    """One row in the shared sync log for a finished catalog sync. Never raises."""
+    from app.domain.integrations import sync_log
+
+    try:
+        sync_log.record(
+            db,
+            "partner",
+            direction="inbound",
+            entity_type="product",
+            operation="sync",
+            status=sync_log.FAILED if error else sync_log.SUCCESS,
+            external_id=instance_id,
+            error_message=error[:500] if error else None,
+            payload=message,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not log the catalog sync of partner %s", instance_id)
 
 
 def run_catalog_sync(db: Session, instance_id: str) -> dict[str, int]:
@@ -217,6 +272,7 @@ def run_catalog_sync_in_background(instance_id: str) -> None:
             )
             record_link_health(db, instance_id, "connected")
             db.commit()
+            _log_run(db, instance_id, None, f"Synced {counts['total']} products")
         except Exception as exc:  # report on the partner card instead of failing silently
             db.rollback()
             detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -231,6 +287,7 @@ def run_catalog_sync_in_background(instance_id: str) -> None:
                     "catalog_sync_message": f"Sync failed: {detail}"[:300],
                 },
             )
+            _log_run(db, instance_id, str(detail))
         emit_realtime_event("settings.updated", {"entity": "partner", "action": "sync", "id": instance_id})
     finally:
         with CATALOG_SYNC_LOCK:
@@ -286,7 +343,7 @@ def run_due_catalog_syncs() -> int:
     for instance_id in due:
         claim_db = db_session_module.SessionLocal()
         try:
-            if not claim_catalog_sync(claim_db, instance_id):
+            if not claim_catalog_sync(claim_db, instance_id, respect_stored_flag=True):
                 continue
         finally:
             claim_db.close()

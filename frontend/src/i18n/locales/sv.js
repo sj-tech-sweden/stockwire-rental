@@ -1972,6 +1972,7 @@ export default {
         eventory: 'Eventory',
         stagewire: 'Stagewire',
         stockwire_subrental: 'Stockwire-underuthyrning',
+        partner: 'Partner-underuthyrning',
       },
     },
     openInProductionPlanner: 'Öppna i ProductionPlanner',
@@ -4565,7 +4566,7 @@ export default {
           {
             heading: 'Kopplade poster',
             body: [
-              'När ett jobb är kopplat till poster i andra system listas de under Kopplade poster på jobbsidan: Twenty, ProductionPlanner, Eventory (en rad per Eventory-instans) och andra appar som Stagewire.',
+              'När ett jobb är kopplat till poster i andra system listas de under Kopplade poster på jobbsidan: Twenty, ProductionPlanner, Eventory (en rad per Eventory-instans), partnerns jobb för en godkänd underuthyrningsbegäran (en rad per partner) och andra appar som Stagewire.',
               'Öppna tar dig till posten i Twenty eller ProductionPlanner, Kopiera ID kopierar det externa id:t och Senast synkad visar när den här appen senast skickade jobbet, där det är känt. Inget listas när jobbet saknar kopplingar.',
             ],
           },
