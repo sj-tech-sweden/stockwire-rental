@@ -138,7 +138,12 @@ def active_packing_session(db: Session, display: Display) -> PackingSession | No
         return None
     return db.scalar(
         select(PackingSession)
-        .where(PackingSession.job_id == display.job_id, PackingSession.status == "active")
+        # A check-in (return) session for the same job is not what a packing display shows.
+        .where(
+            PackingSession.job_id == display.job_id,
+            PackingSession.status == "active",
+            PackingSession.mode == "pack",
+        )
         .order_by(PackingSession.id.desc())
     )
 

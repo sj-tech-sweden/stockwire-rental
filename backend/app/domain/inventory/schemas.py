@@ -76,6 +76,8 @@ class ProductBase(BaseModel):
     # "serialized" (one device per unit) or "bulk" (counted by quantity).
     # Consumables are always bulk; when left out the server picks it.
     tracking_mode: str | None = None
+    # Returned devices go to quarantine until checked (PAT test, cleaning, ...).
+    inspect_on_return: bool = False
     is_rental_product: bool = False
     supplier_name: str | None = None
     rental_price: Decimal = Decimal("0.00")
@@ -123,6 +125,7 @@ class ProductUpdate(BaseModel):
     manufacturer: str | None = None
     product_type: str | None = None
     tracking_mode: str | None = None
+    inspect_on_return: bool | None = None
     is_rental_product: bool | None = None
     supplier_name: str | None = None
     rental_price: Decimal | None = None

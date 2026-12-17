@@ -25,6 +25,7 @@ from app.domain.inventory.vendor_router import plugin_router as vendor_catalog_r
 from app.domain.inventory.vendor_router import router as vendor_products_router
 from app.domain.inventory.vendor_router import sources_router as vendor_sources_router
 from app.domain.jobs.router import partner_subrental_router, router as jobs_router
+from app.domain.jobs.returns_router import router as returns_router
 from app.domain.notifications.router import router as notifications_router
 from app.domain.partners.router import links_router as partner_links_router
 from app.domain.partners.router import partner_router as partner_api_router
@@ -55,6 +56,7 @@ api_router.include_router(persons_router)
 api_router.include_router(crew_router)
 api_router.include_router(reports_router)
 api_router.include_router(jobs_router)
+api_router.include_router(returns_router)
 api_router.include_router(partner_subrental_router)
 api_router.include_router(partner_pairing_router)
 api_router.include_router(partner_api_router)

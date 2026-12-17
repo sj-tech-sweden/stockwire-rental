@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -264,3 +265,104 @@ class JobRequirementBulkItem(BaseModel):
 
 class JobRequirementBulkUpsert(BaseModel):
     items: list[JobRequirementBulkItem]
+
+
+# --- Return check-in ------------------------------------------------------------
+
+
+class CheckInDeviceLine(BaseModel):
+    device_id: int
+    product_id: int | None = None
+    product_name: str = ""
+    label: str
+    # "out" (still on the job), "returned" or "missing".
+    state: str
+    status: str | None = None
+    damaged: bool = False
+    expected_later: bool = False
+    is_case: bool = False
+
+
+class CheckInGroup(BaseModel):
+    # The case the devices were packed in; None for loose devices.
+    case_device_id: int | None = None
+    label: str | None = None
+    lines: list[CheckInDeviceLine] = Field(default_factory=list)
+
+
+class CheckInProductLine(BaseModel):
+    product_id: int
+    product_name: str
+    sku: str | None = None
+    # "bulk", "consumable" or "subrental".
+    kind: str
+    out_quantity: int = 0
+    returned_quantity: int = 0
+    consumed_quantity: int = 0
+    missing_quantity: int = 0
+    partner_returned_quantity: int = 0
+    outstanding_quantity: int = 0
+    expected_later: bool = False
+
+
+class ReturnExceptionRead(BaseModel):
+    id: int
+    job_id: int
+    job_code: str | None = None
+    device_id: int | None = None
+    device_label: str | None = None
+    product_id: int | None = None
+    product_name: str | None = None
+    quantity: int = 1
+    kind: str
+    notes: str | None = None
+    defect_report_id: int | None = None
+    created_at: datetime | None = None
+    resolved_at: datetime | None = None
+    resolution: str | None = None
+    days_open: int = 0
+
+
+class JobCheckInRead(BaseModel):
+    job_id: int
+    job_code: str
+    job_status: str | None = None
+    expected_units: int = 0
+    returned_units: int = 0
+    # Units that will not come back: missing, used up or handed to the partner.
+    accounted_units: int = 0
+    outstanding_units: int = 0
+    groups: list[CheckInGroup] = Field(default_factory=list)
+    product_lines: list[CheckInProductLine] = Field(default_factory=list)
+    exceptions: list[ReturnExceptionRead] = Field(default_factory=list)
+
+
+class ReturnExceptionCreate(BaseModel):
+    kind: Literal["missing", "damaged", "consumed", "partner_return"]
+    device_id: int | None = None
+    product_id: int | None = None
+    quantity: int | None = Field(default=None, ge=1)
+    notes: str | None = Field(default=None, max_length=2000)
+    # Damaged: the defect report to open, and where the device goes if it is still out.
+    defect_title: str | None = Field(default=None, max_length=255)
+    defect_description: str | None = None
+    defect_severity: Literal["low", "medium", "high", "critical"] | None = None
+    zone_id: int | None = None
+
+
+class JobCloseRequest(BaseModel):
+    status: Literal["completed", "cancelled"] = "completed"
+    # What happens to gear still out. Required when anything is out and not yet expected later.
+    outstanding: Literal["mark_missing", "return_later"] | None = None
+
+
+class QuarantineReleaseRequest(BaseModel):
+    # The check that was done; logged as a completed maintenance record.
+    check_type: Literal["inspection", "cleaning", "pat_test", "calibration"] = "inspection"
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class ReturnFoundRequest(BaseModel):
+    quantity: int = Field(ge=1)
+    # Bulk: the zone the units go back to; defaults to where they last went out from.
+    zone_id: int | None = None

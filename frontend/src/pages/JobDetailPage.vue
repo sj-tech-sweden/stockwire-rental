@@ -509,7 +509,28 @@
         </q-card-section>
       </q-card>
 
+      <q-card v-if="currentJob?.id && !isNewJob" class="ec-card">
+        <q-card-section class="row items-center justify-between q-col-gutter-sm">
+          <div class="col">
+            <div class="text-subtitle2">{{ t('returns.checkInTitle') }}</div>
+            <div class="text-caption text-grey-7">{{ t('returns.jobCardHint') }}</div>
+          </div>
+          <div class="col-auto">
+            <q-btn unelevated color="primary" no-caps icon="assignment_return" :label="t('returns.openCheckIn')" :to="`/check-in/${currentJob.id}`" />
+          </div>
+        </q-card-section>
+      </q-card>
+
       <JobBulkStockCard v-if="currentJob?.id" :job-id="currentJob.id" />
+
+      <JobCloseDialog
+        v-if="currentJob?.id"
+        v-model="closeDialog.open"
+        :job-id="currentJob.id"
+        :status="closeDialog.status"
+        :status-label="statusLabel(closeDialog.status)"
+        @closed="onJobClosed"
+      />
 
       <q-card class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
@@ -825,6 +846,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import JobBulkStockCard from '../components/JobBulkStockCard.vue'
+import JobCloseDialog from '../components/JobCloseDialog.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -1297,8 +1319,11 @@ const showMarkCompleted = computed(() => {
   return !lastDay || String(lastDay) <= localIsoDate()
 })
 
-// Cancelling or completing a job while items are still out on it is usually a
-// mistake (they would stay in use), so confirm before saving the status.
+// Completing or cancelling a job while gear is still out on it must not leave
+// that gear in limbo: the close dialog lists it and asks whether to keep the
+// job open, mark it missing, or expect it back later.
+const closeDialog = ref({ open: false, status: 'completed' })
+
 function onStatusPicked(value) {
   const apply = () => {
     form.value.status = value
@@ -1306,17 +1331,23 @@ function onStatusPicked(value) {
   }
   const jobId = currentJob.value?.id
   const unitsOut = jobId ? unitsOutOnJob(jobsStore.requirements, jobId) : 0
-  if (!unitsOut || !CLOSED_JOB_STATUSES.includes(value) || form.value.status === value) {
+  const closing = CLOSED_JOB_STATUSES.includes(value) && !CLOSED_JOB_STATUSES.includes(form.value.status)
+  if (!unitsOut || !closing) {
     apply()
     return
   }
-  $q.dialog({
-    title: t('jobs.status'),
-    message: t('jobs.closeWithItemsOut', { count: unitsOut, status: statusLabel(value) }),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('common.confirm'), color: 'negative' },
-    persistent: true,
-  }).onOk(apply)
+  closeDialog.value = { open: true, status: value }
+}
+
+// The close endpoint saved the status: take it as the saved baseline so the
+// auto-save does not send it again.
+function onJobClosed({ job, queued }) {
+  const status = job?.status || closeDialog.value.status
+  autoBaseline.value = { ...autoBaseline.value, status }
+  form.value = { ...form.value, status }
+  const jobId = currentJob.value?.id
+  jobsStore.jobs = jobsStore.jobs.map(row => (row.id === jobId ? (job || { ...row, status, _offline_queued: queued }) : row))
+  $q.notify({ type: 'positive', message: t('returns.jobClosed', { status: statusLabel(status) }) })
 }
 const companyOptions = computed(() => {
   return (companiesStore.companies || []).map(company => ({

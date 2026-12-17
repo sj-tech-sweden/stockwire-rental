@@ -335,6 +335,11 @@ async def sync_job_inbound(db: Session, client: TwentyClient, twenty_opp: dict) 
     # Truncate company_name to fit in VARCHAR(255)
     if opp_name:
         existing.company_name = opp_name[:255]
+    if stockwire_status in ("completed", "cancelled") and existing.status not in ("completed", "cancelled"):
+        # No one to ask here: gear still out stays on the job, on the follow-up list.
+        from app.domain.jobs.returns import flag_return_later
+
+        flag_return_later(db, existing)
     existing.status = stockwire_status
     if amount:
         existing.sales_price = amount

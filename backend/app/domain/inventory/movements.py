@@ -141,13 +141,16 @@ def scan_device_in(
 ) -> StockMovement:
     """Bring a device back from its job: ``current_job_id`` cleared, movement logged.
 
-    A device marked out on the job becomes available; one that went into
+    A device marked out on the job becomes available, or goes to quarantine when
+    its product is checked on return (``inspect_on_return``); one that went into
     maintenance or quarantine while out keeps that status.
     """
     before_status = device.status
     from_job_id = device.current_job_id
     if device.status == DeviceStatus.IN_USE:
-        transition_device(device, DeviceStatus.AVAILABLE, by_scan=True)
+        product = db.get(Product, device.product_id) if device.product_id is not None else None
+        target = DeviceStatus.QUARANTINE if product is not None and product.inspect_on_return else DeviceStatus.AVAILABLE
+        transition_device(device, target, by_scan=True)
     device.current_job_id = None
     if to_zone_id is not None:
         device.location_zone_id = to_zone_id

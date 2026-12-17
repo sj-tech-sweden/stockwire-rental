@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.audit.service import record_activity
+from app.domain.jobs import returns as job_returns
 from app.domain.customers.models import Company
 from app.domain.jobs.models import (
     Job,
@@ -1090,6 +1091,10 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
     link_reference = data.pop("external_reference", None)
     before = capture_before(job, data)
     previous_status = job.status
+    if data.get("status") in job_returns.CLOSED_JOB_STATUSES and previous_status not in job_returns.CLOSED_JOB_STATUSES:
+        # Closing a job must not leave gear in limbo: anything still out has to be
+        # marked missing or expected later first (POST /returns/jobs/{id}/close).
+        job_returns.settle_before_close(db, job, data["status"], None, current_user.id)
     prepared = _prepare_job_payload(data, db)
     for key, value in prepared.items():
         setattr(job, key, value)
@@ -1149,6 +1154,12 @@ def delete_job(job_id: int, db: Session = Depends(get_db), current_user: User = 
         raise HTTPException(
             status_code=409,
             detail=f"{units_out} items are still out on job {job_code}; scan them in before deleting it",
+        )
+    # Missing or expected-later follow-ups would be lost with the job.
+    if job_returns.has_open_follow_ups(db, job.id):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Job {job_code} has open return follow-ups; find or write them off before deleting it",
         )
     _cancel_job_partner_subrentals(db, job, strict=True)
     db.delete(job)

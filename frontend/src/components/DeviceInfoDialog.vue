@@ -78,6 +78,14 @@
             :label="t('inventory.infoDialogs.reportDefect')"
             @click="emit('report-defect', device?.id)"
           />
+          <q-btn
+            v-if="device?.status === 'quarantine'"
+            unelevated
+            color="positive"
+            icon="verified"
+            :label="t('returns.releaseQuarantine')"
+            @click="releaseQuarantine"
+          />
         </div>
 
         <q-list bordered separator class="rounded-borders q-mb-md">
@@ -563,6 +571,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { useJobsStore } from '../stores/jobs'
+import { useReturnsStore } from '../stores/returns'
 import { useCompaniesStore } from '../stores/companies'
 import { useSettingsStore } from '../stores/settings'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
@@ -582,6 +591,31 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit-device', 'edit-product', 'view-device', 'open-job', 'report-defect', 'create-maintenance', 'edit-maintenance', 'complete-maintenance', 'delete-device'])
 
 const $q = useQuasar()
+const returnsStore = useReturnsStore()
+
+// A returned device held in quarantine: log the check that was done and make it available.
+function releaseQuarantine() {
+  const deviceId = props.device?.id
+  if (!deviceId) return
+  $q.dialog({
+    title: t('returns.releaseQuarantine'),
+    message: t('returns.releaseQuarantineMessage'),
+    options: {
+      type: 'radio',
+      model: 'inspection',
+      items: ['inspection', 'pat_test', 'cleaning', 'calibration'].map(value => ({ value, label: t(`returns.checkType.${value}`) })),
+    },
+    cancel: t('app.actions.cancel'),
+    ok: { label: t('returns.releaseQuarantine'), color: 'positive' },
+  }).onOk(async (checkType) => {
+    try {
+      const result = await returnsStore.releaseQuarantine(deviceId, { check_type: checkType })
+      $q.notify({ type: result.queued ? 'info' : 'positive', message: result.queued ? t('warehouse.packing.savedOffline') : t('returns.quarantineReleased') })
+    } catch (error) {
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || error.message })
+    }
+  })
+}
 const { t } = useI18n()
 const store = useInventoryStore()
 const scanInLink = computed(() => buildScanJobLink('job_in', { id: props.device?.current_job_id, job_code: props.device?.current_job_code }))

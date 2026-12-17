@@ -1,0 +1,165 @@
+"""Return check-in endpoints: the per-job check-in, its exceptions, closing a job
+with gear still out, the follow-up list and releasing quarantined devices."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.models import User
+from app.domain.history.models import EntityEditHistory
+from app.domain.inventory.models import Device, DeviceMaintenance
+from app.domain.jobs import returns as job_returns
+from app.domain.jobs.models import Job, ReturnException
+from app.domain.jobs.router import update_job
+from app.domain.jobs.schemas import (
+    JobCheckInRead,
+    JobCloseRequest,
+    JobRead,
+    JobUpdate,
+    QuarantineReleaseRequest,
+    ReturnExceptionCreate,
+    ReturnExceptionRead,
+    ReturnFoundRequest,
+)
+from app.domain.realtime.events import emit_realtime_event
+
+router = APIRouter(prefix="/returns", tags=["returns"], dependencies=[Depends(get_current_user)])
+
+
+def _job_or_404(db: Session, job_id: int) -> Job:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+def _announce(job_id: int, action: str) -> None:
+    emit_realtime_event("jobs.updated", {"entity": "return_exception", "action": action, "id": job_id})
+    emit_realtime_event("inventory.updated", {"entity": "return_exception", "action": action, "id": job_id})
+
+
+@router.get("/jobs/{job_id}", response_model=JobCheckInRead)
+def read_job_check_in(job_id: int, db: Session = Depends(get_db)) -> dict:
+    return job_returns.check_in_view(db, _job_or_404(db, job_id))
+
+
+@router.post("/jobs/{job_id}/exceptions", response_model=JobCheckInRead)
+def create_return_exception(
+    job_id: int,
+    payload: ReturnExceptionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> dict:
+    job = _job_or_404(db, job_id)
+    job_returns.record_exception(db, job, payload, current_user.id)
+    db.commit()
+    _announce(job.id, payload.kind)
+    if payload.kind == "damaged":
+        emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "device_id": payload.device_id})
+    return job_returns.check_in_view(db, job)
+
+
+@router.post("/jobs/{job_id}/close", response_model=JobRead)
+def close_job(
+    job_id: int,
+    payload: JobCloseRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> Job:
+    """Complete or cancel a job, saying first what happens to gear still out."""
+    job = _job_or_404(db, job_id)
+    settled = 0
+    if job.status not in job_returns.CLOSED_JOB_STATUSES:
+        settled = job_returns.settle_before_close(db, job, payload.status, payload.outstanding, current_user.id)
+    # update_job commits, records history and pushes the status like any other edit.
+    result = update_job(job.id, JobUpdate(status=payload.status), background_tasks, db, current_user, None)
+    if settled:
+        # Undoing the status reopens the job but does not bring the gear back.
+        entry = db.scalar(
+            select(EntityEditHistory)
+            .where(EntityEditHistory.entity_type == "job", EntityEditHistory.entity_id == job.id)
+            .order_by(EntityEditHistory.id.desc())
+            .limit(1)
+        )
+        if entry is not None:
+            entry.reversible = False
+            effect = (
+                "gear marked missing (not undone)"
+                if payload.outstanding == "mark_missing"
+                else "gear put on the return follow-up list (not undone)"
+            )
+            entry.side_effects_json = [*(entry.side_effects_json or []), effect]
+            db.commit()
+    _announce(job.id, "close")
+    return result
+
+
+@router.get("/follow-ups", response_model=list[ReturnExceptionRead])
+def list_follow_ups(db: Session = Depends(get_db)) -> list[dict]:
+    return job_returns.follow_ups(db)
+
+
+@router.post("/follow-ups/{exception_id}/write-off", response_model=ReturnExceptionRead)
+def write_off_follow_up(
+    exception_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> dict:
+    row = db.scalar(select(ReturnException).where(ReturnException.id == exception_id).with_for_update())
+    if row is None:
+        raise HTTPException(status_code=404, detail="Follow-up not found")
+    job_returns.write_off(db, row, current_user.id)
+    db.commit()
+    _announce(row.job_id, "write_off")
+    return job_returns.exception_read(db, row)
+
+
+@router.post("/follow-ups/{exception_id}/found", response_model=ReturnExceptionRead)
+def found_follow_up(
+    exception_id: int,
+    payload: ReturnFoundRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> dict:
+    """Missing counted units turned up. (A missing device is found by scanning it in.)"""
+    row = db.scalar(select(ReturnException).where(ReturnException.id == exception_id).with_for_update())
+    if row is None:
+        raise HTTPException(status_code=404, detail="Follow-up not found")
+    job_returns.find_missing_units(db, row, payload.quantity, to_zone_id=payload.zone_id, user_id=current_user.id)
+    db.commit()
+    _announce(row.job_id, "found")
+    if row.product_id is not None:
+        emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": "found", "id": row.product_id})
+    return job_returns.exception_read(db, row)
+
+
+@router.post("/devices/{device_id}/release-quarantine", status_code=204)
+def release_quarantine(
+    device_id: int,
+    payload: QuarantineReleaseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> None:
+    """The check is done: log it and make the device available again."""
+    device = db.scalar(select(Device).where(Device.id == device_id).with_for_update())
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device not found")
+    job_returns.release_quarantine(db, device, current_user.id)
+    db.add(
+        DeviceMaintenance(
+            device_id=device.id,
+            maintenance_type=payload.check_type,
+            status="completed",
+            completed_date=date.today(),
+            notes=(payload.notes or "").strip() or None,
+        )
+    )
+    db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "device", "action": "release_quarantine", "id": device.id})

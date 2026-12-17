@@ -60,6 +60,20 @@ export const SCAN_MESSAGE_KEYS = {
   bulk_product_no_devices: 'bulkStock.errorNoDevices',
   bulk_move_same_zone: 'bulkStock.errorMoveSameZone',
   product_not_consumable: 'bulkStock.errorNotConsumable',
+  // Return check-in
+  missing_found: 'returns.missingFound',
+  return_device_required: 'returns.errorDeviceRequired',
+  return_product_required: 'returns.errorProductRequired',
+  return_device_not_on_job: 'returns.errorDeviceNotOnJob',
+  return_device_not_out: 'returns.errorDeviceNotOut',
+  return_already_missing: 'returns.errorAlreadyMissing',
+  product_not_subrental: 'returns.errorNotSubrental',
+  defect_title_required: 'returns.errorDefectTitleRequired',
+  job_items_outstanding: 'returns.errorItemsOutstanding',
+  return_follow_up_closed: 'returns.errorFollowUpClosed',
+  device_not_quarantined: 'returns.errorNotQuarantined',
+  return_found_needs_scan: 'returns.errorFoundNeedsScan',
+  return_found_quantity_invalid: 'returns.errorFoundQuantity',
 }
 
 // Unknown codes, or a response without one (older backend, queued replay),

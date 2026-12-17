@@ -63,11 +63,12 @@ describe('wiring', () => {
     expect(page).toMatch(/const openJobSelectOptions = computed\(\(\) => orderJobsForScanOut\(jobsStore\.jobs\)/)
   })
 
-  it('blocks deleting a job with items out and confirms closing one', () => {
+  it('blocks deleting a job with items out and asks what happens to them on close', () => {
     expect(read('src/components/JobDeleteDialog.vue')).toMatch(/:disable="unitsOut > 0"/)
     const page = read('src/pages/JobDetailPage.vue')
     expect(page).toMatch(/:model-value="form\.status"[\s\S]{0,400}@update:model-value="onStatusPicked"/)
-    expect(page).toMatch(/if \(!unitsOut \|\| !CLOSED_JOB_STATUSES\.includes\(value\) \|\| form\.value\.status === value\) \{\s+apply\(\)/)
+    expect(page).toMatch(/if \(!unitsOut \|\| !closing\) \{\s+apply\(\)\s+return\s+\}\s+closeDialog\.value = \{ open: true, status: value \}/)
+    expect(page).toMatch(/<JobCloseDialog[\s\S]{0,300}@closed="onJobClosed"/)
   })
 
   it('routes both device dialogs through the shared delete check and locks status while out', () => {

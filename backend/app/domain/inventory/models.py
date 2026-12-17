@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -86,6 +86,8 @@ class Product(Base):
     # Sub-rental units on hand (received from the supplier and not out on a job or
     # sent back). Kept in step with the stock_movements rows that change it.
     rental_on_hand: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Returned devices go to quarantine until a check (PAT test, cleaning, ...) is done.
+    inspect_on_return: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     eventory_packlists_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     weight_kg: Mapped[float | None] = mapped_column(Numeric(10, 3), nullable=True)
     height_cm: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)

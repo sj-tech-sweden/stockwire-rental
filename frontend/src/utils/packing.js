@@ -30,6 +30,8 @@ export function packingScansUrl(sessionId) {
 export function isNewerSnapshot(current, incoming) {
   if (!incoming) return false
   if (!current) return true
+  // Another session (another job, or the check-in after packing): versions don't compare.
+  if (current.session?.id !== incoming.session?.id) return true
   return Number(incoming.session?.version || 0) >= Number(current.session?.version || 0)
 }
 

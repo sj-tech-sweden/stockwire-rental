@@ -373,6 +373,7 @@ const navGroups = [
     labelKey: 'app.nav.group.operations',
     children: [
       { icon: 'work', labelKey: 'app.nav.jobs', to: '/jobs' },
+      { icon: 'assignment_late', labelKey: 'app.nav.returnFollowUps', to: '/returns/follow-ups' },
       { icon: 'folder', labelKey: 'app.nav.projects', to: '/projects' },
       { icon: 'payments', labelKey: 'app.nav.finance', to: '/finance' },
       { icon: 'alt_route', labelKey: 'app.nav.routePlanner', to: '/route-planner' },

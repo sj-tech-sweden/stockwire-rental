@@ -12,6 +12,8 @@ from app.domain.auth.models import User
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse.packing import (
+    MODE_PACK,
+    SESSION_MODES,
     broadcast_session,
     build_snapshot,
     close_session,
@@ -78,16 +80,21 @@ def list_packing_sessions(
 @router.post("/packing/jobs/{job_id}/session", response_model=PackingSnapshot)
 def open_packing_session(
     job_id: int,
+    mode: str = Query(default=MODE_PACK, description="pack, or return for a check-in session"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_editor),
 ) -> PackingSnapshot:
+    if mode not in SESSION_MODES:
+        raise HTTPException(status_code=400, detail="mode must be pack or return")
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     existing = db.scalar(
-        select(PackingSession.id).where(PackingSession.job_id == job.id, PackingSession.status == "active")
+        select(PackingSession.id).where(
+            PackingSession.job_id == job.id, PackingSession.status == "active", PackingSession.mode == mode
+        )
     )
-    session = get_or_create_session(db, job, current_user)
+    session = get_or_create_session(db, job, current_user, mode)
     snapshot = build_snapshot(db, session, job)
     db.commit()
     if existing is None:
