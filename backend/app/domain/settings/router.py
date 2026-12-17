@@ -42,9 +42,9 @@ from app.domain.integrations.eventory.client import fetch_products, fetch_token
 from app.domain.integrations.eventory.sync import (
     EVENTORY_SYNC_LOCK,
     EVENTORY_SYNC_RUNNING,
+    claim_sync,
     get_instance_config,
     run_sync_in_background,
-    set_runtime_status,
 )
 from app.domain.jobs.models import Job
 from app.domain.settings.schemas import (
@@ -1418,28 +1418,11 @@ def eventory_sync(
     # Reached by name or id: lock, status and the background run all use the stored id.
     target = str(config.get("id") or "").strip() or target
 
-    with EVENTORY_SYNC_LOCK:
-        if target in EVENTORY_SYNC_RUNNING:
-            return EventorySyncStartRead(started=False, message="Sync already running for this Eventory instance")
-        EVENTORY_SYNC_RUNNING.add(target)
-
+    if not claim_sync(db, target):
+        return EventorySyncStartRead(started=False, message="Sync already running for this Eventory instance")
     try:
-        set_runtime_status(
-            db,
-            target,
-            {
-                "sync_running": True,
-                "sync_started_at": datetime.utcnow().isoformat() + "Z",
-                "sync_finished_at": None,
-                "sync_progress_current": 0,
-                "sync_progress_total": 0,
-                "sync_progress_percent": 0,
-                "sync_message": "Sync started",
-            },
-        )
         background_tasks.add_task(run_sync_in_background, target)
     except Exception:
-        # The background task never started, so nothing else would release the instance.
         with EVENTORY_SYNC_LOCK:
             EVENTORY_SYNC_RUNNING.discard(target)
         raise

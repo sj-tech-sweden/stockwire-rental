@@ -1,6 +1,7 @@
 """The Eventory product sync and the API reads behind it (characterization of the moved code)."""
 
 import json
+from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 
 import pytest
@@ -382,7 +383,7 @@ def test_the_start_endpoint_releases_the_instance_when_the_first_status_write_fa
     def fail(*args, **kwargs):
         raise RuntimeError("database is locked")
 
-    monkeypatch.setattr("app.domain.settings.router.set_runtime_status", fail)
+    monkeypatch.setattr(eventory_sync, "_claim_in_settings", fail)
     with pytest.raises(RuntimeError):
         client.post("/api/v1/settings/integrations/eventory/evs/sync")
 
@@ -486,3 +487,106 @@ def test_the_stagewire_customer_search_lists_customer_companies(client, db_sessi
     assert response.status_code == 200
     names = [row["name"] for row in response.json()["customers"]]
     assert names == ["Zebra Stagewire Customer"]
+
+
+# -- automatic sync -----------------------------------------------------------
+
+
+def _ago(**delta):
+    return (datetime.now(UTC) - timedelta(**delta)).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("overrides", "due"),
+    [
+        ({"sync_interval_minutes": 0}, False),  # automatic sync off
+        ({"sync_interval_minutes": 60}, True),  # never synced
+        ({"sync_interval_minutes": 60, "last_sync_at": _ago(minutes=30)}, False),
+        ({"sync_interval_minutes": 60, "last_sync_at": _ago(minutes=61)}, True),
+        # a failed attempt counts: it is retried at the next interval, not every minute
+        ({"sync_interval_minutes": 60, "last_sync_at": _ago(hours=5), "sync_finished_at": _ago(minutes=5)}, False),
+        ({"sync_interval_minutes": 60, "last_sync_at": _ago(hours=5), "sync_finished_at": _ago(minutes=90)}, True),
+        ({"sync_interval_minutes": 60, "enabled": False}, False),
+        ({"sync_interval_minutes": 60, "api_url": ""}, False),
+        # running now: left alone, unless it has shown "running" for hours (a dead worker)
+        ({"sync_interval_minutes": 60, "sync_running": True, "sync_started_at": _ago(minutes=10)}, False),
+        ({"sync_interval_minutes": 60, "sync_running": True, "sync_started_at": _ago(hours=3)}, True),
+        ({"sync_interval_minutes": 60, "sync_running": True}, False),
+    ],
+)
+def test_an_instance_is_due_when_its_interval_passed_since_the_last_attempt(overrides, due):
+    instance = {**INSTANCE, **overrides}
+    assert eventory_sync.is_due(instance, datetime.now(UTC)) is due
+
+
+def test_the_scheduler_job_starts_only_the_due_instances_and_does_not_double_a_running_one(db_session, monkeypatch):
+    from app.domain.integrations import auto_sync
+
+    _configure(db_session, sync_interval_minutes=60)
+    started = []
+
+    class _Thread:
+        def __init__(self, target, args, **kwargs):
+            self.args = args
+
+        def start(self):
+            started.append(self.args[0])
+
+    monkeypatch.setattr(auto_sync.threading, "Thread", _Thread)
+
+    auto_sync._run_eventory_syncs()
+    auto_sync._run_eventory_syncs()  # claimed and marked running: not started again
+
+    assert started == ["evs"]
+    assert _stored_instance(db_session)["sync_running"] is True
+    eventory_sync.EVENTORY_SYNC_RUNNING.discard("evs")
+
+
+def test_the_scheduler_job_leaves_instances_without_an_interval_alone(db_session, monkeypatch):
+    from app.domain.integrations import auto_sync
+
+    _configure(db_session, sync_interval_minutes=0)
+    monkeypatch.setattr(auto_sync.threading, "Thread", lambda *a, **k: pytest.fail("must not start"))
+
+    auto_sync._run_eventory_syncs()
+
+    assert "evs" not in eventory_sync.EVENTORY_SYNC_RUNNING
+
+
+def test_a_run_is_written_to_the_sync_log_and_a_failure_keeps_its_message(db_session, monkeypatch):
+    from app.domain.integrations.models import IntegrationSyncLog
+
+    _configure(db_session)
+    monkeypatch.setattr(eventory_sync, "_session_local", lambda: lambda: db_session)
+    monkeypatch.setattr(db_session, "close", lambda: None)
+    before = db_session.query(IntegrationSyncLog).filter_by(system="eventory").count()
+
+    monkeypatch.setattr(eventory_sync, "fetch_products", _products({"id": "r-log", "name": "Logged", "price": 1}))
+    eventory_sync.run_sync_in_background("evs")
+
+    def boom(config, on_progress=None):
+        raise HTTPException(status_code=502, detail="Eventory is down")
+
+    monkeypatch.setattr(eventory_sync, "fetch_products", boom)
+    eventory_sync.run_sync_in_background("evs")
+
+    rows = db_session.query(IntegrationSyncLog).filter_by(system="eventory").order_by(IntegrationSyncLog.id).all()
+    assert len(rows) == before + 2
+    ok, failed = rows[-2], rows[-1]
+    assert ok.status == "success" and ok.external_id == "evs" and "1 imported" in ok.payload
+    assert failed.status == "failed" and "Eventory is down" in failed.error_message
+
+
+def test_the_scheduler_does_not_claim_an_instance_another_worker_already_runs(db_session):
+    _configure(db_session, sync_running=True, sync_started_at=_ago(minutes=5))
+
+    # This worker's set is empty, as in a second process; the stored flag says it is taken.
+    assert eventory_sync.claim_sync(db_session, "evs", respect_stored_flag=True) is False
+    assert "evs" not in eventory_sync.EVENTORY_SYNC_RUNNING
+
+
+def test_a_manual_start_is_not_refused_for_a_flag_a_crashed_run_left_behind(db_session):
+    _configure(db_session, sync_running=True, sync_started_at=_ago(minutes=5))
+
+    assert eventory_sync.claim_sync(db_session, "evs") is True
+    eventory_sync.EVENTORY_SYNC_RUNNING.discard("evs")

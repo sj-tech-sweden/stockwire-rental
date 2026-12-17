@@ -5795,6 +5795,7 @@ export default {
             body: [
               'Öppna Inställningar > Integrationer > Eventory och lägg till en instans med API-URL (https://api.eventory.se), token-slutpunkt, API-nyckel, användarnamn och lösenord.',
               'Ställ in pris marginal %, välj om Eventory-jobb ska skapas för hyror, och mappa hyresprodukter till denna instans. Använd Testa anslutning och sedan Synkronisera nu.',
+              'Ställ in Synkintervall på instansen (var 15:e minut upp till var 24:e timme) för att importera hyresprodukterna automatiskt. Ett misslyckat försök visar sitt meddelande på instansen och görs om vid nästa intervall.',
             ],
           },
         ],
