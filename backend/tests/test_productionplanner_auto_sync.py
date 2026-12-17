@@ -247,15 +247,19 @@ def test_a_project_being_synced_elsewhere_is_skipped_not_failed(db_session):
 
 
 def test_the_manual_sync_says_so_when_the_project_is_already_syncing(client, db_session):
-    from unittest.mock import patch
+    from unittest.mock import AsyncMock, patch
 
     from app.domain.integrations.job_runner import job_lock
-    from tests.test_productionplanner_connector import _endpoint_client
+
+    mock_client = AsyncMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.api_key = "test-api-key"
 
     project_id = client.post("/api/v1/projects", json={"name": "PP Busy", "status": "active"}).json()["id"]
     with (
         job_lock(f"productionplanner-project-{project_id}"),
-        patch("app.domain.projects.router._get_productionplanner_client", return_value=_endpoint_client()),
+        patch("app.domain.projects.router._get_productionplanner_client", return_value=mock_client),
     ):
         result = client.post(f"/api/v1/projects/{project_id}/sync-productionplanner").json()
 
