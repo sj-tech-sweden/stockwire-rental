@@ -129,8 +129,16 @@ let unsubscribeRoom = null
 let unsubscribeRealtime = null
 let presenceTimer = null
 
+// The packing store is shared: only a snapshot of this job and mode may drive
+// this page, or check-in scans could land in the packing session (as job-out).
+function snapshotFitsPage(snapshot) {
+  const session = snapshot?.session
+  return Boolean(session) && Number(session.job_id) === jobId.value && (session.mode || 'pack') === mode.value
+}
+
 async function start() {
   loadError.value = ''
+  packing.snapshot = null
   try {
     await packing.openJob(jobId.value, mode.value)
   } catch (error) {
@@ -138,7 +146,8 @@ async function start() {
     if (cached) {
       await packing.loadSnapshot(Number(cached)).catch(() => {})
     }
-    if (!packing.snapshot) {
+    if (!snapshotFitsPage(packing.snapshot)) {
+      packing.snapshot = null
       loadError.value = translateScanError(t, error, t('warehouse.packing.loadFailed'))
       return
     }

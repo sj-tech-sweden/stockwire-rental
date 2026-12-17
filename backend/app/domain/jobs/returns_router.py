@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.history.models import EntityEditHistory
 from app.domain.inventory.models import Device, DeviceMaintenance
@@ -18,6 +18,7 @@ from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, ReturnException
 from app.domain.jobs.router import update_job
 from app.domain.jobs.schemas import (
+    ChargeBackRequest,
     JobCheckInRead,
     JobCloseRequest,
     JobRead,
@@ -26,6 +27,7 @@ from app.domain.jobs.schemas import (
     ReturnExceptionCreate,
     ReturnExceptionRead,
     ReturnFoundRequest,
+    ReturnSettings,
 )
 from app.domain.realtime.events import emit_realtime_event
 
@@ -138,6 +140,41 @@ def found_follow_up(
     if row.product_id is not None:
         emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": "found", "id": row.product_id})
     return job_returns.exception_read(db, row)
+
+
+@router.post("/exceptions/{exception_id}/charge-back", response_model=ReturnExceptionRead)
+def charge_back(
+    exception_id: int,
+    payload: ChargeBackRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_editor),
+) -> dict:
+    """Bill the customer for a missing or damaged item: a pending charge-back on the job."""
+    row = db.scalar(select(ReturnException).where(ReturnException.id == exception_id).with_for_update())
+    if row is None:
+        raise HTTPException(status_code=404, detail="Return exception not found")
+    tx = job_returns.add_charge_back(db, row, payload.amount)
+    db.commit()
+    _announce(row.job_id, "charge_back")
+    emit_realtime_event("finance.updated", {"entity": "transaction", "action": "create", "id": tx.id})
+    return job_returns.exception_read(db, row)
+
+
+@router.get("/settings", response_model=ReturnSettings)
+def read_return_settings(db: Session = Depends(get_db)) -> dict:
+    return job_returns.get_settings(db)
+
+
+@router.put("/settings", response_model=ReturnSettings)
+def update_return_settings(
+    payload: ReturnSettings,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> dict:
+    result = job_returns.save_settings(db, payload.follow_up_days)
+    db.commit()
+    emit_realtime_event("settings.updated", {"entity": "returns", "action": "update", "id": 0})
+    return result
 
 
 @router.post("/devices/{device_id}/release-quarantine", status_code=204)

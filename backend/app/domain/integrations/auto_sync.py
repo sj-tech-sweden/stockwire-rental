@@ -265,6 +265,12 @@ def _scheduler_loop() -> None:
             run_due_catalog_syncs()
         except Exception:
             logger.exception("Stockwire partner auto-sync scheduler encountered an error")
+        try:
+            from app.domain.jobs.returns import run_overdue_reminders
+
+            run_overdue_reminders()
+        except Exception:
+            logger.exception("Return follow-up reminders encountered an error")
         _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
     logger.info("Twenty CRM auto-sync scheduler stopped")
 

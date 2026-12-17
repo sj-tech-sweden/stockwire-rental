@@ -321,6 +321,13 @@ class ReturnExceptionRead(BaseModel):
     resolved_at: datetime | None = None
     resolution: str | None = None
     days_open: int = 0
+    # Charge-back to the customer (missing or damaged items only).
+    chargeable: bool = False
+    suggested_charge: Decimal | None = None
+    charge_transaction_id: int | None = None
+    charge_amount: Decimal | None = None
+    charge_currency: str | None = None
+    charge_status: str | None = None
 
 
 class JobCheckInRead(BaseModel):
@@ -366,3 +373,13 @@ class ReturnFoundRequest(BaseModel):
     quantity: int = Field(ge=1)
     # Bulk: the zone the units go back to; defaults to where they last went out from.
     zone_id: int | None = None
+
+
+class ChargeBackRequest(BaseModel):
+    # Leave out to charge the product's replace cost × quantity.
+    amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+
+
+class ReturnSettings(BaseModel):
+    # Days a missing or expected-later item may stay open before staff are reminded; 0 turns it off.
+    follow_up_days: int = Field(ge=0, le=365)

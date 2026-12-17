@@ -14,6 +14,29 @@
       {{ t('returns.offlineSnapshot') }}
     </q-banner>
 
+    <q-card v-if="authStore.canManageSettings" class="ec-card q-pa-md q-mb-md">
+      <div class="row items-center q-col-gutter-sm">
+        <div class="col-12 col-sm">
+          <div class="text-subtitle2">{{ t('returns.reminderTitle') }}</div>
+          <div class="text-caption text-grey-7">{{ t('returns.reminderHint') }}</div>
+        </div>
+        <div class="col-auto">
+          <q-input
+            v-model.number="followUpDays"
+            type="number"
+            dense
+            outlined
+            min="0"
+            max="365"
+            :suffix="t('inventory.unitDays')"
+            :label="t('returns.reminderDays')"
+            style="width: 160px"
+            @change="saveDays"
+          />
+        </div>
+      </div>
+    </q-card>
+
     <q-card class="ec-card">
       <q-list v-if="returns.followUps.length" separator>
         <q-item v-for="row in returns.followUps" :key="row.id">
@@ -29,6 +52,7 @@
               <router-link :to="`/jobs/${row.job_id}`">{{ row.job_code }}</router-link> ·
               {{ t('returns.daysOpen', { count: row.days_open }, row.days_open) }}
               <span v-if="row.notes"> · {{ row.notes }}</span>
+              <span v-if="row.charge_amount && row.charge_status !== 'cancelled'"> · {{ t('returns.chargedAmount', { amount: formatMoney(row.charge_amount, row.charge_currency || 'SEK') }) }}</span>
             </q-item-label>
           </q-item-section>
           <q-item-section side>
@@ -39,6 +63,12 @@
                 flat dense no-caps color="positive" icon="search"
                 :label="t('returns.markFound')"
                 @click="askFound(row)"
+              />
+              <q-btn
+                v-if="authStore.canEdit && row.kind === 'missing' && (!row.charge_transaction_id || row.charge_status === 'cancelled')"
+                flat dense no-caps color="primary" icon="request_quote"
+                :label="t('returns.chargeBack')"
+                @click="askChargeBack(row)"
               />
               <q-btn v-if="authStore.canEdit" flat dense no-caps color="negative" icon="delete_sweep" :label="t('returns.writeOff')" @click="confirmWriteOff(row)" />
             </div>
@@ -58,9 +88,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 
+import { useChargeBackPrompt } from '../composables/useChargeBackPrompt'
 import { subscribeRealtime } from '../services/realtime/client'
 import { useAuthStore } from '../stores/auth'
 import { useReturnsStore } from '../stores/returns'
+import { formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 
 const { t } = useI18n()
@@ -68,6 +100,27 @@ const $q = useQuasar()
 const authStore = useAuthStore()
 const returns = useReturnsStore()
 const loading = ref(false)
+const { askChargeBack } = useChargeBackPrompt()
+const followUpDays = ref(7)
+
+async function loadSettings() {
+  try {
+    followUpDays.value = (await returns.fetchSettings()).follow_up_days
+  } catch {
+    // Keep the default shown; saving still works.
+  }
+}
+
+async function saveDays() {
+  const days = Math.max(0, Math.min(365, Math.round(Number(followUpDays.value) || 0)))
+  followUpDays.value = days
+  try {
+    const result = await returns.saveSettings({ follow_up_days: days })
+    $q.notify({ type: result.queued ? 'info' : 'positive', message: result.queued ? t('warehouse.packing.savedOffline') : t('returns.reminderSaved') })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: translateScanError(t, error, error.message) })
+  }
+}
 
 let unsubscribe = null
 let timer = null
@@ -126,6 +179,7 @@ function confirmWriteOff(row) {
 
 onMounted(() => {
   void load()
+  if (authStore.canManageSettings) void loadSettings()
   unsubscribe = subscribeRealtime((event) => {
     if (event.topic !== 'jobs.updated' && event.topic !== 'inventory.updated') return
     clearTimeout(timer)

@@ -68,6 +68,11 @@ def set_device_status(
     before = device.status
     if not transition_device(device, target):
         return False
+    if before == DeviceStatus.MISSING:
+        # Its missing follow-up (from a job's check-in) is found or written off now.
+        from app.domain.jobs.returns import device_left_missing
+
+        device_left_missing(db, device, user_id)
     reason = "write_off" if device.status in WRITE_OFF_STATUSES else "status_change"
     record_movement(
         db,

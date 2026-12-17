@@ -102,6 +102,22 @@ DEFAULT_TEMPLATES = [
         "html_template": "<h2>Automatisk synkning av inköpskatalog misslyckades</h2><p>Den schemalagda synkningen för inköpskälla <strong>{{ source_name }}</strong> misslyckades.</p><p>Fel: {{ error }}</p>",
         "text_template": "Automatisk synkning av inköpskatalog misslyckades för {{ source_name }}.\nFel: {{ error }}",
     },
+    {
+        "template_key": "returns.follow_up_overdue",
+        "locale": "en",
+        "recipient_type": "staff",
+        "subject_template": "Gear still not back from job {{ job_code }}",
+        "html_template": "<h2>Gear still not back</h2><p>Job <strong>{{ job_code }}</strong> has {{ item_count }} item(s) open for more than {{ days }} days.</p>{% if missing_items %}<p>Missing: {{ missing_items }}</p>{% endif %}{% if later_items %}<p>Expected back later: {{ later_items }}</p>{% endif %}<p>See Returns follow-up.</p>",
+        "text_template": "Job {{ job_code }} has {{ item_count }} item(s) open for more than {{ days }} days.{% if missing_items %}\nMissing: {{ missing_items }}{% endif %}{% if later_items %}\nExpected back later: {{ later_items }}{% endif %}",
+    },
+    {
+        "template_key": "returns.follow_up_overdue",
+        "locale": "sv",
+        "recipient_type": "staff",
+        "subject_template": "Utrustning har fortfarande inte kommit tillbaka från jobb {{ job_code }}",
+        "html_template": "<h2>Utrustning har inte kommit tillbaka</h2><p>Jobb <strong>{{ job_code }}</strong> har {{ item_count }} artikel/artiklar som varit öppna i mer än {{ days }} dagar.</p>{% if missing_items %}<p>Saknas: {{ missing_items }}</p>{% endif %}{% if later_items %}<p>Väntas tillbaka senare: {{ later_items }}</p>{% endif %}<p>Se Returuppföljning.</p>",
+        "text_template": "Jobb {{ job_code }} har {{ item_count }} artikel/artiklar som varit öppna i mer än {{ days }} dagar.{% if missing_items %}\nSaknas: {{ missing_items }}{% endif %}{% if later_items %}\nVäntas tillbaka senare: {{ later_items }}{% endif %}",
+    },
 ]
 
 DEFAULT_PREFERENCES = [
@@ -112,6 +128,7 @@ DEFAULT_PREFERENCES = [
     {"event_type": "defect.reported", "label": "Defect reported", "description": "When a defect is reported"},
     {"event_type": "crew.assigned", "label": "Crew assigned", "description": "When crew is assigned to a job"},
     {"event_type": "invoice.sent", "label": "Invoice sent", "description": "When an invoice is sent"},
+    {"event_type": "returns.follow_up_overdue", "label": "Return follow-up overdue", "description": "When missing or expected-later gear has not come back after the set number of days"},
     {"event_type": "vendor_catalog_sync_failed", "label": "Vendor catalog sync failed", "description": "When a scheduled vendor-catalog auto-sync fails"},
 ]
 

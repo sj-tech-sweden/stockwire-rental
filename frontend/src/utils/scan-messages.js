@@ -74,6 +74,9 @@ export const SCAN_MESSAGE_KEYS = {
   device_not_quarantined: 'returns.errorNotQuarantined',
   return_found_needs_scan: 'returns.errorFoundNeedsScan',
   return_found_quantity_invalid: 'returns.errorFoundQuantity',
+  charge_back_not_chargeable: 'returns.errorChargeNotChargeable',
+  charge_back_exists: 'returns.errorChargeExists',
+  charge_back_amount_required: 'returns.errorChargeAmountRequired',
 }
 
 // Unknown codes, or a response without one (older backend, queued replay),
