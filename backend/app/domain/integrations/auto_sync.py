@@ -7,6 +7,8 @@ import logging
 import threading
 from datetime import UTC, datetime, timedelta, timezone
 
+from app.domain.integrations.job_runner import run_job
+
 logger = logging.getLogger(__name__)
 
 _scheduler_thread: threading.Thread | None = None
@@ -17,8 +19,11 @@ _lock = threading.Lock()
 _CHECK_INTERVAL_SECONDS = 60
 
 
-def _run_twenty_sync_now() -> None:
-    """Execute a full Two-way Twenty CRM sync in the current thread."""
+def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
+    """Execute a full Two-way Twenty CRM sync in the current thread.
+
+    The scheduler passes raise_errors=True so the job runner can count the failure.
+    """
     from app.db.session import SessionLocal
     from app.domain.integrations.models import TwentyConfig
     from app.domain.integrations.twenty_client import TwentyClient
@@ -38,6 +43,8 @@ def _run_twenty_sync_now() -> None:
             loop.close()
     except Exception:
         logger.exception("Twenty auto-sync failed")
+        if raise_errors:
+            raise
     finally:
         db.close()
 
@@ -255,31 +262,31 @@ async def _do_sync(db, client) -> None:
         logger.exception("Auto-sync: failed to sync quotes")
 
 
+def _run_partner_catalog_syncs() -> None:
+    from app.domain.partners.sync import run_due_catalog_syncs
+
+    run_due_catalog_syncs()
+
+
+def _run_return_reminders() -> None:
+    from app.domain.jobs.returns import run_overdue_reminders
+
+    run_overdue_reminders()
+
+
 def _scheduler_loop() -> None:
-    logger.info("Twenty CRM auto-sync scheduler started")
+    """Every worker runs this loop; job_runner makes each job run on one worker at a time."""
+    logger.info("Periodic integration scheduler started")
     while not _stop_event.is_set():
-        try:
-            _check_and_sync()
-        except Exception:
-            logger.exception("Twenty auto-sync scheduler encountered an error")
-        try:
-            _run_vendor_catalog_sync()
-        except Exception:
-            logger.exception("Vendor catalog auto-sync scheduler encountered an error")
-        try:
-            from app.domain.partners.sync import run_due_catalog_syncs
-
-            run_due_catalog_syncs()
-        except Exception:
-            logger.exception("Stockwire partner auto-sync scheduler encountered an error")
-        try:
-            from app.domain.jobs.returns import run_overdue_reminders
-
-            run_overdue_reminders()
-        except Exception:
-            logger.exception("Return follow-up reminders encountered an error")
+        for name, job in (
+            ("twenty-sync", _check_and_sync),
+            ("vendor-catalog", _run_vendor_catalog_sync),
+            ("partner-catalog", _run_partner_catalog_syncs),
+            ("return-reminders", _run_return_reminders),
+        ):
+            run_job(name, job)
         _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
-    logger.info("Twenty CRM auto-sync scheduler stopped")
+    logger.info("Periodic integration scheduler stopped")
 
 
 def _run_vendor_catalog_sync() -> None:
@@ -432,7 +439,7 @@ def _check_and_sync() -> None:
         next_sync = reference + timedelta(minutes=interval)
         if now >= next_sync:
             logger.info("Twenty CRM auto-sync: interval elapsed, running sync now")
-            _run_twenty_sync_now()
+            _run_twenty_sync_now(raise_errors=True)
     finally:
         db.close()
 
