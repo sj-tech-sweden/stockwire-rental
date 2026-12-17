@@ -1959,6 +1959,21 @@ export default {
     syncToPP: 'Synka till ProductionPlanner',
     openInPP: 'Öppna i ProductionPlanner',
     externalLinksTitle: 'Kopplade poster',
+    linkedRecords: {
+      open: 'Öppna',
+      copyId: 'Kopiera ID',
+      idCopied: 'ID kopierat',
+      lastSynced: 'Senast synkad {time}',
+      fromApp: 'Annan app',
+      instanceRental: 'Uthyrning',
+      systems: {
+        twenty: 'Twenty',
+        productionplanner: 'ProductionPlanner',
+        eventory: 'Eventory',
+        stagewire: 'Stagewire',
+        stockwire_subrental: 'Stockwire-underuthyrning',
+      },
+    },
     openInProductionPlanner: 'Öppna i ProductionPlanner',
     openInTwenty: 'Öppna i Twenty',
     syncPPSuccess: 'Jobb synkat till ProductionPlanner',
@@ -4545,6 +4560,13 @@ export default {
               'Följ ett jobb genom dess livscykel från utkast till slutfört. Tidslinjen visar när saker plockas, levereras och lämnas tillbaka.',
               'Ett jobb med artiklar som fortfarande är ute kan inte tas bort förrän de är inskannade, och att avbryta eller slutföra det kräver att du bekräftar först.',
               'Den första utskanningen flyttar ett utkast eller bekräftat jobb till Pågående. När allt är tillbaka och jobbets datum har passerat erbjuder jobbsidan Markera som slutförd.',
+            ],
+          },
+          {
+            heading: 'Kopplade poster',
+            body: [
+              'När ett jobb är kopplat till poster i andra system listas de under Kopplade poster på jobbsidan: Twenty, ProductionPlanner, Eventory (en rad per Eventory-instans) och andra appar som Stagewire.',
+              'Öppna tar dig till posten i Twenty eller ProductionPlanner, Kopiera ID kopierar det externa id:t och Senast synkad visar när den här appen senast skickade jobbet, där det är känt. Inget listas när jobbet saknar kopplingar.',
             ],
           },
           {

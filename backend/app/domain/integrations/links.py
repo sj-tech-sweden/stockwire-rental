@@ -45,6 +45,55 @@ def links_for(db: Session, entity_type: str, entity_id: int) -> list[ExternalLin
     )
 
 
+def unified_job_links(job: Any) -> list[dict[str, Any]]:
+    """Every external id of a job in one list, for the job page.
+
+    Writers do not all go through ``external_links`` yet: Eventory ids, the Twenty rental
+    job, the ProductionPlanner project and a job's Twenty/subrental link still live in
+    their own columns, and other apps' ids in ``job_external_links``. This reads them all,
+    so the list is complete for jobs created after the links migration too. A row in
+    ``external_links`` wins over a column for the same (system, instance). Read-only.
+
+    Each item: system, instance_id, external_id, last_synced_at, origin ("sync" for the
+    systems this app syncs with, "app" for another app's id for the job).
+    """
+    items: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(system: str, instance_id: str, external_id: Any, origin: str, last_synced_at: Any = None) -> None:
+        value = str(external_id or "").strip()
+        if not system or not value:
+            return
+        items.setdefault(
+            (system, instance_id),
+            {
+                "system": system,
+                "instance_id": instance_id,
+                "external_id": value,
+                "last_synced_at": last_synced_at,
+                "origin": origin,
+            },
+        )
+
+    for link in job.links:
+        add(link.system, link.instance_id or "", link.external_id, "sync", link.last_synced_at)
+
+    add(job.external_source or "", "", job.external_reference, "sync")
+    add("twenty", "rental", job.twenty_rental_job_id, "sync")
+    add("productionplanner", "", job.productionplanner_project_id, "sync")
+    if job.eventory_job_ids:
+        try:
+            mapping = json.loads(job.eventory_job_ids)
+        except ValueError:
+            mapping = {}
+        if isinstance(mapping, dict):
+            for instance_id, external_id in mapping.items():
+                add("eventory", str(instance_id), external_id, "sync")
+    for link in job.external_links:
+        add(link.source, "", link.reference, "app")
+
+    return sorted(items.values(), key=lambda item: (item["origin"], item["system"], item["instance_id"]))
+
+
 def set_link(
     db: Session,
     entity_type: str,
