@@ -1958,6 +1958,7 @@ export default {
     productionPlanner: 'Production Planner',
     syncToPP: 'Sync to ProductionPlanner',
     openInPP: 'Open in ProductionPlanner',
+    externalLinksTitle: 'Linked records',
     openInProductionPlanner: 'Open in ProductionPlanner',
     openInTwenty: 'Open in Twenty',
     syncPPSuccess: 'Job synced to ProductionPlanner',

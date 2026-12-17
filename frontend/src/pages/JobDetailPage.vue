@@ -122,6 +122,20 @@
                 />
               </div>
             </div>
+            <div v-if="currentJob?.links?.length" class="col-12">
+              <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.externalLinksTitle') }}</div>
+              <div class="row q-gutter-xs">
+                <q-chip
+                  v-for="link in currentJob.links"
+                  :key="`${link.system}:${link.instance_id}:${link.external_id}`"
+                  dense
+                  square
+                  icon="link"
+                >
+                  {{ link.system }}<span v-if="link.instance_id"> · {{ link.instance_id }}</span>: {{ link.external_id }}
+                </q-chip>
+              </div>
+            </div>
             <div class="col-12 col-md-auto">
               <div class="row q-gutter-sm" data-tour="job-scan">
                 <q-btn

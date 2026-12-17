@@ -42,10 +42,63 @@ def _run_twenty_sync_now() -> None:
         db.close()
 
 
+async def _outbound_stage(
+    db,
+    client,
+    model,
+    entity_type: str,
+    sync_outbound,
+    payload_of,
+    since,
+) -> tuple[int, int]:
+    """Push the records of one type that changed since ``since`` (all of them when None).
+
+    A record is skipped when its mapped fields hash to the value stored after its
+    last successful push. Returns (pushed, failed).
+    """
+    from app.domain.integrations.links import get_link, payload_hash, record_sync, set_link
+    from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
+
+    pushed = 0
+    failed = 0
+    last_id = 0
+    while True:
+        query = db.query(model).filter(model.id > last_id)
+        if since is not None:
+            query = query.filter(model.updated_at >= since)
+        batch = query.order_by(model.id).limit(SYNC_PAGE_SIZE).all()
+        if not batch:
+            break
+        for record in batch:
+            last_id = record.id
+            try:
+                current = payload_hash(payload_of(record))
+                link = get_link(db, entity_type, record.id, "twenty")
+                if link is not None and link.last_hash == current:
+                    continue
+                await sync_outbound(db, client, record)
+                external_id = record.external_reference if record.external_source == "twenty" else None
+                if external_id:
+                    link = set_link(db, entity_type, record.id, "twenty", external_id)
+                    record_sync(link, payload_hash(payload_of(record)))
+                pushed += 1
+            except Exception:
+                failed += 1
+                logger.exception("Auto-sync: failed to sync %s %s", entity_type, getattr(record, "id", "?"))
+        db.commit()
+        if len(batch) < SYNC_PAGE_SIZE:
+            break
+    return pushed, failed
+
+
 async def _do_sync(db, client) -> None:
     from app.domain.customers.models import Company, Person
+    from app.domain.integrations.models import TwentyConfig
     from app.domain.integrations.sync_engine import (
         SYNC_PAGE_SIZE,
+        _company_to_company_payload,
+        _job_to_opportunity_payload,
+        _person_to_person_payload,
         sync_company_inbound,
         sync_company_outbound,
         sync_job_inbound,
@@ -56,74 +109,26 @@ async def _do_sync(db, client) -> None:
     )
     from app.domain.jobs.models import Job
 
-    # Outbound: companies
-    logger.info("Auto-sync stage: outbound companies")
-    offset = 0
-    processed = 0
-    while True:
-        companies = db.query(Company).offset(offset).limit(SYNC_PAGE_SIZE).all()
-        if not companies:
-            break
-        for company in companies:
-            processed += 1
-            try:
-                await sync_company_outbound(db, client, company)
-                if processed % 10 == 0:
-                    logger.info("Auto-sync outbound-company: %d processed", processed)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed to sync company %s", getattr(company, "id", "?"))
-        if len(companies) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: outbound companies (%d processed)", processed)
+    run_started = datetime.now(UTC)
+    config = db.query(TwentyConfig).first()
+    since = config.outbound_synced_at if config else None
 
-    # Outbound: persons
-    logger.info("Auto-sync stage: outbound persons")
-    offset = 0
-    processed = 0
-    while True:
-        persons = db.query(Person).offset(offset).limit(SYNC_PAGE_SIZE).all()
-        if not persons:
-            break
-        for person in persons:
-            processed += 1
-            try:
-                await sync_person_outbound(db, client, person)
-                if processed % 10 == 0:
-                    logger.info("Auto-sync outbound-person: %d processed", processed)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed to sync person %s", getattr(person, "id", "?"))
-        if len(persons) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: outbound persons (%d processed)", processed)
+    outbound_failed = 0
+    for stage, model, entity_type, sync_fn, payload_fn in (
+        ("companies", Company, "company", sync_company_outbound, _company_to_company_payload),
+        ("persons", Person, "person", sync_person_outbound, _person_to_person_payload),
+        ("jobs", Job, "job", sync_job_outbound, _job_to_opportunity_payload),
+    ):
+        logger.info("Auto-sync stage: outbound %s (since %s)", stage, since or "beginning")
+        pushed, failed = await _outbound_stage(db, client, model, entity_type, sync_fn, payload_fn, since)
+        outbound_failed += failed
+        logger.info("Auto-sync stage complete: outbound %s (%d pushed, %d failed)", stage, pushed, failed)
 
-    # Outbound: jobs
-    logger.info("Auto-sync stage: outbound jobs")
-    offset = 0
-    processed = 0
-    while True:
-        jobs = db.query(Job).offset(offset).limit(SYNC_PAGE_SIZE).all()
-        if not jobs:
-            break
-        for job in jobs:
-            processed += 1
-            try:
-                await sync_job_outbound(db, client, job)
-                if processed % 10 == 0:
-                    logger.info("Auto-sync outbound-job: %d processed", processed)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed to sync job %s", getattr(job, "id", "?"))
-        if len(jobs) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: outbound jobs (%d processed)", processed)
+    # Advance the watermark only when every outbound push succeeded, so a failed
+    # record is read again on the next run.
+    if config is not None and outbound_failed == 0:
+        config.outbound_synced_at = run_started
+        db.commit()
 
     # Inbound: companies → Company entities
     logger.info("Auto-sync stage: inbound companies")

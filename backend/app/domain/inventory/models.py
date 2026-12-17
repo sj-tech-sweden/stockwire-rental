@@ -1,12 +1,16 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.domain.inventory.device_status import DEVICE_STATUS_VALUES
 
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 class InventoryCategory(Base):
     __tablename__ = "inventory_categories"
@@ -113,6 +117,10 @@ class Product(Base):
         ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     category_node: Mapped["InventoryCategory | None"] = relationship(back_populates="products")
     devices: Mapped[list["Device"]] = relationship(back_populates="product")

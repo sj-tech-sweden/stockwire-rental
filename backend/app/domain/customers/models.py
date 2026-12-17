@@ -1,11 +1,15 @@
-from datetime import datetime
+from datetime import datetime, UTC
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 class Company(Base):
     """Company entity for B2B customers and suppliers."""
@@ -44,6 +48,9 @@ class Company(Base):
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # Relationships
     persons: Mapped[list["Person"]] = relationship(back_populates="company", cascade="all, delete-orphan")
@@ -85,6 +92,9 @@ class Person(Base):
     preferred_language: Mapped[str | None] = mapped_column(String(10), nullable=True, default="en")
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # Relationships
     company: Mapped[Company | None] = relationship(back_populates="persons")
