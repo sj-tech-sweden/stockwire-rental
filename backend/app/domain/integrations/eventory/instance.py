@@ -8,15 +8,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain.integrations.eventory.client import fetch_token
 from app.domain.integrations.eventory.protocol import set_headers
-
-
-def fetch_token(api_url: str, token_endpoint: str, username: str, password: str) -> str:
-    """Get an OAuth token for an instance. The implementation, with its outbound-request
-    safety checks, still lives in the settings router and is looked up at call time."""
-    from app.domain.settings import router as settings_router
-
-    return settings_router._fetch_eventory_token(api_url, token_endpoint, username, password)
 
 
 @dataclass(frozen=True)
