@@ -15,6 +15,11 @@
             <q-btn flat dense color="negative" icon="link_off" :label="t('scan.packingUnlink')" @click="unlinkPacking" />
           </div>
         </div>
+        <div v-if="packingLink.mode !== 'return'" class="row items-center q-gutter-sm q-mt-sm">
+          <span class="text-subtitle2">{{ t('warehouse.packing.lightsLabel') }}</span>
+          <PickLightToggle :model-value="packing.lightCount" @update:model-value="packing.setLightCount" />
+        </div>
+        <PickList v-if="packingLink.mode !== 'return' && linkedPickList" :pick-list="linkedPickList" class="q-mt-sm" />
       </q-card>
       <q-card v-else-if="packing.activeSessions.length" class="ec-card q-pa-md q-mb-md packing-link-card">
         <div class="row items-center q-gutter-sm">
@@ -590,6 +595,7 @@
           </div>
           <q-linear-progress rounded size="12px" color="positive" track-color="grey-4" :value="workflowSummary.percent / 100" />
         </div>
+        <PickList v-if="scanAction === 'job_out' && workflowPickList" :pick-list="workflowPickList" class="q-mb-md" />
         <div v-if="scanAction === 'job_out' || scanAction === 'rental_job_out'" class="row q-gutter-sm q-mb-sm">
           <q-btn color="orange" icon="lightbulb" :label="t('warehouseLeds.actions.highlight')" unelevated no-caps size="sm" @click="highlightJobBins" />
           <q-btn color="grey-7" icon="clear_all" :label="t('warehouseLeds.clearAll')" unelevated no-caps size="sm" @click="clearWarehouseLeds" />
@@ -1159,6 +1165,8 @@ import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue'
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
+import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
+import PickList from '../components/warehouse/PickList.vue'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import {
   buildScanJobLink,
@@ -1197,6 +1205,19 @@ const globalCheckin = ref(false)
 const activeJobCode = ref('')
 const PACKING_LINK_KEY = 'sw_packing_link'
 const packingLink = ref(readPackingLink())
+const linkedPickList = computed(() => (packingLink.value ? packing.pickLists[packingLink.value.jobId] || null : null))
+let releasePickList = null
+let releaseLinkedLights = null
+function followLinkedPickList(link) {
+  releasePickList?.()
+  releaseLinkedLights?.()
+  releasePickList = null
+  releaseLinkedLights = null
+  if (link && link.mode !== 'return') {
+    releasePickList = packing.followPickList(link.jobId)
+    releaseLinkedLights = packing.followLights(link.jobId)
+  }
+}
 const packingCompact = ref(false)
 const packingPickerOpen = ref(false)
 const activeJobId = ref(null)
@@ -1941,6 +1962,17 @@ const activeWorkflowJob = computed(() => {
   }
   return null
 })
+// The job-out card shows the pick list of the job being scanned out, without a packing link.
+const workflowPickList = computed(() => (activeWorkflowJob.value ? packing.pickLists[activeWorkflowJob.value.id] || null : null))
+let releaseWorkflowPick = null
+watch(
+  () => (scanAction.value === 'job_out' && activeWorkflowJob.value ? activeWorkflowJob.value.id : null),
+  id => {
+    releaseWorkflowPick?.()
+    releaseWorkflowPick = id ? packing.followPickList(id) : null
+  },
+  { immediate: true },
+)
 
 const workflowRequirements = computed(() => {
   const job = activeWorkflowJob.value
@@ -2804,9 +2836,11 @@ function linkPackingSession(session) {
   if (job) setActiveJob(job, { showMessage: false })
   scanResultMessage.value = t('scan.packingLinked', { jobCode: session.job_code })
   scanResultSuccess.value = true
+  followLinkedPickList(packingLink.value)
 }
 
 function unlinkPacking() {
+  followLinkedPickList(null)
   writePackingLink(null)
   packingCompact.value = false
 }
@@ -2821,6 +2855,7 @@ async function refreshAfterPackingScan(jobCode, deviceIds = []) {
     store.fetchCheckedOutDevices(jobCode || null),
     store.fetchNewAuditLogs(100),
     refreshJobsQuietly(packingLink.value?.jobId),
+    packing.refreshPickList(packingLink.value?.jobId),
   ])
 }
 
@@ -3329,6 +3364,7 @@ onMounted(async () => {
   const followMode = firstQueryValue(route.query.packingMode) || 'pack'
   const session = packing.activeSessions.find(item => item.job_id === followJobId && (item.mode || 'pack') === followMode)
   if (session) linkPackingSession(session)
+  else followLinkedPickList(packingLink.value)
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onGlobalScanHotkey)
   }
@@ -3433,6 +3469,12 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  releaseWorkflowPick?.()
+  releaseWorkflowPick = null
+  releaseLinkedLights?.()
+  releaseLinkedLights = null
+  releasePickList?.()
+  releasePickList = null
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onGlobalScanHotkey)
   }

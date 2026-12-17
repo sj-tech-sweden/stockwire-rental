@@ -279,6 +279,14 @@ export default {
       done: 'Klar',
       overPacked: '{count} för många',
       noLines: 'Inget behövs för detta jobb.',
+      nextToPick: 'Nästa att plocka',
+      pickDone: 'Allt är plockat.',
+      pickNoZone: 'Ingen zon angiven',
+      pickBulkFrom: '{quantity} från den här zonen',
+      pickShort: '{count} saknas',
+      pickWalkOrder: 'Gångordning',
+      lightsLabel: 'Tänd nästa fack',
+      lightsOff: 'Av',
       suggestedCases: 'Föreslagna case',
       reclaimTitle: 'Återta överskott',
       reclaimInstruction: 'Ta tillbaka {units} × {product} från caset. Behövs också av {jobs}.',
@@ -4590,9 +4598,16 @@ export default {
             ],
           },
           {
+            heading: 'Nästa att plocka och lampor',
+            body: [
+              'Plocklistan visar nästa enheter att hämta, i gångordning efter zon. Bara tillgängliga enheter föreslås. Enheter i underhåll eller karantän, eller redan utskickade på ett annat jobb, föreslås aldrig.',
+              'Välj hur många fack som ska tändas (1, 3 eller 5). Nästa fack blinkar rött och facken efter det lyser orange. Varje enhet släcker bara de fack den själv tänt, så andras markeringar förblir tända. Lamporna släcks när du stänger sidan eller kopplar bort telefonen.',
+            ],
+          },
+          {
             heading: 'Offline och avslut',
             body: [
-              'Skanningar utan anslutning sparas på enheten och skickas i ordning när den ansluts igen. Avsluta packningen när jobbet är lastat; skanning stoppas då för jobbet.',
+              'Skanningar utan anslutning sparas på enheten och skickas i ordning när den ansluts igen. Plocklistan uppdateras när du skannar offline och hämtas från servern igen när anslutningen är tillbaka. Lampor kan inte ändras offline. Avsluta packningen när jobbet är lastat; skanning stoppas då för jobbet.',
             ],
           },
         ],

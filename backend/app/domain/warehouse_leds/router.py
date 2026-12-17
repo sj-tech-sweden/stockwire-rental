@@ -323,14 +323,10 @@ def highlight_bins(
                 ctrl = db.get(LEDController, mapping.controller_id)
                 if not ctrl or not ctrl.is_active:
                     continue
-                pixels = list(range(mapping.pixel_start, mapping.pixel_end + 1))
-                mqtt_client.publish_locate(
-                    controller_id=ctrl.topic_suffix or ctrl.controller_id,
-                    shelf_label=mapping.shelf_label or shelf.shelf_label,
-                    bin_label=mapping.bin_label,
-                    pixels=pixels,
-                    color=bin_item.color or body.color,
-                    pattern=bin_item.pattern or body.pattern,
+                mqtt_client.publish_bin_state(
+                    ctrl.topic_suffix or ctrl.controller_id,
+                    mapping.id,
+                    mqtt_client.bin_state_for(bin_item.color or body.color, bin_item.pattern or body.pattern),
                 )
                 controllers_notified.add(ctrl.id)
                 bins_highlighted += 1
@@ -369,15 +365,7 @@ def locate_device(
         ctrl = db.get(LEDController, mapping.controller_id)
         if not ctrl or not ctrl.is_active:
             continue
-        pixels = list(range(mapping.pixel_start, mapping.pixel_end + 1))
-        mqtt_client.publish_locate(
-            controller_id=ctrl.topic_suffix or ctrl.controller_id,
-            shelf_label=mapping.shelf_label or zone.code,
-            bin_label=mapping.bin_label,
-            pixels=pixels,
-            color="#FF0000",
-            pattern="breathe",
-        )
+        mqtt_client.publish_bin_state(ctrl.topic_suffix or ctrl.controller_id, mapping.id, "next")
         controllers_notified.add(ctrl.id)
 
     return {
@@ -410,15 +398,7 @@ def show_return_location(
         ctrl = db.get(LEDController, mapping.controller_id)
         if not ctrl or not ctrl.is_active:
             continue
-        pixels = list(range(mapping.pixel_start, mapping.pixel_end + 1))
-        mqtt_client.publish_locate(
-            controller_id=ctrl.topic_suffix or ctrl.controller_id,
-            shelf_label=mapping.shelf_label or zone.code,
-            bin_label=mapping.bin_label,
-            pixels=pixels,
-            color="#00FF00",
-            pattern="solid",
-        )
+        mqtt_client.publish_bin_state(ctrl.topic_suffix or ctrl.controller_id, mapping.id, "return")
         controllers_notified.add(ctrl.id)
 
     return {
@@ -453,6 +433,7 @@ def highlight_job_bins(
 
     shelves_map: dict[str, dict[str, LEDHighlightBin]] = {}
     controllers_notified: set[int] = set()
+    lit_bins: dict[int, str] = {}
     highlighted_details: list[LEDJobHighlightDetail] = []
 
     for device in devices:
@@ -480,6 +461,7 @@ def highlight_job_bins(
                 )
 
             controllers_notified.add(ctrl.id)
+            lit_bins[mapping.id] = ctrl.topic_suffix or ctrl.controller_id
 
             highlighted_details.append(
                 LEDJobHighlightDetail(
@@ -502,27 +484,8 @@ def highlight_job_bins(
             LEDHighlightShelf(shelf_label=shelf_label, bins=list(bins_map.values()))
         )
 
-    for shelf in shelves:
-        mqtt_shelf = {
-            "shelf_id": shelf.shelf_label,
-            "bins": [
-                {
-                    "bin_id": b.bin_label,
-                    "color": b.color,
-                    "pattern": b.pattern,
-                }
-                for b in shelf.bins
-            ],
-        }
-        for ctrl_id in controllers_notified:
-            ctrl = db.get(LEDController, ctrl_id)
-            if ctrl:
-                mqtt_client.publish_highlight(
-                    controller_id=ctrl.topic_suffix or ctrl.controller_id,
-                    shelves=[mqtt_shelf],
-                    color="#FF6600",
-                    pattern="solid",
-                )
+    for mapping_id, controller_id in lit_bins.items():
+        mqtt_client.publish_bin_state(controller_id, mapping_id, "later")
 
     return LEDHighlightJobResponse(
         controllers_notified=len(controllers_notified),
@@ -614,12 +577,20 @@ def download_esphome_yaml(
     ).scalar_one_or_none()
 
     led_count = ctrl.led_count if ctrl else 300
+    bins = []
+    if ctrl:
+        mappings = db.execute(
+            select(LEDBinMapping).where(LEDBinMapping.controller_id == ctrl.id).order_by(LEDBinMapping.id)
+        ).scalars().all()
+        bins = [(m.id, m.bin_label, m.pixel_start, m.pixel_end) for m in mappings]
 
     from app.config import settings as app_settings
 
     yaml_content = generate_esphome_yaml(
         controller_id=controller_id,
         led_count=led_count,
+        topic_suffix=(ctrl.topic_suffix if ctrl and ctrl.topic_suffix else None),
+        bins=bins,
         mqtt_broker=app_settings.mqtt_broker_host,
         mqtt_port=app_settings.mqtt_broker_port,
         mqtt_username=app_settings.mqtt_username,

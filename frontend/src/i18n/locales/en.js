@@ -279,6 +279,14 @@ export default {
       done: 'Done',
       overPacked: '{count} over',
       noLines: 'Nothing is needed for this job.',
+      nextToPick: 'Next to pick',
+      pickDone: 'Everything is picked.',
+      pickNoZone: 'No zone set',
+      pickBulkFrom: '{quantity} from this zone',
+      pickShort: '{count} short',
+      pickWalkOrder: 'Walk order',
+      lightsLabel: 'Light next bins',
+      lightsOff: 'Off',
       suggestedCases: 'Suggested cases',
       reclaimTitle: 'Reclaim excess',
       reclaimInstruction: 'Take {units} × {product} back out of the case. Also needed by {jobs}.',
@@ -4590,9 +4598,16 @@ export default {
             ],
           },
           {
+            heading: 'Next to pick and lights',
+            body: [
+              'The picklist shows the next units to fetch, in walk order by zone. Only available units are suggested. Units in maintenance or quarantine, or already out on another job, are never proposed.',
+              'Choose how many bins to light (1, 3 or 5). The next bin breathes red and the bins after it stay orange. Each device only switches off the bins it lit itself, so other people\'s highlights stay on. Lights turn off when you close the page or unlink the phone.',
+            ],
+          },
+          {
             heading: 'Offline and closing',
             body: [
-              'Scans taken without a connection are saved on the device and sent in order when it reconnects. Close packing when the job is loaded; scanning stops for that job.',
+              'Scans taken without a connection are saved on the device and sent in order when it reconnects. The picklist updates as you scan offline and is refreshed from the server once it reconnects. Lights cannot change offline. Close packing when the job is loaded; scanning stops for that job.',
             ],
           },
         ],
