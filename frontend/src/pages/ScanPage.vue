@@ -595,6 +595,7 @@
           </div>
           <q-linear-progress rounded size="12px" color="positive" track-color="grey-4" :value="workflowSummary.percent / 100" />
         </div>
+        <PickList v-if="scanAction === 'job_out' && workflowPickList" :pick-list="workflowPickList" class="q-mb-md" />
         <div v-if="scanAction === 'job_out' || scanAction === 'rental_job_out'" class="row q-gutter-sm q-mb-sm">
           <q-btn color="orange" icon="lightbulb" :label="t('warehouseLeds.actions.highlight')" unelevated no-caps size="sm" @click="highlightJobBins" />
           <q-btn color="grey-7" icon="clear_all" :label="t('warehouseLeds.clearAll')" unelevated no-caps size="sm" @click="clearWarehouseLeds" />
@@ -1961,6 +1962,17 @@ const activeWorkflowJob = computed(() => {
   }
   return null
 })
+// The job-out card shows the pick list of the job being scanned out, without a packing link.
+const workflowPickList = computed(() => (activeWorkflowJob.value ? packing.pickLists[activeWorkflowJob.value.id] || null : null))
+let releaseWorkflowPick = null
+watch(
+  () => (scanAction.value === 'job_out' && activeWorkflowJob.value ? activeWorkflowJob.value.id : null),
+  id => {
+    releaseWorkflowPick?.()
+    releaseWorkflowPick = id ? packing.followPickList(id) : null
+  },
+  { immediate: true },
+)
 
 const workflowRequirements = computed(() => {
   const job = activeWorkflowJob.value
@@ -3457,6 +3469,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  releaseWorkflowPick?.()
+  releaseWorkflowPick = null
   releaseLinkedLights?.()
   releaseLinkedLights = null
   releasePickList?.()

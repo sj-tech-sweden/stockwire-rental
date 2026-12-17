@@ -62,6 +62,10 @@ export default ({ store }) => {
   window.addEventListener('online', () => {
     void packingStore.reconnectPickLists()
   })
+  // Any device's scan out or in changes what is still to pack, so re-read the lists.
+  const refreshPickLists = debounce(() => {
+    void packingStore.refreshPickList()
+  })
   const notificationsStore = useNotificationsStore(store)
   const financeStore = useFinanceStore(store)
   const usersStore = useUsersStore(store)
@@ -431,6 +435,7 @@ export default ({ store }) => {
     if (window.location.pathname.startsWith('/display')) return
 
     if (topic.startsWith('inventory.')) onInventoryEvent(topic, event?.payload)
+    if (topic.startsWith('inventory.')) refreshPickLists()
     if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
     if (topic === 'packing.updated') packingStore.onPackingUpdated(event?.payload)

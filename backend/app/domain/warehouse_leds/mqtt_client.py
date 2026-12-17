@@ -109,79 +109,45 @@ def stop_mqtt_client() -> None:
             logger.info("MQTT client stopped")
 
 
-def publish_command(controller_id: str, payload: dict[str, Any]) -> bool:
+def _publish_raw(controller_id: str, subtopic: str, payload: str) -> bool:
     if _client is None:
         logger.warning("MQTT client not connected, cannot publish to %s", controller_id)
         return False
 
-    suffix = controller_id
-    topic = _topic(f"{suffix}/cmd")
-    payload["warehouse_id"] = settings.mqtt_warehouse_id
-
+    topic = _topic(f"{controller_id}/{subtopic}")
     try:
-        info = _client.publish(topic, json.dumps(payload), qos=1)
-        logger.info("Published command to %s: op=%s", topic, payload.get("op"))
+        info = _client.publish(topic, payload, qos=1)
+        logger.info("Published %r to %s", payload, topic)
         return info.rc == mqtt.MQTT_ERR_SUCCESS
     except Exception as exc:
         logger.error("Failed to publish to %s: %s", topic, exc)
         return False
 
 
-def publish_highlight(
-    controller_id: str,
-    shelves: list[dict[str, Any]],
-    color: str = "#FF6600",
-    pattern: str = "solid",
-    intensity: int = 180,
-) -> bool:
-    payload = {
-        "op": "highlight",
-        "shelves": shelves,
-        "color": color,
-        "pattern": pattern,
-        "intensity": intensity,
-    }
-    return publish_command(controller_id, payload)
+def bin_state_for(color: str | None, pattern: str | None) -> str:
+    """Map a colour and pattern from the highlight endpoints to a bin state word.
+
+    The firmware knows four states (see esp_home.py); any other colour is shown
+    as orange.
+    """
+    colour = (color or "").upper()
+    if colour == "#000000":
+        return "off"
+    if (pattern or "").lower() == "breathe":
+        return "next"
+    if colour == "#00FF00":
+        return "return"
+    return "later"
+
+
+def publish_bin_state(controller_id: str, mapping_id: int, state: str) -> bool:
+    return _publish_raw(controller_id, f"bin/{int(mapping_id)}", state)
 
 
 def publish_clear(controller_id: str) -> bool:
-    return publish_command(controller_id, {"op": "clear"})
+    return _publish_raw(controller_id, "cmd", "clear")
 
 
 def publish_identify(controller_id: str, color: str = "#FFFFFF", duration_seconds: int = 3) -> bool:
-    payload = {
-        "op": "identify",
-        "color": color,
-        "duration_seconds": duration_seconds,
-    }
-    return publish_command(controller_id, payload)
-
-
-def publish_locate(
-    controller_id: str,
-    shelf_label: str,
-    bin_label: str,
-    pixels: list[int],
-    color: str = "#FF0000",
-    pattern: str = "breathe",
-) -> bool:
-    payload = {
-        "op": "highlight",
-        "shelves": [
-            {
-                "shelf_id": shelf_label,
-                "bins": [
-                    {
-                        "bin_id": bin_label,
-                        "pixels": pixels,
-                        "color": color,
-                        "pattern": pattern,
-                    }
-                ],
-            }
-        ],
-        "color": color,
-        "pattern": pattern,
-        "intensity": 180,
-    }
-    return publish_command(controller_id, payload)
+    # The firmware strobes white for a fixed three seconds; colour and duration are not sent.
+    return _publish_raw(controller_id, "cmd", "identify")

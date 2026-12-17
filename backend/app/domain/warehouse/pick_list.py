@@ -19,11 +19,6 @@ from app.domain.warehouse.schemas import (
 from app.domain.warehouse_leds import mqtt_client
 from app.domain.warehouse_leds.models import LEDBinMapping, LEDController
 
-NEXT_COLOR = "#FF0000"
-NEXT_PATTERN = "breathe"
-LATER_COLOR = "#FF6600"
-LATER_PATTERN = "solid"
-
 # Devices that can go out on a job. Anything else (maintenance, quarantine,
 # missing, retired, sold, or already out) is never proposed.
 PICKABLE_STATUSES = frozenset({DeviceStatus.AVAILABLE})
@@ -189,13 +184,6 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
     )
 
 
-OFF_COLOR = "#000000"
-
-
-def _bin_pixels(mapping: LEDBinMapping) -> list[int]:
-    return list(range(mapping.pixel_start, mapping.pixel_end + 1))
-
-
 def light_next_items(
     db: Session, pick_list: PickListRead, count: int, previous_mapping_ids: list[int]
 ) -> PickLightRead:
@@ -211,7 +199,7 @@ def light_next_items(
     zone_order: list[int | None] = list(dict.fromkeys(item.zone_id for item in items))
     zone_paths = {item.zone_id: item.zone_path for item in items}
 
-    plan: list[tuple[LEDController, LEDBinMapping, Zone]] = []
+    plan: list[tuple[LEDController, LEDBinMapping, bool]] = []
     unlit: list[str] = []
     for zone_id in zone_order:
         zone = db.get(Zone, zone_id) if zone_id else None
@@ -221,7 +209,7 @@ def light_next_items(
             controller = db.get(LEDController, mapping.controller_id)
             if controller is None or not controller.is_active:
                 continue
-            plan.append((controller, mapping, zone))
+            plan.append((controller, mapping, mapping.zone_id == next_zone_id))
             lit_for_zone = True
         if not lit_for_zone:
             unlit.append(zone_paths.get(zone_id) or "")
@@ -236,26 +224,14 @@ def light_next_items(
         controller = db.get(LEDController, mapping.controller_id)
         if controller is None or not controller.is_active:
             continue
-        zone = db.get(Zone, mapping.zone_id)
-        mqtt_client.publish_locate(
-            controller_id=controller.topic_suffix or controller.controller_id,
-            shelf_label=mapping.shelf_label or (zone.code if zone else ""),
-            bin_label=mapping.bin_label,
-            pixels=_bin_pixels(mapping),
-            color=OFF_COLOR,
-            pattern=LATER_PATTERN,
-        )
+        mqtt_client.publish_bin_state(controller.topic_suffix or controller.controller_id, mapping.id, "off")
         notified.add(controller.id)
 
-    for controller, mapping, zone in plan:
-        is_next = mapping.zone_id == next_zone_id
-        mqtt_client.publish_locate(
-            controller_id=controller.topic_suffix or controller.controller_id,
-            shelf_label=mapping.shelf_label or zone.code,
-            bin_label=mapping.bin_label,
-            pixels=_bin_pixels(mapping),
-            color=NEXT_COLOR if is_next else LATER_COLOR,
-            pattern=NEXT_PATTERN if is_next else LATER_PATTERN,
+    for controller, mapping, is_next in plan:
+        mqtt_client.publish_bin_state(
+            controller.topic_suffix or controller.controller_id,
+            mapping.id,
+            "next" if is_next else "later",
         )
         notified.add(controller.id)
 

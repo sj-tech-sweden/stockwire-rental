@@ -108,6 +108,7 @@ def test_unknown_job_is_404(client, db_session, valkey):
 
 
 
+
 def _lit_fixture(db_session, monkeypatch):
     from app.domain.warehouse_leds import mqtt_client
     from app.domain.warehouse_leds.models import LEDBinMapping, LEDController
@@ -116,8 +117,8 @@ def _lit_fixture(db_session, monkeypatch):
     monkeypatch.setattr(mqtt_client, "publish_clear", lambda controller_id: calls.append(("clear", controller_id)) or True)
     monkeypatch.setattr(
         mqtt_client,
-        "publish_locate",
-        lambda **kwargs: calls.append(("locate", kwargs["bin_label"], kwargs["color"], kwargs["pattern"])) or True,
+        "publish_bin_state",
+        lambda controller_id, mapping_id, state: calls.append(("bin", controller_id, mapping_id, state)) or True,
     )
     first = _zone(db_session, "L1", "Lit One", sort_order=1)
     second = _zone(db_session, "L2", "Lit Two", sort_order=2)
@@ -153,7 +154,10 @@ def test_light_next_lights_the_walk_and_never_clears_controllers(client, db_sess
     assert body["lit_bins"] == 2
     assert body["unlit_zones"] == ["Empty Shelf"]
     assert sorted(body["lit_mapping_ids"]) == sorted([bin_a.id, bin_b.id])
-    assert calls == [("locate", "A1", "#FF0000", "breathe"), ("locate", "B1", "#FF6600", "solid")]
+    assert calls == [
+        ("bin", "ctrl-1", bin_a.id, "next"),
+        ("bin", "ctrl-1", bin_b.id, "later"),
+    ]
 
 
 def test_light_switches_off_only_this_users_previous_bins(client, db_session, valkey, monkeypatch):
@@ -165,8 +169,8 @@ def test_light_switches_off_only_this_users_previous_bins(client, db_session, va
     )
     assert response.status_code == 200, response.text
     assert response.json()["lit_mapping_ids"] == [bin_a.id]
-    assert ("locate", "B1", "#000000", "solid") in calls
-    assert ("locate", "A1", "#FF0000", "breathe") in calls
+    assert ("bin", "ctrl-1", bin_b.id, "off") in calls
+    assert ("bin", "ctrl-1", bin_a.id, "next") in calls
     assert not any(call[0] == "clear" for call in calls)
 
 
@@ -179,4 +183,4 @@ def test_light_count_zero_switches_off_own_bins_only(client, db_session, valkey,
     )
     assert response.status_code == 200, response.text
     assert response.json() == {"lit_bins": 0, "controllers_notified": 1, "unlit_zones": [], "lit_mapping_ids": []}
-    assert calls == [("locate", "A1", "#000000", "solid")]
+    assert calls == [("bin", "ctrl-1", bin_a.id, "off")]
