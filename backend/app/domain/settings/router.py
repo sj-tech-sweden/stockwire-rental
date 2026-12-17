@@ -32,6 +32,7 @@ from app.domain.history.service import (
     get_autosave_meta,
     record_change,
 )
+from app.domain.customers.models import Company
 from app.domain.inventory.models import Zone
 from app.domain.settings.models import AppSetting
 from app.domain.auth.sso import default_sso_settings_payload, normalize_sso_settings_payload
@@ -84,7 +85,6 @@ from app.domain.settings.schemas import (
     SmtpSettingsRead,
     SmtpSettingsUpdate,
     ProductionPlannerConfig,
-    StockwireInstanceConfig,
     StockwireCustomerRead,
     StockwireCustomersRead,
     StagewireDeeplinkRead,
@@ -1414,7 +1414,9 @@ def eventory_sync(
     if not target:
         raise HTTPException(status_code=400, detail="Eventory instance id is required")
 
-    get_instance_config(db, target)
+    config = get_instance_config(db, target)
+    # Reached by name or id: lock, status and the background run all use the stored id.
+    target = str(config.get("id") or "").strip() or target
 
     with EVENTORY_SYNC_LOCK:
         if target in EVENTORY_SYNC_RUNNING:
@@ -1576,10 +1578,11 @@ def stagewire_customers_search(
     """
     _get_stagewire_instance_config(db, instance_id)  # validates the instance exists
     search_lower = (q or "").strip().lower()
-    stmt = select(Customer)
+    # Customers are companies flagged as customers since the legacy Customer model was removed.
+    stmt = select(Company).where(Company.is_customer.is_(True))
     if search_lower:
-        stmt = stmt.where(Customer.name.ilike(f"%{search_lower}%"))
-    stmt = stmt.order_by(Customer.name).limit(50)
+        stmt = stmt.where(Company.name.ilike(f"%{search_lower}%"))
+    stmt = stmt.order_by(Company.name).limit(50)
     customers = list(db.scalars(stmt).all())
     results = [
         StockwireCustomerRead(

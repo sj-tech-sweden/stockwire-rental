@@ -78,6 +78,9 @@ def run_sync_in_background(instance_id: str) -> None:
 
 def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
     config = get_instance_config(db, instance_id)
+    # The instance may have been reached by its name; status writes and product references
+    # are keyed by its stored id.
+    instance_id = str(config.get("id") or "").strip() or instance_id
 
     set_runtime_status(
         db,
@@ -112,6 +115,7 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
     imported = 0
     updated = 0
     skipped = 0
+    detail_failed = 0
     processed = 0
     total = len(products)
     now = datetime.utcnow()
@@ -162,6 +166,9 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
             continue
 
         category = str(item.get("category") or "").strip() or "general"
+        detail_unknown = bool(item.get("detail_failed"))
+        if detail_unknown:
+            detail_failed += 1
         rental_price = max(0.0, float(item.get("price") or 0.0))
         eventory_available_qty = max(0, int(item.get("quantity_available") or 0))
         packlists = item.get("packlists") if isinstance(item.get("packlists"), list) else []
@@ -210,11 +217,14 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
             existing.product_type = "rental"
             existing.is_rental_product = True
             existing.supplier_name = supplier_name
-            existing.rental_price = rental_price
-            existing.eventory_available_qty = eventory_available_qty
-            existing.eventory_packlists_json = json.dumps(packlists, ensure_ascii=True)
-            if margin > 0:
-                existing.daily_rate = target_daily_rate
+            if not detail_unknown:
+                # A rental whose details could not be read keeps its last known price,
+                # availability and packlists until the next sync.
+                existing.rental_price = rental_price
+                existing.eventory_available_qty = eventory_available_qty
+                existing.eventory_packlists_json = json.dumps(packlists, ensure_ascii=True)
+                if margin > 0:
+                    existing.daily_rate = target_daily_rate
             existing.external_source = "eventory"
             existing.external_reference = external_reference
             existing_link = db.scalar(
@@ -258,6 +268,8 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
         total=total,
     )
     message = f"Sync complete: {imported} imported, {updated} updated, {skipped} skipped"
+    if detail_failed:
+        message += f"; {detail_failed} rental details could not be read and were left unchanged"
     set_runtime_status(
         db,
         instance_id,
@@ -357,20 +369,23 @@ def update_instance_fields(db: Session, instance_id: str, updates: dict[str, obj
     Stagewire, LLM, ...) and any server-managed fields are left untouched.
     """
     setting = _settings()._get_or_create_setting(db, _settings().INTEGRATIONS_KEY, _settings().DEFAULT_INTEGRATIONS)
+    # Re-read the row under a lock: a settings save since this session loaded it would
+    # otherwise be overwritten by the stale copy.
+    db.refresh(setting, with_for_update=True)
+    target = str(instance_id or "").strip()
     try:
         data = json.loads(setting.value_json or "{}")
     except (TypeError, ValueError):
-        return
+        data = None
     instances = data.get("eventory_instances") if isinstance(data, dict) else None
-    if not isinstance(instances, list):
-        return
-    target = str(instance_id or "").strip()
-    for item in instances:
-        if isinstance(item, dict) and str(item.get("id") or "").strip() == target:
-            item.update(updates)
-            setting.value_json = json.dumps(data)
-            db.commit()
-            return
+    if isinstance(instances, list):
+        for item in instances:
+            if isinstance(item, dict) and str(item.get("id") or "").strip() == target:
+                item.update(updates)
+                setting.value_json = json.dumps(data)
+                db.commit()
+                return
+    db.rollback()  # nothing to write: release the row lock
 
 
 def record_sync_status(

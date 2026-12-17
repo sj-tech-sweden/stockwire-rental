@@ -161,16 +161,23 @@ def fetch_products(
         raise HTTPException(status_code=502, detail=f"Eventory inventory request failed: {exc.reason if hasattr(exc, 'reason') else str(exc)}") from exc
 
 
-def fetch_rental_detail(api_url: str, headers: dict[str, str], rental_id: str) -> tuple[str | None, float, int, list[dict[str, object]]]:
+def fetch_rental_detail(
+    api_url: str, headers: dict[str, str], rental_id: str
+) -> tuple[str | None, float, int, list[dict[str, object]]] | None:
+    """Read one rental's description, daily rate, availability and packlists.
+
+    Returns ``None`` when the detail could not be read, so a caller can tell a failed
+    request apart from a rental that really has no rate or availability.
+    """
     detail_url = urljoin(api_url.rstrip("/") + "/", f"rentals/{rental_id}")
     req = Request(detail_url, headers=headers, method="GET")
     try:
         with _open(req, timeout=10) as resp:
             if int(getattr(resp, "status", 0) or 0) != 200:
-                return None, 0.0, 0, []
+                return None
             data = json.loads(resp.read().decode("utf-8") or "{}")
             if not isinstance(data, dict):
-                return None, 0.0, 0, []
+                return None
             rental = resolve_rental_payload(data)
             resolved_daily_rate = _parse_daily_rate(rental)
             if resolved_daily_rate <= 0:
@@ -187,7 +194,8 @@ def fetch_rental_detail(api_url: str, headers: dict[str, str], rental_id: str) -
                 resolved_packlists,
             )
     except Exception:
-        return None, 0.0, 0, []
+        logger.warning("Could not read Eventory rental %s", rental_id, exc_info=True)
+        return None
 
 
 def fetch_products_legacy(api_url: str, headers: dict[str, str]) -> list[dict[str, object]]:
@@ -381,10 +389,23 @@ def _flatten_inventory_nodes(
         name = str(item.get("name") or "").strip()
         if not external_id or not name:
             continue
-        description, daily_rate, detail_available_qty, detail_packlists = fetch_rental_detail(api_url, headers, external_id)
+        detail = fetch_rental_detail(api_url, headers, external_id)
         item_available_qty = _parse_available_quantity(item)
-        output.append(
-            {
+        if detail is None:
+            # Price, availability and packlists are unknown, not zero: the sync keeps what it has.
+            row: dict[str, object] = {
+                "id": external_id,
+                "name": name,
+                "description": None,
+                "category": category_path or None,
+                "price": None,
+                "quantity_available": None,
+                "packlists": None,
+                "detail_failed": True,
+            }
+        else:
+            description, daily_rate, detail_available_qty, detail_packlists = detail
+            row = {
                 "id": external_id,
                 "name": name,
                 "description": description,
@@ -393,7 +414,7 @@ def _flatten_inventory_nodes(
                 "quantity_available": max(detail_available_qty, item_available_qty),
                 "packlists": detail_packlists,
             }
-        )
+        output.append(row)
         state["processed"] = max(0, int(state.get("processed") or 0)) + 1
         if on_progress and progress_total > 0:
             try:

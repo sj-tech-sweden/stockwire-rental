@@ -243,7 +243,9 @@ def test_products_are_read_from_a_nested_inventory_with_their_details(monkeypatc
     assert by_id["m1"]["category"] == "Lights > Moving"
     assert by_id["m1"]["price"] == 120.0 and by_id["m1"]["description"] == "Moving head"
     assert by_id["m1"]["quantity_available"] == 4  # the larger of the detail's 2 and the list's 4
-    assert by_id["l1"]["category"] == "Lights" and by_id["l1"]["price"] == 0.0  # a failed detail is not fatal
+    assert by_id["l1"]["category"] == "Lights"
+    # a failed detail is not fatal, and its price is unknown rather than zero
+    assert by_id["l1"]["price"] is None and by_id["l1"]["detail_failed"] is True
     assert progress[0] == (0, 2) and progress[-1] == (2, 2)
 
 
@@ -289,7 +291,7 @@ def test_every_legacy_endpoint_failing_is_a_502(monkeypatch):
 def test_packlists_are_read_from_both_shapes_and_both_sources():
     payload = {
         "activePackLists": [{"packListId": "a1", "packListName": "Main", "jobId": "j", "quantity": "3", "out": 1}],
-        "archivedPackLists": [{"pack_list_id": "z9", "quantity": -4, "out": "x" if False else 0}],
+        "archivedPackLists": [{"pack_list_id": "z9", "quantity": -4, "out": 0}],
         "data": {"activePackLists": [{"packListId": "a2", "quantity": 1}, {"quantity": 5}, "junk"]},
     }
 
@@ -385,3 +387,102 @@ def test_the_start_endpoint_releases_the_instance_when_the_first_status_write_fa
         client.post("/api/v1/settings/integrations/eventory/evs/sync")
 
     assert "evs" not in eventory_sync.EVENTORY_SYNC_RUNNING
+
+
+# -- issues found while moving the code ---------------------------------------
+
+
+def test_a_rental_whose_details_could_not_be_read_keeps_its_last_known_values(db_session, monkeypatch, events):
+    _configure(db_session, price_margin_percent=10)
+    packlists = [{"pack_list_id": "pl-9", "quantity": 1, "out": 0, "source": "active"}]
+    monkeypatch.setattr(
+        eventory_sync,
+        "fetch_products",
+        _products({"id": "r-keep", "name": "Keep", "price": 100.0, "quantity_available": 5, "packlists": packlists}),
+    )
+    eventory_sync.run_sync(db_session, "evs")
+    product = db_session.query(Product).filter_by(external_reference="evs:r-keep").one()
+    daily = float(product.daily_rate)
+
+    monkeypatch.setattr(
+        eventory_sync,
+        "fetch_products",
+        _products(
+            {"id": "r-keep", "name": "Keep renamed", "price": None, "quantity_available": None, "packlists": None, "detail_failed": True},
+            {"id": "r-new", "name": "New", "price": None, "quantity_available": None, "packlists": None, "detail_failed": True},
+        ),
+    )
+    result = eventory_sync.run_sync(db_session, "evs")
+
+    db_session.refresh(product)
+    assert product.name == "Keep renamed"  # what the list does say is still applied
+    assert float(product.rental_price) == 100.0 and float(product.daily_rate) == daily
+    assert product.eventory_available_qty == 5 and json.loads(product.eventory_packlists_json) == packlists
+    assert (result.imported, result.updated) == (1, 1)  # a new rental is still imported, with nothing known yet
+    assert "2 rental details could not be read" in result.message
+
+
+def test_a_failed_detail_request_is_reported_as_unknown_not_empty(monkeypatch):
+    monkeypatch.setattr(eventory_client, "_open", _api({"/rentals/x": 500}))
+    assert eventory_client.fetch_rental_detail("https://api.eventory.example", {}, "x") is None
+
+
+def test_a_sync_started_by_the_instance_name_uses_the_stored_id_everywhere(client, db_session, monkeypatch, events):
+    _configure(db_session)
+    started = []
+    monkeypatch.setattr(eventory_sync, "run_sync_in_background", lambda instance_id: started.append(instance_id))
+    monkeypatch.setattr("app.domain.settings.router.run_sync_in_background", lambda instance_id: started.append(instance_id))
+
+    response = client.post("/api/v1/settings/integrations/eventory/sync-eventory/sync")
+
+    assert response.status_code == 200 and response.json()["started"] is True
+    assert started == ["evs"]
+    assert _stored_instance(db_session)["sync_running"] is True  # written on the stored id, not the alias
+    eventory_sync.EVENTORY_SYNC_RUNNING.discard("evs")
+
+    monkeypatch.setattr(eventory_sync, "fetch_products", _products({"id": "r-alias", "name": "Alias", "price": 1}))
+    eventory_sync.run_sync(db_session, "sync-eventory")
+    assert db_session.query(Product).filter_by(external_reference="evs:r-alias").count() == 1
+    assert _stored_instance(db_session)["sync_running"] is False
+
+
+def test_a_status_write_does_not_overwrite_a_settings_change_made_since_the_session_loaded_it(db_session):
+    _configure(db_session)
+    held = db_session.query(AppSetting).filter_by(key=INTEGRATIONS_KEY).one()  # this session now holds the row
+    # another request saves the settings while this session still holds the old copy
+    other = db_session.get_bind()
+    with other.begin() as conn:
+        from sqlalchemy import text
+
+        conn.execute(
+            text("UPDATE app_settings SET value_json = :v WHERE key = :k"),
+            {"v": json.dumps({"eventory_instances": [{**INSTANCE, "supplier_name": "Changed AB"}]}), "k": INTEGRATIONS_KEY},
+        )
+
+    eventory_sync.update_instance_fields(db_session, "evs", {"sync_message": "two"})
+
+    stored = _stored_instance(db_session)
+    assert stored["supplier_name"] == "Changed AB" and stored["sync_message"] == "two"
+    assert held is not None
+
+
+def test_the_stagewire_customer_search_lists_customer_companies(client, db_session):
+    setting = db_session.query(AppSetting).filter_by(key=INTEGRATIONS_KEY).first()
+    value = json.dumps({"stagewire_instances": [{"id": "sw", "name": "Stagewire", "enabled": True, "api_url": "https://sw.example"}]})
+    if setting is None:
+        db_session.add(AppSetting(key=INTEGRATIONS_KEY, value_json=value))
+    else:
+        setting.value_json = value
+    db_session.add_all(
+        [
+            Company(name="Zebra Stagewire Customer", is_customer=True, email="z@example.com"),
+            Company(name="Zebra Stagewire Supplier", is_customer=False, is_product_supplier=True),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get("/api/v1/settings/integrations/stagewire/sw/customers", params={"q": "zebra stagewire"})
+
+    assert response.status_code == 200
+    names = [row["name"] for row in response.json()["customers"]]
+    assert names == ["Zebra Stagewire Customer"]

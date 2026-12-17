@@ -97,7 +97,7 @@ class _FakeConnector:
 def _fake_push(calls):
     async def push(db, entity_type, record):
         calls.append(record.id)
-        return f"tw-{record.id}"
+        return f"push-{record.id}"
 
     return push
 
@@ -165,7 +165,7 @@ def test_person_outbound_uses_the_same_stage(db_session):
     pushed, _ = asyncio.run(_outbound_stage(db_session, _FakeConnector(Person, _fake_push(calls), payload), "person", None))
 
     assert pushed == 1
-    assert get_link(db_session, "person", person.id, "twenty").external_id == f"tw-{person.id}"
+    assert get_link(db_session, "person", person.id, "twenty").external_id == f"push-{person.id}"
 
 
 def test_job_read_lists_all_its_external_links(db_session):
@@ -203,7 +203,7 @@ def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
             record.name = "Half written"
             db.flush()
             raise RuntimeError("Twenty rejected it")
-        return f"tw-{record.id}"
+        return f"push-{record.id}"
 
     payload = lambda record: {"name": record.name}
     pushed, failed = asyncio.run(
@@ -213,7 +213,7 @@ def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
     assert (pushed, failed) == (1, 1)
     db_session.expire_all()
     assert db_session.get(Company, broken.id).name == "Broken"
-    assert get_link(db_session, "company", keep.id, "twenty").external_id == f"tw-{keep.id}"
+    assert get_link(db_session, "company", keep.id, "twenty").external_id == f"push-{keep.id}"
     assert get_link(db_session, "company", broken.id, "twenty") is None
 
 
