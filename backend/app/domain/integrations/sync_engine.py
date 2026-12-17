@@ -7,7 +7,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company, Person
-from app.domain.integrations.models import TwentySyncLog
+from app.domain.integrations import sync_log
 from app.domain.integrations.twenty_client import TwentyClient
 from app.domain.jobs.models import Job
 
@@ -99,17 +99,18 @@ def _log_sync(
     error_message: str | None = None,
     payload: str | None = None,
 ) -> None:
-    log = TwentySyncLog(
+    sync_log.record(
+        db,
+        "twenty",
         direction=direction,
         entity_type=entity_type,
         entity_id=entity_id,
-        twenty_id=twenty_id,
+        external_id=twenty_id,
         operation=operation,
         status=status,
         error_message=error_message,
         payload=payload,
     )
-    db.add(log)
 
 
 
