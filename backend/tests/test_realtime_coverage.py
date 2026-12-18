@@ -57,6 +57,7 @@ SKIP = {
     ("POST", "/settings/integrations/{plugin}/test"): TEST,
     ("POST", "/settings/integrations/eventory/{instance_id}/sync"): BACKGROUND,
     ("POST", "/settings/integrations/stagewire-instances/{instance_id}/test"): TEST,
+    ("PUT", "/sites/me/default"): "a user's own default site, shown only to that user",
     ("POST", "/displays/pairings"): TRANSIENT,
     ("POST", "/displays/me/heartbeat"): TRANSIENT,
     ("POST", "/warehouse/packing/sessions/{session_id}/presence"): TRANSIENT,

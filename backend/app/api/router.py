@@ -13,6 +13,7 @@ from app.domain.cases.router import router as cases_router
 from app.domain.history.router import router as history_router
 from app.domain.integrations.router import router as integrations_router
 from app.domain.integrations.sync_log_router import router as sync_log_router
+from app.domain.inventory.sites_router import router as sites_router
 from app.domain.route_planner.router import router as route_planner_router
 from app.domain.calendar_feeds.router import router as calendar_feeds_router
 from app.assistant.router import router as assistant_router
@@ -46,6 +47,7 @@ api_router.include_router(metrics_router)
 api_router.include_router(auth_router)
 api_router.include_router(audit_router)
 api_router.include_router(inventory_router)
+api_router.include_router(sites_router)
 api_router.include_router(public_products_router)
 api_router.include_router(stockwire_router)
 api_router.include_router(vendor_products_router)
