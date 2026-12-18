@@ -190,7 +190,9 @@ def test_a_retry_after_a_partial_create_adds_the_missing_venue(db_session):
     assert _run(db_session, first) == (0, 1)
     db_session.refresh(project)
     assert project.productionplanner_project_id == "pp-auto-partial-1"
-    assert get_link(db_session, "project", project.id, "productionplanner") is None
+    # The id is kept at once so the next push finishes the create; it is not "synced" yet.
+    partial = get_link(db_session, "project", project.id, "productionplanner")
+    assert partial.external_id == "pp-auto-partial-1" and partial.last_hash is None
     _end_backoff(db_session)
 
     added = []

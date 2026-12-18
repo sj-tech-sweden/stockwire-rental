@@ -34,7 +34,6 @@ class Job(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
-    productionplanner_project_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     external_source: Mapped[str] = mapped_column(String(80), nullable=True, index=True)
     external_reference: Mapped[str] = mapped_column(String(120), nullable=True, index=True)
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
@@ -67,7 +66,15 @@ class Job(Base):
         primaryjoin="and_(Job.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'job')",
         viewonly=True,
         order_by="ExternalLink.system",
+        lazy="selectin",
     )
+
+    @property
+    def productionplanner_project_id(self) -> str | None:
+        """The job's ProductionPlanner project, from its external link."""
+        from app.domain.integrations.links import linked_id
+
+        return linked_id(self, "productionplanner")
 
     @property
     def linked_records(self) -> list[dict]:

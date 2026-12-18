@@ -123,6 +123,23 @@ def set_link(
     return link
 
 
+def linked_id(record: Any, system: str, instance_id: str = "") -> str | None:
+    """The record's id in ``system``, from its loaded links (None when it has no link)."""
+    for link in record.links:
+        if link.system == system and (link.instance_id or "") == instance_id:
+            return link.external_id
+    return None
+
+
+def remember_link(
+    db: Session, entity_type: str, record: Any, system: str, external_id: str, instance_id: str = ""
+) -> ExternalLink:
+    """set_link for a loaded record, refreshing its ``links`` so the new id reads back at once."""
+    link = set_link(db, entity_type, record.id, system, external_id, instance_id)
+    db.expire(record, ["links"])
+    return link
+
+
 def record_sync(link: ExternalLink, last_hash: str) -> None:
     """Remember what was last synced for this link."""
     link.last_hash = last_hash

@@ -27,8 +27,8 @@ def test_legacy_columns_and_app_links_are_listed_together(db_session):
         "LINKS-ALL",
         external_source="twenty",
         external_reference="opp-1",
-        productionplanner_project_id="pp-1",
     )
+    set_link(db_session, "job", job.id, "productionplanner", "pp-1")
     set_link(db_session, "job", job.id, "eventory", "ev-1", instance_id="inst-a")
     set_link(db_session, "job", job.id, "eventory", "ev-2", instance_id="inst-b")
     job.external_links.append(JobExternalLink(source="stagewire", reference="sw-9"))
@@ -45,8 +45,8 @@ def test_legacy_columns_and_app_links_are_listed_together(db_session):
     assert items[("twenty", "")]["origin"] == "sync"
 
 
-def test_a_table_link_wins_over_the_column_and_is_not_listed_twice(db_session):
-    job = _job(db_session, "LINKS-DUP", productionplanner_project_id="pp-old")
+def test_a_link_is_listed_once(db_session):
+    job = _job(db_session, "LINKS-DUP")
     set_link(db_session, "job", job.id, "productionplanner", "pp-new")
     db_session.commit()
     db_session.refresh(job)
@@ -57,12 +57,13 @@ def test_a_table_link_wins_over_the_column_and_is_not_listed_twice(db_session):
 
 
 def test_blank_ids_are_ignored(db_session):
-    job = _job(db_session, "LINKS-BAD", productionplanner_project_id="  ")
+    job = _job(db_session, "LINKS-BAD", external_source="twenty", external_reference="  ")
     assert unified_job_links(job) == []
 
 
 def test_the_job_endpoint_returns_the_list(client, db_session):
-    job = _job(db_session, "LINKS-API", productionplanner_project_id="pp-api")
+    job = _job(db_session, "LINKS-API")
+    set_link(db_session, "job", job.id, "productionplanner", "pp-api")
     set_link(db_session, "job", job.id, "eventory", "ev-api", instance_id="i1")
     db_session.commit()
 

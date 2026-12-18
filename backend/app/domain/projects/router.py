@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.domain.integrations import sync_log
 from app.domain.integrations.connectors.base import SyncBusy
 from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
-from app.domain.integrations.links import ExternalLinkConflict, payload_hash, record_sync, set_link
+from app.domain.integrations.links import ExternalLinkConflict, payload_hash, record_sync, remember_link
 from app.api.pagination import PaginationParams, PaginatedResponse, paginate_query
 from app.db.session import get_db
 from app.domain.audit.service import record_activity
@@ -218,9 +218,8 @@ async def _sync_project_to_productionplanner(project: Project, db: Session) -> P
             message="Failed to create project in ProductionPlanner",
         )
 
-    project.productionplanner_project_id = pp_project_id
     try:
-        link = set_link(db, "project", project.id, "productionplanner", pp_project_id)
+        link = remember_link(db, "project", project, "productionplanner", pp_project_id)
     except ExternalLinkConflict as exc:
         db.rollback()
         _log_productionplanner_sync(db, project, operation, sync_log.FAILED, error_message=str(exc)[:500])

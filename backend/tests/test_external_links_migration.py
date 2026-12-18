@@ -123,3 +123,35 @@ def test_the_drop_migration_keeps_ids_that_were_only_in_the_columns():
         ).fetchall()
     # Job 4's id belongs to job 1 already, so it is not linked twice.
     assert rows == [(1, "eventory", "a", "ev-1"), (1, "eventory", "b", "ev-2"), (1, "twenty", "rental", "r-1")]
+
+
+def test_the_productionplanner_drop_migration_keeps_ids_that_were_only_in_the_columns():
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "20261226_0131_drop_productionplanner_project_id_columns.py"
+    spec = importlib.util.spec_from_file_location("migration_0131", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0131", "0130")
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        for table in ("jobs", "projects"):
+            conn.exec_driver_sql(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, productionplanner_project_id TEXT)")
+        ExternalLink.__table__.create(conn)
+        conn.exec_driver_sql("INSERT INTO jobs VALUES (1, 'pp-a'), (2, ''), (3, NULL), (4, 'pp-a'), (5, 'pp-linked')")
+        conn.exec_driver_sql("INSERT INTO projects VALUES (1, 'pp-a'), (2, 'pp-b')")
+        conn.exec_driver_sql(
+            "INSERT INTO external_links (entity_type, entity_id, system, instance_id, external_id, created_at, updated_at) "
+            "VALUES ('job', 5, 'productionplanner', '', 'pp-newer', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        migration._backfill(conn)
+        migration._backfill(conn)  # twice: nothing doubles
+        rows = conn.exec_driver_sql(
+            "SELECT entity_type, entity_id, external_id FROM external_links ORDER BY entity_type, entity_id"
+        ).fetchall()
+    # Job 4 repeats job 1's id and job 5 already has a link: neither is changed or doubled.
+    assert rows == [
+        ("job", 1, "pp-a"),
+        ("job", 5, "pp-newer"),
+        ("project", 1, "pp-a"),
+        ("project", 2, "pp-b"),
+    ]
