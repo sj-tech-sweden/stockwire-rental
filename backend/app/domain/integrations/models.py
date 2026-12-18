@@ -88,6 +88,9 @@ class ExternalLink(Base):
     external_id: Mapped[str] = mapped_column(String(255))
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # JSON of the shared fields as both sides last agreed on them (the base of a three-way
+    # merge, see integrations/merge.py). None for links made before it was kept.
+    last_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
