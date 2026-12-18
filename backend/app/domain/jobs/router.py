@@ -32,7 +32,8 @@ from app.domain.inventory.availability import (
     accepted_subrental_quantity,
     calculate_product_availability,
 )
-from app.domain.inventory.models import Product, VendorProduct
+from app.domain.inventory.models import Product, Site, VendorProduct
+from app.domain.inventory.sites import job_site_id
 from app.domain.partners.service import (
     PartnerRequestError,
     link_status_for_error,
@@ -519,6 +520,7 @@ def create_outgoing_subrental(
             job.end_date + timedelta(days=buffers["post_days"]),
             buffers=buffers,
             exclude_job_id=job.id,
+            site_id=job_site_id(db, job),
         )
         available_quantity = int(availability[0]["available_quantity"])
         accepted_quantity = accepted_subrental_quantity(db, job.id, product.id)
@@ -916,6 +918,7 @@ def _reduce_instance_requests(db: Session, job: Job, instance_id: str, endpoint:
                     job.end_date + timedelta(days=buffers["post_days"]),
                     buffers=buffers,
                     exclude_job_id=job.id,
+                    site_id=job_site_id(db, job),
                 )[0]["available_quantity"]
             )
             needed = max(needed - available, 0)
@@ -1061,6 +1064,15 @@ def generate_job_code(db: Session = Depends(get_db), prefix: str = "JOB-") -> di
     return {"job_code": _generate_next_job_code(db, cleaned_prefix)}
 
 
+def _check_job_site(db: Session, data: dict, creator: User | None = None) -> None:
+    """A job's site must exist; a new job without one takes its creator's default site."""
+    site_id = data.get("site_id")
+    if site_id is not None and db.get(Site, site_id) is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    if creator is not None and site_id is None:
+        data["site_id"] = creator.default_site_id
+
+
 @router.post("", response_model=JobRead)
 def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
     data = payload.model_dump()
@@ -1069,6 +1081,7 @@ def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: 
         existing = _job_by_external_link(db, link_source, link_reference)
         if existing is not None:
             return _retried_create_or_conflict(existing, data, link_source, link_reference)
+    _check_job_site(db, data, current_user)
     job = Job(**_prepare_job_payload(data, db))
     if link_source:
         job.external_links.append(JobExternalLink(source=link_source, reference=link_reference))
@@ -1114,6 +1127,7 @@ def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), c
         # Closing a job must not leave gear in limbo: anything still out has to be
         # marked missing or expected later first (POST /returns/jobs/{id}/close).
         job_returns.settle_before_close(db, job, data["status"], None, current_user.id)
+    _check_job_site(db, data)
     prepared = _prepare_job_payload(data, db)
     for key, value in prepared.items():
         setattr(job, key, value)

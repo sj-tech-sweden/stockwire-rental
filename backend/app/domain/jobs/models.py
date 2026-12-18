@@ -26,6 +26,8 @@ class Job(PrimaryExternalLink, Base):
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="draft", index=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    # The site whose stock supplies this job. Empty: the default site.
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), nullable=True, index=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=True)
     end_date: Mapped[date] = mapped_column(Date, nullable=True)
     sales_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=True)

@@ -40,6 +40,7 @@ from app.domain.inventory.models import (
 from app.domain.inventory.availability import (
     MissingProductsError,
     accepted_subrental_quantity,
+    availability_by_site,
     calculate_product_availability,
 )
 from app.domain.jobs.models import Job, JobRequirement
@@ -86,7 +87,7 @@ from app.domain.inventory.movements import (
     set_device_status,
 )
 from app.domain.inventory import bulk_stock
-from app.domain.inventory.sites import SiteError, effective_site_id, settle_zone_site
+from app.domain.inventory.sites import SiteError, effective_site_id, job_site_id, settle_zone_site
 from app.domain.jobs import returns as job_returns
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
@@ -147,7 +148,9 @@ from app.domain.inventory.schemas import (
     ProductBulkUpdateRequest,
     ProductAvailabilityRead,
     ProductRead,
+    OtherSiteHint,
     RentalShortageRead,
+    SiteAvailabilityRead,
     EventoryRentalSuggestion,
     ProductSupplierRead,
     ProductSupplierUpsert,
@@ -1308,6 +1311,7 @@ def _calculate_product_availability(
     start_date: date,
     end_date: date,
     db: Session,
+    site_id: int | None = None,
 ) -> list[dict[str, int | date]]:
     try:
         return calculate_product_availability(
@@ -1316,9 +1320,12 @@ def _calculate_product_availability(
             start_date,
             end_date,
             buffers=get_date_buffers(db),
+            site_id=site_id,
         )
     except MissingProductsError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SiteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1396,6 +1403,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             continue
         buffered_start = job.start_date - timedelta(days=pre_days)
         buffered_end = job.end_date + timedelta(days=post_days)
+        job_site = job_site_id(db, job)
         availability = calculate_product_availability(
             db,
             list(grouped_requirements),
@@ -1403,7 +1411,9 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             buffered_end,
             buffers=buffers,
             exclude_job_id=job.id,
+            site_id=job_site,
         )
+        elsewhere = None  # per-site figures, worked out only when this job has a shortage
         availability_by_product = {
             int(item["product_id"]): int(item["available_quantity"])
             for item in availability
@@ -1416,6 +1426,15 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             shortage_quantity = max(required_quantity - available_quantity, 0)
             if shortage_quantity == 0:
                 continue
+            if elsewhere is None:
+                elsewhere = availability_by_site(
+                    db, list(grouped_requirements), buffered_start, buffered_end, buffers=buffers, exclude_job_id=job.id
+                )
+            other_sites = [
+                OtherSiteHint(site_id=row["site_id"], site_name=row["site_name"], available_quantity=row["available_quantity"])
+                for row in elsewhere.get(product_id, [])
+                if row["site_id"] != job_site and row["available_quantity"] > 0
+            ]
             shortages.append(
                 RentalShortageRead(
                     job_id=job.id,
@@ -1432,6 +1451,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
                     buffered_start_date=buffered_start,
                     buffered_end_date=buffered_end,
                     eventory_suggestions=_eventory_suggestions(product, eventory_products),
+                    other_sites=other_sites,
                 )
             )
     return shortages
@@ -1442,6 +1462,7 @@ def get_products_availability(
     product_ids: list[str] = Query(..., description="Product IDs, comma-separated or repeated"),
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
 ) -> list[dict[str, int | date]]:
     """Return availability for multiple products over an inclusive date range."""
@@ -1464,7 +1485,7 @@ def get_products_availability(
                 seen_ids.add(product_id)
     if not parsed_ids:
         raise HTTPException(status_code=422, detail="At least one product_id is required")
-    return _calculate_product_availability(parsed_ids, start_date, end_date, db)
+    return _calculate_product_availability(parsed_ids, start_date, end_date, db, site_id)
 
 
 @router.get(
@@ -1474,6 +1495,7 @@ def get_products_availability(
 def list_products_with_availability(
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     search: str | None = Query(None, description="Filter by product name or SKU"),
@@ -1514,6 +1536,7 @@ def list_products_with_availability(
             start_date,
             end_date,
             db,
+            site_id,
         )
         if products_page.items
         else []
@@ -1547,10 +1570,23 @@ def get_product_availability(
     product_id: int,
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
 ) -> dict[str, int | date]:
     """Return the product's minimum available device quantity for an inclusive date range."""
-    return _calculate_product_availability([product_id], start_date, end_date, db)[0]
+    return _calculate_product_availability([product_id], start_date, end_date, db, site_id)[0]
+
+
+@router.get("/products/{product_id}/availability/sites", response_model=list[SiteAvailabilityRead])
+def get_product_availability_by_site(
+    product_id: int,
+    start_date: date = Query(..., description="First rental date (inclusive)"),
+    end_date: date = Query(..., description="Last rental date (inclusive)"),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """The product's availability at each site, with units on their way to it. Empty with one site."""
+    _calculate_product_availability([product_id], start_date, end_date, db)  # validates the product and dates
+    return availability_by_site(db, [product_id], start_date, end_date, buffers=get_date_buffers(db)).get(product_id, [])
 
 
 @router.post("/products", response_model=ProductRead)

@@ -268,6 +268,22 @@ class EventoryRentalSuggestion(BaseModel):
     match_reason: str
 
 
+class SiteAvailabilityRead(BaseModel):
+    site_id: int
+    site_name: str
+    is_default: bool = False
+    total_quantity: int
+    max_reserved_quantity: int
+    available_quantity: int
+    incoming_quantity: int = 0  # packed in a transfer to this site, not yet received
+
+
+class OtherSiteHint(BaseModel):
+    site_id: int
+    site_name: str
+    available_quantity: int
+
+
 class RentalShortageRead(BaseModel):
     job_id: int
     job_code: str
@@ -283,6 +299,8 @@ class RentalShortageRead(BaseModel):
     buffered_start_date: date
     buffered_end_date: date
     eventory_suggestions: list[EventoryRentalSuggestion] = Field(default_factory=list)
+    # Other sites that have some of it free over the same dates (only with more than one site).
+    other_sites: list[OtherSiteHint] = Field(default_factory=list)
 
 
 class DeviceBase(BaseModel):
