@@ -146,7 +146,7 @@ def _sanitize_phone(phone: str) -> str:
     if len(cleaned) >= 10:
         return "+" + cleaned
     # Cannot reliably convert - return empty to avoid Twenty validation errors
-    logger.debug("Cannot convert phone %r to E.164 format, skipping", phone)
+    logger.debug("Cannot convert a phone number to E.164 format, skipping it")
     return ""
 
 
