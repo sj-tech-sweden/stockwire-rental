@@ -27,6 +27,16 @@
       />
     </q-card>
 
+    <q-card v-if="!isReturn && currentPickList" class="ec-card q-pa-md q-mb-md">
+      <PickList
+        :pick-list="currentPickList"
+        large
+        lightable
+        :light-count="packing.lightCount"
+        @update:light-count="packing.setLightCount"
+      />
+    </q-card>
+
     <q-card v-if="isReturn" class="ec-card q-pa-md q-mb-md">
       <ReturnCheckInPanel :job-id="jobId" :refresh-key="scanCount" />
     </q-card>
@@ -92,6 +102,7 @@ import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
 import { needsBulkQuantity } from '../utils/bulk-stock'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
+import PickList from '../components/warehouse/PickList.vue'
 import ReturnCheckInPanel from '../components/warehouse/ReturnCheckInPanel.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
@@ -128,6 +139,8 @@ const waitingForQuantity = computed(() => packing.snapshot?.waiting_for_quantity
 let unsubscribeRoom = null
 let unsubscribeRealtime = null
 let presenceTimer = null
+let releasePickList = null
+let releaseLights = null
 
 // The packing store is shared: only a snapshot of this job and mode may drive
 // this page, or check-in scans could land in the packing session (as job-out).
@@ -156,13 +169,22 @@ async function start() {
     window.localStorage.setItem(SESSION_KEY(jobId.value, mode.value), String(sessionId.value))
     await packing.refreshPending(sessionId.value)
     void packing.postPresence(sessionId.value)
+    if (!isReturn.value) {
+      releasePickList?.()
+      releaseLights?.()
+      releasePickList = packing.followPickList(jobId.value)
+      releaseLights = packing.followLights(jobId.value)
+    }
   }
 }
+
+const currentPickList = computed(() => packing.pickLists[jobId.value] || null)
 
 async function resync() {
   if (!sessionId.value) return
   await packing.loadSnapshot(sessionId.value).catch(() => {})
   await packing.refreshPending(sessionId.value)
+  if (!isReturn.value) await packing.refreshPickList(jobId.value)
 }
 
 function onRealtime(event) {
@@ -303,6 +325,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  releaseLights?.()
+  releaseLights = null
+  releasePickList?.()
+  releasePickList = null
   if (unsubscribeRoom) unsubscribeRoom()
   if (unsubscribeRealtime) unsubscribeRealtime()
   if (presenceTimer) clearInterval(presenceTimer)

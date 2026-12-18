@@ -1,12 +1,13 @@
 import json
+import logging
 import re
 from datetime import date, timedelta
 from urllib.request import Request
 from uuid import uuid4
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -31,7 +32,8 @@ from app.domain.inventory.availability import (
     accepted_subrental_quantity,
     calculate_product_availability,
 )
-from app.domain.inventory.models import Product, VendorProduct
+from app.domain.inventory.models import Product, Site, VendorProduct
+from app.domain.inventory.sites import job_site_id
 from app.domain.partners.service import (
     PartnerRequestError,
     link_status_for_error,
@@ -48,7 +50,7 @@ from app.domain.history.service import (
     record_action,
     record_change,
 )
-from app.domain.integrations.outbound import push_job_to_twenty
+from app.domain.integrations.links import ExternalLinkConflict, linked_to, remember_link, set_link
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
     JobCreate,
@@ -79,17 +81,18 @@ from app.services.productionplanner import (
     ProductionPlannerError,
     batch_task_labels,
 )
+from app.domain.integrations.eventory.connector import EventoryConnector
 from app.domain.settings.router import (
     _parse_integrations,
     _validate_outbound_integration_url,
-    _fetch_eventory_token,
-    _eventory_set_headers,
     _open_outbound_integration_request,
     INTEGRATIONS_KEY,
 )
 from app.config import settings
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
+logger = logging.getLogger(__name__)
+
 partner_subrental_router = APIRouter(
     prefix="/jobs/subrentals",
     tags=["partner subrentals"],
@@ -211,6 +214,24 @@ def _record_subrental_failure(db: Session, record: PartnerSubrentalRequest, mess
     )
 
 
+def _link_partner_job(db: Session, record: PartnerSubrentalRequest) -> None:
+    """Record the partner's job for this subrental in external_links, so the job page lists it
+    with the other external ids. A job with several accepted requests to one partner links
+    to the latest. A link that cannot be written (the partner's id already belongs to another
+    job) must not undo the accepted subrental."""
+    try:
+        with db.begin_nested():
+            set_link(db, "job", record.job_id, "partner", record.remote_job_id, record.partner_instance_id)
+    except (ExternalLinkConflict, IntegrityError):
+        # Already linked to another job (or a concurrent request just linked it).
+        logger.warning(
+            "Partner job %s of %s could not be linked to job %s",
+            record.remote_job_id,
+            record.partner_instance_id,
+            record.job_id,
+        )
+
+
 def _send_stockwire_subrental(
     db: Session,
     record: PartnerSubrentalRequest,
@@ -271,6 +292,7 @@ def _send_stockwire_subrental(
     record.remote_job_id = str(data["job_id"])
     record.error_message = None
     record_link_health(db, record.partner_instance_id, "connected")
+    _link_partner_job(db, record)
     db.commit()
     emit_realtime_event(
         "jobs.updated",
@@ -356,12 +378,11 @@ def create_incoming_subrental(
         end_date=payload.end_date,
         description=f"Subrental for partner job {payload.source_job_code}",
         notes=f"Created from Stockwire partner job {payload.source_job_code}",
-        external_source="stockwire_subrental",
-        external_reference=f"{peer_id[:40]}:{request_key}",
         external_origin=peer_id[:80],
     )
     db.add(job)
     db.flush()
+    remember_link(db, "job", job, "stockwire_subrental", f"{peer_id[:40]}:{request_key}")
     for product, quantity, _ in mapped_items:
         db.add(
             JobRequirement(
@@ -499,6 +520,7 @@ def create_outgoing_subrental(
             job.end_date + timedelta(days=buffers["post_days"]),
             buffers=buffers,
             exclude_job_id=job.id,
+            site_id=job_site_id(db, job),
         )
         available_quantity = int(availability[0]["available_quantity"])
         accepted_quantity = accepted_subrental_quantity(db, job.id, product.id)
@@ -896,6 +918,7 @@ def _reduce_instance_requests(db: Session, job: Job, instance_id: str, endpoint:
                     job.end_date + timedelta(days=buffers["post_days"]),
                     buffers=buffers,
                     exclude_job_id=job.id,
+                    site_id=job_site_id(db, job),
                 )[0]["available_quantity"]
             )
             needed = max(needed - available, 0)
@@ -1001,7 +1024,7 @@ def list_jobs(
     external_reference: str | None = Query(None, description="With external_source: the other app's id"),
     pagination: PaginationParams = Depends(),
 ) -> PaginatedResponse[JobRead]:
-    stmt = select(Job).options(selectinload(Job.external_links)).order_by(Job.id)
+    stmt = select(Job).options(selectinload(Job.external_links), selectinload(Job.links)).order_by(Job.id)
     source = (external_source or "").strip()
     reference = (external_reference or "").strip()
     if source or reference:
@@ -1013,7 +1036,7 @@ def list_jobs(
         stmt = stmt.where(
             or_(
                 Job.id.in_(linked),
-                (Job.external_source == source) & (Job.external_reference == reference),
+                linked_to(Job, "job", source, reference),
             )
         )
     if project_id is not None:
@@ -1041,14 +1064,24 @@ def generate_job_code(db: Session = Depends(get_db), prefix: str = "JOB-") -> di
     return {"job_code": _generate_next_job_code(db, cleaned_prefix)}
 
 
+def _check_job_site(db: Session, data: dict, creator: User | None = None) -> None:
+    """A job's site must exist; a new job without one takes its creator's default site."""
+    site_id = data.get("site_id")
+    if site_id is not None and db.get(Site, site_id) is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    if creator is not None and site_id is None:
+        data["site_id"] = creator.default_site_id
+
+
 @router.post("", response_model=JobRead)
-def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
+def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
     data = payload.model_dump()
     link_source, link_reference = data.pop("external_source"), data.pop("external_reference")
     if link_source:
         existing = _job_by_external_link(db, link_source, link_reference)
         if existing is not None:
             return _retried_create_or_conflict(existing, data, link_source, link_reference)
+    _check_job_site(db, data, current_user)
     job = Job(**_prepare_job_payload(data, db))
     if link_source:
         job.external_links.append(JobExternalLink(source=link_source, reference=link_reference))
@@ -1077,12 +1110,11 @@ def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Sessio
     created_total.labels(entity="job").inc()
     entities_count.labels(entity="job").inc()
     db.commit()
-    background_tasks.add_task(push_job_to_twenty, job.id)
     return job
 
 
 @router.put("/{job_id}", response_model=JobRead)
-def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Job:
+def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Job:
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -1095,6 +1127,7 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
         # Closing a job must not leave gear in limbo: anything still out has to be
         # marked missing or expected later first (POST /returns/jobs/{id}/close).
         job_returns.settle_before_close(db, job, data["status"], None, current_user.id)
+    _check_job_site(db, data)
     prepared = _prepare_job_payload(data, db)
     for key, value in prepared.items():
         setattr(job, key, value)
@@ -1136,7 +1169,6 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
     )
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
     db.commit()
-    background_tasks.add_task(push_job_to_twenty, job.id)
     return job
 
 
@@ -1390,7 +1422,11 @@ async def _sync_job_to_productionplanner(job: Job, db: Session) -> ProductionPla
             for task_label in batch_task_labels(task_labels):
                 await client.add_task(pp_project_id, task_label)
 
-    job.productionplanner_project_id = pp_project_id
+    try:
+        remember_link(db, "job", job, "productionplanner", pp_project_id)
+    except ExternalLinkConflict as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     db.commit()
 
     return ProductionPlannerSyncResponse(
@@ -1725,76 +1761,7 @@ def create_eventory_rentals(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    integrations = _parse_integrations(_get_integrations_json(db))
-    instances = integrations.get("eventory_instances", [])
-    instance = next((i for i in instances if i.get("id") == payload.instance_id), None)
-    if not instance:
-        raise HTTPException(status_code=404, detail="Eventory instance not found")
-
-    if not instance.get("create_jobs"):
-        raise HTTPException(status_code=400, detail="Job creation is disabled for this Eventory instance")
-
-    rental_customer_id = str(instance.get("rental_customer_id") or "").strip()
-    if not rental_customer_id:
-        raise HTTPException(status_code=400, detail="Rental customer ID is not configured for this Eventory instance")
-
-    api_url = str(instance.get("api_url") or "").strip()
-    api_key = str(instance.get("api_key") or "").strip()
-    username = str(instance.get("username") or "").strip()
-    password = str(instance.get("password") or "").strip()
-    token_endpoint = str(instance.get("token_endpoint") or "").strip()
-
-    oauth_token = ""
-    if username and password:
-        oauth_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
-
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    _eventory_set_headers(headers, oauth_token, api_key)
-
-    requirements = list(db.scalars(
-        select(JobRequirement)
-        .where(JobRequirement.job_id == job_id)
-        .options(selectinload(JobRequirement.product))
-    ).all())
-
-    instance_id = payload.instance_id
-    rental_reqs = [
-        r for r in requirements
-        if r.product
-        and r.product.is_rental_product
-        and r.product.external_reference
-        and r.product.external_reference.startswith(f"{instance_id}:")
-    ]
-
-    if not rental_reqs:
-        raise HTTPException(status_code=400, detail="No Eventory rental products found for this instance")
-
-    if not job.start_date or not job.end_date:
-        raise HTTPException(
-            status_code=400,
-            detail="Job must have start and end dates to create an Eventory booking. Please set dates on the job first.",
-        )
-
-    eventory_job_id = _create_eventory_job(
-        api_url, headers, job, rental_customer_id
-    )
-
-    pack_list_id = _create_eventory_pack_list(
-        api_url, headers, eventory_job_id, job.job_code
-    )
-
-    for req in rental_reqs:
-        external_ref = req.product.external_reference or ""
-        eventory_rental_id = external_ref.split(":", 1)[1] if ":" in external_ref else ""
-        if not eventory_rental_id:
-            continue
-        _create_eventory_pack_list_rental(
-            api_url, headers, pack_list_id, eventory_rental_id, req.quantity_required
-        )
-
-    eventory_ids = json.loads(job.eventory_job_ids or "{}") if job.eventory_job_ids else {}
-    eventory_ids[instance_id] = eventory_job_id
-    job.eventory_job_ids = json.dumps(eventory_ids)
+    EventoryConnector(db, payload.instance_id).create_booking(job)
     db.commit()
     db.refresh(job)
 
@@ -1815,60 +1782,9 @@ def update_eventory_rentals(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    if not job.start_date or not job.end_date:
-        raise HTTPException(
-            status_code=400,
-            detail="Job must have start and end dates to update an Eventory booking.",
-        )
-
-    eventory_ids = json.loads(job.eventory_job_ids or "{}") if job.eventory_job_ids else {}
-    eventory_job_id = eventory_ids.get(payload.instance_id)
-    if not eventory_job_id:
-        raise HTTPException(status_code=400, detail="No Eventory booking found for this instance. Create one first.")
-
-    integrations = _parse_integrations(_get_integrations_json(db))
-    instances = integrations.get("eventory_instances", [])
-    instance = next((i for i in instances if i.get("id") == payload.instance_id), None)
-    if not instance:
-        raise HTTPException(status_code=404, detail="Eventory instance not found")
-
-    api_url = str(instance.get("api_url") or "").strip()
-    api_key = str(instance.get("api_key") or "").strip()
-    username = str(instance.get("username") or "").strip()
-    password = str(instance.get("password") or "").strip()
-    token_endpoint = str(instance.get("token_endpoint") or "").strip()
-
-    oauth_token = ""
-    if username and password:
-        oauth_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
-
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    _eventory_set_headers(headers, oauth_token, api_key)
-
-    requirements = list(db.scalars(
-        select(JobRequirement)
-        .where(JobRequirement.job_id == job_id)
-        .options(selectinload(JobRequirement.product))
-    ).all())
-
-    instance_id = payload.instance_id
-    rental_reqs = [
-        r for r in requirements
-        if r.product
-        and r.product.is_rental_product
-        and r.product.external_reference
-        and r.product.external_reference.startswith(f"{instance_id}:")
-    ]
-
-    _update_eventory_job(api_url, headers, eventory_job_id, job)
-
-    pack_list_id = _get_or_create_eventory_pack_list(
-        api_url, headers, eventory_job_id, job.job_code
-    )
-
-    _sync_eventory_pack_list_rentals(
-        api_url, headers, pack_list_id, rental_reqs, instance_id
-    )
+    EventoryConnector(db, payload.instance_id).update_booking(job)
+    db.commit()
+    db.refresh(job)
 
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
     return JobRead.model_validate(job)
@@ -1889,40 +1805,8 @@ def verify_eventory_job(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VerifyEventoryResponse:
-    integrations = _parse_integrations(_get_integrations_json(db))
-    instances = integrations.get("eventory_instances", [])
-    instance = next((i for i in instances if i.get("id") == payload.instance_id), None)
-    if not instance:
-        return VerifyEventoryResponse(exists=False)
-
-    api_url = str(instance.get("api_url") or "").strip()
-    api_key = str(instance.get("api_key") or "").strip()
-    username = str(instance.get("username") or "").strip()
-    password = str(instance.get("password") or "").strip()
-    token_endpoint = str(instance.get("token_endpoint") or "").strip()
-
-    oauth_token = ""
-    if username and password:
-        try:
-            oauth_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
-        except Exception:
-            return VerifyEventoryResponse(exists=False)
-
-    headers = {"Accept": "application/json"}
-    _eventory_set_headers(headers, oauth_token, api_key)
-
-    job_url = urljoin(api_url.rstrip("/") + "/", f"jobs/{payload.eventory_job_id}")
-    req = Request(job_url, headers=headers, method="GET")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as resp:
-            status_code = getattr(resp, "status", 200)
-            if status_code == 200:
-                data = json.loads(resp.read().decode("utf-8") or "{}")
-                return VerifyEventoryResponse(exists=bool(data.get("id")))
-            return VerifyEventoryResponse(exists=False)
-    except Exception:
-        # Network or parsing error — treat as not found
-        return VerifyEventoryResponse(exists=False)
+    exists = EventoryConnector(db, payload.instance_id).job_exists(payload.eventory_job_id)
+    return VerifyEventoryResponse(exists=exists)
 
 
 def _get_integrations_json(db: Session) -> str:
@@ -1931,224 +1815,3 @@ def _get_integrations_json(db: Session) -> str:
     return setting.value_json or "{}" if setting else "{}"
 
 
-def _create_eventory_job(api_url: str, headers: dict, job: Job, customer_id: str) -> str:
-    job_url = urljoin(api_url.rstrip("/") + "/", "jobs")
-    body = json.dumps({
-        "name": job.job_code,
-        "customer_id": customer_id,
-        "startDate": job.start_date.isoformat() if job.start_date else None,
-        "endDate": job.end_date.isoformat() if job.end_date else None,
-        "status": "quotation",
-        "note": f"Created from Stockwire job {job.job_code}",
-    }).encode("utf-8")
-    req = Request(job_url, data=body, headers=headers, method="POST")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8") or "{}")
-            job_id = str(data.get("id") or "").strip()
-            if not job_id:
-                raise HTTPException(status_code=502, detail=f"Eventory API returned no job ID: {data}")
-            return job_id
-    except HTTPException:
-        raise
-    except HTTPError as exc:
-        error_body = ""
-        if exc.fp:
-            try:
-                error_body = exc.fp.read().decode("utf-8", errors="replace")
-            except Exception:
-                # Response body may be unreadable — use reason phrase instead
-                pass
-        raise HTTPException(
-            status_code=502,
-            detail=f"Eventory job creation failed (HTTP {exc.code}): {error_body or str(exc.reason)}"
-        )
-    except (URLError, Exception) as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to create Eventory job: {exc}")
-
-
-def _create_eventory_pack_list(api_url: str, headers: dict, eventory_job_id: str, job_code: str) -> str:
-    pl_url = urljoin(api_url.rstrip("/") + "/", "pack-lists")
-    body = json.dumps({
-        "name": f"Stockwire - {job_code}",
-        "job_id": eventory_job_id,
-    }).encode("utf-8")
-    req = Request(pl_url, data=body, headers=headers, method="POST")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8") or "{}")
-            pl_id = str(data.get("id") or "").strip()
-            if not pl_id:
-                raise HTTPException(status_code=502, detail=f"Eventory API returned no pack list ID: {data}")
-            return pl_id
-    except HTTPException:
-        raise
-    except HTTPError as exc:
-        error_body = ""
-        if exc.fp:
-            try:
-                error_body = exc.fp.read().decode("utf-8", errors="replace")
-            except Exception:
-                # Response body may be unreadable
-                pass
-        raise HTTPException(
-            status_code=502,
-            detail=f"Eventory pack list creation failed (HTTP {exc.code}): {error_body or str(exc.reason)}"
-        )
-    except (URLError, Exception) as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to create Eventory pack list: {exc}")
-
-
-def _create_eventory_pack_list_rental(
-    api_url: str, headers: dict, pack_list_id: str, rental_id: str, quantity: int
-) -> None:
-    plr_url = urljoin(api_url.rstrip("/") + "/", "pack-list-rentals")
-    body = json.dumps({
-        "packList_id": pack_list_id,
-        "rental_id": rental_id,
-        "quantity": quantity,
-    }).encode("utf-8")
-    req = Request(plr_url, data=body, headers=headers, method="POST")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            status_code = getattr(resp, "status", 200)
-            if status_code and status_code >= 400:
-                error_body = ""
-                try:
-                    error_body = resp.read().decode("utf-8", errors="replace")
-                except Exception:
-                    # Response body may be unreadable
-                    pass
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Eventory pack list rental failed (HTTP {status_code}): {error_body}"
-                )
-    except HTTPException:
-        raise
-    except HTTPError as exc:
-        error_body = ""
-        if exc.fp:
-            try:
-                error_body = exc.fp.read().decode("utf-8", errors="replace")
-            except Exception:
-                # Response body may be unreadable
-                pass
-        raise HTTPException(
-            status_code=502,
-            detail=f"Eventory pack list rental failed (HTTP {exc.code}): {error_body or str(exc.reason)}"
-        )
-    except (URLError, Exception) as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to create Eventory pack list rental: {exc}")
-
-
-def _update_eventory_job(api_url: str, headers: dict, eventory_job_id: str, job: Job) -> None:
-    job_url = urljoin(api_url.rstrip("/") + "/", f"jobs/{eventory_job_id}")
-    body = json.dumps({
-        "name": job.job_code,
-        "startDate": job.start_date.isoformat() if job.start_date else None,
-        "endDate": job.end_date.isoformat() if job.end_date else None,
-    }).encode("utf-8")
-    req = Request(job_url, data=body, headers=headers, method="PUT")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            pass
-    except HTTPException:
-        raise
-    except HTTPError as exc:
-        error_body = ""
-        if exc.fp:
-            try:
-                error_body = exc.fp.read().decode("utf-8", errors="replace")
-            except Exception:
-                # Response body may be unreadable
-                pass
-        raise HTTPException(
-            status_code=502,
-            detail=f"Eventory job update failed (HTTP {exc.code}): {error_body or str(exc.reason)}"
-        )
-    except (URLError, Exception) as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to update Eventory job: {exc}")
-
-
-def _get_or_create_eventory_pack_list(api_url: str, headers: dict, eventory_job_id: str, job_code: str) -> str:
-    list_url = urljoin(api_url.rstrip("/") + "/", "jobs/list")
-    req = Request(list_url, headers=headers, method="GET")
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8") or "[]")
-            if isinstance(data, list):
-                for item in data:
-                    if str(item.get("id") or "") == eventory_job_id:
-                        pack_lists = item.get("packLists") or []
-                        if pack_lists:
-                            return str(pack_lists[0].get("id") or "")
-    except Exception:
-        # Best-effort: ignore errors from secondary API calls
-        pass
-
-    return _create_eventory_pack_list(api_url, headers, eventory_job_id, job_code)
-
-
-def _sync_eventory_pack_list_rentals(
-    api_url: str, headers: dict, pack_list_id: str, rental_reqs: list, instance_id: str
-) -> None:
-    list_url = urljoin(api_url.rstrip("/") + "/", f"pack-lists/details/{pack_list_id}")
-    req = Request(list_url, headers=headers, method="GET")
-    existing_rentals = {}
-    try:
-        with _open_outbound_integration_request(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8") or "{}")
-            for item in data.get("rentals") or []:
-                rental_id = str(item.get("rental_id") or item.get("id") or "")
-                if rental_id:
-                    existing_rentals[rental_id] = str(item.get("id") or "")
-    except Exception:
-        # Best-effort: ignore errors from secondary API calls
-        pass
-
-    desired_rental_ids = set()
-    for req in rental_reqs:
-        external_ref = req.product.external_reference or ""
-        eventory_rental_id = external_ref.split(":", 1)[1] if ":" in external_ref else ""
-        if eventory_rental_id:
-            desired_rental_ids.add(eventory_rental_id)
-
-    for rental_id, plr_id in existing_rentals.items():
-        if rental_id not in desired_rental_ids:
-            _delete_eventory_pack_list_rental(api_url, headers, plr_id)
-
-    for req in rental_reqs:
-        external_ref = req.product.external_reference or ""
-        eventory_rental_id = external_ref.split(":", 1)[1] if ":" in external_ref else ""
-        if not eventory_rental_id:
-            continue
-        if eventory_rental_id in existing_rentals:
-            plr_id = existing_rentals[eventory_rental_id]
-            _update_eventory_pack_list_rental(api_url, headers, plr_id, req.quantity_required)
-        else:
-            _create_eventory_pack_list_rental(
-                api_url, headers, pack_list_id, eventory_rental_id, req.quantity_required
-            )
-
-
-def _delete_eventory_pack_list_rental(api_url: str, headers: dict, plr_id: str) -> None:
-    url = urljoin(api_url.rstrip("/") + "/", f"pack-list-rentals/{plr_id}")
-    req = Request(url, headers=headers, method="DELETE")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as resp:
-            pass
-    except Exception:
-        # Best-effort: ignore errors from secondary API calls
-        pass
-
-
-def _update_eventory_pack_list_rental(api_url: str, headers: dict, plr_id: str, quantity: int) -> None:
-    url = urljoin(api_url.rstrip("/") + "/", f"pack-list-rentals/{plr_id}")
-    body = json.dumps({"quantity": quantity}).encode("utf-8")
-    req = Request(url, data=body, headers=headers, method="PUT")
-    try:
-        with _open_outbound_integration_request(req, timeout=10) as resp:
-            pass
-    except Exception:
-        # Best-effort: ignore errors from secondary API calls
-        pass

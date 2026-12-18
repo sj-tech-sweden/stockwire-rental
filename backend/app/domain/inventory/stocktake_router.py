@@ -162,7 +162,9 @@ def count_stocktake_quantity(
     product = db.get(Product, payload.product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    stocktake.count_bulk(db, session, product, payload.zone_id, payload.counted, user_id=current_user.id)
+    stocktake.count_bulk(
+        db, session, product, payload.zone_id, payload.counted, expected=payload.expected, user_id=current_user.id
+    )
     db.commit()
     _announce(session.id, "count")
     return stocktake.session_view(db, session)

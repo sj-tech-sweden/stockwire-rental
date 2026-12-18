@@ -43,8 +43,9 @@ from app.domain.inventory.models import (
     StocktakeSession,
     Zone,
 )
-from app.domain.inventory.movements import move_device, set_device_status
+from app.domain.inventory.movements import move_device, record_movement, set_device_status
 from app.domain.inventory.scan_errors import ScanError
+from app.domain.inventory.sites import site_of_zone_id
 
 # Devices the system has on a shelf: these are expected in a count.
 AT_HOME_STATUSES = (
@@ -183,6 +184,17 @@ def _require_status(session: StocktakeSession, *statuses: str) -> None:
         )
 
 
+def _require_scope(session: StocktakeSession) -> None:
+    """Refuse a count whose location was deleted: with no scope left it would
+    cover the whole inventory and list everything nobody counted as missing."""
+    if session.scope_zone_id is None and not session.scope_product_ids:
+        raise ScanError(
+            409,
+            "The location this count was for has been deleted; cancel the count",
+            "stocktake_scope_lost",
+        )
+
+
 def _require_zone_in_scope(db: Session, session: StocktakeSession, zone_id: int | None) -> Zone:
     if zone_id is None:
         raise ScanError(400, "Choose the location you are counting", "bulk_zone_required")
@@ -277,9 +289,15 @@ def count_bulk(
     zone_id: int | None,
     counted: int | None,
     *,
+    expected: int | None = None,
     user_id: int | None = None,
 ) -> StocktakeLine:
-    """Units of a bulk product counted on a shelf. Entering it again replaces the count."""
+    """Units of a bulk product counted on a shelf. Entering it again replaces the count.
+
+    ``expected`` is what the shelf held as the phone saw it, sent with a count
+    queued offline: the queue may replay after units went out or came back, and
+    those must not show up as a difference. Without it the shelf is read now.
+    """
     _require_status(session, "open")
     if not bulk_stock.is_bulk(product):
         raise ScanError(400, f"{product.name} is not counted by quantity", "product_not_bulk", {"product": product.name})
@@ -287,9 +305,12 @@ def count_bulk(
     zone = _require_zone_in_scope(db, session, zone_id)
     if counted is None or int(counted) < 0:
         raise ScanError(400, "The counted quantity can't be below zero", "bulk_quantity_invalid")
-    on_hand = db.scalar(
-        select(StockLevel.on_hand).where(StockLevel.product_id == product.id, StockLevel.zone_id == zone.id)
-    )
+    if expected is not None and int(expected) >= 0:
+        on_hand = int(expected)
+    else:
+        on_hand = db.scalar(
+            select(StockLevel.on_hand).where(StockLevel.product_id == product.id, StockLevel.zone_id == zone.id)
+        )
     return _upsert_line(
         db,
         session,
@@ -383,17 +404,31 @@ def _expected_levels(db: Session, session: StocktakeSession) -> list[StockLevel]
     return list(db.scalars(query.order_by(StockLevel.product_id, StockLevel.zone_id)).all())
 
 
-def _device_variance(device: Device | None, line: StocktakeLine, zones: list[int] | None) -> str:
+def _other_site(db: Session, from_zone_id: int | None, to_zone_id: int | None) -> bool:
+    """True when moving between the two zones would cross sites (that takes a transfer)."""
+    if from_zone_id is None or to_zone_id is None or from_zone_id == to_zone_id:
+        return False
+    return site_of_zone_id(db, from_zone_id) != site_of_zone_id(db, to_zone_id)
+
+
+def _device_variance(db: Session, device: Device | None, line: StocktakeLine, zones: list[int] | None) -> str:
     if device is None:
         return "match"  # deleted since it was counted: nothing to change
     if line.zone_id is None:
-        return "missing"
+        # Counted in a location deleted since then: it was seen, so it is not missing.
+        return "match" if line.counted_at is not None else "missing"
     if device.current_job_id is not None:
         return "out_on_job"
-    if device.status == DeviceStatus.MISSING:
-        return "found"
+    if device.status == DeviceStatus.IN_TRANSIT:
+        return "in_transit"
     if device.status in (DeviceStatus.RETIRED, DeviceStatus.SOLD):
         return "written_off"
+    if device.status == DeviceStatus.MISSING:
+        # Lost devices can't go on a transfer, so one found at another site is
+        # simply found where it was counted.
+        return "found"
+    if _other_site(db, device.location_zone_id, line.zone_id):
+        return "other_site"
     if device.location_zone_id == line.zone_id:
         return "match"
     if zones is not None and device.location_zone_id not in zones:
@@ -404,6 +439,7 @@ def _device_variance(device: Device | None, line: StocktakeLine, zones: list[int
 def submit(db: Session, session: StocktakeSession, *, user_id: int | None = None) -> StocktakeSession:
     """Finish counting: work out each line's variance and put the count up for review."""
     _require_status(session, "open")
+    _require_scope(session)
     zones = scope_zone_ids(db, session)
     for device in _expected_devices(db, session):
         line = _line(db, session, _device_key(device.id))
@@ -438,7 +474,7 @@ def submit(db: Session, session: StocktakeSession, *, user_id: int | None = None
         if line.line_key.startswith("d:"):
             device = devices.get(line.device_id) if line.device_id is not None else None
             line.expected_zone_id = device.location_zone_id if device is not None else None
-            line.variance = _device_variance(device, line, zones)
+            line.variance = _device_variance(db, device, line, zones)
         elif line.counted_quantity is None:
             line.variance = "not_counted"
         elif int(line.counted_quantity) != int(line.expected_quantity or 0):
@@ -532,6 +568,9 @@ def _apply_device_line(db: Session, session: StocktakeSession, line: StocktakeLi
     if device is None or device.current_job_id is not None:
         return False
     zone = db.get(Zone, line.zone_id) if line.zone_id is not None else None
+    crosses_site = zone is not None and _other_site(db, device.location_zone_id, zone.id)
+    if crosses_site and line.variance != "found":
+        return False  # moved to another site since review: that takes a transfer
     try:
         if line.variance == "missing":
             if device.status not in AT_HOME_STATUSES or device.location_zone_id != line.expected_zone_id:
@@ -547,7 +586,17 @@ def _apply_device_line(db: Session, session: StocktakeSession, line: StocktakeLi
                 return False
             audit = _audit(db, session, "stocktake_found", user_id=user_id, device=device, zone=zone)
             set_device_status(db, device, DeviceStatus.AVAILABLE, user_id=user_id, reason="stocktake", scan=audit)
-            move_device(db, device, zone.id, user_id=user_id, scan=audit, reason="stocktake")
+            if crosses_site:
+                # A plain move refuses to cross sites (that is a transfer), but a
+                # lost device turning up elsewhere is found there, not moved.
+                before = device.location_zone_id
+                device.location_zone_id = zone.id
+                record_movement(
+                    db, reason="stocktake", device=device, from_zone_id=before, to_zone_id=zone.id,
+                    user_id=user_id, scan=audit,
+                )
+            else:
+                move_device(db, device, zone.id, user_id=user_id, scan=audit, reason="stocktake")
             return True
         if line.variance in ("wrong_location", "unexpected"):
             if device.status not in AT_HOME_STATUSES or device.location_zone_id != line.expected_zone_id:
@@ -596,6 +645,7 @@ def apply(db: Session, session: StocktakeSession, *, user_id: int | None = None)
     """Change stock for every ticked line. Returns what was applied and skipped,
     and the devices and products that changed (for realtime events)."""
     _require_status(session, "review")
+    _require_scope(session)
     lines = list(
         db.scalars(
             select(StocktakeLine).where(StocktakeLine.session_id == session.id).order_by(StocktakeLine.id)

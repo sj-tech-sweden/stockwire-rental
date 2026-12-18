@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.domain.integrations.links import linked_to
 from app.domain.integrations.models import TwentyConfig
 from app.domain.integrations.sync_engine import (
     _log_sync,
@@ -255,8 +256,7 @@ async def _handle_company_event(
         from app.domain.customers.models import Company
 
         company = db.query(Company).filter(
-            Company.external_source == "twenty",
-            Company.external_reference == str(twenty_id),
+            linked_to(Company, "company", "twenty", str(twenty_id)),
         ).first()
         if company:
             await sync_company_outbound(db, client, company, force=True)
@@ -266,8 +266,7 @@ async def _handle_company_event(
         from app.domain.customers.models import Company
 
         company = db.query(Company).filter(
-            Company.external_source == "twenty",
-            Company.external_reference == str(twenty_id),
+            linked_to(Company, "company", "twenty", str(twenty_id)),
         ).first()
         if company:
             emit_realtime_event("companies.updated", {"action": "updated", "id": company.id})
@@ -295,8 +294,7 @@ async def _handle_person_event(
         from app.domain.customers.models import Person
 
         person = db.query(Person).filter(
-            Person.external_source == "twenty",
-            Person.external_reference == str(person_id),
+            linked_to(Person, "person", "twenty", str(person_id)),
         ).first()
         if person:
             await sync_person_outbound(db, client, person, force=True)
@@ -306,8 +304,7 @@ async def _handle_person_event(
         from app.domain.customers.models import Person
 
         person = db.query(Person).filter(
-            Person.external_source == "twenty",
-            Person.external_reference == str(person_id),
+            linked_to(Person, "person", "twenty", str(person_id)),
         ).first()
         if person:
             emit_realtime_event("persons.updated", {"action": "updated", "id": person.id})
@@ -334,8 +331,7 @@ async def _handle_opportunity_event(
         from app.domain.jobs.models import Job
 
         job = db.query(Job).filter(
-            Job.external_source == "twenty",
-            Job.external_reference == opp_id,
+            linked_to(Job, "job", "twenty", opp_id),
         ).first()
         if job:
             emit_realtime_event("jobs.updated", {"action": "updated", "id": job.id})

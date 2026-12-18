@@ -1,0 +1,127 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+
+import { api } from '../boot/axios'
+import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+
+const SNAPSHOT_KEY = 'sites.fetchAll'
+
+// Sites (physical warehouses). Most installations have one, and then nothing in the UI
+// mentions sites: every picker is hidden until a second active site exists (`multiSite`).
+export const useSitesStore = defineStore('sites', () => {
+  const sites = ref([])
+  const mySiteId = ref(null) // the signed-in user's own choice, null when they use the default
+  const loading = ref(false)
+
+  const activeSites = computed(() => sites.value.filter(site => site.is_active !== false))
+  const multiSite = computed(() => activeSites.value.length > 1)
+  const defaultSite = computed(() => sites.value.find(site => site.is_default) || activeSites.value[0] || null)
+  // The site new jobs and the site-aware screens start from.
+  const currentSiteId = computed(() => mySiteId.value ?? defaultSite.value?.id ?? null)
+
+  function siteName(id) {
+    return sites.value.find(site => site.id === id)?.name || ''
+  }
+
+  async function persist() {
+    await cacheSnapshot(SNAPSHOT_KEY, sites.value)
+  }
+
+  async function fetchAll() {
+    loading.value = true
+    try {
+      const { data } = await api.get('/api/v1/sites')
+      sites.value = Array.isArray(data) ? data : []
+      await persist()
+    } catch (error) {
+      if (!isOnline()) {
+        const cached = await readSnapshot(SNAPSHOT_KEY)
+        if (Array.isArray(cached)) {
+          sites.value = cached
+          return
+        }
+      }
+      throw error
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function fetchMine() {
+    try {
+      const { data } = await api.get('/api/v1/sites/me/default')
+      mySiteId.value = data?.site_id ?? null
+    } catch (error) {
+      if (isOnline()) throw error
+    }
+  }
+
+  async function createSite(payload) {
+    if (!isOnline()) {
+      const optimistic = { id: -Date.now(), is_active: true, is_default: false, zone_count: 0, ...payload, _offline_queued: true }
+      sites.value = [...sites.value, optimistic]
+      await queueMutation({ method: 'post', url: '/api/v1/sites', data: payload })
+      await persist()
+      return optimistic
+    }
+    await api.post('/api/v1/sites', payload)
+    await fetchAll() // a new default site demotes the old one
+    return sites.value.find(site => site.code === payload.code) || null
+  }
+
+  async function updateSite(id, payload) {
+    if (!isOnline()) {
+      sites.value = sites.value.map(site => {
+        if (site.id === id) return { ...site, ...payload, _offline_queued: true }
+        return payload.is_default ? { ...site, is_default: false } : site
+      })
+      await queueMutation({ method: 'put', url: `/api/v1/sites/${id}`, data: payload })
+      await persist()
+      return sites.value.find(site => site.id === id)
+    }
+    await api.put(`/api/v1/sites/${id}`, payload)
+    await fetchAll()
+    return sites.value.find(site => site.id === id) || null
+  }
+
+  async function deleteSite(id) {
+    if (!isOnline()) {
+      sites.value = sites.value.filter(site => site.id !== id)
+      await queueMutation({ method: 'delete', url: `/api/v1/sites/${id}` })
+      await persist()
+      return
+    }
+    await api.delete(`/api/v1/sites/${id}`)
+    sites.value = sites.value.filter(site => site.id !== id)
+    if (mySiteId.value === id) mySiteId.value = null
+    await persist()
+  }
+
+  async function setMySite(siteId) {
+    const next = siteId ?? null
+    if (!isOnline()) {
+      mySiteId.value = next
+      await queueMutation({ method: 'put', url: '/api/v1/sites/me/default', data: { site_id: next } })
+      return
+    }
+    const { data } = await api.put('/api/v1/sites/me/default', { site_id: next })
+    mySiteId.value = data?.site_id ?? null
+  }
+
+  return {
+    sites,
+    mySiteId,
+    loading,
+    activeSites,
+    multiSite,
+    defaultSite,
+    currentSiteId,
+    siteName,
+    fetchAll,
+    fetchMine,
+    createSite,
+    updateSite,
+    deleteSite,
+    setMySite,
+  }
+})

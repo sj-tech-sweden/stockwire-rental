@@ -5,17 +5,17 @@ in review, applied or cancelled) and stocktake_lines (expected against counted,
 per device or per bulk product and zone). Applying a count writes
 stock_movements with reason "stocktake", which migration 0117 already allows.
 
-Revision ID: 0122
-Revises: 0121
-Create Date: 2026-12-17
+Revision ID: 0138
+Revises: 0137
+Create Date: 2027-01-02
 """
 
 import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0122"
-down_revision = "0121"
+revision = "0138"
+down_revision = "0137"
 branch_labels = None
 depends_on = None
 
@@ -29,6 +29,8 @@ VARIANCES = (
     "quantity",
     "not_counted",
     "out_on_job",
+    "in_transit",
+    "other_site",
     "written_off",
 )
 

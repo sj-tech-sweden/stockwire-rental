@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 class JobBase(BaseModel):
     job_code: str
+    site_id: int | None = None
     project_id: int | None = None
     location_in_venue: str | None = None
     company_name: str | None = None
@@ -64,6 +65,7 @@ class JobCreate(JobExternalLinkFields, JobBase):
 
 class JobUpdate(JobExternalLinkFields):
     job_code: str | None = None
+    site_id: int | None = None
     project_id: int | None = None
     location_in_venue: str | None = None
     company_name: str | None = None
@@ -89,6 +91,25 @@ class JobExternalLinkRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ExternalLinkRead(BaseModel):
+    system: str
+    instance_id: str = ""
+    external_id: str
+    last_synced_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class LinkedRecordRead(BaseModel):
+    system: str
+    instance_id: str = ""
+    external_id: str
+    last_synced_at: datetime | None = None
+    origin: str = "sync"
+
+    model_config = {"from_attributes": True}
+
+
 class JobRead(JobBase):
     id: int
     created_at: datetime
@@ -98,8 +119,11 @@ class JobRead(JobBase):
     external_reference: str | None = None
     # Other apps' ids for this job (see JobExternalLinkFields).
     external_links: list[JobExternalLinkRead] = Field(default_factory=list)
-    twenty_rental_job_id: str | None = None
-    eventory_job_ids: str | None = None
+    # Every external id of this job in one list (see integrations/links.py).
+    links: list[ExternalLinkRead] = Field(default_factory=list)
+    # The complete list for the job page: links plus the ids still kept in their own
+    # columns and other apps' ids. Read-only.
+    linked_records: list[LinkedRecordRead] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 

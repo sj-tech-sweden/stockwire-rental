@@ -5,13 +5,29 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.inventory.bulk_stock import out_totals, total_on_hand
-from app.domain.inventory.models import Device, Product
+from app.domain.inventory.models import Device, Product, Site
+from app.domain.inventory.sites import SiteScope, site_scope
 from app.domain.jobs.models import (
     Job,
     JobRequirement,
     PartnerSubrentalItem,
     PartnerSubrentalRequest,
 )
+
+
+def _device_in_site(scope: SiteScope):
+    """A device is at the site its zone is in; one with no zone counts as the default site's."""
+    in_zones = Device.location_zone_id.in_(scope.zone_ids) if scope.zone_ids else Device.id.is_(None)
+    if scope.is_default:
+        return or_(in_zones, Device.location_zone_id.is_(None))
+    return in_zones
+
+
+def _job_in_site(scope: SiteScope):
+    """A job draws on its own site's stock; one with no site draws on the default site's."""
+    if scope.is_default:
+        return or_(Job.site_id == scope.site_id, Job.site_id.is_(None))
+    return Job.site_id == scope.site_id
 
 
 def accepted_subrental_quantity(db: Session, job_id: int, product_id: int) -> int:
@@ -44,8 +60,12 @@ def calculate_product_availability(
     end_date: date,
     buffers: dict[str, int] | None = None,
     exclude_job_id: int | None = None,
+    site_id: int | None = None,
 ) -> list[dict[str, int | date]]:
     """Return each product's minimum available quantity (devices, or bulk units) for an inclusive date range.
+
+    With ``site_id`` (and more than one site) only that site counts: the devices and shelf
+    units located there, against the jobs supplied from it. Stock in transit is nowhere.
 
     When ``buffers`` is provided, job windows are expanded by those pre/post-day
     buffers before the overlap sweep, so hand-over days count as contention.
@@ -58,6 +78,7 @@ def calculate_product_availability(
     pre_days = max(int(active_buffers.get("pre_days", 0)), 0)
     post_days = max(int(active_buffers.get("post_days", 0)), 0)
 
+    scope = site_scope(db, site_id)
     existing_ids = set(db.scalars(select(Product.id).where(Product.id.in_(product_ids))).all())
     missing_ids = [product_id for product_id in product_ids if product_id not in existing_ids]
     if missing_ids:
@@ -71,6 +92,7 @@ def calculate_product_availability(
                 Device.product_id.in_(product_ids),
                 Device.status.in_(["available", "reserved", "in_use"]),
                 or_(Device.condition.is_(None), Device.condition != "damaged"),
+                *([_device_in_site(scope)] if scope is not None else []),
                 # Still out on a job that is already closed (expected back later):
                 # no reservation covers it, so it must not count as free stock.
                 or_(
@@ -88,8 +110,13 @@ def calculate_product_availability(
         db.scalars(select(Product.id).where(Product.id.in_(product_ids), Product.tracking_mode == "bulk")).all()
     )
     if bulk_ids:
-        on_hand = total_on_hand(db, bulk_ids)
-        out = out_totals(db, bulk_ids, active_jobs_only=True)
+        if scope is None:
+            on_hand = total_on_hand(db, bulk_ids)
+            out = out_totals(db, bulk_ids, active_jobs_only=True)
+        else:
+            on_hand = total_on_hand(db, bulk_ids, zone_ids=set(scope.zone_ids))
+            site_jobs = set(db.scalars(select(Job.id).where(_job_in_site(scope))).all())
+            out = out_totals(db, bulk_ids, active_jobs_only=True, job_ids=site_jobs)
         for product_id in bulk_ids:
             device_counts[product_id] = on_hand.get(product_id, 0) + out.get(product_id, 0)
 
@@ -110,6 +137,8 @@ def calculate_product_availability(
             Job.end_date >= start_date - timedelta(days=post_days),
         )
     )
+    if scope is not None:
+        reservation_query = reservation_query.where(_job_in_site(scope))
     if exclude_job_id is not None:
         reservation_query = reservation_query.where(Job.id != exclude_job_id)
     reservations = db.execute(reservation_query).all()
@@ -153,3 +182,42 @@ def calculate_product_availability(
         )
 
     return availability
+
+
+def availability_by_site(
+    db: Session,
+    product_ids: list[int],
+    start_date: date,
+    end_date: date,
+    buffers: dict[str, int] | None = None,
+    exclude_job_id: int | None = None,
+) -> dict[int, list[dict[str, int | bool | str]]]:
+    """Each product's availability at every active site, plus units on their way to it.
+
+    Empty when there is only one site: the global figure is then the site's figure.
+    """
+    from app.domain.inventory.sites import is_multi_site
+    from app.domain.inventory.transfers import in_transit_quantity
+
+    if not product_ids or not is_multi_site(db):
+        return {}
+    sites = list(db.scalars(select(Site).where(Site.is_active.is_(True)).order_by(Site.is_default.desc(), Site.name, Site.id)))
+    result: dict[int, list[dict[str, int | bool | str]]] = {product_id: [] for product_id in product_ids}
+    for site in sites:
+        rows = calculate_product_availability(
+            db, product_ids, start_date, end_date, buffers=buffers, exclude_job_id=exclude_job_id, site_id=site.id
+        )
+        for row in rows:
+            product_id = int(row["product_id"])
+            result[product_id].append(
+                {
+                    "site_id": site.id,
+                    "site_name": site.name,
+                    "is_default": bool(site.is_default),
+                    "total_quantity": int(row["total_quantity"]),
+                    "max_reserved_quantity": int(row["max_reserved_quantity"]),
+                    "available_quantity": int(row["available_quantity"]),
+                    "incoming_quantity": in_transit_quantity(db, product_id, to_site_id=site.id),
+                }
+            )
+    return result

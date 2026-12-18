@@ -5,21 +5,21 @@ provider (frankfurter.app) and writing the result back. The provider returns
 rates as "amount of CUR per 1 base"; the app's convention is the inverse
 ("value of 1 CUR in base"), so fetched rates are inverted before storing.
 
-A lightweight daemon thread (mirroring the Twenty CRM auto-sync scheduler)
-runs the periodic refresh; a manual refresh is also exposed via the settings
-API.
+The shared integration scheduler (``integrations/auto_sync``) runs the daily refresh;
+a manual refresh is also exposed via the settings API.
 """
 
 import json
 import logging
-import threading
-import time
+import os
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 from sqlalchemy import select
 
 from app.db.session import SessionLocal
+from app.domain.integrations import sync_log
 from app.domain.settings.accessors import get_company_profile_currency
 from app.domain.settings.models import AppSetting
 
@@ -29,11 +29,6 @@ FX_RATES_KEY = "fx_rates"
 FX_PROVIDER_URL = "https://api.frankfurter.dev/v1/latest"
 FX_SYNC_INTERVAL_SECONDS = 24 * 60 * 60  # daily
 FX_AUTO_SYNC_DEFAULT = True
-
-_lock = threading.Lock()
-_stop_event = threading.Event()
-_thread: threading.Thread | None = None
-
 
 def fetch_fx_rates(base: str = "EUR") -> dict[str, Any] | None:
     """Fetch latest rates for ``base`` and convert to the app's convention.
@@ -92,6 +87,7 @@ def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
 
         fetched = fetch_fx_rates(base)
         if not fetched:
+            sync_log.record_run("fx", "rates", ok=False, error="Could not fetch FX rates from the provider")
             return None
 
         # Keep manually-entered currencies the provider doesn't return, but
@@ -119,42 +115,39 @@ def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
         existing.value_json = json.dumps(data)
         db.commit()
         logger.info(f"FX rates refreshed (base {base}, {len(data['rates'])} currencies)")
+        sync_log.record_run("fx", "rates", ok=True, external_id=base, payload={"currencies": len(data["rates"])})
         return data
     finally:
         if own_session:
             db.close()
 
 
-def _fx_loop() -> None:
-    while not _stop_event.is_set():
-        # Sleep in small increments so shutdown is prompt.
-        for _ in range(0, FX_SYNC_INTERVAL_SECONDS, 30):
-            if _stop_event.is_set():
-                return
-            time.sleep(30)
-        try:
-            refresh_fx_rates()
-        except Exception as exc:  # never let the scheduler die
-            logger.warning(f"FX auto-sync error: {exc}")
+def fx_refresh_due(db: Any, now: datetime | None = None) -> bool:
+    """True when the rates have not been written for a day (or never). A manual edit counts as
+    a write, so a rate someone just set is not replaced at once."""
+    now = now or datetime.now(UTC)
+    setting = db.scalar(select(AppSetting).where(AppSetting.key == FX_RATES_KEY))
+    if setting is None or setting.updated_at is None:
+        return True
+    written = setting.updated_at if setting.updated_at.tzinfo else setting.updated_at.replace(tzinfo=UTC)
+    return now - written >= timedelta(seconds=FX_SYNC_INTERVAL_SECONDS)
 
 
-def start_fx_auto_sync() -> None:
-    """Start the background periodic FX-refresh thread."""
-    global _thread
-    with _lock:
-        if _thread is not None and _thread.is_alive():
+def run_fx_refresh_if_due() -> None:
+    """Scheduler job: refresh the rates when a day has passed, unless FX_AUTO_SYNC=false.
+
+    Raises when the provider could not be reached, so the job runner backs off instead of
+    asking it again every minute.
+    """
+    if os.getenv("FX_AUTO_SYNC", "true").lower() == "false":
+        return
+    from app.db import session as db_session_module
+
+    db = db_session_module.SessionLocal()  # looked up at call time so it can be rebound
+    try:
+        if not fx_refresh_due(db):
             return
-        _stop_event.clear()
-        _thread = threading.Thread(target=_fx_loop, name="fx-auto-sync", daemon=True)
-        _thread.start()
-
-
-def stop_fx_auto_sync() -> None:
-    """Stop the background thread and wait for it to finish."""
-    global _thread
-    with _lock:
-        _stop_event.set()
-        thread = _thread
-        _thread = None
-    if thread is not None:
-        thread.join(timeout=5)
+        if refresh_fx_rates(db) is None:
+            raise RuntimeError("Could not fetch FX rates from the provider")
+    finally:
+        db.close()

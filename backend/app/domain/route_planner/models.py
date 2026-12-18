@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, Pr
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 
 
 class Vehicle(Base):
@@ -28,7 +29,7 @@ class Vehicle(Base):
     max_payload_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     route_assignments: Mapped[list["RouteVehicle"]] = relationship(back_populates="vehicle")
 
@@ -42,8 +43,8 @@ class DeliveryRoute(Base):
     start_date: Mapped[date] = mapped_column(Date)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     stops: Mapped[list["RouteStop"]] = relationship(back_populates="route", cascade="all,delete-orphan", order_by="RouteStop.stop_order")
     vehicle_assignments: Mapped[list["RouteVehicle"]] = relationship(back_populates="route", cascade="all,delete-orphan", order_by="RouteVehicle.load_order")
@@ -72,7 +73,7 @@ class RouteStop(Base):
     vehicle_id: Mapped[int | None] = mapped_column(ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True)
     stop_order: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     route: Mapped["DeliveryRoute"] = relationship(back_populates="stops")
     job: Mapped["Job"] = relationship()

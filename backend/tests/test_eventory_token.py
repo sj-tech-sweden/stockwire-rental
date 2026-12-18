@@ -1,16 +1,16 @@
 import socket
-import pytest
-from urllib.error import URLError
 from unittest.mock import patch
+from urllib.error import URLError
 from urllib.parse import urljoin
 from urllib.request import Request
 
+import pytest
 from fastapi import HTTPException
 
 import app.domain.settings.router as settings_router
+from app.domain.integrations.eventory.client import fetch_token
 from app.domain.settings.router import (
     _ensure_public_response_peer,
-    _fetch_eventory_token,
     _is_public_http_url,
     _is_same_origin_url,
     _url_origin,
@@ -33,7 +33,7 @@ def test_url_origin_valid():
 
 def test_fetch_eventory_token_rejects_http_api_url():
     with pytest.raises(HTTPException) as exc_info:
-        _fetch_eventory_token(
+        fetch_token(
             "http://api.example.com",
             "",
             "user",
@@ -55,7 +55,7 @@ def test_fetch_eventory_token_ignores_token_endpoint(monkeypatch):
     monkeypatch.setattr(settings_router, "_open_outbound_integration_request", _fake_open)
 
     with pytest.raises(HTTPException):
-        _fetch_eventory_token(
+        fetch_token(
             "https://api.example.com",
             "https://evil.com/oauth/token",
             "user",
@@ -341,7 +341,7 @@ def test_validate_outbound_api_url_rejects_empty_resolution(monkeypatch):
 def test_fetch_eventory_token_rejects_non_public_endpoint_url():
     with patch("app.domain.settings.router._is_public_http_url", return_value=False):
         with pytest.raises(HTTPException) as exc_info:
-            _fetch_eventory_token(
+            fetch_token(
                 "https://api.example.com",
                 "https://api.example.com/oauth/token",
                 "user",
@@ -404,7 +404,7 @@ def test_fetch_eventory_token_rejects_private_peer_after_public_dns_check():
         return_value=FakeTokenResponse("127.0.0.1"),
     ):
         with pytest.raises(HTTPException) as exc_info:
-            _fetch_eventory_token(
+            fetch_token(
                 "https://api.example.com",
                 "https://api.example.com/oauth/token",
                 "user",
@@ -437,7 +437,7 @@ def test_fetch_eventory_token_disallowed_peer_is_terminal(monkeypatch):
     monkeypatch.setattr(settings_router, "_open_outbound_integration_request", _fake_open)
 
     with pytest.raises(HTTPException) as exc_info:
-        _fetch_eventory_token("https://api.example.com", "", "user", "pass")
+        fetch_token("https://api.example.com", "", "user", "pass")
 
     assert calls == ["https://api.example.com/login-json"]
     assert exc_info.value.status_code == 502

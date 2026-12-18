@@ -12,6 +12,7 @@ class ProjectBase(BaseModel):
     end_date: date | None = None
     notes: str | None = None
     status: str = "active"
+    productionplanner_auto_sync: bool = False
 
 
 class ProjectCreate(ProjectBase):
@@ -27,11 +28,13 @@ class ProjectUpdate(BaseModel):
     end_date: date | None = None
     notes: str | None = None
     status: str | None = None
+    productionplanner_auto_sync: bool | None = None
 
 
 class ProjectRead(ProjectBase):
     id: int
     created_at: datetime
+    updated_at: datetime
     productionplanner_project_id: str | None = None
 
     model_config = {"from_attributes": True}

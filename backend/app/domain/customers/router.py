@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -37,7 +37,6 @@ from app.domain.history.service import (
     get_autosave_meta,
     record_change,
 )
-from app.domain.integrations.outbound import push_company_to_twenty, push_person_to_twenty
 
 companies_router = APIRouter(prefix="/companies", tags=["companies"], dependencies=[Depends(get_current_user)])
 
@@ -195,7 +194,7 @@ def get_company_info(company_id: int, db: Session = Depends(get_db)) -> CompanyI
 
 
 @companies_router.post("", response_model=CompanyRead)
-def create_company(payload: CompanyCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Company:
+def create_company(payload: CompanyCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Company:
     company = Company(**payload.model_dump())
     if not company.preferred_language:
         company.preferred_language = get_company_profile_default_language(db)
@@ -216,12 +215,11 @@ def create_company(payload: CompanyCreate, background_tasks: BackgroundTasks, db
     created_total.labels(entity="company").inc()
     entities_count.labels(entity="company").inc()
     db.commit()
-    background_tasks.add_task(push_company_to_twenty, company.id)
     return company
 
 
 @companies_router.put("/{company_id}", response_model=CompanyRead)
-def update_company(company_id: int, payload: CompanyUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Company:
+def update_company(company_id: int, payload: CompanyUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Company:
     company = db.get(Company, company_id)
     if company is None:
         raise HTTPException(status_code=404, detail="Company not found")
@@ -252,7 +250,6 @@ def update_company(company_id: int, payload: CompanyUpdate, background_tasks: Ba
     )
     emit_realtime_event("companies.updated", {"entity": "company", "action": "update", "id": company.id})
     db.commit()
-    background_tasks.add_task(push_company_to_twenty, company.id)
     return company
 
 
@@ -428,7 +425,7 @@ def get_person_info(person_id: int, db: Session = Depends(get_db)) -> PersonInfo
 
 
 @persons_router.post("", response_model=PersonRead)
-def create_person(payload: PersonCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Person:
+def create_person(payload: PersonCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Person:
     person = Person(**payload.model_dump())
     if not person.preferred_language:
         person.preferred_language = get_company_profile_default_language(db)
@@ -449,12 +446,11 @@ def create_person(payload: PersonCreate, background_tasks: BackgroundTasks, db: 
     created_total.labels(entity="person").inc()
     entities_count.labels(entity="person").inc()
     db.commit()
-    background_tasks.add_task(push_person_to_twenty, person.id)
     return person
 
 
 @persons_router.put("/{person_id}", response_model=PersonRead)
-def update_person(person_id: int, payload: PersonUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Person:
+def update_person(person_id: int, payload: PersonUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Person:
     person = db.get(Person, person_id)
     if person is None:
         raise HTTPException(status_code=404, detail="Person not found")
@@ -485,7 +481,6 @@ def update_person(person_id: int, payload: PersonUpdate, background_tasks: Backg
     )
     emit_realtime_event("persons.updated", {"entity": "person", "action": "update", "id": person.id})
     db.commit()
-    background_tasks.add_task(push_person_to_twenty, person.id)
     return person
 
 

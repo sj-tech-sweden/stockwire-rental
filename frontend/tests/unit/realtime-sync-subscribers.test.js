@@ -30,6 +30,8 @@ vi.mock('../../src/stores/activity', () => ({ useActivityStore: () => fakeStore(
 vi.mock('../../src/stores/companies', () => ({ useCompaniesStore: () => fakeStore('companies') }))
 vi.mock('../../src/stores/crew', () => ({ useCrewStore: () => fakeStore('crew') }))
 vi.mock('../../src/stores/inventory', () => ({ useInventoryStore: () => fakeStore('inventory') }))
+vi.mock('../../src/stores/sites', () => ({ useSitesStore: () => fakeStore('sites') }))
+vi.mock('../../src/stores/transfers', () => ({ useTransfersStore: () => fakeStore('transfers') }))
 vi.mock('../../src/stores/jobs', () => ({ useJobsStore: () => fakeStore('jobs') }))
 vi.mock('../../src/stores/purchasing', () => ({ usePurchasingStore: () => fakeStore('purchasing') }))
 vi.mock('../../src/stores/routePlanner', () => ({ useRoutePlannerStore: () => fakeStore('routePlanner') }))
@@ -52,6 +54,7 @@ vi.mock('../../src/stores/stocktake', () => ({ useStocktakeStore: () => fakeStor
 vi.mock('../../src/stores/projects', () => ({ useProjectsStore: () => fakeStore('projects') }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))
+vi.mock('../../src/stores/packing', () => ({ usePackingStore: () => fakeStore('packing') }))
 
 import boot from '../../src/boot/realtime-sync'
 
@@ -187,6 +190,19 @@ describe('realtime subscribers (#956)', () => {
     expect(store('inventory').fetchAll).not.toHaveBeenCalled()
     // Comments, zones and categories don't change what is free to pack.
     expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes the sites and the zones when a site changes, without a full reload', async () => {
+    await emit('inventory.updated', { entity: 'site', action: 'update', id: 2 })
+    expect(store('sites').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchZones).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the transfers and reloads the stock a transfer moved', async () => {
+    await emit('inventory.updated', { entity: 'transfer', action: 'pack', id: 3 })
+    expect(store('transfers').refreshAll).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchAll).toHaveBeenCalledTimes(1)
   })
 
   it('still reloads everything when a zone is deleted, since devices may lose their location', async () => {

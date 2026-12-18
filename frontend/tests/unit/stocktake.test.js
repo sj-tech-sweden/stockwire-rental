@@ -97,3 +97,13 @@ describe('stocktake i18n and wiring', () => {
     }
   })
 })
+
+describe('stocktake offline replay', () => {
+  it('sets aside a stocktake scan of a counted product that came back without a quantity', async () => {
+    const { throwIfBulkQuantityMissing } = await import('../../src/boot/orbit-sync')
+    const mutation = { method: 'post', url: '/api/v1/stocktakes/4/scan' }
+    expect(() => throwIfBulkQuantityMissing(mutation, { data: { kind: 'bulk_quantity_required', product_name: 'Tape' } }))
+      .toThrow(/quantity/)
+    expect(() => throwIfBulkQuantityMissing(mutation, { data: { kind: 'device' } })).not.toThrow()
+  })
+})

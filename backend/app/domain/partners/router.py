@@ -308,7 +308,11 @@ def check_link(instance_id: str, db: Session = Depends(get_db)) -> LinkHealthRea
 
 @partner_router.post("/availability", response_model=list[AvailabilityItem])
 def availability(payload: AvailabilityRequest, db: Session = Depends(get_db)) -> list[AvailabilityItem]:
-    """Quantities of our own products free for a date range (buffers applied); unknown SKUs are omitted."""
+    """Quantities of our own products free for a date range (buffers applied); unknown SKUs are omitted.
+
+    Company-wide on purpose: a partner asks the company, not one of its warehouses, and which site
+    supplies the gear is for us to decide.
+    """
     if payload.start_date > payload.end_date:
         raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
     wanted = {sku.strip().casefold() for sku in payload.skus if sku.strip()}

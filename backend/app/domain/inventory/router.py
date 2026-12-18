@@ -40,6 +40,7 @@ from app.domain.inventory.models import (
 from app.domain.inventory.availability import (
     MissingProductsError,
     accepted_subrental_quantity,
+    availability_by_site,
     calculate_product_availability,
 )
 from app.domain.jobs.models import Job, JobRequirement
@@ -59,16 +60,10 @@ from app.domain.settings.models import AppSetting
 from app.domain.cases.settings import get_date_buffers
 from app.domain.settings.schemas import DEFAULT_CATEGORY_PREFILL_PATHS
 from app.domain.route_planner.routing import geocode
-from app.domain.settings.router import (
-    _eventory_scan_in_pack_list,
-    _eventory_scan_out_pack_list,
-    _eventory_set_headers,
-    _fetch_eventory_token,
-    _parse_integrations,
-    INTEGRATIONS_KEY,
-)
+from app.domain.integrations.eventory.auto_scan import trigger_auto_scan
+from app.domain.integrations.links import linked_to, remember_link
+from app.domain.integrations.models import ExternalLink
 from app.domain.realtime.events import emit_realtime_event
-from app.domain.integrations.outbound import push_job_to_twenty
 from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
@@ -92,6 +87,7 @@ from app.domain.inventory.movements import (
     set_device_status,
 )
 from app.domain.inventory import bulk_stock
+from app.domain.inventory.sites import SiteError, effective_site_id, job_site_id, settle_zone_site
 from app.domain.jobs import returns as job_returns
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
@@ -152,7 +148,9 @@ from app.domain.inventory.schemas import (
     ProductBulkUpdateRequest,
     ProductAvailabilityRead,
     ProductRead,
+    OtherSiteHint,
     RentalShortageRead,
+    SiteAvailabilityRead,
     EventoryRentalSuggestion,
     ProductSupplierRead,
     ProductSupplierUpsert,
@@ -279,7 +277,7 @@ async def import_inventory(
         if ext_ref:
             try:
                 existing = db.scalar(
-                    select(Product).where(Product.external_source == 'hirehop').where(Product.external_reference == ext_ref)
+                    select(Product).where(linked_to(Product, "product", "hirehop", ext_ref))
                 )
             except Exception:
                 existing = None
@@ -354,12 +352,13 @@ async def import_inventory(
             prod_data['height_cm'] = p.get('height_cm')
             prod_data['width_cm'] = p.get('width_cm')
             prod_data['depth_cm'] = p.get('depth_cm')
-            prod_data['external_source'] = 'hirehop'
-            prod_data['external_reference'] = ext_ref
 
             product = Product(**{k: v for k, v in prod_data.items() if v is not None})
             db.add(product)
             try:
+                db.flush()
+                if ext_ref:
+                    remember_link(db, "product", product, "hirehop", ext_ref)
                 db.commit()
                 db.refresh(product)
                 record_activity(
@@ -1312,6 +1311,7 @@ def _calculate_product_availability(
     start_date: date,
     end_date: date,
     db: Session,
+    site_id: int | None = None,
 ) -> list[dict[str, int | date]]:
     try:
         return calculate_product_availability(
@@ -1320,9 +1320,12 @@ def _calculate_product_availability(
             start_date,
             end_date,
             buffers=get_date_buffers(db),
+            site_id=site_id,
         )
     except MissingProductsError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SiteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1378,8 +1381,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
         select(Product)
         .where(
             Product.is_rental_product.is_(True),
-            Product.external_reference.is_not(None),
-            (Product.external_source == "eventory") | (Product.external_source.is_(None)),
+            linked_to(Product, "product", "eventory", instance_id=None),
         )
         .order_by(Product.name, Product.id)
     ).all())
@@ -1401,6 +1403,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             continue
         buffered_start = job.start_date - timedelta(days=pre_days)
         buffered_end = job.end_date + timedelta(days=post_days)
+        job_site = job_site_id(db, job)
         availability = calculate_product_availability(
             db,
             list(grouped_requirements),
@@ -1408,7 +1411,9 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             buffered_end,
             buffers=buffers,
             exclude_job_id=job.id,
+            site_id=job_site,
         )
+        elsewhere = None  # per-site figures, worked out only when this job has a shortage
         availability_by_product = {
             int(item["product_id"]): int(item["available_quantity"])
             for item in availability
@@ -1421,6 +1426,15 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             shortage_quantity = max(required_quantity - available_quantity, 0)
             if shortage_quantity == 0:
                 continue
+            if elsewhere is None:
+                elsewhere = availability_by_site(
+                    db, list(grouped_requirements), buffered_start, buffered_end, buffers=buffers, exclude_job_id=job.id
+                )
+            other_sites = [
+                OtherSiteHint(site_id=row["site_id"], site_name=row["site_name"], available_quantity=row["available_quantity"])
+                for row in elsewhere.get(product_id, [])
+                if row["site_id"] != job_site and row["available_quantity"] > 0
+            ]
             shortages.append(
                 RentalShortageRead(
                     job_id=job.id,
@@ -1437,6 +1451,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
                     buffered_start_date=buffered_start,
                     buffered_end_date=buffered_end,
                     eventory_suggestions=_eventory_suggestions(product, eventory_products),
+                    other_sites=other_sites,
                 )
             )
     return shortages
@@ -1447,6 +1462,7 @@ def get_products_availability(
     product_ids: list[str] = Query(..., description="Product IDs, comma-separated or repeated"),
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
 ) -> list[dict[str, int | date]]:
     """Return availability for multiple products over an inclusive date range."""
@@ -1469,7 +1485,7 @@ def get_products_availability(
                 seen_ids.add(product_id)
     if not parsed_ids:
         raise HTTPException(status_code=422, detail="At least one product_id is required")
-    return _calculate_product_availability(parsed_ids, start_date, end_date, db)
+    return _calculate_product_availability(parsed_ids, start_date, end_date, db, site_id)
 
 
 @router.get(
@@ -1479,6 +1495,7 @@ def get_products_availability(
 def list_products_with_availability(
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     search: str | None = Query(None, description="Filter by product name or SKU"),
@@ -1519,6 +1536,7 @@ def list_products_with_availability(
             start_date,
             end_date,
             db,
+            site_id,
         )
         if products_page.items
         else []
@@ -1552,10 +1570,23 @@ def get_product_availability(
     product_id: int,
     start_date: date = Query(..., description="First rental date (inclusive)"),
     end_date: date = Query(..., description="Last rental date (inclusive)"),
+    site_id: int | None = Query(None, description="Count only this site's stock and jobs (with more than one site)"),
     db: Session = Depends(get_db),
 ) -> dict[str, int | date]:
     """Return the product's minimum available device quantity for an inclusive date range."""
-    return _calculate_product_availability([product_id], start_date, end_date, db)[0]
+    return _calculate_product_availability([product_id], start_date, end_date, db, site_id)[0]
+
+
+@router.get("/products/{product_id}/availability/sites", response_model=list[SiteAvailabilityRead])
+def get_product_availability_by_site(
+    product_id: int,
+    start_date: date = Query(..., description="First rental date (inclusive)"),
+    end_date: date = Query(..., description="Last rental date (inclusive)"),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """The product's availability at each site, with units on their way to it. Empty with one site."""
+    _calculate_product_availability([product_id], start_date, end_date, db)  # validates the product and dates
+    return availability_by_site(db, [product_id], start_date, end_date, buffers=get_date_buffers(db)).get(product_id, [])
 
 
 @router.post("/products", response_model=ProductRead)
@@ -1650,8 +1681,6 @@ def clone_product(
     # Reset stock; clear barcode and external linkage.
     data["eventory_available_qty"] = 0
     data["barcode"] = None
-    data["external_source"] = None
-    data["external_reference"] = None
 
     product = Product(**data)
     db.add(product)
@@ -3240,9 +3269,9 @@ def process_scan(
                 _announce_job_started(db, job, job_started, current_user, background_tasks)
 
             if action == "rental_receive":
-                _trigger_eventory_auto_scan(db, product, scan_action="scan_out")
+                trigger_auto_scan(db, product, scan_action="scan_out")
             elif action == "rental_return_supplier":
-                _trigger_eventory_auto_scan(db, product, scan_action="scan_in")
+                trigger_auto_scan(db, product, scan_action="scan_in")
 
             return response
 
@@ -4094,6 +4123,24 @@ def _apply_effective_zone_coords(zone: Zone) -> None:
     zone.effective_postal_code = pc
     zone.effective_city = city
     zone.effective_country = country
+    zone.effective_site_id = _zone_site_id(zone)
+
+
+def _zone_site_id(zone: Zone) -> int | None:
+    """The site stored on the zone or its nearest ancestor (None: the default site)."""
+    cur: Zone | None = zone
+    while cur is not None:
+        if cur.site_id is not None:
+            return cur.site_id
+        cur = cur.parent
+    return None
+
+
+def _settle_zone_site(db: Session, zone: Zone, *, inherited_site_id: int | None = None) -> None:
+    try:
+        settle_zone_site(db, zone, inherited_site_id=inherited_site_id)
+    except SiteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 def _apply_effective_zones(zones: list[Zone]) -> None:
@@ -4153,7 +4200,11 @@ def create_zone(payload: ZoneCreate, db: Session = Depends(get_db)) -> Zone:
         if parent is None:
             raise HTTPException(status_code=404, detail="Parent location not found")
 
-    zone = Zone(**payload.model_dump())
+    data = payload.model_dump()
+    if data.get("parent_id") is not None and data.get("site_id") is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
+    zone = Zone(**data)
+    _settle_zone_site(db, zone)
     _maybe_geocode_zone(zone)
     db.add(zone)
     db.commit()
@@ -4174,8 +4225,12 @@ def bulk_update_zones(
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(payload.ids))).all())
     patch = payload.model_dump(exclude_unset=True, exclude={"ids"})
     for zone in rows:
+        before_site = effective_site_id(db, zone) if "parent_id" in patch else None
+        if "parent_id" in patch:
+            zone.site_id = None
         for key, value in patch.items():
             setattr(zone, key, value)
+        _settle_zone_site(db, zone, inherited_site_id=before_site)
         _maybe_geocode_zone(zone)
     db.commit()
     for zone in rows:
@@ -4196,8 +4251,14 @@ def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)
     if "parent_id" in updates:
         _validate_zone_parent_assignment(db, zone, updates["parent_id"])
 
+    before_site = effective_site_id(db, zone) if "parent_id" in updates else None
+    if "parent_id" in updates and "site_id" not in updates:
+        zone.site_id = None
     for key, value in updates.items():
         setattr(zone, key, value)
+    if zone.parent_id is not None and updates.get("site_id") is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
+    _settle_zone_site(db, zone, inherited_site_id=before_site)
     _maybe_geocode_zone(zone)
     db.commit()
     db.refresh(zone)
@@ -4228,7 +4289,11 @@ def move_zone(
             raise HTTPException(status_code=400, detail="before_id must have the same parent as move target")
 
     old_parent_id = zone.parent_id
+    before_site = effective_site_id(db, zone)
     zone.parent_id = target_parent_id
+    if old_parent_id != target_parent_id:
+        zone.site_id = None
+        _settle_zone_site(db, zone, inherited_site_id=before_site)
 
     sibling_query = (
         select(Zone)
@@ -4515,6 +4580,7 @@ def create_subzones_bulk(
         data = item.model_dump()
         data["code"] = code
         data["parent_id"] = location_id
+        data["site_id"] = None
         zone = Zone(**data)
         db.add(zone)
         created.append(zone)
@@ -5047,110 +5113,20 @@ def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | 
         )
         .where(
             (func.upper(Product.sku) == normalized)
-            | (func.upper(Product.external_reference) == normalized)
+            | Product.id.in_(
+                select(ExternalLink.entity_id).where(
+                    ExternalLink.entity_type == "product",
+                    # The id itself, or the old "instance:id" form of an Eventory/partner reference.
+                    (func.upper(ExternalLink.external_id) == normalized)
+                    | (func.upper(ExternalLink.instance_id + ":" + ExternalLink.external_id) == normalized),
+                )
+            )
         )
     )
 
 
 def _rental_scan_balance(product: Product) -> dict[str, int]:
     return {"on_hand": int(product.rental_on_hand or 0)}
-
-
-def _trigger_eventory_auto_scan(db: Session, product: Product, scan_action: str) -> None:
-    """Trigger an automatic scan-out or scan-in on the Eventory instance linked to the product.
-
-    Called after a successful rental_receive (scan_action='scan_out') or
-    rental_return_supplier (scan_action='scan_in') scan. The call is best-effort:
-    any network or API error is silently ignored so as not to disrupt the local
-    scan operation.
-
-    For scan-out: triggers scan-out on every active pack list where fewer items
-    have been scanned out than are allocated (out < quantity), unless
-    auto_scan_out_on_receive is disabled for the instance.
-
-    For scan-in: triggers scan-in on every active pack list where at least one
-    item has already been scanned out (out > 0), unless auto_scan_in_on_return
-    is disabled for the instance.
-    """
-    try:
-        external_ref = str(product.external_reference or "").strip()
-        if not external_ref or ":" not in external_ref:
-            return
-
-        instance_id = external_ref.split(":", 1)[0]
-        if not instance_id:
-            return
-
-        setting = db.scalar(
-            select(AppSetting).where(AppSetting.key == INTEGRATIONS_KEY)
-        )
-        if setting is None:
-            return
-
-        parsed = _parse_integrations(setting.value_json)
-        instances = parsed.get("eventory_instances") if isinstance(parsed, dict) else []
-        if not isinstance(instances, list):
-            return
-
-        instance = next(
-            (i for i in instances if isinstance(i, dict) and str(i.get("id") or "").strip() == instance_id),
-            None,
-        )
-        if instance is None or not bool(instance.get("enabled")):
-            return
-
-        if scan_action == "scan_out" and not bool(instance.get("auto_scan_out_on_receive")):
-            return
-        if scan_action == "scan_in" and not bool(instance.get("auto_scan_in_on_return")):
-            return
-
-        packlists_raw = str(product.eventory_packlists_json or "").strip()
-        if not packlists_raw:
-            return
-
-        try:
-            packlists = json.loads(packlists_raw)
-        except Exception:
-            return
-
-        if not isinstance(packlists, list) or not packlists:
-            return
-
-        api_url = str(instance.get("api_url") or "").strip()
-        api_key = str(instance.get("api_key") or "").strip()
-        username = str(instance.get("username") or "").strip()
-        password = str(instance.get("password") or "").strip()
-        token_endpoint = str(instance.get("token_endpoint") or "").strip()
-
-        oauth_token = ""
-        if username and password:
-            try:
-                oauth_token = _fetch_eventory_token(api_url, token_endpoint, username, password)
-            except Exception:
-                return
-
-        headers = {"Accept": "application/json", "Content-Type": "application/json"}
-        _eventory_set_headers(headers, oauth_token, api_key)
-
-        for pl in packlists:
-            if not isinstance(pl, dict):
-                continue
-            if str(pl.get("source") or "").strip() != "active":
-                continue
-
-            pack_list_id = str(pl.get("pack_list_id") or "").strip()
-            if not pack_list_id:
-                continue
-
-            quantity = int(pl.get("quantity") or 0)
-            out = int(pl.get("out") or 0)
-
-            if scan_action == "scan_out" and out < quantity:
-                _eventory_scan_out_pack_list(api_url, headers, pack_list_id)
-            elif scan_action == "scan_in" and out > 0:
-                _eventory_scan_in_pack_list(api_url, headers, pack_list_id)
-    except Exception:  # noqa: BLE001 – best-effort; never disrupt the local scan
-        pass
 
 
 CLOSED_JOB_STATUSES = {"cancelled", "completed"}
@@ -5202,8 +5178,6 @@ def _announce_job_started(
     )
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
-    if background_tasks is not None:
-        background_tasks.add_task(push_job_to_twenty, job.id)
 
 
 def _refuse_product_out_on_jobs(db: Session, product: Product) -> None:

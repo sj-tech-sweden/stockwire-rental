@@ -1,7 +1,7 @@
 <template>
   <div class="warehouse-map-container">
     <div class="row items-center q-mb-sm q-gutter-sm" style="flex-shrink: 0">
-      <div class="text-subtitle2 col">{{ t('inventory.warehouseMap') }}</div>
+      <div class="text-subtitle2 col-12 col-sm">{{ t('inventory.warehouseMap') }}</div>
       <q-btn-toggle
         v-model="viewMode"
         :options="viewOptions"

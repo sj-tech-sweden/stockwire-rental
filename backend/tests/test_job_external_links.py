@@ -1,5 +1,6 @@
 """Other apps' links to a job (Stagewire) live apart from the Twenty/subrental link."""
 
+from app.domain.integrations.links import set_link
 from app.domain.jobs.models import Job, JobExternalLink
 
 JOBS_URL = "/api/v1/jobs"
@@ -14,8 +15,10 @@ def _link(source="stagewire", reference="sw-1"):
 
 
 def test_app_link_does_not_touch_the_twenty_link(client, db_session):
-    job = Job(job_code="EL-TW", status="draft", external_source="twenty", external_reference="opp-1")
+    job = Job(job_code="EL-TW", status="draft")
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", "opp-1")
     db_session.commit()
 
     response = client.put(f"{JOBS_URL}/{job.id}", json=_link())
@@ -83,8 +86,10 @@ def test_built_in_sources_and_half_links_are_refused(client):
 def test_list_jobs_finds_a_job_by_its_link(client, db_session):
     linked = _create(client, "EL-FIND", **_link(reference="sw-find")).json()
     _create(client, "EL-NOISE")
-    twenty = Job(job_code="EL-TW2", status="draft", external_source="twenty", external_reference="opp-2")
+    twenty = Job(job_code="EL-TW2", status="draft")
     db_session.add(twenty)
+    db_session.commit()
+    set_link(db_session, "job", twenty.id, "twenty", "opp-2")
     db_session.commit()
 
     found = client.get(JOBS_URL, params=_link(reference="sw-find")).json()

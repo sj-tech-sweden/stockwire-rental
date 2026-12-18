@@ -1,13 +1,19 @@
-from datetime import datetime
+from datetime import datetime, UTC
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
+from app.domain.integrations.link_props import PrimaryExternalLink
 
 
-class Company(Base):
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+class Company(PrimaryExternalLink, Base):
     """Company entity for B2B customers and suppliers."""
 
     __tablename__ = "companies"
@@ -21,8 +27,6 @@ class Company(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Twenty CRM sync fields
-    external_source: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
     # Business classification
@@ -43,18 +47,28 @@ class Company(Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # Relationships
     persons: Mapped[list["Person"]] = relationship(back_populates="company", cascade="all, delete-orphan")
     jobs: Mapped[list["Job"]] = relationship("Job", back_populates="company")
     projects: Mapped[list["Project"]] = relationship("Project", back_populates="company")
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Company.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'company')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
     supplied_products: Mapped[list["ProductSupplier"]] = relationship(
         "ProductSupplier", back_populates="supplier"
     )
 
 
-class Person(Base):
+class Person(PrimaryExternalLink, Base):
     """Person entity for contacts and individual customers."""
 
     __tablename__ = "persons"
@@ -76,18 +90,26 @@ class Person(Base):
     )
 
     # Twenty CRM sync fields
-    external_source: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
     # Notification preferences
     email_notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     preferred_language: Mapped[str | None] = mapped_column(String(10), nullable=True, default="en")
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # Relationships
     company: Mapped[Company | None] = relationship(back_populates="persons")
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Person.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'person')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
     crew_member: Mapped["CrewMember | None"] = relationship("CrewMember", back_populates="person", uselist=False)
 
     @property

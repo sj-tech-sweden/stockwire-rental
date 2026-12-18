@@ -28,6 +28,8 @@ class StocktakeBulkCount(BaseModel):
     product_id: int
     zone_id: int
     counted: int = Field(ge=0)
+    # What the shelf held as the phone saw it (sent with counts queued offline).
+    expected: int | None = Field(default=None, ge=0)
 
 
 class StocktakeLineAccept(BaseModel):

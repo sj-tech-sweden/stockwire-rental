@@ -76,7 +76,7 @@ def best_purchase(
     purchase draft with the recommended basket."""
     if req is not None and req.strategy not in ("multi", "single"):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="strategy must be 'multi' or 'single'",
         )
     report_currency = req.report_currency if req else None

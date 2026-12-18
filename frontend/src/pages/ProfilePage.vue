@@ -63,6 +63,20 @@
               @update:model-value="onUserLocaleChange"
             />
           </div>
+          <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
+            <q-select
+              :model-value="sitesStore.mySiteId"
+              :options="mySiteOptions"
+              emit-value
+              map-options
+              dense
+              outlined
+              :label="t('sites.mySite')"
+              :hint="t('sites.mySiteHint')"
+              data-test="profile-site"
+              @update:model-value="onMySiteChange"
+            />
+          </div>
           <div class="col-12 col-md-6">
             <q-select
               v-model="form.notification_channel"
@@ -236,6 +250,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
+import { useSitesStore } from '../stores/sites'
 import { api } from '../boot/axios'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { resolveAppLocale, setLocale, setUserLocalePreference } from '../i18n'
@@ -413,6 +428,20 @@ async function enableWebNotifications() {
     user_agent: navigator.userAgent,
   })
   webPushStatus.value = t('profile.webNotificationsEnabled')
+}
+
+const sitesStore = useSitesStore()
+const mySiteOptions = computed(() => [
+  { label: t('sites.useDefault'), value: null },
+  ...sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })),
+])
+
+async function onMySiteChange(value) {
+  try {
+    await sitesStore.setMySite(value)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
+  }
 }
 
 function onUserLocaleChange(value) {

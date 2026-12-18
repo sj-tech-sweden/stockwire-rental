@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,6 @@ def create_return_exception(
 def close_job(
     job_id: int,
     payload: JobCloseRequest,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_editor),
 ) -> Job:
@@ -80,8 +79,8 @@ def close_job(
     settled = 0
     if job.status not in job_returns.CLOSED_JOB_STATUSES:
         settled = job_returns.settle_before_close(db, job, payload.status, payload.outstanding, current_user.id)
-    # update_job commits, records history and pushes the status like any other edit.
-    result = update_job(job.id, JobUpdate(status=payload.status), background_tasks, db, current_user, None)
+    # update_job commits, records history and queues the status for Twenty like any other edit.
+    result = update_job(job.id, JobUpdate(status=payload.status), db, current_user, None)
     if settled:
         # Undoing the status reopens the job but does not bring the gear back.
         entry = db.scalar(

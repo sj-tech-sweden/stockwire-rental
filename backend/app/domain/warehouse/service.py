@@ -10,6 +10,7 @@ from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_ex
 from app.domain.cases.settings import get_case_rules, get_date_buffers
 from app.domain.inventory.availability import calculate_product_availability
 from app.domain.inventory.models import InventoryAuditLog, Product
+from app.domain.inventory.sites import job_site_id
 from app.domain.jobs.models import Job
 from app.domain.warehouse.models import UserWarehousePreference
 from app.domain.warehouse.schemas import (
@@ -225,7 +226,8 @@ def _shortages(db: Session, jobs: list[Job], buffers: dict[str, int]) -> list[Sh
         availability = {
             int(row["product_id"]): int(row["available_quantity"])
             for row in calculate_product_availability(
-                db, product_ids, job.start_date, job.end_date, buffers=buffers, exclude_job_id=job.id
+                db, product_ids, job.start_date, job.end_date, buffers=buffers, exclude_job_id=job.id,
+                site_id=job_site_id(db, job),
             )
         }
         products = {

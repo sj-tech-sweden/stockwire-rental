@@ -122,6 +122,13 @@
                 />
               </div>
             </div>
+            <div v-if="currentJob?.linked_records?.length" class="col-12">
+              <JobLinkedRecords
+                :records="currentJob.linked_records"
+                :twenty-base-url="twentyConfig?.base_url || ''"
+                :instance-labels="eventoryInstanceLabels"
+              />
+            </div>
             <div class="col-12 col-md-auto">
               <div class="row q-gutter-sm" data-tour="job-scan">
                 <q-btn
@@ -275,6 +282,9 @@
                     <q-btn flat round dense icon="add" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
                   </template>
                 </q-select>
+              </div>
+              <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
+                <JobSiteSelect v-model="form.site_id" v-on="autoForm.discrete('site_id')" :disable="!authStore.canEdit" />
               </div>
             </div>
 
@@ -856,6 +866,8 @@ import { useInventoryStore } from '../stores/inventory'
 import { useCompaniesStore } from '../stores/companies'
 import { usePersonsStore } from '../stores/persons'
 import { useVenuesStore } from '../stores/venues'
+import { useSitesStore } from '../stores/sites'
+import JobSiteSelect from '../components/JobSiteSelect.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -869,6 +881,7 @@ import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getTwentyJobUrl } from '../utils/twenty-links'
+import JobLinkedRecords from '../components/JobLinkedRecords.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { api } from '../boot/axios'
@@ -908,6 +921,7 @@ const inventoryStore = useInventoryStore()
 const companiesStore = useCompaniesStore()
 const personsStore = usePersonsStore()
 const venuesStore = useVenuesStore()
+const sitesStore = useSitesStore()
 const projectsStore = useProjectsStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
@@ -1183,6 +1197,9 @@ watch(
 )
 
 const eventoryInstances = computed(() => settingsStore.integrations?.eventory_instances || [])
+const eventoryInstanceLabels = computed(() =>
+  Object.fromEntries(eventoryInstances.value.map(inst => [inst.id, inst.name || inst.id])),
+)
 const eventorySyncInstances = computed(() => {
   if (!rentalRequirementRows.value.length) return []
   const instanceIds = new Set()
@@ -1197,25 +1214,22 @@ const eventorySyncInstances = computed(() => {
   )
 })
 
-function getEventoryJobId(instanceId) {
-  if (!currentJob.value?.eventory_job_ids) return null
-  try {
-    const ids = JSON.parse(currentJob.value.eventory_job_ids)
-    return ids[instanceId] || null
-  } catch {
-    return null
+// The job's Eventory booking ids by instance, from its external links.
+function eventoryBookingIds() {
+  const ids = {}
+  for (const link of currentJob.value?.links || []) {
+    if (link.system === 'eventory' && link.external_id) ids[link.instance_id] = link.external_id
   }
+  return ids
+}
+
+function getEventoryJobId(instanceId) {
+  return eventoryBookingIds()[instanceId] || null
 }
 
 async function verifyEventoryJobs() {
-  if (!currentJob.value?.eventory_job_ids) return
-  let ids
-  try {
-    ids = JSON.parse(currentJob.value.eventory_job_ids)
-  } catch {
-    return
-  }
-  if (!ids || Object.keys(ids).length === 0) return
+  const ids = eventoryBookingIds()
+  if (Object.keys(ids).length === 0) return
 
   eventoryVerifying.value = true
   const results = {}
@@ -1383,6 +1397,7 @@ function emptyForm() {
     company_id: null,
     contact_person_id: null,
     venue_id: null,
+    site_id: null,
     venue_name: '',
     project_id: null,
     location_in_venue: '',
@@ -1992,6 +2007,7 @@ function syncFromJob(job) {
     company_name: job.company_name ?? '',
     contact_person_id: job.contact_person_id ?? null,
     venue_id: job.venue_id ?? null,
+    site_id: job.site_id ?? null,
     venue_name: job.venue_name ?? '',
     project_id: job.project_id ?? null,
     location_in_venue: job.location_in_venue ?? '',
@@ -2085,7 +2101,7 @@ async function loadData() {
     pageLoading.value = false
   }
 
-  if (!isNewJob.value && currentJob.value?.eventory_job_ids) {
+  if (!isNewJob.value && Object.keys(eventoryBookingIds()).length > 0) {
     verifyEventoryJobs()
   }
 }

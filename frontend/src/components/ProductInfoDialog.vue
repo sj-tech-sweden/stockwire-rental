@@ -144,7 +144,7 @@
         <div class="text-subtitle2 q-mb-sm row items-center">
           <span class="col">{{ t('inventory.infoDialogs.linkedDevices') }}</span>
           <q-btn
-            v-if="linkedDevices.length"
+            v-if="linkedDevices.some(device => warehouseLedsStore.deviceHasLed(device))"
             flat dense color="orange" icon="lightbulb" size="sm"
             :label="t('warehouseLeds.actions.locateAll')"
             @click="locateAllDevicesLed"
@@ -164,10 +164,11 @@
             </q-item-section>
             <q-item-section side top>
               <div class="row no-wrap items-center q-gutter-xs">
+                <MoveToSiteButton flat dense color="primary" size="sm" :device-id="row.id" @start="emit('update:modelValue', false)" />
                 <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" size="sm" @click="openDeviceLocate(row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="orange" icon="lightbulb" size="sm" @click="locateDeviceLed(row.id)">
+                <q-btn v-if="warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" size="sm" @click="locateDeviceLed(row.id)">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
                 <q-btn
@@ -284,6 +285,15 @@
           @click="confirmDeleteProduct"
         />
         <q-space />
+        <MoveToSiteButton
+          v-if="product && !product.is_rental_product && product.product_type !== 'rental'"
+          outline
+          color="primary"
+          :label="t('transfers.moveToSite')"
+          :class="isPhone ? 'full-width q-mb-sm' : ''"
+          :product-id="product.id"
+          @start="emit('update:modelValue', false)"
+        />
         <q-btn
           color="primary"
           icon="picture_as_pdf"
@@ -329,6 +339,7 @@ import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import WarehouseMap from './WarehouseMap.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
+import MoveToSiteButton from './MoveToSiteButton.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -352,6 +363,7 @@ const companiesStore = useCompaniesStore()
 const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
+warehouseLedsStore.ensureLoaded()
 
 const infoCustomFieldValues = ref([])
 const { imageUrl: productImageUrl, fetchImage: fetchProductImage, cleanup: cleanupProductImage } = useProductImage()
@@ -445,7 +457,7 @@ async function locateDeviceLed(deviceId) {
 
 async function locateAllDevicesLed() {
   if (!props.product?.id) return
-  const devices = (store.devices || []).filter(d => d.product_id === props.product.id && d.location_zone_id)
+  const devices = (store.devices || []).filter(d => d.product_id === props.product.id && warehouseLedsStore.deviceHasLed(d))
   if (!devices.length) {
     $q.notify({ type: 'warning', message: t('warehouseLeds.noDevicesWithLocation') })
     return

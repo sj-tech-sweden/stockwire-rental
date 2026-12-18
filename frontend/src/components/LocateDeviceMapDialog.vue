@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: 700px; max-width: 95vw; max-height: 85vh" class="ec-card">
+    <q-card style="min-width: min(700px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card">
       <q-card-section class="row items-center q-pb-sm">
         <q-icon name="place" size="24px" color="primary" class="q-mr-sm" />
         <div class="text-h6">{{ t('inventory.locateDeviceMap.title') }}</div>
@@ -18,11 +18,14 @@
         </div>
       </q-card-section>
       <q-card-section v-if="zone" class="q-pt-none" style="height: 420px">
-        <WarehouseMap
+        <WarehouseMapSwitch
           :zones="store.zones"
           :zone-tree="store.zoneTree"
           :devices="store.devices"
+          :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
+          :target-zone-ids="targetZoneIds"
+          :target-device-ids="targetDeviceIds"
           :focus-zone-id="currentFocusZoneId"
           :breadcrumb="currentBreadcrumb"
           @drill-down="onDrillDown"
@@ -43,7 +46,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
-import WarehouseMap from './WarehouseMap.vue'
+import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -101,6 +104,9 @@ const highlightZoneIds = computed(() => {
   }
   return [...ids, ...ancestors.reverse()]
 })
+
+const targetZoneIds = computed(() => (zone.value ? [zone.value.id] : []))
+const targetDeviceIds = computed(() => (props.device?.id ? [props.device.id] : []))
 
 const drillDownFocusId = ref(null)
 

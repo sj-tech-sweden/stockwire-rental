@@ -34,3 +34,9 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+# Registers the hook that queues changes of synced records (see integrations/outbox.py).
+from app.domain.integrations import outbox  # noqa: E402
+
+outbox.register()

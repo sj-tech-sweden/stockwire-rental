@@ -15,6 +15,8 @@
       <q-tab name="calendar-feeds" icon="calendar_month" :label="t('settings.tabs.calendarFeeds')" />
       <q-tab name="warehouse-leds" icon="developer_board" :label="t('settings.tabs.warehouseLeds')" />
 
+      <q-tab v-if="authStore.isAdmin" name="sites" icon="warehouse" :label="t('settings.tabs.sites')" />
+      <q-tab v-if="authStore.isAdmin" name="sync-log" icon="history" :label="t('settings.tabs.syncLog')" />
       <q-tab name="llm" icon="smart_toy" :label="t('settings.tabs.llm')" />
       <q-tab name="fxRates" icon="currency_exchange" :label="t('settings.tabs.fxRates')" />
       <q-tab name="about" icon="info" :label="t('settings.tabs.about')" />
@@ -1937,6 +1939,16 @@
         </q-card>
       </q-tab-panel>
 
+      <q-tab-panel v-if="authStore.isAdmin" name="sites" class="q-pa-md">
+        <div class="text-h6 q-mb-md">{{ t('sites.title') }}</div>
+        <SitesSettings />
+      </q-tab-panel>
+
+      <q-tab-panel v-if="authStore.isAdmin" name="sync-log" class="q-pa-md">
+        <div class="text-h6 q-mb-md">{{ t('settings.syncLog.title') }}</div>
+        <IntegrationSyncLog />
+      </q-tab-panel>
+
       <q-tab-panel name="fxRates" class="q-pa-md">
         <div class="text-h6 q-mb-md">{{ t('purchasing.fxTitle') }}</div>
         <FxRatesManager />
@@ -2053,6 +2065,8 @@ import FieldDialog from '../components/FieldDialog.vue'
 import FxRatesManager from '../components/FxRatesManager.vue'
 import WarehouseLedsSettings from '../components/WarehouseLedsSettings.vue'
 import CalendarFeedsSettings from '../components/CalendarFeedsSettings.vue'
+import IntegrationSyncLog from '../components/IntegrationSyncLog.vue'
+import SitesSettings from '../components/SitesSettings.vue'
 import NotificationsSettings from '../components/NotificationsSettings.vue'
 
 const route = useRoute()

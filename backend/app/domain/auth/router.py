@@ -297,7 +297,7 @@ def saml_acs(
         return _saml_error_redirect(str(exc.detail))
 
     try:
-        identity = parse_saml_response(saml, saml_response_b64)
+        identity = parse_saml_response(saml, saml_response)
         user = upsert_external_user(
             db,
             provider_key=saml.key,

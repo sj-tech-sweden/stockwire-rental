@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { api } from '../boot/axios'
-import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { cacheSnapshot, isOnline, listQueuedMutations, queueMutation, readSnapshot } from '../services/offline/orbitSync'
 
 const STOCKTAKES = '/api/v1/stocktakes'
 
@@ -201,7 +201,15 @@ export const useStocktakeStore = defineStore('stocktake', () => {
       url: `${STOCKTAKES}/${id}/quantities`,
       data: { product_id: productId, zone_id: zoneId, counted },
     }
-    if (!isOnline()) return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted })
+    if (!isOnline()) {
+      // Send what the shelf held as the phone saw it: the queue may replay after
+      // units went out or came back, and those must not count as a difference.
+      const level = (views.value[id]?.expected_stock || []).find(
+        row => row.product_id === productId && row.zone_id === zoneId,
+      )
+      mutation.data.expected = level?.on_hand ?? 0
+      return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted })
+    }
     const { data } = await api.put(mutation.url, mutation.data)
     return { queued: false, view: setView(data) }
   }
@@ -220,7 +228,25 @@ export const useStocktakeStore = defineStore('stocktake', () => {
     return { queued: false, result }
   }
 
-  async function transition(id, action) {
+  // Counts for this stocktake still waiting in the offline queue (not set aside).
+  async function pendingCounts(id) {
+    const prefix = `${STOCKTAKES}/${id}/`
+    const rows = await listQueuedMutations()
+    return rows.filter(row => !row.rejected && String(row.url || '').startsWith(prefix)).length
+  }
+
+  async function transition(id, action, { flush = null } = {}) {
+    // Finishing before the phone's queued counts reach the server would list
+    // the devices it counted as missing: send them first, and stop if any are left.
+    if (action === 'submit') {
+      if (flush) await flush()
+      const pending = await pendingCounts(id)
+      if (pending) {
+        const error = new Error('Counts still waiting to sync')
+        error.pendingCounts = pending
+        throw error
+      }
+    }
     const { data } = await api.post(`${STOCKTAKES}/${id}/${action}`)
     if (action === 'apply') {
       setView(data.view)

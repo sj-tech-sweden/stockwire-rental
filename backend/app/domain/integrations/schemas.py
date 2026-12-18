@@ -101,12 +101,13 @@ class TwentyTestResult(BaseModel):
     workspace_name: str | None = None
 
 
-class TwentySyncLogRead(BaseModel):
+class SyncLogEntryRead(BaseModel):
     id: int
+    system: str
     direction: str
     entity_type: str
     entity_id: int | None = None
-    twenty_id: str | None = None
+    external_id: str | None = None
     operation: str
     status: str
     error_message: str | None = None
@@ -122,7 +123,7 @@ class TwentySyncStatus(BaseModel):
     sync_interval_minutes: int = 0
     total_synced: int = 0
     total_failed: int = 0
-    recent_logs: list[TwentySyncLogRead] = []
+    recent_logs: list[SyncLogEntryRead] = []
 
 
 class TwentySyncTrigger(BaseModel):

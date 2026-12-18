@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -58,22 +58,21 @@ def _apply_patch(
     db: Session, entity_type: str, entity_id: int, patch: dict, actor: User, meta: AutoSaveMeta
 ) -> None:
     """Apply a field patch through the entity's real update endpoint."""
-    background = BackgroundTasks()
     if entity_type == "job":
         from app.domain.jobs.router import update_job
         from app.domain.jobs.schemas import JobUpdate
 
-        update_job(entity_id, JobUpdate(**patch), background, db, actor, meta)
+        update_job(entity_id, JobUpdate(**patch), db, actor, meta)
     elif entity_type == "company":
         from app.domain.customers.router import update_company
         from app.domain.customers.schemas import CompanyUpdate
 
-        update_company(entity_id, CompanyUpdate(**patch), background, db, actor, meta)
+        update_company(entity_id, CompanyUpdate(**patch), db, actor, meta)
     elif entity_type == "person":
         from app.domain.customers.router import update_person
         from app.domain.customers.schemas import PersonUpdate
 
-        update_person(entity_id, PersonUpdate(**patch), background, db, actor, meta)
+        update_person(entity_id, PersonUpdate(**patch), db, actor, meta)
     elif entity_type == "venue":
         from app.domain.venues.router import update_venue
         from app.domain.venues.schemas import VenueUpdate
@@ -418,7 +417,7 @@ def _apply_direction(
         raise HTTPException(status_code=409, detail="This change is already in that state")
     if not entry.reversible and not confirm_external:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "This change has external effects that cannot be undone.",
                 "side_effects": entry.side_effects_json or [],

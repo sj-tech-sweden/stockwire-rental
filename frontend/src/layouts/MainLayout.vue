@@ -240,6 +240,7 @@ import HelpTour from '../components/HelpTour.vue'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAutoSaveStore } from '../stores/autoSave'
+import { useSitesStore } from '../stores/sites'
 
 const drawerOpen = ref(false)
 const drawerExpanded = ref(false)
@@ -247,6 +248,7 @@ const forceMini = ref(false)
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const autoSaveStore = useAutoSaveStore()
+const sitesStore = useSitesStore()
 
 async function confirmGlobalUndo() {
   const result = autoSaveStore.undoDialog.direction === 'redo'
@@ -298,6 +300,9 @@ watch(
   () => authStore.me?.id,
   (userId) => {
     if (!userId) return
+    // Sites show up in pickers only when there is more than one; failures are not fatal.
+    sitesStore.fetchAll().catch(() => {})
+    sitesStore.fetchMine().catch(() => {})
     const perUserLocale = getUserLocalePreference(userId)
     if (!perUserLocale) return
     setLocale(perUserLocale)
@@ -355,6 +360,8 @@ const navGroups = [
       { icon: 'receipt_long', labelKey: 'app.nav.purchaseOrders', to: '/purchase-orders' },
       // Receiving changes stock, so it is editor-only (#953).
       { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive', requiresEditor: true },
+      // Moving gear between sites only matters when there is more than one.
+      { icon: 'swap_horiz', labelKey: 'app.nav.transfers', to: '/transfers', requiresMultiSite: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
       { icon: 'qr_code_scanner', labelKey: 'app.nav.scan', to: '/scan' },
       { icon: 'fact_check', labelKey: 'app.nav.stocktake', to: '/stocktake' },
@@ -421,7 +428,7 @@ const drawerWidth = computed(() => 280)
 // Hide entries the signed-in role cannot use (the router guard enforces the same).
 const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
-  children: group.children.filter(child => !child.requiresEditor || authStore.canEdit),
+  children: group.children.filter(child => (!child.requiresEditor || authStore.canEdit) && (!child.requiresMultiSite || sitesStore.multiSite)),
 })))
 
 const allNavItems = computed(() => {

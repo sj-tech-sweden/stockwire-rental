@@ -189,6 +189,7 @@ import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
+import { flushQueue } from '../boot/orbit-sync'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { matchCode, useStocktakeStore } from '../stores/stocktake'
@@ -217,7 +218,7 @@ const addFilter = ref('')
 const addedProducts = ref([])
 const drafts = reactive({})
 
-const VARIANCE_ORDER = ['missing', 'found', 'wrong_location', 'unexpected', 'quantity', 'out_on_job', 'written_off', 'not_counted']
+const VARIANCE_ORDER = ['missing', 'found', 'wrong_location', 'unexpected', 'quantity', 'out_on_job', 'in_transit', 'other_site', 'written_off', 'not_counted']
 
 // The zones a person can count in: the count's zones, or every zone for a count of products.
 const countZones = computed(() => {
@@ -444,12 +445,16 @@ function onCaptured(code) {
 async function run(action) {
   busy.value = true
   try {
-    const result = await stocktake.transition(id.value, action)
+    const result = await stocktake.transition(id.value, action, { flush: flushQueue })
     if (action === 'apply') {
       $q.notify({ type: 'positive', message: t('stocktake.appliedSummary', { applied: result.applied, skipped: result.skipped }) })
     }
     if (action === 'submit' || action === 'reopen') stocktake.clearUnresolved(id.value)
   } catch (error) {
+    if (error?.pendingCounts) {
+      $q.notify({ type: 'warning', message: t('stocktake.countsStillSyncing', { count: error.pendingCounts }, error.pendingCounts) })
+      return
+    }
     const offline = !error?.response
     $q.notify({ type: 'negative', message: offline ? t('stocktake.needsConnection') : translateScanError(t, error, error.message) })
   } finally {

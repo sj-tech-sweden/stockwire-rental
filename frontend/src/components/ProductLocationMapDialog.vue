@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: 750px; max-width: 95vw; max-height: 85vh" class="ec-card column">
+    <q-card style="min-width: min(750px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card column">
       <q-card-section class="row items-center q-pb-sm shrink-0">
         <q-icon name="inventory_2" size="24px" color="primary" class="q-mr-sm" />
         <div class="text-h6">{{ t('inventory.productLocationMap.title') }}</div>
@@ -28,11 +28,13 @@
         </div>
       </q-card-section>
       <q-card-section v-if="zoneDeviceCounts.length" class="q-pt-none col" style="min-height: 300px">
-        <WarehouseMap
+        <WarehouseMapSwitch
           :zones="store.zones"
           :zone-tree="store.zoneTree"
           :devices="store.devices"
+          :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
+          :target-zone-ids="targetZoneIds"
           :focus-zone-id="drillDownFocusId"
           @drill-down="onDrillDown"
           @drill-up="onDrillUp"
@@ -69,7 +71,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
-import WarehouseMap from './WarehouseMap.vue'
+import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -117,6 +119,8 @@ const zoneDeviceCounts = computed(() => {
     .filter(Boolean)
     .sort((a, b) => a.path.localeCompare(b.path))
 })
+
+const targetZoneIds = computed(() => zoneDeviceCounts.value.map(zc => zc.zone.id))
 
 const highlightZoneIds = computed(() => {
   const ids = new Set()

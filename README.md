@@ -95,6 +95,7 @@ Already delivered in baseline:
 | [Entra ID SSO](docs/SSO_ENTRA_ID_GUIDE.md) | Microsoft Entra ID integration |
 | [Keycloak SSO](docs/SSO_KEYCLOAK_GUIDE.md) | Keycloak integration |
 | [Metrics Guide](docs/METRICS_GUIDE.md) | Prometheus + Grafana monitoring |
+| [Integration field ownership](docs/INTEGRATION_FIELD_OWNERSHIP.md) | Which system owns which field in each sync |
 
 ### Operations
 

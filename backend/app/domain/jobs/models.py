@@ -1,14 +1,20 @@
-from datetime import date, datetime
+from datetime import date, datetime, UTC
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.db.clock import utcnow
+from app.domain.integrations.link_props import PrimaryExternalLink
 
 
-class Job(Base):
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+class Job(PrimaryExternalLink, Base):
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -21,6 +27,8 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="draft", index=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    # The site whose stock supplies this job. Empty: the default site.
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), nullable=True, index=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=True)
     end_date: Mapped[date] = mapped_column(Date, nullable=True)
     sales_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=True)
@@ -28,16 +36,15 @@ class Job(Base):
     invoice_paid_at: Mapped[date] = mapped_column(Date, nullable=True)
     email_notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    productionplanner_project_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-    external_source: Mapped[str] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str] = mapped_column(String(120), nullable=True, index=True)
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
-    twenty_rental_job_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-    eventory_job_ids: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     quote_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Bumped on every ORM update; the Twenty outbound sync reads only records changed since its last run.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     # New Company/Person FKs (Phase 1 of entity split)
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -56,6 +63,27 @@ class Job(Base):
     external_links: Mapped[list["JobExternalLink"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", order_by="JobExternalLink.source"
     )
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Job.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'job')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
+
+    @property
+    def productionplanner_project_id(self) -> str | None:
+        """The job's ProductionPlanner project, from its external link."""
+        from app.domain.integrations.links import linked_id
+
+        return linked_id(self, "productionplanner")
+
+    @property
+    def linked_records(self) -> list[dict]:
+        """Every external id of this job in one list (see integrations/links.py)."""
+        from app.domain.integrations.links import unified_job_links
+
+        return unified_job_links(self)
 
 
 # external_source/external_reference on Job belong to the integrations this app runs
@@ -81,7 +109,7 @@ class JobExternalLink(Base):
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     source: Mapped[str] = mapped_column(String(80))
     reference: Mapped[str] = mapped_column(String(120))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     job: Mapped[Job] = relationship(back_populates="external_links")
 
@@ -134,9 +162,9 @@ class PartnerSubrentalRequest(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", index=True)
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
     items: Mapped[list["PartnerSubrentalItem"]] = relationship(
@@ -209,7 +237,7 @@ class ReturnException(Base):
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     resolution: Mapped[str | None] = mapped_column(String(20), nullable=True)
     resolved_by_user_id: Mapped[int | None] = mapped_column(

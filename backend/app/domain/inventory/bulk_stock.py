@@ -25,10 +25,13 @@ from app.domain.inventory.models import (
     Product,
     StockLevel,
     StockMovement,
+    TransferItem,
+    TransferOrder,
     Zone,
 )
 from app.domain.inventory.movements import record_movement
 from app.domain.inventory.scan_errors import ScanError
+from app.domain.inventory.sites import ensure_same_site
 from app.domain.jobs.models import Job
 
 
@@ -129,15 +132,18 @@ def _has_devices(db: Session, product: Product | None) -> bool:
 # --- Reading stock --------------------------------------------------------------
 
 
-def total_on_hand(db: Session, product_ids: list[int]) -> dict[int, int]:
-    """Units on the shelf per product, over all zones."""
+def total_on_hand(db: Session, product_ids: list[int], *, zone_ids: set[int] | None = None) -> dict[int, int]:
+    """Units on the shelf per product, over all zones (or only ``zone_ids``)."""
     if not product_ids:
         return {}
-    rows = db.execute(
+    query = (
         select(StockLevel.product_id, func.coalesce(func.sum(StockLevel.on_hand), 0))
         .where(StockLevel.product_id.in_(product_ids))
         .group_by(StockLevel.product_id)
-    ).all()
+    )
+    if zone_ids is not None:
+        query = query.where(StockLevel.zone_id.in_(zone_ids))
+    rows = db.execute(query).all()
     return {int(product_id): int(quantity) for product_id, quantity in rows}
 
 
@@ -209,7 +215,9 @@ def out_by_job(db: Session, product_id: int) -> dict[int, int]:
     }
 
 
-def out_totals(db: Session, product_ids: list[int], *, active_jobs_only: bool = False) -> dict[int, int]:
+def out_totals(
+    db: Session, product_ids: list[int], *, active_jobs_only: bool = False, job_ids: set[int] | None = None
+) -> dict[int, int]:
     """Units of each bulk product out on jobs. With ``active_jobs_only``, units
     still out on a completed or cancelled job are left out (they are not coming
     back to be rented again on their own)."""
@@ -224,6 +232,8 @@ def out_totals(db: Session, product_ids: list[int], *, active_jobs_only: bool = 
         )
     totals: dict[int, int] = defaultdict(int)
     for product_id, job_id, out, _consumed in rows:
+        if job_ids is not None and int(job_id) not in job_ids:
+            continue
         if int(out) > 0 and int(job_id) not in closed:
             totals[int(product_id)] += int(out)
     return dict(totals)
@@ -280,6 +290,26 @@ def jobs_with_product_out(db: Session, product_id: int) -> list[int]:
 WRITTEN_OFF_STATUSES = (DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD)
 
 
+def on_transfer_totals(db: Session, product_ids: list[int]) -> dict[int, int]:
+    """Units of each bulk product packed on a transfer and not yet received or written off."""
+    if not product_ids:
+        return {}
+    rows = db.execute(
+        select(
+            TransferItem.product_id,
+            func.sum(TransferItem.quantity - TransferItem.received_quantity - TransferItem.lost_quantity),
+        )
+        .join(TransferOrder, TransferOrder.id == TransferItem.transfer_id)
+        .where(
+            TransferItem.product_id.in_(product_ids),
+            TransferItem.device_id.is_(None),
+            TransferOrder.status.in_(("packing", "in_transit")),
+        )
+        .group_by(TransferItem.product_id)
+    ).all()
+    return {int(product_id): max(int(units or 0), 0) for product_id, units in rows}
+
+
 def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     """Units of each product that you own and will have back, for low-stock and restock.
 
@@ -295,6 +325,9 @@ def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     returning = [product.id for product in bulk if not is_consumable(product)]
     for product_id, out in out_totals(db, returning, active_jobs_only=True).items():
         counts[product_id] = counts.get(product_id, 0) + out
+    # Packed for another site and not yet received: owned, and on its way to a shelf.
+    for product_id, units in on_transfer_totals(db, [product.id for product in bulk]).items():
+        counts[product_id] = counts.get(product_id, 0) + units
     if serialized_ids:
         rows = db.execute(
             select(Device.product_id, func.count())
@@ -456,6 +489,7 @@ def move(
     target = _require_zone(db, to_zone_id)
     if source.id == target.id:
         raise ScanError(400, "Choose another location to move to", "bulk_move_same_zone")
+    ensure_same_site(db, source.id, target.id)
     # Lock both rows in id order so two opposite moves cannot deadlock.
     levels = {zone_id: _level(db, product.id, zone_id) for zone_id in sorted((source.id, target.id))}
     if levels[source.id].on_hand < quantity:
@@ -476,6 +510,50 @@ def move(
         to_zone_id=target.id,
         user_id=user_id,
         scan=scan,
+    )
+
+
+def pack_for_transfer(
+    db: Session,
+    product: Product,
+    quantity: int,
+    zone_id: int | None,
+    *,
+    user_id: int | None = None,
+) -> StockMovement:
+    """Take units off a zone's shelf and onto a transfer. They are on no shelf until received."""
+    _require_bulk(product)
+    quantity = _require_quantity(quantity)
+    zone = _require_zone(db, zone_id)
+    level = _level(db, product.id, zone.id)
+    if level.on_hand < quantity:
+        raise ScanError(
+            409,
+            f"Only {level.on_hand} of {product.name} in {zone.name}",
+            "bulk_not_enough_in_zone",
+            {"product": product.name, "zone": zone.name, "on_hand": level.on_hand},
+        )
+    level.on_hand -= quantity
+    return record_movement(
+        db, reason="transfer", product_id=product.id, quantity=quantity, from_zone_id=zone.id, user_id=user_id
+    )
+
+
+def unpack_from_transfer(
+    db: Session,
+    product: Product,
+    quantity: int,
+    zone_id: int | None,
+    *,
+    user_id: int | None = None,
+) -> StockMovement:
+    """Put units from a transfer on a zone's shelf: received at the other site, or sent back."""
+    _require_bulk(product)
+    quantity = _require_quantity(quantity)
+    zone = _require_zone(db, zone_id)
+    _level(db, product.id, zone.id).on_hand += quantity
+    return record_movement(
+        db, reason="transfer", product_id=product.id, quantity=quantity, to_zone_id=zone.id, user_id=user_id
     )
 
 

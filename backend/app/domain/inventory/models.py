@@ -1,12 +1,18 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, true
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
+from app.domain.integrations.link_props import ProductExternalLink
 from app.domain.inventory.device_status import DEVICE_STATUS_VALUES
 
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 class InventoryCategory(Base):
     __tablename__ = "inventory_categories"
@@ -16,7 +22,7 @@ class InventoryCategory(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_categories.id", ondelete="SET NULL"), nullable=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     parent: Mapped["InventoryCategory | None"] = relationship(
         "InventoryCategory", remote_side="InventoryCategory.id", back_populates="children"
@@ -38,7 +44,7 @@ class CategoryTranslation(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("inventory_categories.id", ondelete="CASCADE"), nullable=False, index=True)
     locale: Mapped[str] = mapped_column(String(5), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     category: Mapped["InventoryCategory"] = relationship(back_populates="translations")
 
@@ -51,10 +57,10 @@ class ProductTypeTranslation(Base):
     product_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     locale: Mapped[str] = mapped_column(String(5), nullable=False)
     label: Mapped[str] = mapped_column(String(120), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class Product(Base):
+class Product(ProductExternalLink, Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint(
@@ -79,8 +85,6 @@ class Product(Base):
     is_rental_product: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     rental_price: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    external_source: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     barcode: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     eventory_available_qty: Mapped[int] = mapped_column(Integer, default=0)
     # Sub-rental units on hand (received from the supplier and not out on a job or
@@ -112,10 +116,21 @@ class Product(Base):
     owner_crew_id: Mapped[int | None] = mapped_column(
         ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
 
     category_node: Mapped["InventoryCategory | None"] = relationship(back_populates="products")
     devices: Mapped[list["Device"]] = relationship(back_populates="product")
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Product.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'product')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
     requirements: Mapped[list["JobRequirement"]] = relationship(
         back_populates="product", overlaps="product"
     )
@@ -201,7 +216,7 @@ class Device(Base):
     retire_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     usage_hours: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     product: Mapped[Product] = relationship(back_populates="devices")
     supplier: Mapped["Company | None"] = relationship("Company", foreign_keys=[supplier_id])
@@ -248,7 +263,7 @@ class ProductAccessory(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     required: Mapped[bool] = mapped_column(Boolean, default=False)
     is_scannable: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     parent_product: Mapped[Product] = relationship(
         "Product",
@@ -270,7 +285,7 @@ class ProductComponent(Base):
     component_product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     is_scannable: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     parent_product: Mapped[Product] = relationship(
         "Product",
@@ -298,7 +313,7 @@ class ProductSupplier(Base):
     lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     unit_cost: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     product: Mapped[Product] = relationship("Product", back_populates="supplier_links")
     supplier: Mapped["Company"] = relationship("Company", back_populates="supplied_products")
@@ -314,8 +329,8 @@ class DeviceMaintenanceSchedule(Base):
     interval_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
     scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     maintenance_records: Mapped[list["DeviceMaintenance"]] = relationship(
         "DeviceMaintenance",
@@ -337,8 +352,8 @@ class DeviceMaintenance(Base):
     scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     completed_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     device: Mapped[Device] = relationship(back_populates="maintenance_records")
     schedule: Mapped[DeviceMaintenanceSchedule | None] = relationship(back_populates="maintenance_records")
@@ -360,11 +375,11 @@ class MaintenanceComment(Base):
     maintenance_id: Mapped[int] = mapped_column(ForeignKey("device_maintenance.id", ondelete="CASCADE"), index=True)
     comment: Mapped[str] = mapped_column(Text)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow,
+        onupdate=utcnow,
     )
 
     maintenance: Mapped[DeviceMaintenance] = relationship(back_populates="comments")
@@ -385,11 +400,11 @@ class DefectReport(Base):
     status: Mapped[str] = mapped_column(String(40), default="open", index=True)
     severity: Mapped[str] = mapped_column(String(20), default="medium", index=True)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow,
+        onupdate=utcnow,
     )
 
     device: Mapped[Device] = relationship(back_populates="defect_reports")
@@ -408,14 +423,30 @@ class DefectComment(Base):
     defect_report_id: Mapped[int] = mapped_column(ForeignKey("defect_reports.id", ondelete="CASCADE"), index=True)
     comment: Mapped[str] = mapped_column(Text)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow,
+        onupdate=utcnow,
     )
 
     defect_report: Mapped[DefectReport] = relationship(back_populates="comments")
+
+
+class Site(Base):
+    """A physical site (warehouse). Top-level zones belong to a site; sub-zones inherit it."""
+
+    __tablename__ = "sites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # The warehouse id in this site's LED/MQTT topics (warehouse_leds/topics.py). Empty: the
+    # controllers' topics have no warehouse level.
+    mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Zone(Base):
@@ -429,6 +460,9 @@ class Zone(Base):
     qr_code: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     rfid: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Set on top-level zones only; a sub-zone belongs to the site of its top-level ancestor
+    # (see inventory/sites.py).
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), nullable=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     pos_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -462,7 +496,7 @@ class InventoryAuditLog(Base):
     __tablename__ = "inventory_audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(40), default="scan", index=True)
     action: Mapped[str] = mapped_column(String(80), index=True)
@@ -531,7 +565,7 @@ class StockMovement(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
@@ -565,6 +599,8 @@ STOCKTAKE_VARIANCES: tuple[str, ...] = (
     "quantity",  # a bulk count that differs from the shelf
     "not_counted",  # bulk stock on the shelf that nobody entered a count for
     "out_on_job",  # counted on the shelf, but the system has it out on a job
+    "in_transit",  # counted on the shelf, but packed on a transfer between sites
+    "other_site",  # counted here, but the system has it at another site (needs a transfer)
     "written_off",  # counted, but retired or sold
 )
 
@@ -593,7 +629,7 @@ class StocktakeSession(Base):
     scope_product_ids: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     applied_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -642,6 +678,86 @@ class StocktakeLine(Base):
     outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     session: Mapped[StocktakeSession] = relationship(back_populates="lines")
+TRANSFER_STATUSES: tuple[str, ...] = ("draft", "packing", "in_transit", "received", "cancelled")
+
+
+class TransferOrder(Base):
+    """Gear moving from one site to another: planned, packed, in transit, received.
+
+    Packing takes stock out of the source site at once (a device becomes ``in_transit``,
+    bulk units leave their zone's level), so what is on its way is available at neither
+    site until it is received.
+    """
+
+    __tablename__ = "transfer_orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN (" + ", ".join(f"'{value}'" for value in TRANSFER_STATUSES) + ")",
+            name="ck_transfer_orders_status",
+        ),
+        CheckConstraint("from_site_id != to_site_id", name="ck_transfer_orders_distinct_sites"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str | None] = mapped_column(String(40), unique=True, index=True, nullable=True)
+    from_site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="RESTRICT"), index=True)
+    to_site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    from_site: Mapped["Site"] = relationship("Site", foreign_keys=[from_site_id])
+    to_site: Mapped["Site"] = relationship("Site", foreign_keys=[to_site_id])
+    lines: Mapped[list["TransferLine"]] = relationship(
+        back_populates="transfer", cascade="all, delete-orphan", order_by="TransferLine.id"
+    )
+    items: Mapped[list["TransferItem"]] = relationship(
+        back_populates="transfer", cascade="all, delete-orphan", order_by="TransferItem.id"
+    )
+
+
+class TransferLine(Base):
+    """What was asked for: a quantity of one product."""
+
+    __tablename__ = "transfer_lines"
+    __table_args__ = (UniqueConstraint("transfer_id", "product_id", name="uq_transfer_line_product"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(ForeignKey("transfer_orders.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+
+    transfer: Mapped[TransferOrder] = relationship(back_populates="lines")
+    product: Mapped["Product"] = relationship("Product")
+
+
+class TransferItem(Base):
+    """What was packed: one device, or a number of units of a bulk product from one zone."""
+
+    __tablename__ = "transfer_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(ForeignKey("transfer_orders.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    received_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    # Units written off when the transfer was closed short (lost on the way).
+    lost_quantity: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    from_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    to_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    packed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    transfer: Mapped[TransferOrder] = relationship(back_populates="items")
+    device: Mapped["Device | None"] = relationship("Device")
+    product: Mapped["Product"] = relationship("Product")
 
 
 class VendorProduct(Base):

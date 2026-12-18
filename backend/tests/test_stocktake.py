@@ -282,3 +282,68 @@ def test_cycle_count_suggests_zones_not_counted_longest(client, db_session):
     assert ids.index(never.id) < ids.index(counted.id)
     assert rows[ids.index(never.id)]["last_counted_at"] is None
     assert rows[ids.index(counted.id)]["last_counted_at"] is not None
+
+
+def test_device_from_another_site_is_listed_not_moved(client, db_session):
+    from app.domain.inventory.models import Site
+
+    db = db_session
+    home = Site(code="STX-HOME", name="Home", is_default=True)
+    away = Site(code="STX-AWAY", name="Away")
+    db.add_all([home, away])
+    db.commit()
+    here = Zone(name="Here", code="STX-HERE", site_id=home.id)
+    there = Zone(name="There", code="STX-THERE", site_id=away.id)
+    db.add_all([here, there])
+    db.commit()
+    product = _product(db, "STX-P")
+    device = _device(db, product, "STX-1", there)
+    lost = _device(db, product, "STX-2", there, status="missing")
+
+    session = _create(client, scope_zone_id=here.id)
+    assert _scan(client, session["id"], "STX-1", here.id).status_code == 200
+    assert _scan(client, session["id"], "STX-2", here.id).status_code == 200
+    view = _post(client, session["id"], "submit")
+    lines = _lines(view)
+    assert lines["STX-1"]["variance"] == "other_site"
+    assert not lines["STX-1"]["actionable"]
+    # A lost device can't go on a transfer: found at another site, it is found there.
+    assert lines["STX-2"]["variance"] == "found"
+    result = _post(client, session["id"], "apply")
+    assert result["applied"] == 1
+    db.expire_all()
+    assert db.get(Device, device.id).location_zone_id == there.id
+    assert db.get(Device, lost.id).status == "available"
+    assert db.get(Device, lost.id).location_zone_id == here.id
+
+
+def test_offline_count_keeps_the_shelf_the_phone_saw(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STO-A")
+    cable = _product(db, "STO-CABLE", tracking_mode="bulk")
+    _level(db, cable, shelf, 6)  # 4 went out after the phone counted 10 of 10
+    session = _create(client, scope_zone_id=shelf.id)
+    response = client.put(
+        f"{URL}/{session['id']}/quantities",
+        json={"product_id": cable.id, "zone_id": shelf.id, "counted": 10, "expected": 10},
+    )
+    assert response.status_code == 200, response.text
+    view = _post(client, session["id"], "submit")
+    assert _lines(view)[f"{cable.id}@{shelf.id}"]["variance"] == "match"
+
+
+def test_count_whose_location_was_deleted_cannot_be_applied(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STD-A")
+    other = _zone(db, "STD-B")
+    _device(db, _product(db, "STD-P"), "STD-1", other)
+    session = _create(client, scope_zone_id=shelf.id)
+    # Postgres sets scope_zone_id to NULL when the zone is deleted (SQLite here doesn't).
+    from app.domain.inventory.models import StocktakeSession
+
+    db.get(StocktakeSession, session["id"]).scope_zone_id = None
+    db.delete(db.get(Zone, shelf.id))
+    db.commit()
+    response = client.post(f"{URL}/{session['id']}/submit")
+    assert response.status_code == 409
+    assert response.json()["message_code"] == "stocktake_scope_lost"

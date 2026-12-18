@@ -22,6 +22,7 @@
       <q-tab name="categories" icon="account_tree" :label="t('inventory.tabs.categories')" />
       <q-tab name="locations" icon="warehouse" :label="t('inventory.tabs.locations')" />
       <q-tab name="map" icon="map" :label="t('inventory.tabs.map')" />
+      <q-tab name="map3d" icon="view_in_ar" :label="t('inventory.tabs.map3d')" />
     </q-tabs>
 
     <q-tab-panels v-model="tab" animated>
@@ -239,6 +240,7 @@
               <q-btn v-if="!isBulkProduct(props.row)" flat dense round icon="add_box" color="positive" class="q-mr-xs" @click="openQuickCreateDevices(props.row)" />
               <q-btn flat dense round icon="info" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductInfo(props.row)" />
               <q-btn flat dense round icon="calendar_month" :color="calendarActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+              <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" class="q-mr-xs" :product-id="props.row.id" />
               <q-btn flat dense round icon="edit" color="primary" @click="openEditProduct(props.row)" />
               <q-btn flat dense round icon="content_copy" color="grey-8" class="q-ml-xs" :loading="cloningId === props.row.id" @click="duplicateProduct(props.row)">
                 <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
@@ -271,6 +273,7 @@
                   <q-btn v-if="!isBulkProduct(props.row)" flat dense icon="add_box" color="positive" @click="openQuickCreateDevices(props.row)" />
                   <q-btn flat dense icon="info" :color="infoActionColor" class="inventory-action-contrast" @click="openProductInfo(props.row)" />
                   <q-btn flat dense icon="calendar_month" :color="calendarActionColor" class="inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+                  <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" :product-id="props.row.id" />
                   <q-btn flat dense icon="edit" color="primary" @click="openEditProduct(props.row)" />
                   <q-btn flat dense icon="content_copy" color="grey-8" @click="duplicateProduct(props.row)">
                     <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
@@ -336,6 +339,7 @@
                 }) }}
               </div>
             </q-card-section>
+            <ShortageSiteHints :hints="shortage.other_sites" />
             <q-card-section
               v-if="subrentalPartners(shortage.product_id).length"
               class="q-pt-none"
@@ -795,6 +799,10 @@
         </q-card>
       </q-tab-panel>
 
+      <q-tab-panel name="map3d" class="q-pa-none">
+        <Warehouse3DTab @open-zone="openZoneById" @open-product="openProductEditorById" />
+      </q-tab-panel>
+
       <q-tab-panel name="map" class="q-pa-none">
         <WarehouseMap
           :zones="store.zones"
@@ -1121,11 +1129,14 @@ import BulkDeviceDialog from '../components/BulkDeviceDialog.vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
 import DeleteCategoryDialog from '../components/DeleteCategoryDialog.vue'
 import ZoneDialog from '../components/ZoneDialog.vue'
+import MoveToSiteButton from '../components/MoveToSiteButton.vue'
+import ShortageSiteHints from '../components/ShortageSiteHints.vue'
 import BulkCreateDialog from '../components/BulkCreateDialog.vue'
 import QuickCreateDialog from '../components/QuickCreateDialog.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import BulkDeleteDialog from '../components/BulkDeleteDialog.vue'
 import WarehouseMap from '../components/WarehouseMap.vue'
+import Warehouse3DTab from '../components/Warehouse3DTab.vue'
 
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
@@ -1611,6 +1622,9 @@ function formatMoney(value) {
     }).format(amount)
   }
 }
+
+// Sub-rentals belong to a supplier and cannot be moved between sites.
+const isRentalProductRow = product => product.product_type === 'rental' || !!product.is_rental_product
 
 function openProductInfo(product) {
   if (!product) return
@@ -2269,6 +2283,7 @@ function statusLabel(value) {
     available: t('inventory.deviceStatusAvailable'),
     reserved: t('inventory.deviceStatusReserved'),
     in_use: t('inventory.deviceStatusInUse'),
+    in_transit: t('inventory.deviceStatusInTransit'),
     maintenance: t('inventory.deviceStatusMaintenance'),
   }
   return mapping[value] || value
@@ -2722,6 +2737,17 @@ const selectedLocationZones = computed(() => {
 function openZoneProperties(zone) {
   zoneDialogTarget.value = zone._tree || zone
   zoneDialogOpen.value = true
+}
+
+// From the 3D tab's data check: open the location or product that needs fixing.
+function openZoneById(zoneId) {
+  const zone = store.zones.find(z => z.id === zoneId)
+  if (zone) openZoneProperties(zone)
+}
+
+function openProductEditorById(productId) {
+  const product = store.products.find(p => p.id === productId)
+  if (product) openEditProduct(product)
 }
 
 function onAlignZones(alignment) {

@@ -81,8 +81,6 @@ class ProductBase(BaseModel):
     is_rental_product: bool = False
     supplier_name: str | None = None
     rental_price: Decimal = Decimal("0.00")
-    external_source: str | None = None
-    external_reference: str | None = None
     eventory_available_qty: int = 0
     weight_kg: Decimal | None = None
     height_cm: Decimal | None = None
@@ -129,8 +127,6 @@ class ProductUpdate(BaseModel):
     is_rental_product: bool | None = None
     supplier_name: str | None = None
     rental_price: Decimal | None = None
-    external_source: str | None = None
-    external_reference: str | None = None
     barcode: str | None = None
     eventory_available_qty: int | None = None
     weight_kg: Decimal | None = None
@@ -233,6 +229,10 @@ class BulkOperationResult(BaseModel):
 class ProductRead(ProductBase):
     id: int
     created_at: datetime
+    # The product's id in an external system (Eventory, a partner, HireHop), from its
+    # external link. Read-only: links are made by the syncs.
+    external_source: str | None = None
+    external_reference: str | None = None
     total_devices: int = 0
     in_store_devices: int = 0
     on_site_devices: int = 0
@@ -268,6 +268,22 @@ class EventoryRentalSuggestion(BaseModel):
     match_reason: str
 
 
+class SiteAvailabilityRead(BaseModel):
+    site_id: int
+    site_name: str
+    is_default: bool = False
+    total_quantity: int
+    max_reserved_quantity: int
+    available_quantity: int
+    incoming_quantity: int = 0  # packed in a transfer to this site, not yet received
+
+
+class OtherSiteHint(BaseModel):
+    site_id: int
+    site_name: str
+    available_quantity: int
+
+
 class RentalShortageRead(BaseModel):
     job_id: int
     job_code: str
@@ -283,6 +299,8 @@ class RentalShortageRead(BaseModel):
     buffered_start_date: date
     buffered_end_date: date
     eventory_suggestions: list[EventoryRentalSuggestion] = Field(default_factory=list)
+    # Other sites that have some of it free over the same dates (only with more than one site).
+    other_sites: list[OtherSiteHint] = Field(default_factory=list)
 
 
 class DeviceBase(BaseModel):
@@ -750,6 +768,7 @@ class ZoneBase(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int = 0
     is_active: bool = True
     pos_x: int | None = None
@@ -781,6 +800,7 @@ class ZoneUpdate(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int | None = None
     is_active: bool | None = None
     pos_x: int | None = None
@@ -815,6 +835,7 @@ class ZoneRead(ZoneBase):
     effective_postal_code: str | None = None
     effective_city: str | None = None
     effective_country: str | None = None
+    effective_site_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -828,6 +849,7 @@ class ZoneTreeRead(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int = 0
     is_active: bool = True
     pos_x: int | None = None
@@ -853,6 +875,7 @@ class ZoneTreeRead(BaseModel):
     effective_postal_code: str | None = None
     effective_city: str | None = None
     effective_country: str | None = None
+    effective_site_id: int | None = None
     children: list["ZoneTreeRead"] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}

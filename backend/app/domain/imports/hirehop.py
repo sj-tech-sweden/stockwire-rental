@@ -5,7 +5,7 @@ objects suitable for persistence or further processing by backend import
 flows. Designed to be imported and used by other backend code (not only CLI).
 """
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 _DEFAULT_MAPPING_CANDIDATES = (
     Path(__file__).resolve().parent / 'hirehop_mapping.json',
@@ -39,7 +39,7 @@ def _extract(obj: Any, path: str):
     return cur
 
 
-def _map_fields(src: Dict, mapping: Dict[str, str]) -> Dict:
+def _map_fields(src: dict, mapping: dict[str, str]) -> dict:
     out = {}
     for tgt, src_path in (mapping or {}).items():
         out[tgt] = _extract(src, src_path)
@@ -81,7 +81,7 @@ def _coerce_qty(value: Any) -> int:
         return 1
 
 
-def process_hirehop_data(data: List[Dict], mapping: Dict = None, limit: int = None) -> Tuple[List[Dict], List[Dict]]:
+def process_hirehop_data(data: list[dict], mapping: dict = None, limit: int = None) -> tuple[list[dict], list[dict]]:
     """Process a list of HireHop items into products and devices.
 
     Returns (products_out, devices_out).
@@ -90,8 +90,8 @@ def process_hirehop_data(data: List[Dict], mapping: Dict = None, limit: int = No
     prod_map = mapping.get('product', {})
     device_map = mapping.get('device', {})
 
-    products_out: List[Dict] = []
-    devices_out: List[Dict] = []
+    products_out: list[dict] = []
+    devices_out: list[dict] = []
     processed = 0
 
     for item in data:
@@ -183,14 +183,14 @@ def process_hirehop_data(data: List[Dict], mapping: Dict = None, limit: int = No
     return products_out, devices_out
 
 
-def load_mapping(path: str) -> Dict:
+def load_mapping(path: str) -> dict:
     import json
 
     with open(path, 'r', encoding='utf8') as fh:
         return json.load(fh)
 
 
-def import_from_file(path: str, mapping_path: str = None, limit: int = None) -> Tuple[List[Dict], List[Dict]]:
+def import_from_file(path: str, mapping_path: str = None, limit: int = None) -> tuple[list[dict], list[dict]]:
     import json
 
     with open(path, 'r', encoding='utf8') as fh:

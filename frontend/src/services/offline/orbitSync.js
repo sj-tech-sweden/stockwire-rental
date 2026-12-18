@@ -371,9 +371,16 @@ export async function flushQueuedMutations(executor) {
 
 const SCAN_URLS = [/^\/api\/v1\/inventory\/scan\/process$/, /^\/api\/v1\/warehouse\/packing\/sessions\/\d+\/scans$/]
 
-function isScanMutation(mutation) {
-  return String(mutation?.method || '').toLowerCase() === 'post'
-    && SCAN_URLS.some(pattern => pattern.test(String(mutation?.url || '')))
+// Counts in a stocktake (scans, device ticks, quantities, undo) are scans too:
+// one the server refuses for good (the count was finished or cancelled on
+// another phone) is set aside instead of holding up the queue behind it.
+const STOCKTAKE_COUNT_URL = /^\/api\/v1\/stocktakes\/\d+\/(scan|devices|devices\/\d+|quantities)$/
+
+export function isScanMutation(mutation) {
+  const method = String(mutation?.method || '').toLowerCase()
+  const url = String(mutation?.url || '')
+  if (STOCKTAKE_COUNT_URL.test(url)) return ['post', 'put', 'delete'].includes(method)
+  return method === 'post' && SCAN_URLS.some(pattern => pattern.test(url))
 }
 
 // A client error the same request will always get again. Not: no response,
