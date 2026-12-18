@@ -22,6 +22,7 @@
       <q-tab name="categories" icon="account_tree" :label="t('inventory.tabs.categories')" />
       <q-tab name="locations" icon="warehouse" :label="t('inventory.tabs.locations')" />
       <q-tab name="map" icon="map" :label="t('inventory.tabs.map')" />
+      <q-tab name="map3d" icon="view_in_ar" :label="t('inventory.tabs.map3d')" />
     </q-tabs>
 
     <q-tab-panels v-model="tab" animated>
@@ -798,6 +799,10 @@
         </q-card>
       </q-tab-panel>
 
+      <q-tab-panel name="map3d" class="q-pa-none">
+        <Warehouse3DTab @open-zone="openZoneById" @open-product="openProductEditorById" />
+      </q-tab-panel>
+
       <q-tab-panel name="map" class="q-pa-none">
         <WarehouseMap
           :zones="store.zones"
@@ -1131,6 +1136,7 @@ import QuickCreateDialog from '../components/QuickCreateDialog.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import BulkDeleteDialog from '../components/BulkDeleteDialog.vue'
 import WarehouseMap from '../components/WarehouseMap.vue'
+import Warehouse3DTab from '../components/Warehouse3DTab.vue'
 
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
@@ -2731,6 +2737,17 @@ const selectedLocationZones = computed(() => {
 function openZoneProperties(zone) {
   zoneDialogTarget.value = zone._tree || zone
   zoneDialogOpen.value = true
+}
+
+// From the 3D tab's data check: open the location or product that needs fixing.
+function openZoneById(zoneId) {
+  const zone = store.zones.find(z => z.id === zoneId)
+  if (zone) openZoneProperties(zone)
+}
+
+function openProductEditorById(productId) {
+  const product = store.products.find(p => p.id === productId)
+  if (product) openEditProduct(product)
 }
 
 function onAlignZones(alignment) {
