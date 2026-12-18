@@ -3,6 +3,7 @@
 // no WebGL, so what gets drawn is testable. Coordinates stay in the scene's centimetres (x, y on
 // the floor, z up); the renderer maps them to its own axes.
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
+import { TEXTURE_OF } from './warehouse-textures'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 const POST_CM = 4
@@ -211,6 +212,7 @@ export function drawPlan(scene, {
       parts.push({ kind: 'badge', text: String(item.count), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
     }
   }
+  for (const p of parts) if (p.kind === 'box' && p.texture == null && TEXTURE_OF[p.part]) p.texture = TEXTURE_OF[p.part]
   return { parts, shown: items.length, total, opacityOf: role => ROLE_OPACITY[role] ?? 1 }
 }
 

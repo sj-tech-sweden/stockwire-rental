@@ -3,6 +3,8 @@
 // lives in warehouse-plan.js; this file only turns that list of boxes into meshes and runs the
 // camera. It renders on demand (when the camera moves, the plan changes or the size changes).
 import { ROLE_OPACITY } from './warehouse-plan'
+import { paintTexture, scaleBoxUVs, TEXTURE_SIZE, TEXTURE_TILE_CM } from './warehouse-textures'
+import { EYE_HEIGHT_CM, MAX_PITCH, RUN_FACTOR, WALK_SPEED_CM_S, walkStep } from './warehouse-walk'
 
 const FLY_MS = 600
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2)
@@ -27,6 +29,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  // The layout does not move, only the camera, so the shadows are drawn once per plan, not per frame.
+  renderer.shadowMap.autoUpdate = false
   host.appendChild(renderer.domElement)
   renderer.domElement.style.display = 'block'
   renderer.domElement.style.touchAction = 'none'
@@ -35,7 +41,12 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   scene.add(new THREE.AmbientLight(0xffffff, 1.1))
   const sun = new THREE.DirectionalLight(0xffffff, 1.6)
   sun.position.set(300, 800, 400)
+  sun.castShadow = true
+  const small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse), (max-width: 700px)').matches
+  sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048)
+  sun.shadow.bias = -0.0005
   scene.add(sun)
+  scene.add(sun.target)
 
   const camera = new THREE.PerspectiveCamera(45, 1, 5, 20000)
   camera.position.set(0, 600, 800)
@@ -73,12 +84,32 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   observer?.observe(host)
   resize()
 
-  function material(color, role, own = 1) {
-    const key = `${color}|${role}|${own}`
+  const textures = new Map()
+  function textureFor(kind) {
+    if (!kind) return null
+    if (!textures.has(kind)) {
+      const canvas = document.createElement('canvas')
+      canvas.width = TEXTURE_SIZE
+      canvas.height = TEXTURE_SIZE
+      const ctx = canvas.getContext('2d')
+      if (!ctx) { textures.set(kind, null); return null }
+      paintTexture(ctx, kind)
+      const texture = new THREE.CanvasTexture(canvas)
+      texture.wrapS = THREE.RepeatWrapping
+      texture.wrapT = THREE.RepeatWrapping
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.anisotropy = 4
+      textures.set(kind, texture)
+    }
+    return textures.get(kind)
+  }
+
+  function material(color, role, own = 1, textureKind = null) {
+    const key = `${color}|${role}|${own}|${textureKind}`
     if (!materials.has(key)) {
       const opacity = (ROLE_OPACITY[role] ?? 1) * own
       materials.set(key, new THREE.MeshStandardMaterial({
-        color, roughness: 0.75, metalness: 0.05, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+        color, map: textureFor(textureKind), roughness: 0.75, metalness: textureKind === 'metal' ? 0.5 : 0.05, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
         emissive: role === 'highlight' ? color : 0x000000, emissiveIntensity: role === 'highlight' ? 0.35 : 0,
       }))
     }
@@ -117,8 +148,30 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     }
   }
 
-  function setPlan(plan) {
+  // Shadows are cast by solid parts only (not by the see-through shells), and the light's view is
+  // sized to the layout so the shadow map is not spread over empty ground.
+  function fitSun(bounds) {
+    if (!bounds) return
+    const cx = (bounds.min.x + bounds.max.x) / 2
+    const cy = (bounds.min.y + bounds.max.y) / 2
+    const radius = Math.max(Math.hypot(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z) / 2, 100)
+    sun.target.position.set(cx, 0, cy)
+    sun.position.set(cx + radius * 0.4, radius * 1.2, cy + radius * 0.8)
+    renderer.shadowMap.needsUpdate = true
+    const cam = sun.shadow.camera
+    cam.left = -radius
+    cam.right = radius
+    cam.top = radius
+    cam.bottom = -radius
+    cam.near = 1
+    cam.far = radius * 4
+    cam.updateProjectionMatrix()
+  }
+
+  function setPlan(plan, bounds) {
     clear()
+    fitSun(bounds)
+    renderer.shadowMap.needsUpdate = true
     for (const p of plan.parts) {
       const [x, y, z] = toThree(p.cx, p.cy, p.cz)
       if (p.kind === 'badge') {
@@ -131,7 +184,13 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
       const geometry = p.rounded > 0 && Math.min(p.sx, p.sy, p.sz) > p.rounded * 2
         ? new RoundedBoxGeometry(p.sx, p.sz, p.sy, 3, p.rounded)
         : new THREE.BoxGeometry(p.sx, p.sz, p.sy)
-      const mesh = new THREE.Mesh(geometry, material(p.color, p.role, p.opacity ?? 1))
+      const rounded = p.rounded > 0 && geometry instanceof RoundedBoxGeometry
+      const textureKind = rounded ? null : p.texture
+      if (textureKind) scaleBoxUVs(geometry.attributes.uv, p.sx, p.sz, p.sy, TEXTURE_TILE_CM[textureKind])
+      const mesh = new THREE.Mesh(geometry, material(p.color, p.role, p.opacity ?? 1, textureKind))
+      const solid = (ROLE_OPACITY[p.role] ?? 1) * (p.opacity ?? 1) >= 0.99
+      mesh.castShadow = solid && p.part !== 'floor'
+      mesh.receiveShadow = solid || p.part === 'floor'
       mesh.position.set(x, y, z)
       mesh.rotation.y = -((p.rotation || 0) * Math.PI) / 180
       mesh.userData = { zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role }
@@ -189,12 +248,129 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1))
     raycaster.setFromCamera(pointer, camera)
     const hit = raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+    // Walking: a tap on nothing (floor, wall, a tiny look-drag) must not clear the selection and
+    // send you back to the start.
+    if (!hit && walk) return
     onPick?.(hit ? { zoneId: hit.object.userData.zoneId ?? null, deviceIds: hit.object.userData.deviceIds || [] } : null)
   }
   renderer.domElement.addEventListener('pointerdown', onDown)
   renderer.domElement.addEventListener('pointerup', onUp)
   const lost = (event) => { event.preventDefault(); onContextLost?.() }
   renderer.domElement.addEventListener('webglcontextlost', lost)
+
+  // --- Walking ---------------------------------------------------------------------------
+  // First person: the camera stands at eye height on the floor, you drag to look and move with
+  // the keys (or the on-screen buttons on a phone). Orbiting is off while walking.
+  let walk = null // { x, y, yaw, pitch, colliders, bounds }
+  const keys = new Set()
+  const pad = { forward: 0, right: 0, run: false }
+  let walkFrame = 0
+  let walkLast = 0
+
+  function applyWalkCamera() {
+    camera.position.set(...toThree(walk.x, walk.y, EYE_HEIGHT_CM))
+    camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ')
+  }
+
+  function axis(positive, negative, padValue) {
+    const value = (keys.has(positive[0]) || keys.has(positive[1]) ? 1 : 0) - (keys.has(negative[0]) || keys.has(negative[1]) ? 1 : 0) + padValue
+    return Math.max(-1, Math.min(1, value))
+  }
+
+  function walkTick(now) {
+    walkFrame = 0
+    if (!walk || disposed) return
+    const dt = Math.min((now - walkLast) / 1000, 0.1)
+    walkLast = now
+    const forward = axis(['w', 'arrowup'], ['s', 'arrowdown'], pad.forward)
+    const right = axis(['d', 'arrowright'], ['a', 'arrowleft'], pad.right)
+    if (!forward && !right) return
+    const speed = WALK_SPEED_CM_S * (keys.has('shift') || pad.run ? RUN_FACTOR : 1) * dt
+    Object.assign(walk, walkStep(walk, { forward: forward * speed, right: right * speed }, walk.yaw, walk.colliders, walk.bounds))
+    applyWalkCamera()
+    render()
+    walkFrame = requestAnimationFrame(walkTick)
+  }
+
+  function kickWalk() {
+    if (!walk || walkFrame) return
+    walkLast = performance.now()
+    walkFrame = requestAnimationFrame(walkTick)
+  }
+
+  const typing = target => target instanceof HTMLElement && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))
+  const onKeyDown = (event) => {
+    if (!walk || typing(event.target)) return
+    // Ctrl/Cmd/Alt shortcuts (save, select all, find) are the browser's, not movement. Cmd also
+    // swallows the key-up of the letter, so drop what is held rather than keep walking.
+    if (event.ctrlKey || event.metaKey || event.altKey) { keys.clear(); return }
+    const key = event.key.toLowerCase()
+    if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) return
+    event.preventDefault()
+    keys.add(key)
+    kickWalk()
+  }
+  const onKeyUp = (event) => { keys.delete(event.key.toLowerCase()) }
+  const onBlur = () => { keys.clear() }
+
+  // Dragging moves the view as if you grabbed the world: drag right to look left, down to look up.
+  let lookFrom = null
+  const onLookDown = (event) => { lookFrom = { x: event.clientX, y: event.clientY } }
+  const onLookMove = (event) => {
+    if (!walk || !lookFrom || !(event.buttons & 1 || event.pointerType === 'touch')) return
+    walk.yaw += (event.clientX - lookFrom.x) * 0.005
+    walk.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walk.pitch + (event.clientY - lookFrom.y) * 0.005))
+    lookFrom = { x: event.clientX, y: event.clientY }
+    applyWalkCamera()
+    requestRender()
+  }
+  const onLookUp = () => { lookFrom = null }
+
+  function startWalk(start, colliders, bounds) {
+    flight = null
+    controls.enabled = false
+    walk = { x: start.x, y: start.y, yaw: start.yaw || 0, pitch: start.pitch || 0, colliders: colliders || [], bounds: bounds || null }
+    camera.fov = 70
+    camera.near = 2
+    camera.updateProjectionMatrix()
+    applyWalkCamera()
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    renderer.domElement.addEventListener('pointerdown', onLookDown)
+    renderer.domElement.addEventListener('pointermove', onLookMove)
+    window.addEventListener('pointerup', onLookUp)
+    requestRender()
+  }
+
+  function stopWalk() {
+    if (!walk) return
+    walk = null
+    keys.clear()
+    pad.forward = 0
+    pad.right = 0
+    pad.run = false
+    if (walkFrame) cancelAnimationFrame(walkFrame)
+    walkFrame = 0
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
+    window.removeEventListener('blur', onBlur)
+    renderer.domElement.removeEventListener('pointerdown', onLookDown)
+    renderer.domElement.removeEventListener('pointermove', onLookMove)
+    window.removeEventListener('pointerup', onLookUp)
+    camera.fov = 45
+    camera.near = 5
+    camera.rotation.set(0, 0, 0)
+    camera.updateProjectionMatrix()
+    controls.enabled = true
+    requestRender()
+  }
+
+  // The on-screen buttons: each is held down to move, so they set a direction and a speed.
+  function setMove(state) {
+    Object.assign(pad, state)
+    kickWalk()
+  }
 
   function dispose() {
     disposed = true
@@ -205,10 +381,12 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     renderer.domElement.removeEventListener('webglcontextlost', lost)
     controls.dispose()
     clear()
+    stopWalk()
     for (const m of materials.values()) m.dispose()
+    for (const texture of textures.values()) texture?.dispose()
     renderer.dispose()
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, isWalking: () => walk != null }
 }
