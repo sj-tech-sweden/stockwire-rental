@@ -227,3 +227,25 @@ def test_the_product_drop_migration_keeps_every_kind_of_product_link():
     ]
     # Product 5 (no source, not an instance reference), 6 (empty), 7 (repeats product 1's id)
     # and 9 (an empty instance) are not linked.
+
+
+def test_the_later_backfills_type_their_parameters_so_postgres_accepts_them():
+    """0130 and 0133 insert with SELECT :param: Postgres rejected an untyped parameter used both
+    there and in a comparison ("inconsistent types deduced"). The casts keep the same rows."""
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+    for name in (
+        "20261225_0130_drop_job_eventory_and_twenty_rental_columns.py",
+        "20261228_0133_drop_product_external_source_reference.py",
+    ):
+        assert "CAST(:s AS VARCHAR)" in (path / name).read_text()
+
+    spec = importlib.util.spec_from_file_location("migration_0130", path / "20261225_0130_drop_job_eventory_and_twenty_rental_columns.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        ExternalLink.__table__.create(conn)
+        module._link(conn, 20, "eventory", "lx", "abc")
+        module._link(conn, 20, "eventory", "lx", "abc")
+        rows = conn.execute(sa.text("SELECT entity_type, entity_id, system, instance_id, external_id FROM external_links")).fetchall()
+    assert [tuple(row) for row in rows] == [("job", 20, "eventory", "lx", "abc")]
