@@ -182,11 +182,7 @@
           <q-input v-model="mappingForm.shelf_label" :label="t('warehouseLeds.form.shelfLabel')" outlined class="q-mb-sm" />
           <q-input v-model.number="mappingForm.pixel_start" :label="t('warehouseLeds.form.pixelStart')" outlined type="number" class="q-mb-sm" />
           <q-input v-model.number="mappingForm.pixel_end" :label="t('warehouseLeds.form.pixelEnd')" outlined type="number" class="q-mb-sm" />
-          <q-input v-model="mappingForm.default_color" :label="t('warehouseLeds.form.defaultColor')" outlined class="q-mb-sm">
-            <template #prepend>
-              <q-icon name="palette" :style="{ color: mappingForm.default_color }" />
-            </template>
-          </q-input>
+          <ColorField v-model="mappingForm.default_color" :label="t('warehouseLeds.form.defaultColor')" :dense="false" class="q-mb-sm" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('common.cancel')" @click="mappingDialogOpen = false" />
@@ -222,6 +218,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'
+import ColorField from './ColorField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

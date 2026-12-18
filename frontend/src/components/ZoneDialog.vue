@@ -134,12 +134,7 @@
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneColor') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-6">
-              <q-input v-model="form.color" :label="t('inventory.zoneColor')" outlined dense>
-                <template #append>
-                  <q-btn flat dense round color="primary" icon="colorize" @click="showColorPicker = !showColorPicker" />
-                </template>
-              </q-input>
-              <q-color v-if="showColorPicker" v-model="form.color" class="my-app-cp q-mt-sm" />
+              <ColorField v-model="form.color" :label="t('inventory.zoneColor')" clearable />
             </div>
           </div>
 
@@ -251,6 +246,7 @@ import { ZONE_PRESETS } from '../utils/zone-presets'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { COUNTRIES } from '../constants/countries'
 import FieldScanDialog from './FieldScanDialog.vue'
+import ColorField from './ColorField.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -269,7 +265,6 @@ const saving = ref(false)
 const error = ref('')
 const codeEdited = ref(false)
 const autoGenerateCode = ref(true)
-const showColorPicker = ref(false)
 
 const emptyForm = () => ({
   code: '',
@@ -304,7 +299,6 @@ const form = ref(emptyForm())
 watch(() => props.modelValue, (open) => {
   if (open) {
     error.value = ''
-    showColorPicker.value = false
     if (!sitesStore.sites.length) sitesStore.fetchAll().catch(() => {})
     if (props.zone) {
       form.value = {
