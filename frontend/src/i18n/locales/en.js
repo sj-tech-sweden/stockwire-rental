@@ -88,6 +88,8 @@ export default {
     deleteFailed: 'Delete failed',
     back: 'Back',
     cancel: 'Cancel',
+    pickColor: 'Pick a color',
+    invalidColor: 'Enter a color like #FF6600',
     save: 'Save',
     saved: 'Saved',
     saveFailed: 'Save failed',

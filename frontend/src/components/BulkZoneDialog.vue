@@ -25,8 +25,8 @@
           </div>
         </q-expansion-item>
 
-        <div class="text-subtitle2 q-mb-xs">Color</div>
-        <q-input v-model="form.color" label="Hex color" outlined dense clearable class="q-mb-sm" />
+        <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneColor') }}</div>
+        <ColorField v-model="form.color" :label="t('inventory.zoneColor')" clearable class="q-mb-sm" />
 
         <div class="text-subtitle2 q-mb-xs">Rotation (°)</div>
         <div class="row q-col-gutter-sm q-mb-sm items-center">
@@ -65,6 +65,7 @@ import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { ZONE_PRESETS } from '../utils/zone-presets'
+import ColorField from './ColorField.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()

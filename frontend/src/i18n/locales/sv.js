@@ -88,6 +88,8 @@ export default {
     deleteFailed: 'Borttagning misslyckades',
     back: 'Tillbaka',
     cancel: 'Avbryt',
+    pickColor: 'Välj en färg',
+    invalidColor: 'Ange en färg som #FF6600',
     save: 'Spara',
     saved: 'Sparat',
     saveFailed: 'Sparning misslyckades',
