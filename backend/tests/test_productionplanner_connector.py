@@ -5,6 +5,7 @@ from datetime import date
 
 from app.domain.customers.models import Company
 from app.domain.integrations.connectors.productionplanner import ProductionPlannerConnector
+from app.domain.integrations.links import set_link
 from app.domain.projects.models import Project
 from app.domain.venues.models import Venue
 
@@ -43,10 +44,14 @@ class _RecordingClient:
         self.calls.append(("add_task", project_id, label))
 
 
-def _project(db, **extra):
+def _project(db, productionplanner_project_id=None, **extra):
     project = Project(name="Festival 2026", description="Main stage", start_date=date(2026, 8, 1), end_date=date(2026, 8, 3), **extra)
     db.add(project)
     db.commit()
+    if productionplanner_project_id:
+        set_link(db, "project", project.id, "productionplanner", productionplanner_project_id)
+        db.commit()
+        db.refresh(project)
     return project
 
 

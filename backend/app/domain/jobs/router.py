@@ -49,7 +49,7 @@ from app.domain.history.service import (
     record_action,
     record_change,
 )
-from app.domain.integrations.links import ExternalLinkConflict, set_link
+from app.domain.integrations.links import ExternalLinkConflict, remember_link, set_link
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
     JobCreate,
@@ -1409,7 +1409,11 @@ async def _sync_job_to_productionplanner(job: Job, db: Session) -> ProductionPla
             for task_label in batch_task_labels(task_labels):
                 await client.add_task(pp_project_id, task_label)
 
-    job.productionplanner_project_id = pp_project_id
+    try:
+        remember_link(db, "job", job, "productionplanner", pp_project_id)
+    except ExternalLinkConflict as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     db.commit()
 
     return ProductionPlannerSyncResponse(

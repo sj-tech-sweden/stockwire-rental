@@ -165,7 +165,9 @@ def test_what_a_push_writes_back_to_a_project_does_not_queue_it_again(db_session
     db_session.query(IntegrationOutbox).filter_by(entity_id=project.id, entity_type="project").delete()
     db_session.commit()
 
-    project.productionplanner_project_id = "pp-1"
+    from app.domain.integrations.links import set_link
+
+    set_link(db_session, "project", project.id, "productionplanner", f"pp-{project.id}")
     project.productionplanner_create_progress = "[]"
     db_session.commit()
 

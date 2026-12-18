@@ -28,8 +28,6 @@ class Project(Base):
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
     )
 
-    productionplanner_project_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-
     # Only projects with this on are pushed by the periodic ProductionPlanner sync.
     productionplanner_auto_sync: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
@@ -43,3 +41,17 @@ class Project(Base):
     company: Mapped["Company | None"] = relationship("Company", back_populates="projects")
     venue: Mapped["Venue"] = relationship()
     jobs: Mapped[list["Job"]] = relationship(back_populates="project")
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Project.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'project')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
+
+    @property
+    def productionplanner_project_id(self) -> str | None:
+        """The project's ProductionPlanner project, from its external link."""
+        from app.domain.integrations.links import linked_id
+
+        return linked_id(self, "productionplanner")

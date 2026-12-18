@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.integrations.connectors.base import SyncBusy
 from app.domain.integrations.job_runner import job_lock
+from app.domain.integrations.links import remember_link
 from app.domain.projects.models import Project
 from app.services.productionplanner import ProductionPlannerClient, batch_task_labels
 
@@ -95,7 +96,7 @@ class ProductionPlannerConnector:
                 return None
             # Keep the id now, with an empty progress: if a later call fails, the next
             # push updates this project and finishes the create instead of duplicating it.
-            project.productionplanner_project_id = pp_project_id
+            remember_link(db, "project", project, "productionplanner", pp_project_id)
             project.productionplanner_create_progress = "[]"
             db.commit()
 
