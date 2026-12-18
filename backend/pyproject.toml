@@ -9,7 +9,7 @@ description = "Stockwire Rental backend"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi==0.168.2",
+  "fastapi==0.168.3",
   "uvicorn[standard]==0.58.0",
   "email-validator==2.4.0",
   "jinja2==3.1.6",
@@ -27,10 +27,10 @@ dependencies = [
   "python-multipart==0.0.36",
   "httpx==0.29.0",
   "paho-mqtt==2.2.0",
-  "boto3==1.45.2",
+  "boto3==1.45.3",
   "prometheus-fastapi-instrumentator==8.1.1",
   "icalendar==7.3.3",
-  "openai>=3.72.0,<3.73.0",
+  "openai>=3.73.0,<3.74.0",
   # MCP server exposing the assistant tools to outside agents.
   # v2 high-level API (MCPServer). No upper bound: v3+ allowed; any API drift
   # (e.g. import path / tool() signature) will be fixed when we bump.
