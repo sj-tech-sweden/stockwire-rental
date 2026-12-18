@@ -461,6 +461,7 @@ class DeviceMaintenanceBase(BaseModel):
     scheduled_date: date | None = None
     completed_date: date | None = None
     notes: str | None = None
+    cost: Decimal | None = Field(default=None, ge=0)
 
 
 class DeviceMaintenanceCreate(DeviceMaintenanceBase):
@@ -477,6 +478,7 @@ class DeviceMaintenanceUpdate(BaseModel):
     scheduled_date: date | None = None
     completed_date: date | None = None
     notes: str | None = None
+    cost: Decimal | None = Field(default=None, ge=0)
 
 
 class DeviceMaintenanceBulkUpdateRequest(BaseModel):
@@ -493,6 +495,7 @@ class DeviceMaintenanceBulkUpdateRequest(BaseModel):
 class DeviceMaintenanceComplete(BaseModel):
     completed_date: date | None = None
     notes: str | None = None
+    cost: Decimal | None = Field(default=None, ge=0)
 
 
 class DeviceMaintenanceRead(DeviceMaintenanceBase):

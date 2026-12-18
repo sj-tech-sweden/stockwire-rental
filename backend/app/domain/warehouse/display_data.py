@@ -22,7 +22,10 @@ from app.domain.warehouse.models import DashboardPreset
 from app.domain.warehouse.schemas import WIDGET_IDS, WidgetLayoutItem
 from app.domain.warehouse.service import DEFAULT_LAYOUT
 
-DISPLAY_WIDGET_IDS = tuple(widget for widget in WIDGET_IDS if widget != "offline_queue")
+# Offline queue is per browser. The warehouse report widgets show stock values and
+# losses, which don't belong on a shared screen, and they load from a user session.
+NOT_ON_DISPLAYS = frozenset({"offline_queue", "utilisation", "idle_stock", "shrinkage"})
+DISPLAY_WIDGET_IDS = tuple(widget for widget in WIDGET_IDS if widget not in NOT_ON_DISPLAYS)
 DEFAULT_PRESET_NAME = "Standard"
 CREW_SAMPLE_SIZE = 5
 LOW_AVAILABILITY_LIMIT = 8

@@ -159,6 +159,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "notes": "notes",
         "scheduled_date": "scheduled date",
         "completed_date": "completed date",
+        "cost": "cost",
     },
     "defect_report": {
         "title": "title",

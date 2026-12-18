@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -109,6 +110,9 @@ class ReportGenerateRequest(BaseModel):
     format: str = "pdf"
     language: str = "en"
     letterhead_id: int | None = None
+    # Options for data sources that aren't one entity, e.g. the period of a
+    # warehouse_report: {"date_from": "2026-01-01", "date_to": "2026-12-31", "idle_months": 6}.
+    params: dict[str, Any] | None = None
 
     @field_validator("format")
     @classmethod

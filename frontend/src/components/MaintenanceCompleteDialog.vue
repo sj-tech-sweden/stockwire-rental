@@ -10,6 +10,7 @@
       <q-card-section class="q-pt-none">
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-md-6"><q-input v-model="form.completed_date" type="date" :label="t('inventory.completedDate')" outlined dense /></div>
+          <div class="col-12 col-md-6"><q-input v-model="form.cost" type="number" min="0" step="0.01" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
           <div class="col-12"><q-input v-model="form.notes" type="textarea" autogrow :label="t('inventory.completionNotes')" outlined dense /></div>
         </div>
         <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
@@ -44,6 +45,7 @@ const error = ref('')
 
 const emptyForm = () => ({
   completed_date: new Date().toISOString().slice(0, 10),
+  cost: null,
   notes: '',
 })
 
@@ -54,6 +56,7 @@ watch(() => props.modelValue, (open) => {
   error.value = ''
   form.value = {
     completed_date: props.task?.completed_date || new Date().toISOString().slice(0, 10),
+    cost: props.task?.cost ?? null,
     notes: props.task?.notes || '',
   }
 })
@@ -67,9 +70,11 @@ async function save() {
   try {
     const completedDate = (form.value.completed_date) || new Date().toISOString().slice(0, 10)
     const notes = String(form.value.notes || '').trim() || null
+    const cost = form.value.cost === null || form.value.cost === '' ? null : Number(form.value.cost)
     await store.completeMaintenance(item.id, {
       completed_date: completedDate,
       notes,
+      ...(Number.isFinite(cost) && cost >= 0 ? { cost } : {}),
     })
     emit('saved')
     emit('update:modelValue', false)

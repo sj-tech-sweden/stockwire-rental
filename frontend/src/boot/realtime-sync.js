@@ -26,6 +26,7 @@ import { useProjectsStore } from '../stores/projects'
 import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useStocktakeStore } from '../stores/stocktake'
+import { useWarehouseReportsStore } from '../stores/warehouseReports'
 import { usePackingStore } from '../stores/packing'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
@@ -89,6 +90,7 @@ export default ({ store }) => {
   const displaysStore = useDisplaysStore(store)
   const customFieldsStore = useCustomFieldsStore(store)
   const stocktakeStore = useStocktakeStore(store)
+  const warehouseReportsStore = useWarehouseReportsStore(store)
 
   const refreshCaseSuggestions = debounce(async () => {
     await caseSuggestionsStore.refreshAll()
@@ -159,6 +161,12 @@ export default ({ store }) => {
     if (!warehouseStore.dashboard) return
     await Promise.allSettled([warehouseStore.fetchDashboard()])
   })
+
+  // Warehouse reports read the whole movements ledger, so they reload only once
+  // opened on this client, and at most every few seconds while scans come in.
+  const refreshWarehouseReports = debounce(async () => {
+    await warehouseReportsStore.refreshLoaded()
+  }, 5000)
 
   const refreshNotifications = debounce(async () => {
     await Promise.allSettled([
@@ -502,6 +510,13 @@ export default ({ store }) => {
     if (topic.startsWith('projects.')) refreshProjects()
     if (topic.startsWith('displays.')) refreshDisplays()
     if (topic.startsWith('custom_fields.')) refreshCustomFields()
+    if (
+      topic.startsWith('inventory.')
+      || topic.startsWith('jobs.')
+      || topic.startsWith('stocktakes.')
+    ) {
+      refreshWarehouseReports()
+    }
     if (topic.startsWith('stocktakes.')) {
       const stocktakeId = Number(event?.payload?.id || 0)
       if (stocktakeId) pendingStocktakes.add(stocktakeId)

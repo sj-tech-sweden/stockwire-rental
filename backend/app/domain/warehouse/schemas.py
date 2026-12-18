@@ -21,6 +21,9 @@ WIDGET_IDS = (
     "led_snapshot",
     "crew_availability",
     "offline_queue",
+    "utilisation",
+    "idle_stock",
+    "shrinkage",
 )
 WidgetId = Literal[
     "packing_today",
@@ -36,6 +39,9 @@ WidgetId = Literal[
     "led_snapshot",
     "crew_availability",
     "offline_queue",
+    "utilisation",
+    "idle_stock",
+    "shrinkage",
 ]
 WidgetSpan = Literal["compact", "wide", "full"]
 
