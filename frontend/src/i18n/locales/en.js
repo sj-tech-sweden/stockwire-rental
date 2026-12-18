@@ -808,6 +808,33 @@ export default {
       llm: 'AI Assistant',
       about: 'About',
       fxRates: 'FX rates',
+      syncLog: 'Sync log',
+    },
+    syncLog: {
+      title: 'Sync log',
+      intro: 'Every sync attempt of every integration, newest first. Select a system to filter the list.',
+      system: 'System',
+      error: 'Error',
+      lastFailure: 'Last failure',
+      empty: 'No sync attempts yet.',
+      loadFailed: 'Could not load the sync log.',
+      systems: {
+        twenty: 'Twenty',
+        productionplanner: 'ProductionPlanner',
+        eventory: 'Eventory',
+        partner: 'Partner instances',
+        vendor_catalog: 'Vendor catalog',
+        fx: 'FX rates',
+      },
+      directions: {
+        inbound: 'Inbound',
+        outbound: 'Outbound',
+      },
+      statuses: {
+        success: 'Success',
+        failed: 'Failed',
+        pending: 'Pending',
+      },
     },
     notifications: {
       quickActions: 'Quick Actions',
@@ -5715,6 +5742,27 @@ export default {
             body: [
               'Each integration offers a Test connection button so you can verify the URL and key before relying on it.',
               'Eventory and Twenty also show sync status and let you trigger a sync manually.',
+            ],
+          },
+        ],
+      },
+      settingsSyncLog: {
+        title: 'Sync log',
+        summary: 'See every sync attempt of every integration in one place.',
+        group: 'settings',
+        parent: 'settingsIntegrations',
+        sections: [
+          {
+            heading: 'What it shows',
+            body: [
+              'Open Settings > Sync log to see each sync attempt of Twenty, ProductionPlanner, Eventory, partner instances, the vendor catalog and FX rates, newest first, with its direction, entity, operation, status and any error.',
+              'The cards above the list show, for each system, how many attempts succeeded and failed and when it last succeeded. Click a card, or use the System and Status filters, to narrow the list.',
+            ],
+          },
+          {
+            heading: 'Who can see it',
+            body: [
+              'Only administrators can open the sync log. Use Refresh to load the latest attempts.',
             ],
           },
         ],
