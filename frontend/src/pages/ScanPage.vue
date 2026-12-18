@@ -400,7 +400,7 @@
                   @click="lookupDeviceId && openScanLookupLocateMap(lastLookupResult)"
                 />
                 <q-btn
-                  v-if="lastLookupResult.device_id"
+                  v-if="lastLookupResult.device_id && warehouseLedsStore.zoneHasLed(lastLookupResult.zone_id)"
                   color="orange" icon="lightbulb" unelevated no-caps size="sm"
                   :label="t('warehouseLeds.actions.locate')"
                   @click="lookupLocateLed(lastLookupResult.device_id)"
@@ -597,7 +597,7 @@
         </div>
         <PickList v-if="scanAction === 'job_out' && workflowPickList" :pick-list="workflowPickList" class="q-mb-md" />
         <div v-if="scanAction === 'job_out' || scanAction === 'rental_job_out'" class="row q-gutter-sm q-mb-sm">
-          <q-btn color="orange" icon="lightbulb" :label="t('warehouseLeds.actions.highlight')" unelevated no-caps size="sm" @click="highlightJobBins" />
+          <q-btn v-if="warehouseLedsStore.hasLeds" color="orange" icon="lightbulb" :label="t('warehouseLeds.actions.highlight')" unelevated no-caps size="sm" @click="highlightJobBins" />
           <q-btn color="grey-7" icon="clear_all" :label="t('warehouseLeds.clearAll')" unelevated no-caps size="sm" @click="clearWarehouseLeds" />
         </div>
         <div class="text-caption text-grey-5 q-mb-sm">
@@ -691,7 +691,7 @@
                       <q-btn flat dense round color="primary" icon="place" size="sm" @click="openWorkflowProductLocationMap(props.row)">
                         <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                       </q-btn>
-                      <q-btn flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
+                      <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
                         <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                       </q-btn>
                     </div>
@@ -802,7 +802,7 @@
                 <q-btn flat dense round color="primary" icon="place" size="xs" class="q-ml-xs" @click="openWorkflowProductLocationMap(props.row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round color="orange" icon="lightbulb" size="xs" class="q-ml-xs" @click="highlightJobBins">
+                <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="xs" class="q-ml-xs" @click="highlightJobBins">
                   <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                 </q-btn>
               </div>
@@ -910,7 +910,7 @@
                     <q-btn flat dense round color="primary" icon="place" size="sm" @click="openGlobalCheckinProductLocationMap(req)">
                       <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
+                    <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
                       <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                     </q-btn>
                   </div>
@@ -949,7 +949,7 @@
                     <q-btn flat dense round color="primary" icon="place" size="xs" @click="openCheckedOutDeviceLocate(device)">
                       <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round color="orange" icon="lightbulb" size="xs" @click="locateDeviceLed(device.id)">
+                    <q-btn v-if="warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" size="xs" @click="locateDeviceLed(device.id)">
                       <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                     </q-btn>
                   </div>
@@ -1185,6 +1185,7 @@ const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
 // Scan actions that take a quantity for a bulk (counted) product.
 const BULK_SCAN_ACTIONS = ['job_out', 'job_in', 'move']
 const warehouseLedsStore = useWarehouseLedsStore()
+warehouseLedsStore.ensureLoaded()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 const $q = useQuasar()
 const { t } = useI18n()
