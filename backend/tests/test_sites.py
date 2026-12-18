@@ -69,10 +69,14 @@ def test_the_first_site_is_the_default_and_only_one_site_is_default(client):
 
 def test_a_duplicate_code_is_refused_and_the_default_cannot_be_deleted_or_demoted(client):
     site = _site(client, is_default=True)
-    assert client.post("/api/v1/sites", json={"code": site["code"], "name": "again"}).status_code == 409
-    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 400
-    assert client.put(f"/api/v1/sites/{site['id']}", json={"is_default": False}).status_code == 400
-    assert client.put(f"/api/v1/sites/{site['id']}", json={"is_active": False}).status_code == 400
+    resp = client.post("/api/v1/sites", json={"code": site["code"], "name": "again"})
+    assert resp.status_code == 409
+    resp = client.delete(f"/api/v1/sites/{site['id']}")
+    assert resp.status_code == 400
+    resp = client.put(f"/api/v1/sites/{site['id']}", json={"is_default": False})
+    assert resp.status_code == 400
+    resp = client.put(f"/api/v1/sites/{site['id']}", json={"is_active": False})
+    assert resp.status_code == 400
 
 
 def test_a_top_level_zone_gets_the_default_site_and_a_sub_zone_inherits_its_parents(client):
@@ -99,7 +103,8 @@ def test_a_sub_zone_cannot_be_given_its_own_site(client):
     )
     assert response.status_code == 400
     shelf = _zone(client, parent_id=room["id"])
-    assert client.put(f"/api/v1/inventory/zones/{shelf['id']}", json={"site_id": site["id"]}).status_code == 400
+    resp = client.put(f"/api/v1/inventory/zones/{shelf['id']}", json={"site_id": site["id"]})
+    assert resp.status_code == 400
 
 
 def test_moving_a_zone_between_sites_follows_its_new_parent_and_keeps_its_site_when_moved_out(client, db_session):
@@ -125,8 +130,10 @@ def test_a_zone_can_be_moved_to_another_site_and_an_unknown_site_is_refused(clie
     a = _site(client, is_default=True)
     b = _site(client)
     room = _zone(client, site_id=a["id"])
-    assert client.put(f"/api/v1/inventory/zones/{room['id']}", json={"site_id": b["id"]}).json()["site_id"] == b["id"]
-    assert client.put(f"/api/v1/inventory/zones/{room['id']}", json={"site_id": 999999}).status_code == 404
+    moved = client.put(f"/api/v1/inventory/zones/{room['id']}", json={"site_id": b["id"]}).json()
+    assert moved["site_id"] == b["id"]
+    resp = client.put(f"/api/v1/inventory/zones/{room['id']}", json={"site_id": 999999})
+    assert resp.status_code == 404
 
 
 def test_a_site_with_zones_cannot_be_deleted_but_an_empty_one_can(client):
@@ -134,9 +141,12 @@ def test_a_site_with_zones_cannot_be_deleted_but_an_empty_one_can(client):
     used = _site(client)
     empty = _site(client)
     _zone(client, site_id=used["id"])
-    assert client.delete(f"/api/v1/sites/{used['id']}").status_code == 409
-    assert client.delete(f"/api/v1/sites/{empty['id']}").status_code == 204
-    assert all(s["id"] != empty["id"] for s in client.get("/api/v1/sites").json())
+    resp = client.delete(f"/api/v1/sites/{used['id']}")
+    assert resp.status_code == 409
+    resp = client.delete(f"/api/v1/sites/{empty['id']}")
+    assert resp.status_code == 204
+    remaining = client.get("/api/v1/sites").json()
+    assert all(s["id"] != empty["id"] for s in remaining)
 
 
 def test_the_zone_count_and_the_led_warehouse_id_are_on_the_site(client):
@@ -159,18 +169,22 @@ def test_a_user_picks_a_default_site_and_a_deleted_site_clears_it(client, db_ses
     previous_admin = app.dependency_overrides.pop(require_admin, None)
     app.dependency_overrides[get_current_user] = lambda: user
     try:
-        assert client.get("/api/v1/sites/me/default").json()["site_id"] is None
+        before = client.get("/api/v1/sites/me/default").json()
+        assert before["site_id"] is None
         body = client.put("/api/v1/sites/me/default", json={"site_id": mine["id"]}).json()
         assert body == {"site_id": mine["id"], "effective_site_id": mine["id"]}
-        assert client.put("/api/v1/sites/me/default", json={"site_id": 999999}).status_code == 404
-        assert client.post("/api/v1/sites", json={"code": "x", "name": "x"}).status_code in (401, 403)
+        resp = client.put("/api/v1/sites/me/default", json={"site_id": 999999})
+        assert resp.status_code == 404
+        resp = client.post("/api/v1/sites", json={"code": "x", "name": "x"})
+        assert resp.status_code in (401, 403)
     finally:
         if previous is not None:
             app.dependency_overrides[get_current_user] = previous
         if previous_admin is not None:
             app.dependency_overrides[require_admin] = previous_admin
     # Back as an administrator: deleting the site clears the user's choice.
-    assert client.delete(f"/api/v1/sites/{mine['id']}").status_code == 204
+    resp = client.delete(f"/api/v1/sites/{mine['id']}")
+    assert resp.status_code == 204
     db_session.expire_all()
     assert db_session.get(User, user.id).default_site_id is None
     assert db_session.get(Site, mine["id"]) is None
