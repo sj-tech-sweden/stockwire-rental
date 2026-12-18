@@ -64,12 +64,9 @@ def test_scan_packs_a_device_and_updates_remaining_quantities(client, db_session
     assert body["snapshot"]["session"]["version"] == 1
 
 
-def test_packing_scans_tell_other_clients_the_job_progress_changed(client, db_session, valkey, monkeypatch):
+def test_packing_scans_tell_other_clients_the_job_progress_changed(client, db_session, valkey, realtime_events):
     # The scan page reads packed counts from the jobs store, which only refreshes on jobs.* events.
-    from app.domain.inventory import router as inventory_router
-
-    events = []
-    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+    events = realtime_events
     job = _seed_job(db_session)
     session_id = _open(client, job.id)["session"]["id"]
 
@@ -85,11 +82,8 @@ def test_packing_scans_tell_other_clients_the_job_progress_changed(client, db_se
     assert requirement.quantity_picked == 2
 
 
-def test_job_scan_in_emits_jobs_updated(client, db_session, monkeypatch):
-    from app.domain.inventory import router as inventory_router
-
-    events = []
-    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+def test_job_scan_in_emits_jobs_updated(client, db_session, realtime_events):
+    events = realtime_events
     job = _seed_job(db_session)
     out = client.post("/api/v1/inventory/scan/process", json={"scan_code": "PK-0", "action": "job_out", "job_code": job.job_code})
     assert out.status_code == 200 and out.json()["success"], out.text

@@ -12,7 +12,8 @@ from app.domain.auth.models import User
 from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_excess
 from app.domain.cases.settings import get_case_rules, get_date_buffers
 from app.domain.inventory.models import Product
-from app.domain.inventory.router import SCAN_ALREADY_OUT_DETAIL, process_scan
+from app.domain.inventory.routes.scanning import process_scan
+from app.domain.inventory.scan_service import SCAN_ALREADY_OUT_DETAIL
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import InventoryScanRequest
 from app.domain.jobs.models import Job, JobRequirement

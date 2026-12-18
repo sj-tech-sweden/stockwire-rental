@@ -79,27 +79,27 @@ def _apply_patch(
 
         update_venue(entity_id, VenueUpdate(**patch), db, actor, meta)
     elif entity_type == "product":
-        from app.domain.inventory.router import update_product
+        from app.domain.inventory.routes.products import update_product
         from app.domain.inventory.schemas import ProductUpdate
 
         update_product(entity_id, ProductUpdate(**patch), db, actor, meta)
     elif entity_type == "device":
-        from app.domain.inventory.router import update_device
+        from app.domain.inventory.routes.devices import update_device
         from app.domain.inventory.schemas import DeviceUpdate
 
         update_device(entity_id, DeviceUpdate(**patch), db, actor, meta)
     elif entity_type == "maintenance":
-        from app.domain.inventory.router import update_maintenance
+        from app.domain.inventory.routes.maintenance import update_maintenance
         from app.domain.inventory.schemas import DeviceMaintenanceUpdate
 
         update_maintenance(entity_id, DeviceMaintenanceUpdate(**patch), db, actor, meta)
     elif entity_type == "maintenance_schedule":
-        from app.domain.inventory.router import update_maintenance_schedule
+        from app.domain.inventory.routes.maintenance import update_maintenance_schedule
         from app.domain.inventory.schemas import MaintenanceScheduleUpdate
 
         update_maintenance_schedule(entity_id, MaintenanceScheduleUpdate(**patch), db, actor, meta)
     elif entity_type == "defect_report":
-        from app.domain.inventory.router import update_defect_report
+        from app.domain.inventory.routes.defects import update_defect_report
         from app.domain.inventory.schemas import DefectReportUpdate
 
         update_defect_report(entity_id, DefectReportUpdate(**patch), db, actor, meta)

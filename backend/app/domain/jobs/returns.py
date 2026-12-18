@@ -491,7 +491,7 @@ def record_exception(db: Session, job: Job, payload, user_id: int | None) -> Ret
         )
         db.add(report)
         db.flush()
-        from app.domain.inventory.router import _update_device_on_defect_change
+        from app.domain.inventory.inventory_rules import _update_device_on_defect_change
 
         _update_device_on_defect_change(db, device.id)
         return _record(db, job, "damaged", device=device, defect_report_id=report.id, notes=payload.notes, user_id=user_id)

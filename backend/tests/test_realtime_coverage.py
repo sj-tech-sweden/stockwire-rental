@@ -150,16 +150,8 @@ def test_skip_list_has_no_stale_entries():
 
 
 @pytest.fixture()
-def captured(monkeypatch):
-    events = []
-    from app.domain.custom_fields import router as custom_fields_router
-    from app.domain.inventory import router as inventory_router
-    from app.domain.inventory import vendor_router
-    from app.domain.settings import router as settings_router
-
-    for module in (custom_fields_router, inventory_router, vendor_router, settings_router):
-        monkeypatch.setattr(module, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
-    return events
+def captured(realtime_events):
+    return realtime_events
 
 
 @pytest.mark.parametrize(
