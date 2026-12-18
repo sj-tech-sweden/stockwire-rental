@@ -10,6 +10,7 @@ export const LARGE_ITEM_CM = 30 // an item whose longest known side is at least 
 export const WALL_CM = 2
 export const BIN_CAPACITY = 20 // items a bin holds before it is drawn full
 const TOLERANCE_CM = 1
+const MIN_FRAME_RADIUS_CM = 60 // a small target is shown with its surroundings, not filling the view
 const BOARD_MAX_HEIGHT_CM = 10 // a "shelf" this thin is a board of a rack, not a standalone unit
 
 // Height used when a location has none, by type (the same sizes the location presets use).
@@ -97,7 +98,8 @@ function checkLocations(zones, boxById, findings) {
     if (parent) {
       if (!inside(box.footprint, parent.footprint)) {
         findings.push({ code: 'zone_outside_parent', severity: 'warning', ...base, parentId: parent.zoneId })
-      } else if (box.z + box.h > parent.z + parent.h + TOLERANCE_CM || box.z < parent.z - TOLERANCE_CM) {
+      } else if (box.z < parent.z - TOLERANCE_CM || (parent.kind !== 'board' && box.z + box.h > parent.z + parent.h + TOLERANCE_CM)) {
+        // A board is a surface things stand on, so what stands on it may be taller than the board.
         findings.push({ code: 'zone_taller_than_parent', severity: 'warning', ...base, parentId: parent.zoneId })
       }
     }
@@ -448,7 +450,7 @@ export function framingFor(scene, highlightZoneIds, { fovDegrees = 45, elevation
   ]
   const union = unionOf(rects)
   const target = { x: (union.x0 + union.x1) / 2, y: (union.y0 + union.y1) / 2, z: (union.z0 + union.z1) / 2 }
-  const radius = Math.max(Math.hypot(union.x1 - union.x0, union.y1 - union.y0, union.z1 - union.z0) / 2, 10)
+  const radius = Math.max(Math.hypot(union.x1 - union.x0, union.y1 - union.y0, union.z1 - union.z0) / 2, MIN_FRAME_RADIUS_CM)
   const distance = (radius / Math.sin((fovDegrees * Math.PI) / 360)) * margin
 
   const ignore = new Set(targets.map(box => box.zoneId))
@@ -462,12 +464,12 @@ export function framingFor(scene, highlightZoneIds, { fovDegrees = 45, elevation
   const elevation = (elevationDegrees * Math.PI) / 180
   const candidates = []
   for (let i = 0; i < azimuths; i += 1) {
-    // Starting from the front (looking north from the south) and going round, so ties keep the front.
+    // Starting from the front (the bottom of the 2D map, y growing downward) and going round, so ties keep the front.
     const azimuth = (i * 360) / azimuths
     const a = (azimuth * Math.PI) / 180
     const position = {
       x: target.x + Math.sin(a) * Math.cos(elevation) * distance,
-      y: target.y - Math.cos(a) * Math.cos(elevation) * distance,
+      y: target.y + Math.cos(a) * Math.cos(elevation) * distance,
       z: target.z + Math.sin(elevation) * distance,
     }
     const blocked = blockers.filter(({ rect }) => segmentHitsBox(position, target, rect)).length

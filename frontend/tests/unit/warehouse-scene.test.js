@@ -80,6 +80,14 @@ describe('buildWarehouseScene locations', () => {
     expect(codes(buildWarehouseScene({ zones }))).not.toContain('zone_overlap')
   })
 
+  it('lets a bin stand on a thin shelf board without calling it taller than its parent', () => {
+    const zones = [
+      zone(1, { zone_type: 'shelf', map_height: 3, pos_z: 50 }),
+      zone(2, { zone_type: 'bin', parent_id: 1, pos_z: 53, map_height: 35, map_width: 40, map_depth: 30 }),
+    ]
+    expect(codes(buildWarehouseScene({ zones }))).not.toContain('zone_taller_than_parent')
+  })
+
   it('keeps to one site', () => {
     const zones = [zone(1, { effective_site_id: 1 }), zone(2, { effective_site_id: 2, pos_x: 300 })]
     expect(buildWarehouseScene({ zones, siteId: 2 }).boxes.map(b => b.id)).toEqual([2])
@@ -201,10 +209,10 @@ describe('framingFor', () => {
   })
 
   it('comes from the side with nothing in the way', () => {
-    // A wall of racks south of the target blocks the front, so the camera goes round.
+    // A wall of racks in front of the target (larger y, the bottom of the 2D map) blocks the front.
     const zones = [
-      zone(1, { pos_x: 0, pos_y: 300, map_width: 100, map_depth: 50 }),
-      zone(2, { pos_x: -400, pos_y: 150, map_width: 900, map_depth: 30 }),
+      zone(1, { pos_x: 0, pos_y: 100, map_width: 100, map_depth: 50 }),
+      zone(2, { pos_x: -400, pos_y: 250, map_width: 900, map_depth: 30 }),
     ]
     const scene = buildWarehouseScene({ zones })
     const framing = framingFor(scene, [1])

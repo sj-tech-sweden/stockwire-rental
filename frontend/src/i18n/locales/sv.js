@@ -3055,6 +3055,13 @@ export default {
       noZone: 'Denna enhet har ingen tilldelad zon.',
       devicesInZone: '{count} enhet(er) i denna zon',
     },
+    warehouse3d: {
+      view2d: '2D',
+      view3d: '3D',
+      recenter: 'Centrera vyn',
+      unsupported: '3D finns inte i den här webbläsaren. Visar 2D-kartan.',
+      showingOf: 'Visar {shown} av {total} artiklar',
+    },
     productLocationMap: {
       title: 'Produktplatser',
       productLabel: '{name}',
@@ -4592,6 +4599,7 @@ export default {
             heading: 'Platser',
             body: [
               'Varje enhet finns på en plats, till exempel ett rack, en hylla, en back, en bil eller en plats. Använd Platser för att hålla reda på var allt finns.',
+              'Kartorna Hitta enhet och Produktplatser kan växlas mellan 2D och 3D. 3D-vyn kretsar till den markerade platsen och visar rack och hyllor som öppna hyllor, backar med öppen ovansida och flightcases som flightcases. Enheter utan storlek visas som ett block med antal och streckad kant, och enheter som är ute på ett jobb eller på väg visas inte. Valet kommer ihåg, och webbläsare utan 3D-stöd behåller 2D-kartan.',
             ],
           },
           {

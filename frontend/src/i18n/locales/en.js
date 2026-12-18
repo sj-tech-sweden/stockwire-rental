@@ -3055,6 +3055,13 @@ export default {
       noZone: 'This device has no assigned zone.',
       devicesInZone: '{count} device(s) in this zone',
     },
+    warehouse3d: {
+      view2d: '2D',
+      view3d: '3D',
+      recenter: 'Recenter view',
+      unsupported: '3D is not available in this browser. Showing the 2D map.',
+      showingOf: 'Showing {shown} of {total} items',
+    },
     productLocationMap: {
       title: 'Product Locations',
       productLabel: '{name}',
@@ -4592,6 +4599,7 @@ export default {
             heading: 'Locations',
             body: [
               'Each unit lives in a location such as a rack, a shelf, a bin, a truck, or a venue. Use Locations to keep track of where everything is.',
+              'The Locate Device and Product Locations maps can be switched between 2D and 3D. The 3D view orbits to the highlighted location and draws racks and shelves as open shelf units, bins with an open top and flight cases as cases. Devices without a size are drawn as a block with a count and a dashed outline, and devices out on a job or in transit are not drawn. The choice is remembered, and browsers without 3D support keep the 2D map.',
             ],
           },
           {
