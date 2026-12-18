@@ -83,3 +83,4 @@ def test_the_api_shows_the_link_but_does_not_take_it_from_a_request(client, db_s
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["external_reference"] == f"api:{token}"
+

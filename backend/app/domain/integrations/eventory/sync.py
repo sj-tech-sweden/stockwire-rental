@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company
 from app.domain.integrations.eventory.client import apply_margin_price, fetch_products
-from app.domain.integrations.links import linked_to, remember_link
+from app.domain.integrations.links import ExternalLinkConflict, linked_to, remember_link
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.schemas import EventorySyncRead
@@ -346,6 +346,13 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
             db.add(ps_link)
             imported += 1
         else:
+            try:
+                remember_link(db, "product", existing, "eventory", str(external_id), instance_id)
+            except ExternalLinkConflict:
+                # Adopted by SKU, but this rental is already linked to another product.
+                logger.warning("Eventory rental %s:%s is linked to another product; skipping %s", instance_id, external_id, existing.sku)
+                skipped += 1
+                continue
             existing.name = name
             existing.category = category
             existing.product_type = "rental"
@@ -359,7 +366,6 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
                 existing.eventory_packlists_json = json.dumps(packlists, ensure_ascii=True)
                 if margin > 0:
                     existing.daily_rate = target_daily_rate
-            remember_link(db, "product", existing, "eventory", str(external_id), instance_id)
             existing_link = db.scalar(
                 select(ProductSupplier).where(
                     ProductSupplier.product_id == existing.id,
