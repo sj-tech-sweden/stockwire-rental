@@ -1,8 +1,8 @@
 """One place for a record's ids in external systems (see ExternalLink).
 
-The sync code reads and writes links through these functions. The legacy columns
-(Job.external_reference, projects.productionplanner_project_id, ...) are still
-written alongside them for one release.
+The sync code reads and writes links through these functions. Some per-integration
+columns remain (Job/Company/Person.external_source and external_reference for Twenty,
+productionplanner_project_id); the Eventory and Twenty-rental job columns are gone.
 """
 
 from __future__ import annotations
@@ -78,16 +78,7 @@ def unified_job_links(job: Any) -> list[dict[str, Any]]:
         add(link.system, link.instance_id or "", link.external_id, "sync", link.last_synced_at)
 
     add(job.external_source or "", "", job.external_reference, "sync")
-    add("twenty", "rental", job.twenty_rental_job_id, "sync")
     add("productionplanner", "", job.productionplanner_project_id, "sync")
-    if job.eventory_job_ids:
-        try:
-            mapping = json.loads(job.eventory_job_ids)
-        except ValueError:
-            mapping = {}
-        if isinstance(mapping, dict):
-            for instance_id, external_id in mapping.items():
-                add("eventory", str(instance_id), external_id, "sync")
     for link in job.external_links:
         add(link.source, "", link.reference, "app")
 

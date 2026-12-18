@@ -127,7 +127,7 @@ then by SKU; a product that already has the SKU is adopted, not duplicated.
 
 Started from the job (and by the auto scan). Stockwire owns the booking: `name` is the job
 code, plus the dates and the pack list's rentals. The booking id is stored per instance in
-`external_links` (and `jobs.eventory_job_ids`). Nothing is read back except through the
+`external_links`. Nothing is read back except through the
 product sync above.
 
 ## Stockwire partners

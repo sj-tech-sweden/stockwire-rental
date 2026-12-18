@@ -92,7 +92,7 @@ def _configure(db, instances):
     db.commit()
 
 
-def _job(db, code, *, dates=True, rental=True, **extra):
+def _job(db, code, *, dates=True, rental=True, booked=None, **extra):
     job = Job(
         job_code=code,
         status="confirmed",
@@ -113,6 +113,8 @@ def _job(db, code, *, dates=True, rental=True, **extra):
         db.add(product)
         db.flush()
         db.add(JobRequirement(job_id=job.id, product_id=product.id, quantity_required=4))
+    if booked:
+        set_link(db, "job", job.id, "eventory", booked, instance_id="ev-1")
     db.commit()
     return job
 
@@ -131,8 +133,6 @@ def test_create_books_the_job_and_records_the_link(client, db_session, eventory)
     assert response.status_code == 200, response.text
     assert eventory.calls[:3] == [("POST", "/jobs"), ("POST", "/pack-lists"), ("POST", "/pack-list-rentals")]
     db_session.expire_all()
-    stored = db_session.get(Job, job.id)
-    assert json.loads(stored.eventory_job_ids) == {"ev-1": "ev-job-1"}
     link = get_link(db_session, "job", job.id, "eventory", "ev-1")
     assert link.external_id == "ev-job-1" and link.last_synced_at is not None
     listed = {(r["system"], r["instance_id"]): r for r in response.json()["linked_records"]}
@@ -175,7 +175,7 @@ def test_create_refuses_an_eventory_id_already_linked_to_another_job(client, db_
 
 
 def test_update_syncs_the_pack_list_rentals_of_an_existing_booking(client, db_session, eventory):
-    job = _job(db_session, "EV-UPDATE", eventory_job_ids=json.dumps({"ev-1": "ev-job-1"}))
+    job = _job(db_session, "EV-UPDATE", booked="ev-job-1")
     eventory.pack_list_rentals = [{"id": "plr-old", "rental_id": "gone-rental"}]
 
     response = client.post(f"/api/v1/jobs/{job.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
@@ -194,21 +194,10 @@ def test_update_without_a_booking_or_dates_is_refused_before_any_call(client, db
     r = client.post(f"/api/v1/jobs/{no_booking.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
     assert r.status_code == 400 and "No Eventory booking found" in r.json()["detail"]
 
-    no_dates = _job(db_session, "EV-NODATES", dates=False, eventory_job_ids=json.dumps({"ev-1": "ev-job-1"}))
+    no_dates = _job(db_session, "EV-NODATES", dates=False, booked="ev-job-1")
     r = client.post(f"/api/v1/jobs/{no_dates.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
     assert r.status_code == 400 and "start and end dates" in r.json()["detail"]
     assert eventory.calls == []
-
-
-def test_update_prefers_the_link_row_over_the_legacy_column(client, db_session, eventory):
-    job = _job(db_session, "EV-LINKFIRST", eventory_job_ids=json.dumps({"ev-1": "stale-id"}))
-    set_link(db_session, "job", job.id, "eventory", "ev-job-1", instance_id="ev-1")
-    db_session.commit()
-
-    client.post(f"/api/v1/jobs/{job.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
-
-    assert ("PUT", "/jobs/ev-job-1") in eventory.calls
-    assert ("PUT", "/jobs/stale-id") not in eventory.calls
 
 
 def test_verify_reports_whether_the_booking_exists(client, eventory):
@@ -267,7 +256,6 @@ def test_a_create_that_fails_after_the_job_keeps_its_id_and_the_next_update_fini
 
     assert failed.status_code == 502
     db_session.expire_all()
-    assert json.loads(db_session.get(Job, job.id).eventory_job_ids) == {"ev-1": "ev-job-1"}
     assert get_link(db_session, "job", job.id, "eventory", "ev-1").external_id == "ev-job-1"
 
     # Eventory has the job but no pack list yet: the update adds the pack list and the rental.
@@ -280,28 +268,6 @@ def test_a_create_that_fails_after_the_job_keeps_its_id_and_the_next_update_fini
     assert ("POST", "/jobs") not in eventory.calls  # no second Eventory job
     assert ("POST", "/pack-lists") in eventory.calls
     assert ("POST", "/pack-list-rentals") in eventory.calls
-
-
-def test_an_update_refuses_a_booking_linked_to_another_job_before_calling_eventory(client, db_session, eventory):
-    other = _job(db_session, "EV-OWNER", rental=False)
-    set_link(db_session, "job", other.id, "eventory", "ev-job-9", instance_id="ev-1")
-    db_session.commit()
-    job = _job(db_session, "EV-CLAIM", eventory_job_ids=json.dumps({"ev-1": "ev-job-9"}))
-
-    response = client.post(f"/api/v1/jobs/{job.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
-
-    assert response.status_code == 409
-    assert eventory.calls == []
-
-
-@pytest.mark.parametrize("raw", ["not json", "[]", '"text"', "null"])
-def test_an_unreadable_legacy_column_means_no_booking_instead_of_an_error(client, db_session, eventory, raw):
-    job = _job(db_session, f"EV-BADJSON-{abs(hash(raw)) % 1000}", eventory_job_ids=raw)
-
-    response = client.post(f"/api/v1/jobs/{job.id}/update-eventory-rentals", json={"instance_id": "ev-1"})
-
-    assert response.status_code == 400
-    assert "No Eventory booking found" in response.json()["detail"]
 
 
 def test_push_is_refused_while_the_same_job_is_being_synced(db_session, eventory):
