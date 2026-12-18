@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.db import session as db_session_module
 from app.domain.customers.models import Company
+from app.domain.integrations.links import linked_to, remember_link
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.partners.service import (
     PartnerRequestError,
@@ -37,10 +38,6 @@ logger = logging.getLogger(__name__)
 
 CATALOG_SYNC_RUNNING: set[str] = set()
 CATALOG_SYNC_LOCK = threading.Lock()
-
-
-def external_reference(instance_id: str, remote_sku: str) -> str:
-    return f"{instance_id}:{remote_sku}"
 
 
 def local_sku(instance_id: str, remote_sku: str) -> str:
@@ -200,10 +197,7 @@ def run_catalog_sync(db: Session, instance_id: str) -> dict[str, int]:
         except (TypeError, ValueError):
             rate = 0.0
         category = str(item.get("category") or "").strip() or "general"
-        reference = external_reference(instance_id, sku)
-        row = db.scalar(
-            select(Product).where(Product.external_source == EXTERNAL_SOURCE, Product.external_reference == reference)
-        )
+        row = db.scalar(select(Product).where(linked_to(Product, "product", EXTERNAL_SOURCE, sku, instance_id)))
         if row is None:
             if db.scalar(select(Product.id).where(Product.sku == local_sku(instance_id, sku))) is not None:
                 skipped += 1  # never take over a product we did not create
@@ -220,11 +214,10 @@ def run_catalog_sync(db: Session, instance_id: str) -> dict[str, int]:
                 supplier_name=partner_name,
                 rental_price=rate,
                 daily_rate=rate,
-                external_source=EXTERNAL_SOURCE,
-                external_reference=reference,
             )
             db.add(row)
             db.flush()
+            remember_link(db, "product", row, EXTERNAL_SOURCE, sku, instance_id)
             db.add(ProductSupplier(product_id=row.id, supplier_id=company.id, is_primary=True))
             imported += 1
         else:

@@ -149,16 +149,42 @@ def forget_link(db: Session, entity_type: str, record: Any, system: str, instanc
     db.expire(record, ["links"])
 
 
-def linked_to(model: Any, entity_type: str, system: str, external_id: str | None = None, instance_id: str = ""):
-    """A filter for records of ``model`` linked to ``system`` (to this id when given)."""
-    conditions = [
-        ExternalLink.entity_type == entity_type,
-        ExternalLink.system == system,
-        ExternalLink.instance_id == instance_id,
-    ]
+def linked_to(
+    model: Any, entity_type: str, system: str, external_id: str | None = None, instance_id: str | None = ""
+):
+    """A filter for records of ``model`` linked to ``system`` (to this id when given; to any
+    instance of it when ``instance_id`` is None)."""
+    conditions = [ExternalLink.entity_type == entity_type, ExternalLink.system == system]
+    if instance_id is not None:
+        conditions.append(ExternalLink.instance_id == instance_id)
     if external_id is not None:
         conditions.append(ExternalLink.external_id == str(external_id))
     return model.id.in_(select(ExternalLink.entity_id).where(*conditions))
+
+
+# Systems whose link a product shows as its external source. Eventory and partner products are
+# per instance: the link's instance_id is the instance and external_id the remote id, and the
+# old "instance:id" reference is rebuilt from the two.
+PRODUCT_SYSTEMS = ("eventory", "stockwire", "hirehop")
+INSTANCE_SYSTEMS = ("eventory", "stockwire")
+
+
+def split_product_reference(source: str, reference: str) -> tuple[str, str]:
+    """(instance_id, external_id) for an old-style source and reference."""
+    if source in INSTANCE_SYSTEMS and ":" in reference:
+        instance_id, external_id = reference.split(":", 1)
+        return instance_id, external_id
+    return "", reference
+
+
+def product_reference(system: str, instance_id: str, external_id: str) -> str:
+    return f"{instance_id}:{external_id}" if system in INSTANCE_SYSTEMS and instance_id else external_id
+
+
+def set_product_link(db: Session, product: Any, source: str, reference: str) -> ExternalLink:
+    """Link a product to its record in ``source``, given the old-style "instance:id" reference."""
+    instance_id, external_id = split_product_reference(source, reference)
+    return remember_link(db, "product", product, source, external_id, instance_id)
 
 
 def record_sync(link: ExternalLink, last_hash: str) -> None:

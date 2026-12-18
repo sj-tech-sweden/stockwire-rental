@@ -194,3 +194,36 @@ def test_the_record_columns_drop_migration_keeps_ids_that_were_only_in_the_colum
         ("job", 5, "stockwire_subrental", "p:1"),
         ("person", 1, "twenty", "pe-1"),
     ]
+
+
+def test_the_product_drop_migration_keeps_every_kind_of_product_link():
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "20261228_0133_drop_product_external_source_reference.py"
+    spec = importlib.util.spec_from_file_location("migration_0133", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0133", "0132")
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE products (id INTEGER PRIMARY KEY, external_source TEXT, external_reference TEXT)")
+        ExternalLink.__table__.create(conn)
+        conn.exec_driver_sql(
+            "INSERT INTO products VALUES "
+            "(1, 'eventory', 'ev-1:rental-9'), (2, 'stockwire', 'p-1:SKU-7'), (3, 'hirehop', '42'), "
+            "(4, NULL, 'ev-2:rental-3'), (5, NULL, 'plain'), (6, NULL, NULL), (7, 'eventory', 'ev-1:rental-9'), "
+            "(8, 'eventory', 'no-colon'), (9, 'eventory', ':x')"
+        )
+        migration._backfill(conn)
+        migration._backfill(conn)  # twice: nothing doubles
+        rows = conn.exec_driver_sql(
+            "SELECT entity_id, system, instance_id, external_id FROM external_links ORDER BY entity_id"
+        ).fetchall()
+    assert rows == [
+        (1, "eventory", "ev-1", "rental-9"),
+        (2, "stockwire", "p-1", "SKU-7"),
+        (3, "hirehop", "", "42"),
+        (4, "eventory", "ev-2", "rental-3"),  # a reference with no source, in the Eventory form
+        (8, "eventory", "", "no-colon"),
+    ]
+    # Product 5 (no source, not an instance reference), 6 (empty), 7 (repeats product 1's id)
+    # and 9 (an empty instance) are not linked.

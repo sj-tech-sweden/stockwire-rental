@@ -81,8 +81,6 @@ class ProductBase(BaseModel):
     is_rental_product: bool = False
     supplier_name: str | None = None
     rental_price: Decimal = Decimal("0.00")
-    external_source: str | None = None
-    external_reference: str | None = None
     eventory_available_qty: int = 0
     weight_kg: Decimal | None = None
     height_cm: Decimal | None = None
@@ -129,8 +127,6 @@ class ProductUpdate(BaseModel):
     is_rental_product: bool | None = None
     supplier_name: str | None = None
     rental_price: Decimal | None = None
-    external_source: str | None = None
-    external_reference: str | None = None
     barcode: str | None = None
     eventory_available_qty: int | None = None
     weight_kg: Decimal | None = None
@@ -233,6 +229,10 @@ class BulkOperationResult(BaseModel):
 class ProductRead(ProductBase):
     id: int
     created_at: datetime
+    # The product's id in an external system (Eventory, a partner, HireHop), from its
+    # external link. Read-only: links are made by the syncs.
+    external_source: str | None = None
+    external_reference: str | None = None
     total_devices: int = 0
     in_store_devices: int = 0
     on_site_devices: int = 0

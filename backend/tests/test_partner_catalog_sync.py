@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from app.domain.integrations.links import linked_to, set_product_link
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, Product, ProductSupplier
 from app.domain.jobs import router as jobs_router
@@ -108,7 +109,7 @@ def test_catalog_sync_imports_rental_products_and_keeps_local_edits(client, db_s
 
     counts = run_catalog_sync(db_session, "p1")
     assert counts == {"imported": 1, "updated": 0, "skipped": 2, "total": 3}
-    product = db_session.query(Product).filter_by(external_source="stockwire").one()
+    product = db_session.query(Product).filter(linked_to(Product, "product", "stockwire", instance_id=None)).one()
     assert product.sku == "SWP-P1-R-1"
     assert product.is_rental_product and product.product_type == "rental"
     assert product.external_reference == "p1:R-1"
@@ -124,7 +125,7 @@ def test_catalog_sync_imports_rental_products_and_keeps_local_edits(client, db_s
     db_session.refresh(product)
     assert product.name == "Wireless mic v2"
     assert float(product.rental_price) == 160 and float(product.daily_rate) == 200
-    assert db_session.query(Product).filter_by(external_source="stockwire").count() == 1
+    assert db_session.query(Product).filter(linked_to(Product, "product", "stockwire", instance_id=None)).count() == 1
 
 
 def test_catalog_sync_never_takes_over_an_existing_product(client, db_session, monkeypatch):
@@ -165,10 +166,12 @@ def test_catalog_sync_failure_is_reported_not_raised(client, db_session, monkeyp
 
 
 def test_local_availability_uses_synced_references_and_mappings(client, db_session, monkeypatch):
-    synced = Product(sku="SWP-P1-R-1", name="Synced", external_source="stockwire", external_reference="p1:R-1", is_rental_product=True)
+    synced = Product(sku="SWP-P1-R-1", name="Synced", is_rental_product=True)
     mapped = Product(sku="OWN-1", name="Mapped")
     unrelated = Product(sku="OWN-2", name="Unrelated")
     db_session.add_all([synced, mapped, unrelated])
+    db_session.flush()
+    set_product_link(db_session, synced, "stockwire", "p1:R-1")
     db_session.flush()
     _seed_partner(db_session, product_mappings=[{"local_product_id": mapped.id, "remote_product_sku": "R-9"}])
     sent = {}
@@ -208,9 +211,13 @@ class _FakeResponse:
 
 
 def test_create_stockwire_subrentals_requests_only_the_difference(client, db_session, monkeypatch):
-    synced = Product(sku="SWP-P1-R-1", name="Synced", external_source="stockwire", external_reference="p1:R-1", is_rental_product=True)
-    other = Product(sku="SWP-P2-X", name="Other partner", external_source="stockwire", external_reference="p2:X", is_rental_product=True)
+    synced = Product(sku="SWP-P1-R-1", name="Synced", is_rental_product=True)
+    other = Product(sku="SWP-P2-X", name="Other partner", is_rental_product=True)
     db_session.add_all([synced, other])
+    db_session.flush()
+    set_product_link(db_session, synced, "stockwire", "p1:R-1")
+    db_session.flush()
+    set_product_link(db_session, other, "stockwire", "p2:X")
     db_session.flush()
     job = Job(job_code="J1", company_name="C", status="confirmed", start_date=date(2026, 9, 10), end_date=date(2026, 9, 11))
     db_session.add(job)
@@ -309,7 +316,7 @@ def test_scheduler_syncs_only_due_partners_and_records_health(client, db_session
     assert instance["catalog_sync_running"] is False
     assert instance["link_status"] == "connected"
     assert instance["catalog_sync_interval_minutes"] == 60
-    assert db_session.query(Product).filter_by(external_source="stockwire").count() == 1
+    assert db_session.query(Product).filter(linked_to(Product, "product", "stockwire", instance_id=None)).count() == 1
 
     # Just synced, so nothing is due on the next tick.
     assert run_due_catalog_syncs() == 0
@@ -355,8 +362,10 @@ def test_a_partner_job_id_already_linked_to_another_job_does_not_undo_the_accept
 ):
     from app.domain.integrations.links import get_link, set_link
 
-    synced = Product(sku="SWP-P1-R-7", name="Synced 7", external_source="stockwire", external_reference="p1:R-7", is_rental_product=True)
+    synced = Product(sku="SWP-P1-R-7", name="Synced 7", is_rental_product=True)
     db_session.add(synced)
+    db_session.flush()
+    set_product_link(db_session, synced, "stockwire", "p1:R-7")
     db_session.flush()
     other_job = Job(job_code="J-OTHER", company_name="C", status="confirmed")
     job = Job(job_code="J-LINK", company_name="C", status="confirmed", start_date=date(2026, 9, 10), end_date=date(2026, 9, 11))

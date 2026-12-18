@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company
 from app.domain.integrations.eventory.client import apply_margin_price, fetch_products
+from app.domain.integrations.links import linked_to, remember_link
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.schemas import EventorySyncRead
@@ -312,15 +313,9 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
         rental_price = max(0.0, float(item.get("price") or 0.0))
         eventory_available_qty = max(0, int(item.get("quantity_available") or 0))
         packlists = item.get("packlists") if isinstance(item.get("packlists"), list) else []
-        external_reference = f"{instance_id}:{external_id}"
         sku = f"EVT-{instance_id.upper()}-{external_id}"[:64]
 
-        existing = db.scalar(
-            select(Product).where(
-                Product.external_source == "eventory",
-                Product.external_reference == external_reference,
-            )
-        )
+        existing = db.scalar(select(Product).where(linked_to(Product, "product", "eventory", external_id, instance_id)))
         if existing is None:
             existing = db.scalar(select(Product).where(Product.sku == sku))
 
@@ -338,12 +333,11 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
                 eventory_available_qty=eventory_available_qty,
                 eventory_packlists_json=json.dumps(packlists, ensure_ascii=True),
                 daily_rate=target_daily_rate,
-                external_source="eventory",
-                external_reference=external_reference,
                 created_at=now,
             )
             db.add(row)
             db.flush()
+            remember_link(db, "product", row, "eventory", str(external_id), instance_id)
             ps_link = ProductSupplier(
                 product_id=row.id,
                 supplier_id=supplier_company.id,
@@ -365,8 +359,7 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
                 existing.eventory_packlists_json = json.dumps(packlists, ensure_ascii=True)
                 if margin > 0:
                     existing.daily_rate = target_daily_rate
-            existing.external_source = "eventory"
-            existing.external_reference = external_reference
+            remember_link(db, "product", existing, "eventory", str(external_id), instance_id)
             existing_link = db.scalar(
                 select(ProductSupplier).where(
                     ProductSupplier.product_id == existing.id,

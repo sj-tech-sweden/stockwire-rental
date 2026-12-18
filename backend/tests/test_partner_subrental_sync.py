@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.domain.integrations.links import set_product_link
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs import router as jobs_router
@@ -154,8 +155,10 @@ def partner(monkeypatch):
 
 @pytest.fixture()
 def outbound(client, db_session):
-    synced = Product(sku="SWP-P1-R-1", name="Synced", external_source="stockwire", external_reference="p1:R-1", is_rental_product=True)
+    synced = Product(sku="SWP-P1-R-1", name="Synced", is_rental_product=True)
     db_session.add(synced)
+    db_session.flush()
+    set_product_link(db_session, synced, "stockwire", "p1:R-1")
     db_session.flush()
     job = Job(job_code="J1", company_name="C", status="confirmed", start_date=date(2026, 9, 10), end_date=date(2026, 9, 11))
     db_session.add(job)

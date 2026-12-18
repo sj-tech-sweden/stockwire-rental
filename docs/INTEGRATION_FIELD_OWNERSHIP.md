@@ -10,7 +10,7 @@ something surprising, it says so under **Known gaps**.
 
 | Piece | What it does | Where |
 |-------|--------------|-------|
-| `external_links` | One row per (record, system, instance): the record's id in the other system, the hash of what was last sent and when. | `integrations/links.py`, `ExternalLink` |
+| `external_links` | One row per (record, system, instance): the record's id in the other system (a job's, company's, person's, project's or product's), the hash of what was last sent and when. A deleted record's links are deleted with it. | `integrations/links.py`, `ExternalLink` |
 | Outbox | A row per (system, record), written in the same transaction as a change. Request handlers never push: the `twenty-outbox` job (every minute while Twenty is active, whatever the sync interval) and the other connectors' jobs send only queued records. A daily sweep reads `updated_at` for changes made outside the ORM. | `integrations/outbox.py`, `auto_sync._outbox_stage` |
 | Payload hash | A record is not sent again when the fields the connector maps are unchanged since the last successful push. Only mapped fields count, so editing any other field never causes a push. | `links.payload_hash` |
 | `external_origin` | `stockwire` or `twenty` on companies, persons and jobs: which side created the record. | model columns |
@@ -35,7 +35,7 @@ Triggered by the scheduler (`twenty-sync`, every *sync interval*) and by Twenty 
 | `address`, `city`, `postal_code`, `country` | yes | yes (only when non-empty) | Shared: merged. A cleared field in Twenty does not clear it here. |
 | `notes` | yes (`stockwireNotes`) | yes (`stockwireNotes`, or `notes`) | Shared: merged. |
 | `email`, `phone`, flags (`is_customer`, ...), freight, language, ... | no | no | Stockwire owns; Twenty never sees them. |
-| `external_source`, `external_reference`, `external_origin` | set on create | set on create | Link columns. Not synced as data. |
+| `external_origin` | set on create | set on create | Which side created the record. Not synced as data. The record's Twenty id is its `external_links` row. |
 
 ### Persons
 
@@ -65,7 +65,7 @@ Rules that apply to all three:
   after a company or person is created from Twenty, its `stockwire*` fields (id, url) are
   written back once.
 - **Jobs are never created from Twenty.** An opportunity only updates a job that was
-  pushed from Stockwire (`external_source = "twenty"`).
+  pushed from Stockwire (it has a Twenty link).
 - **Deleted in Twenty:** the next push finds the record missing, clears the local link and
   creates it again. A deletion in Stockwire is not sent to Twenty.
 
@@ -187,3 +187,13 @@ can be made on purpose.
 - A field that is not in `payload()` is not synced, and editing it does not queue a push.
 - Update this document and, if the behaviour is visible to users, the Help center article of
   the integration (both `en.js` and `sv.js`).
+
+## Where the ids live
+
+Every external id is an `external_links` row; no table has an id column of its own any more.
+`external_source` and `external_reference` are still readable on jobs, companies, persons and
+products (and in the API), computed from the links: the Twenty link (or a job's partner subrental
+link) for jobs, companies and persons; the Eventory, partner or HireHop link for a product, where
+an Eventory or partner product's reference reads as `instance:id` (the link's `instance_id` and
+`external_id`). They are read-only: a product's links are made by the Eventory sync, the partner
+catalog sync and the HireHop import.
