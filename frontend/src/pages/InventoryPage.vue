@@ -239,6 +239,7 @@
               <q-btn v-if="!isBulkProduct(props.row)" flat dense round icon="add_box" color="positive" class="q-mr-xs" @click="openQuickCreateDevices(props.row)" />
               <q-btn flat dense round icon="info" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductInfo(props.row)" />
               <q-btn flat dense round icon="calendar_month" :color="calendarActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+              <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" class="q-mr-xs" :product-id="props.row.id" />
               <q-btn flat dense round icon="edit" color="primary" @click="openEditProduct(props.row)" />
               <q-btn flat dense round icon="content_copy" color="grey-8" class="q-ml-xs" :loading="cloningId === props.row.id" @click="duplicateProduct(props.row)">
                 <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
@@ -271,6 +272,7 @@
                   <q-btn v-if="!isBulkProduct(props.row)" flat dense icon="add_box" color="positive" @click="openQuickCreateDevices(props.row)" />
                   <q-btn flat dense icon="info" :color="infoActionColor" class="inventory-action-contrast" @click="openProductInfo(props.row)" />
                   <q-btn flat dense icon="calendar_month" :color="calendarActionColor" class="inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+                  <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" :product-id="props.row.id" />
                   <q-btn flat dense icon="edit" color="primary" @click="openEditProduct(props.row)" />
                   <q-btn flat dense icon="content_copy" color="grey-8" @click="duplicateProduct(props.row)">
                     <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
@@ -1122,6 +1124,7 @@ import BulkDeviceDialog from '../components/BulkDeviceDialog.vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
 import DeleteCategoryDialog from '../components/DeleteCategoryDialog.vue'
 import ZoneDialog from '../components/ZoneDialog.vue'
+import MoveToSiteButton from '../components/MoveToSiteButton.vue'
 import ShortageSiteHints from '../components/ShortageSiteHints.vue'
 import BulkCreateDialog from '../components/BulkCreateDialog.vue'
 import QuickCreateDialog from '../components/QuickCreateDialog.vue'
@@ -1613,6 +1616,9 @@ function formatMoney(value) {
     }).format(amount)
   }
 }
+
+// Sub-rentals belong to a supplier and cannot be moved between sites.
+const isRentalProductRow = product => product.product_type === 'rental' || !!product.is_rental_product
 
 function openProductInfo(product) {
   if (!product) return

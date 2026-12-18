@@ -839,6 +839,25 @@ export default {
     queued: 'Queued',
     queuedNote: 'Saved on this device and sent when you are back online.',
     progress: '{packed} of {quantity} packed, {received} received',
+    moveToSite: 'Move to another warehouse',
+    pick: {
+      addProducts: 'Add products',
+      empty: 'Nothing added yet. Add products, or pick devices below.',
+      devicesTitle: 'Pick devices',
+      devicesHint: 'Search or scan the devices to move. They are packed as soon as the transfer is created.',
+      searchDevices: 'Search by asset tag, serial number or product',
+      noDevices: 'No devices to pick at the sending site.',
+      picked: 'Picked {code}',
+      notFound: 'Nothing at the sending site matches {code}.',
+      devicesPicked: '{count} picked',
+      atSiteName: '{count} in stock at {site}',
+      onHandAt: '{count} on hand',
+      packLater: 'Saved offline. Pack the devices once you are back online.',
+      packFailed: '{count} device(s) could not be packed. Pack them from the transfer.',
+      toPack: 'Devices to pack',
+      toReceive: 'Devices on their way',
+      nothingToReceive: 'No devices left to receive.',
+    },
     pending: {
       pack: 'Pack',
       receive: 'Receive',
@@ -5870,6 +5889,14 @@ export default {
             body: [
               'Open Inventory > Transfers (shown once you have more than one site) and choose New transfer. Pick the site the equipment leaves, the site it goes to, and the products and quantities.',
               'You can change the lines and notes while the transfer is a draft or being packed.',
+            ],
+          },
+          {
+            heading: 'Pick what to move',
+            body: [
+              'Choose Add products to search the catalog the same way you add products to a job; each product shows how many are in stock at the sending site. To move particular devices, search or scan them under Pick devices: they are packed as soon as the transfer is created.',
+              'From a product or device, choose Move to another warehouse (the arrows button in the Inventory list, or the button in the product and device windows). The transfer opens with that product or device filled in, starting from the site it is at.',
+              'On a transfer you can tap a device in the list instead of typing its code, both when packing and when receiving.',
             ],
           },
           {

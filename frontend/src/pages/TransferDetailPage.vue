@@ -102,6 +102,14 @@
             <q-btn color="primary" unelevated :label="inTransit ? t('transfers.receive') : t('transfers.pack')" :disable="!scanCode.trim()" :loading="busy === 'scan'" data-test="transfer-scan-submit" @click="submitScan" />
           </div>
         </div>
+        <TransferDevicePicker
+          v-if="transfer.id > 0"
+          class="q-mt-md"
+          :transfer="transfer"
+          :receiving="inTransit"
+          :disabled="!!busy"
+          @pick="pickDevice"
+        />
         <div v-if="lastScan" class="text-caption q-mt-xs" :class="lastScan.ok ? 'text-positive' : 'text-negative'" data-test="transfer-last-scan">{{ lastScan.text }}</div>
       </q-card>
 
@@ -219,6 +227,7 @@ import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
+import TransferDevicePicker from '../components/TransferDevicePicker.vue'
 import TransferDialog from '../components/TransferDialog.vue'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
@@ -307,6 +316,19 @@ async function run(key, action, successText) {
   } finally {
     busy.value = ''
   }
+}
+
+// Tap a device in the list: the same as scanning its code.
+async function pickDevice(row) {
+  const receiving = inTransit.value
+  if (receiving && !zoneId.value) {
+    lastScan.value = { ok: false, text: t('transfers.errors.transferZoneWrongSite') }
+    return
+  }
+  const ok = await run('scan', () => (receiving
+    ? store.receive(transfer.value.id, { device_id: row.id, zone_id: zoneId.value })
+    : store.pack(transfer.value.id, { device_id: row.id })), '')
+  lastScan.value = { ok, text: ok ? t(receiving ? 'transfers.receivedDevice' : 'transfers.packedDevice', { code: row.code }) : error.value }
 }
 
 async function submitScan() {
