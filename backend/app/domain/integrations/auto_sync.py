@@ -490,6 +490,12 @@ def _run_eventory_syncs() -> None:
         db.close()
 
 
+def _run_fx_refresh() -> None:
+    from app.domain.purchasing.fx_sync import run_fx_refresh_if_due
+
+    run_fx_refresh_if_due()
+
+
 def _run_return_reminders() -> None:
     from app.domain.jobs.returns import run_overdue_reminders
 
@@ -506,6 +512,7 @@ def _scheduler_loop() -> None:
             ("vendor-catalog", _run_vendor_catalog_sync),
             ("partner-catalog", _run_partner_catalog_syncs),
             ("eventory-sync", _run_eventory_syncs),
+            ("fx-rates", _run_fx_refresh),
             ("return-reminders", _run_return_reminders),
         ):
             run_job(name, job)
