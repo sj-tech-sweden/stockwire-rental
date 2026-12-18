@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: 700px; max-width: 95vw; max-height: 85vh" class="ec-card">
+    <q-card style="min-width: min(700px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card">
       <q-card-section class="row items-center q-pb-sm">
         <q-icon name="place" size="24px" color="primary" class="q-mr-sm" />
         <div class="text-h6">{{ t('inventory.locateDeviceMap.title') }}</div>
@@ -24,6 +24,8 @@
           :devices="store.devices"
           :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
+          :target-zone-ids="[zone.id]"
+          :target-device-ids="device?.id ? [device.id] : []"
           :focus-zone-id="currentFocusZoneId"
           :breadcrumb="currentBreadcrumb"
           @drill-down="onDrillDown"

@@ -37,11 +37,11 @@
         </div>
       </div>
       <div class="col-12 col-md-4">
-        <q-tabs v-model="side" dense align="left" class="q-mb-sm">
+        <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
-            <q-badge v-if="warningCount" color="orange" floating>{{ warningCount }}</q-badge>
+            <q-badge v-if="warningCount" color="orange" class="q-ml-xs">{{ warningCount }}</q-badge>
           </q-tab>
         </q-tabs>
         <div class="warehouse-3d-tab__side">
@@ -155,6 +155,6 @@ watch(activeSiteId, () => selectZone(null))
 </script>
 
 <style scoped>
-.warehouse-3d-tab__view { height: 560px; position: relative; overflow: hidden; }
+.warehouse-3d-tab__view { height: clamp(300px, 50vh, 560px); position: relative; overflow: hidden; }
 .warehouse-3d-tab__side { max-height: 520px; overflow: auto; }
 </style>
