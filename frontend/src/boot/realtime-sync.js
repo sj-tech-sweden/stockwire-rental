@@ -2,6 +2,7 @@ import { useActivityStore } from '../stores/activity'
 import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
 import { useInventoryStore } from '../stores/inventory'
+import { useSitesStore } from '../stores/sites'
 import { useJobsStore } from '../stores/jobs'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useRoutePlannerStore } from '../stores/routePlanner'
@@ -51,6 +52,7 @@ export default ({ store }) => {
   })
 
   const inventoryStore = useInventoryStore(store)
+  const sitesStore = useSitesStore(store)
   const jobsStore = useJobsStore(store)
   const companiesStore = useCompaniesStore(store)
   const venuesStore = useVenuesStore(store)
@@ -278,6 +280,7 @@ export default ({ store }) => {
   const pendingLists = new Set()
   const LIST_REFRESHERS = {
     zones: () => inventoryStore.fetchZones(),
+    sites: () => sitesStore.fetchAll(),
     categories: () => inventoryStore.fetchCategories(),
     maintenance: () => inventoryStore.refreshMaintenanceLists(),
     defects: () => inventoryStore.fetchDefectReports(),
@@ -321,6 +324,9 @@ export default ({ store }) => {
     if (entity === 'maintenance' && /schedule/.test(String(action || ''))) return { lists: ['maintenance'] }
     if (entity === 'maintenance_comment') return { lists: ['maintenance'] }
     if (entity === 'zone' && !/delete/.test(String(action || ''))) return { lists: ['zones'] }
+    // A site changes who the zones belong to. A transfer moves stock between sites and has
+    // no branch of its own yet: it falls back to the full reload below.
+    if (entity === 'site') return { lists: ['sites', 'zones'], availability: true }
     if (entity === 'category' && single) return { lists: ['categories'] }
     return false
   }

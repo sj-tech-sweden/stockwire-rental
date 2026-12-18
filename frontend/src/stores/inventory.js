@@ -20,6 +20,7 @@ export const DEVICE_STATUSES = [
   { label: 'Available', value: 'available', color: 'positive', labelKey: 'inventory.deviceStatusAvailable' },
   { label: 'Reserved', value: 'reserved', color: 'warning', labelKey: 'inventory.deviceStatusReserved' },
   { label: 'In Use', value: 'in_use', color: 'info', labelKey: 'inventory.deviceStatusInUse', scanOnly: true },
+  { label: 'In transit', value: 'in_transit', color: 'purple', labelKey: 'inventory.deviceStatusInTransit', scanOnly: true },
   { label: 'Maintenance', value: 'maintenance', color: 'negative', labelKey: 'inventory.deviceStatusMaintenance' },
   { label: 'Quarantine', value: 'quarantine', color: 'orange', labelKey: 'inventory.deviceStatusQuarantine' },
   { label: 'Missing', value: 'missing', color: 'deep-orange', labelKey: 'inventory.deviceStatusMissing' },
@@ -28,7 +29,8 @@ export const DEVICE_STATUSES = [
 ]
 
 // Statuses a person can pick by hand. In use is set only by scanning a device
-// out to a job, so the server refuses it from a form.
+// out to a job, and in transit only by packing a transfer, so the server refuses
+// both from a form.
 export const MANUAL_DEVICE_STATUSES = DEVICE_STATUSES.filter(item => !item.scanOnly)
 
 export const useInventoryStore = defineStore('inventory', () => {

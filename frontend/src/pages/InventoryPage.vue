@@ -336,6 +336,18 @@
                 }) }}
               </div>
             </q-card-section>
+            <q-card-section v-if="shortage.other_sites?.length" class="q-pt-none" data-test="shortage-other-sites">
+              <div class="text-caption text-grey-7 q-mb-xs">{{ t('sites.availableElsewhere') }}</div>
+              <q-chip
+                v-for="hint in shortage.other_sites"
+                :key="hint.site_id"
+                dense
+                color="positive"
+                text-color="white"
+                icon="warehouse"
+                :label="t('sites.availableAtSite', { site: hint.site_name, count: hint.available_quantity })"
+              />
+            </q-card-section>
             <q-card-section
               v-if="subrentalPartners(shortage.product_id).length"
               class="q-pt-none"
@@ -2269,6 +2281,7 @@ function statusLabel(value) {
     available: t('inventory.deviceStatusAvailable'),
     reserved: t('inventory.deviceStatusReserved'),
     in_use: t('inventory.deviceStatusInUse'),
+    in_transit: t('inventory.deviceStatusInTransit'),
     maintenance: t('inventory.deviceStatusMaintenance'),
   }
   return mapping[value] || value

@@ -283,6 +283,21 @@
                   </template>
                 </q-select>
               </div>
+              <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
+                <q-select
+                  v-model="form.site_id"
+                  v-on="autoForm.discrete('site_id')"
+                  :options="jobSiteOptions"
+                  :label="t('sites.site')"
+                  :hint="t('sites.jobSiteHint')"
+                  outlined
+                  dense
+                  emit-value
+                  map-options
+                  :disable="!authStore.canEdit"
+                  data-test="job-site"
+                />
+              </div>
             </div>
 
             <div class="row q-col-gutter-sm q-mt-sm">
@@ -863,6 +878,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useCompaniesStore } from '../stores/companies'
 import { usePersonsStore } from '../stores/persons'
 import { useVenuesStore } from '../stores/venues'
+import { useSitesStore } from '../stores/sites'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -916,6 +932,11 @@ const inventoryStore = useInventoryStore()
 const companiesStore = useCompaniesStore()
 const personsStore = usePersonsStore()
 const venuesStore = useVenuesStore()
+const sitesStore = useSitesStore()
+const jobSiteOptions = computed(() => [
+  { label: t('sites.useDefault'), value: null },
+  ...sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })),
+])
 const projectsStore = useProjectsStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
@@ -1391,6 +1412,7 @@ function emptyForm() {
     company_id: null,
     contact_person_id: null,
     venue_id: null,
+    site_id: null,
     venue_name: '',
     project_id: null,
     location_in_venue: '',
@@ -2000,6 +2022,7 @@ function syncFromJob(job) {
     company_name: job.company_name ?? '',
     contact_person_id: job.contact_person_id ?? null,
     venue_id: job.venue_id ?? null,
+    site_id: job.site_id ?? null,
     venue_name: job.venue_name ?? '',
     project_id: job.project_id ?? null,
     location_in_venue: job.location_in_venue ?? '',

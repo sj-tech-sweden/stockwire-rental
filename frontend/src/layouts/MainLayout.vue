@@ -240,6 +240,7 @@ import HelpTour from '../components/HelpTour.vue'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAutoSaveStore } from '../stores/autoSave'
+import { useSitesStore } from '../stores/sites'
 
 const drawerOpen = ref(false)
 const drawerExpanded = ref(false)
@@ -247,6 +248,7 @@ const forceMini = ref(false)
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const autoSaveStore = useAutoSaveStore()
+const sitesStore = useSitesStore()
 
 async function confirmGlobalUndo() {
   const result = autoSaveStore.undoDialog.direction === 'redo'
@@ -298,6 +300,9 @@ watch(
   () => authStore.me?.id,
   (userId) => {
     if (!userId) return
+    // Sites show up in pickers only when there is more than one; failures are not fatal.
+    sitesStore.fetchAll().catch(() => {})
+    sitesStore.fetchMine().catch(() => {})
     const perUserLocale = getUserLocalePreference(userId)
     if (!perUserLocale) return
     setLocale(perUserLocale)
