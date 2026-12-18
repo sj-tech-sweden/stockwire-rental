@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.clock import utcnow
 from app.domain.customers.models import Company
 from app.domain.integrations.eventory.client import apply_margin_price, fetch_products
 from app.domain.integrations.links import ExternalLinkConflict, linked_to, remember_link
@@ -90,7 +91,7 @@ def _claim_in_settings(db: Session, instance_id: str, respect_stored_flag: bool)
         item.update(
             {
                 "sync_running": True,
-                "sync_started_at": datetime.utcnow().isoformat() + "Z",
+                "sync_started_at": utcnow().isoformat() + "Z",
                 "sync_finished_at": None,
                 "sync_progress_current": 0,
                 "sync_progress_total": 0,
@@ -195,7 +196,7 @@ def run_sync_in_background(instance_id: str) -> None:
                 instance_id,
                 {
                     "sync_running": False,
-                    "sync_finished_at": datetime.utcnow().isoformat() + "Z",
+                    "sync_finished_at": utcnow().isoformat() + "Z",
                     "sync_message": f"Sync failed: {exc!s}",
                 },
             )
@@ -259,7 +260,7 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
     detail_failed = 0
     processed = 0
     total = len(products)
-    now = datetime.utcnow()
+    now = utcnow()
     supplier_name = str(config.get("supplier_name") or "").strip() or "Eventory"
     margin = max(0.0, float(config.get("price_margin_percent") or 0.0))
 
@@ -414,7 +415,7 @@ def run_sync(db: Session, instance_id: str) -> EventorySyncRead:
         instance_id,
         {
             "sync_running": False,
-            "sync_finished_at": datetime.utcnow().isoformat() + "Z",
+            "sync_finished_at": utcnow().isoformat() + "Z",
             "sync_progress_current": 100,
             "sync_progress_total": 100,
             "sync_progress_percent": 100,
@@ -539,7 +540,7 @@ def record_sync_status(
         db,
         instance_id,
         {
-            "last_sync_at": datetime.utcnow().isoformat() + "Z",
+            "last_sync_at": utcnow().isoformat() + "Z",
             "last_sync_imported": max(0, int(imported or 0)),
             "last_sync_updated": max(0, int(updated or 0)),
             "last_sync_skipped": max(0, int(skipped or 0)),

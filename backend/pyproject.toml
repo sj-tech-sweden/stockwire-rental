@@ -50,6 +50,11 @@ dev = [
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+  # slowapi (0.1.9, the latest release) still calls asyncio.iscoroutinefunction; nothing to fix here.
+  "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:slowapi",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

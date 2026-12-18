@@ -198,5 +198,5 @@ def notify_display(display: Display, action: str) -> None:
 
 def ensure_mode(mode: str) -> str:
     if mode not in VALID_MODES:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported display mode")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unsupported display mode")
     return mode

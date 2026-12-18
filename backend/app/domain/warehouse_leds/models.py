@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, Uni
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 
 
 class LEDController(Base):
@@ -24,9 +25,9 @@ class LEDController(Base):
     uptime_seconds: Mapped[int] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
     zone_assignments: Mapped[list["LEDControllerZone"]] = relationship(
@@ -48,7 +49,7 @@ class LEDControllerZone(Base):
         ForeignKey("led_controllers.id", ondelete="CASCADE"), index=True
     )
     zone_id: Mapped[int] = mapped_column(ForeignKey("zones.id", ondelete="CASCADE"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     controller: Mapped[LEDController] = relationship(back_populates="zone_assignments")
 
@@ -69,9 +70,9 @@ class LEDBinMapping(Base):
     pixel_start: Mapped[int] = mapped_column(Integer, default=0)
     pixel_end: Mapped[int] = mapped_column(Integer, default=0)
     default_color: Mapped[str] = mapped_column(String(20), default="#FF6600")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
     controller: Mapped[LEDController] = relationship(back_populates="bin_mappings")

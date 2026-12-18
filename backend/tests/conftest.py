@@ -4,8 +4,9 @@ import os
 # correct value, regardless of what the caller's environment has set.
 os.environ["APP_ENV"] = "test"
 
+import sqlite3
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,6 +19,11 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
 from app.main import app
+
+# Python 3.12 deprecated sqlite3's built-in datetime and date adapters. These are what they did
+# (the same text format), so values written outside the ORM look as they always did.
+sqlite3.register_adapter(datetime, lambda value: value.isoformat(" "))
+sqlite3.register_adapter(date, lambda value: value.isoformat())
 
 
 @pytest.fixture(scope="session")

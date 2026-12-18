@@ -417,7 +417,7 @@ def _apply_direction(
         raise HTTPException(status_code=409, detail="This change is already in that state")
     if not entry.reversible and not confirm_external:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "This change has external effects that cannot be undone.",
                 "side_effects": entry.side_effects_json or [],

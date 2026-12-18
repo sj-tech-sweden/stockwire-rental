@@ -1,6 +1,7 @@
 """The Eventory connector: booking a job on an instance, updating it, and checking it exists."""
 
 import asyncio
+import io
 import json
 from datetime import date
 from urllib.error import HTTPError
@@ -58,7 +59,7 @@ class _FakeEventory:
         path = req.full_url.split("api.eventory.example", 1)[1]
         self.calls.append((req.method, path))
         if (req.method, path) in self.fail:
-            raise HTTPError(req.full_url, 500, "boom", {}, None)
+            raise HTTPError(req.full_url, 500, "boom", {}, io.BytesIO())
         if (req.method, path) == ("POST", "/jobs"):
             return _Response({"id": "ev-job-1"})
         if (req.method, path) == ("POST", "/pack-lists"):
