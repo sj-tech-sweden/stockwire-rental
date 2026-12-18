@@ -68,7 +68,7 @@ def save_base(db: Session, entity_type: str, record: Any, base: dict[str, Any]) 
     """Store the base on the record's Twenty link. The caller commits."""
     reference = getattr(record, "external_reference", None)
     if not reference or getattr(record, "external_source", None) != SYSTEM:
-        return
+        return  # not linked to Twenty
     try:
         link = set_link(db, entity_type, record.id, SYSTEM, str(reference))
     except ValueError:  # the Twenty id belongs to another record: leave the link alone

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from sqlalchemy import or_
 
 from app.domain.integrations.job_runner import run_job
+from app.domain.integrations.links import linked_to
 
 logger = logging.getLogger(__name__)
 
@@ -395,8 +396,7 @@ async def _do_sync(db, client) -> None:
                 if created:
                     try:
                         company_entity = db.query(Company).filter(
-                            Company.external_source == "twenty",
-                            Company.external_reference == str(company.get("id")),
+                            linked_to(Company, "company", "twenty", str(company.get("id"))),
                         ).first()
                         if company_entity:
                             await sync_company_outbound(db, client, company_entity, force=True)
@@ -437,8 +437,7 @@ async def _do_sync(db, client) -> None:
                 if created:
                     try:
                         person_entity = db.query(Person).filter(
-                            Person.external_source == "twenty",
-                            Person.external_reference == str(person.get("id")),
+                            linked_to(Person, "person", "twenty", str(person.get("id"))),
                         ).first()
                         if person_entity:
                             await sync_person_outbound(db, client, person_entity, force=True)

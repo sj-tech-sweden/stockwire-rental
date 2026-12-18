@@ -25,9 +25,8 @@ def test_legacy_columns_and_app_links_are_listed_together(db_session):
     job = _job(
         db_session,
         "LINKS-ALL",
-        external_source="twenty",
-        external_reference="opp-1",
     )
+    set_link(db_session, "job", job.id, "twenty", "opp-1")
     set_link(db_session, "job", job.id, "productionplanner", "pp-1")
     set_link(db_session, "job", job.id, "eventory", "ev-1", instance_id="inst-a")
     set_link(db_session, "job", job.id, "eventory", "ev-2", instance_id="inst-b")
@@ -57,7 +56,10 @@ def test_a_link_is_listed_once(db_session):
 
 
 def test_blank_ids_are_ignored(db_session):
-    job = _job(db_session, "LINKS-BAD", external_source="twenty", external_reference="  ")
+    job = _job(db_session, "LINKS-BAD")
+    set_link(db_session, "job", job.id, "twenty", "  ")
+    db_session.commit()
+    db_session.refresh(job)
     assert unified_job_links(job) == []
 
 

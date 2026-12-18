@@ -94,8 +94,10 @@ def test_what_a_push_or_inbound_sync_writes_back_to_a_company_does_not_queue_it_
     db_session.query(IntegrationOutbox).filter_by(entity_id=company.id, entity_type="company").delete()
     db_session.commit()
 
-    company.external_source = "twenty"
-    company.external_reference = "tw-abc"
+    from app.domain.integrations.links import remember_link
+
+    remember_link(db_session, "company", company, "twenty", f"tw-{company.id}")
+    company.external_origin = "twenty"
     db_session.commit()
 
     assert _rows(db_session, "twenty", "company", company.id) == []
@@ -504,3 +506,24 @@ def test_the_twenty_outbox_job_raises_when_a_push_failed_so_the_runner_backs_off
     monkeypatch.setattr(auto_sync, "_drain_twenty_outbox", failing)
     with pytest.raises(RuntimeError):
         auto_sync._run_twenty_outbox()
+
+
+def test_deleting_a_record_removes_its_external_links(db_session):
+    from app.domain.integrations.links import get_link, set_link
+
+    company = Company(name=_name())
+    db_session.add(company)
+    db_session.commit()
+    company_id = company.id
+    set_link(db_session, "company", company_id, "twenty", f"tw-del-{company_id}")
+    db_session.commit()
+
+    db_session.delete(company)
+    db_session.commit()
+
+    assert get_link(db_session, "company", company_id, "twenty") is None
+    # The same Twenty id can be linked to a new record.
+    other = Company(name=_name())
+    db_session.add(other)
+    db_session.commit()
+    set_link(db_session, "company", other.id, "twenty", f"tw-del-{company_id}")

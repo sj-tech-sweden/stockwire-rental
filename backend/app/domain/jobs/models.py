@@ -6,13 +6,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.domain.integrations.link_props import PrimaryExternalLink
 
 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
-class Job(Base):
+class Job(PrimaryExternalLink, Base):
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -34,8 +35,6 @@ class Job(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
-    external_source: Mapped[str] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str] = mapped_column(String(120), nullable=True, index=True)
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
     quote_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

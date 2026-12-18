@@ -247,12 +247,15 @@ def test_a_company_name_that_already_carries_the_job_code_is_not_prefixed_again(
 @pytest.mark.asyncio
 async def test_an_inbound_opportunity_does_not_put_the_job_code_into_the_company_name(db_session):
     from app.domain.integrations.sync_engine import sync_job_inbound
+    from app.domain.integrations.links import set_link
     from app.domain.jobs.models import Job
 
     job = Job(
-        job_code="J-INB-1", company_name="Acme", status="confirmed", external_source="twenty", external_reference="opp-inb-1"
+        job_code="J-INB-1", company_name="Acme", status="confirmed"
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", "opp-inb-1")
     db_session.commit()
 
     await sync_job_inbound(db_session, MagicMock(), {"id": "opp-inb-1", "name": "J-INB-1 - Acme", "stage": "CUSTOMER"})

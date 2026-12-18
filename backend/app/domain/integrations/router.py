@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.customers.models import Company, Person
+from app.domain.integrations.links import linked_to
 from app.domain.integrations.schemas import (
     TwentyConfigCreate,
     TwentyConfigRead,
@@ -461,8 +462,7 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                             if created:
                                 try:
                                     company_entity = db.query(Company).filter(
-                                        Company.external_source == "twenty",
-                                        Company.external_reference == str(company.get("id")),
+                                        linked_to(Company, "company", "twenty", str(company.get("id"))),
                                     ).first()
                                     if company_entity:
                                         await sync_company_outbound(db, client, company_entity, force=True)
@@ -508,8 +508,7 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                             if created:
                                 try:
                                     person_entity = db.query(Person).filter(
-                                        Person.external_source == "twenty",
-                                        Person.external_reference == str(person.get("id")),
+                                        linked_to(Person, "person", "twenty", str(person.get("id"))),
                                     ).first()
                                     if person_entity:
                                         await sync_person_outbound(db, client, person_entity, force=True)

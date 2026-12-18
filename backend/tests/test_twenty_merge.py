@@ -7,7 +7,7 @@ import pytest
 
 from app.domain.customers.models import Company, Person
 from app.domain.integrations import merge
-from app.domain.integrations.links import get_link
+from app.domain.integrations.links import get_link, set_link
 from app.domain.integrations.models import IntegrationSyncLog
 from app.domain.integrations.sync_engine import (
     sync_company_inbound,
@@ -35,12 +35,12 @@ def _company(db, origin="stockwire", **fields):
     ref = _tw()
     company = Company(
         name=fields.pop("name", f"Merge {uuid.uuid4().hex[:6]}"),
-        external_source="twenty",
-        external_reference=ref,
         external_origin=origin,
         **fields,
     )
     db.add(company)
+    db.commit()
+    set_link(db, "company", company.id, "twenty", ref)
     db.commit()
     return company, ref
 
@@ -181,9 +181,11 @@ async def test_a_phone_written_differently_here_is_not_seen_as_a_change_from_twe
     ref = _tw()
     person = Person(
         first_name="Ada", last_name="Merge", phone="070-123 45 67",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(person)
+    db_session.commit()
+    set_link(db_session, "person", person.id, "twenty", ref)
     db_session.commit()
     await sync_person_outbound(db_session, _client(), person)  # makes the base
 
@@ -203,9 +205,11 @@ async def test_a_job_status_is_compared_as_a_stage_and_a_local_edit_survives(db_
     ref = _tw()
     job = Job(
         job_code=f"MRG-{uuid.uuid4().hex[:6]}", company_name="Acme", status="cancelled",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", ref)
     db_session.commit()
     code = job.job_code
     # "cancelled" and "draft" are both the NEW stage: Twenty showing NEW is no change.
@@ -232,9 +236,11 @@ async def test_a_job_push_leaves_out_fields_that_did_not_change_here(db_session)
     ref = _tw()
     job = Job(
         job_code=f"MRP-{uuid.uuid4().hex[:6]}", company_name="Acme", status="confirmed",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", ref)
     db_session.commit()
     await sync_job_outbound(db_session, _client(), job)  # full push: makes the base
 
@@ -254,9 +260,11 @@ async def test_twentys_description_is_always_taken_it_is_never_sent_back(db_sess
     ref = _tw()
     job = Job(
         job_code=f"MRD-{uuid.uuid4().hex[:6]}", company_name="Acme", status="confirmed", description="Local text",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", ref)
     db_session.commit()
     await sync_job_inbound(db_session, _client(), {"id": ref, "name": f"{job.job_code} - Acme", "stage": "SCREENING", "description": "From Twenty"})
     await sync_job_inbound(db_session, _client(), {"id": ref, "name": f"{job.job_code} - Acme", "stage": "SCREENING", "description": "From Twenty"})
@@ -274,9 +282,11 @@ async def test_a_new_job_code_sends_the_opportunity_name_and_the_pull_does_not_g
     ref = _tw()
     job = Job(
         job_code=f"MRC-{uuid.uuid4().hex[:6]}", company_name="Acme", status="confirmed",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", ref)
     db_session.commit()
     await sync_job_outbound(db_session, _client(), job)
 
@@ -297,9 +307,11 @@ async def test_a_status_change_within_one_stage_is_still_sent(db_session):
     ref = _tw()
     job = Job(
         job_code=f"MRS-{uuid.uuid4().hex[:6]}", company_name="Acme", status="draft",
-        external_source="twenty", external_reference=ref, external_origin="stockwire",
+        external_origin="stockwire",
     )
     db_session.add(job)
+    db_session.commit()
+    set_link(db_session, "job", job.id, "twenty", ref)
     db_session.commit()
     await sync_job_outbound(db_session, _client(), job)
 
