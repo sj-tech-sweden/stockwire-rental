@@ -60,6 +60,12 @@ describe('walkStep', () => {
     const next = walkStep({ x: 160, y: 250 }, { forward: 100 }, 0, colliders, bounds)
     expect(next.y).toBeCloseTo(150)
   })
+  it('does not let someone inside an obstacle walk deeper in or through it', () => {
+    // 40 cm into the rack's front margin, heading across it.
+    let at = { x: 460, y: 340 }
+    for (let i = 0; i < 20; i += 1) at = walkStep(at, { forward: 30 }, 0, colliders, bounds)
+    expect(at.y).toBeGreaterThan(320) // never got to the far side of the rack (y < 275)
+  })
   it('lets someone placed inside an obstacle walk out', () => {
     const next = walkStep({ x: 460, y: 330 }, { forward: -50 }, 0, colliders, bounds)
     expect(next.y).toBeCloseTo(380)
@@ -85,6 +91,19 @@ describe('walkStartFor', () => {
     const start = walkStartFor(crowded, [4])
     const colliding = walkColliders(crowded).some(c => start.x > c.x0 - RADIUS_CM && start.x < c.x1 + RADIUS_CM && start.y > c.y0 - RADIUS_CM && start.y < c.y1 + RADIUS_CM)
     expect(colliding).toBe(false)
+  })
+  it('can start a walk at a rack placed outside the main room', () => {
+    const outside = zone(8, { parent_id: null, pos_x: 1300, pos_y: 300, map_width: 100, map_depth: 50 })
+    const wide = buildWarehouseScene({ zones: [room, rack, outside] })
+    const start = walkStartFor(wide, [8])
+    expect(start.x).toBeGreaterThan(1000) // beside the rack, not back in the room
+    expect(Math.abs(start.yaw)).toBeLessThan(0.5)
+    const reach = walkBounds(wide, start)
+    expect(start.x).toBeLessThan(reach.x1)
+  })
+  it('starts outside the rack that holds the target', () => {
+    const start = walkStartFor(scene, [3])
+    expect(start.x > 400 - RADIUS_CM && start.x < 520 + RADIUS_CM && start.y > 300 - RADIUS_CM && start.y < 360 + RADIUS_CM).toBe(false)
   })
   it('starts at the front of the room looking in when nothing is highlighted', () => {
     const start = walkStartFor(scene, [])

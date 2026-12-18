@@ -26,11 +26,11 @@
         <q-btn
           v-for="b in padButtons" :key="b.name" round dense color="grey-9" text-color="white" :icon="b.icon"
           :class="`warehouse-3d__pad-${b.name}`" :aria-label="t(`inventory.warehouse3d.${b.label}`)"
-          @pointerdown.prevent="hold(b.state)" @pointerup="release" @pointerleave="release" @pointercancel="release"
+          @pointerdown.prevent="hold(b.name)" @pointerup="release(b.name)" @pointerleave="release(b.name)" @pointercancel="release(b.name)"
         />
         <q-btn
           round dense :color="running ? 'primary' : 'grey-9'" text-color="white" icon="bolt" class="warehouse-3d__pad-run"
-          :aria-label="t('inventory.warehouse3d.run')" @click="running = !running; hold(held)"
+          :aria-label="t('inventory.warehouse3d.run')" @click="running = !running; applyPad()"
         />
       </div>
     </template>
@@ -73,24 +73,35 @@ const padButtons = [
   { name: 'left', icon: 'keyboard_arrow_left', label: 'moveLeft', state: { right: -1 } },
   { name: 'right', icon: 'keyboard_arrow_right', label: 'moveRight', state: { right: 1 } },
 ]
-// Holding a button sets a direction; the speed button adds to whatever is held.
-let held = {}
-function hold(state) {
-  held = state
-  view.value?.setMove({ forward: held.forward || 0, right: held.right || 0, run: running.value })
+// Each held button counts on its own, so two thumbs can walk forward and turn at once.
+const pressed = new Set()
+function applyPad() {
+  let forward = 0
+  let right = 0
+  for (const name of pressed) {
+    const state = padButtons.find(b => b.name === name).state
+    forward += state.forward || 0
+    right += state.right || 0
+  }
+  view.value?.setMove({ forward: Math.max(-1, Math.min(1, forward)), right: Math.max(-1, Math.min(1, right)), run: running.value })
 }
-function release() {
-  held = {}
-  view.value?.setMove({ forward: 0, right: 0, run: running.value })
+function hold(name) {
+  pressed.add(name)
+  applyPad()
+}
+function release(name) {
+  pressed.delete(name)
+  applyPad()
 }
 
 function beginWalk() {
   const start = walkStartFor(scene.value, props.highlightZoneIds)
-  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value))
+  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start))
 }
 function toggleWalk() {
   if (walking.value) {
     view.value?.stopWalk()
+    pressed.clear()
     walking.value = false
     running.value = false
     frame(true)
@@ -161,7 +172,10 @@ watch(() => props.highlightZoneIds.join(','), () => {
   else frame(true)
 })
 // A different site, or zones arriving after the view opened, need the camera to find them.
-watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => { frame(false) })
+watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => {
+  if (walking.value) beginWalk()
+  else frame(false)
+})
 
 onBeforeUnmount(() => {
   unmounted = true

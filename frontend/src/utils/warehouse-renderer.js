@@ -31,6 +31,8 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  // The layout does not move, only the camera, so the shadows are drawn once per plan, not per frame.
+  renderer.shadowMap.autoUpdate = false
   host.appendChild(renderer.domElement)
   renderer.domElement.style.display = 'block'
   renderer.domElement.style.touchAction = 'none'
@@ -40,7 +42,8 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   const sun = new THREE.DirectionalLight(0xffffff, 1.6)
   sun.position.set(300, 800, 400)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  const small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse), (max-width: 700px)').matches
+  sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048)
   sun.shadow.bias = -0.0005
   scene.add(sun)
   scene.add(sun.target)
@@ -151,9 +154,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     if (!bounds) return
     const cx = (bounds.min.x + bounds.max.x) / 2
     const cy = (bounds.min.y + bounds.max.y) / 2
-    const radius = Math.max(Math.hypot(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y) / 2, 100)
+    const radius = Math.max(Math.hypot(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z) / 2, 100)
     sun.target.position.set(cx, 0, cy)
     sun.position.set(cx + radius * 0.4, radius * 1.2, cy + radius * 0.8)
+    renderer.shadowMap.needsUpdate = true
     const cam = sun.shadow.camera
     cam.left = -radius
     cam.right = radius
@@ -167,6 +171,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   function setPlan(plan, bounds) {
     clear()
     fitSun(bounds)
+    renderer.shadowMap.needsUpdate = true
     for (const p of plan.parts) {
       const [x, y, z] = toThree(p.cx, p.cy, p.cz)
       if (p.kind === 'badge') {
@@ -243,6 +248,9 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1))
     raycaster.setFromCamera(pointer, camera)
     const hit = raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+    // Walking: a tap on nothing (floor, wall, a tiny look-drag) must not clear the selection and
+    // send you back to the start.
+    if (!hit && walk) return
     onPick?.(hit ? { zoneId: hit.object.userData.zoneId ?? null, deviceIds: hit.object.userData.deviceIds || [] } : null)
   }
   renderer.domElement.addEventListener('pointerdown', onDown)
@@ -293,6 +301,9 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   const typing = target => target instanceof HTMLElement && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))
   const onKeyDown = (event) => {
     if (!walk || typing(event.target)) return
+    // Ctrl/Cmd/Alt shortcuts (save, select all, find) are the browser's, not movement. Cmd also
+    // swallows the key-up of the letter, so drop what is held rather than keep walking.
+    if (event.ctrlKey || event.metaKey || event.altKey) { keys.clear(); return }
     const key = event.key.toLowerCase()
     if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) return
     event.preventDefault()
