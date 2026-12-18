@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -484,8 +484,8 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
     "return_supplier",  # a sub-rental sent back to its supplier
     "status_change",  # status changed with no stock leaving or arriving
     "write_off",  # marked missing, retired or sold
-    "adjust",
-    "stocktake",
+    "adjust",  # a bulk count set by hand
+    "stocktake",  # a change applied from a stocktake
     "transfer",
     "consume",
 )
@@ -550,6 +550,98 @@ class StockMovement(Base):
 
     device: Mapped["Device | None"] = relationship("Device")
     scan: Mapped["InventoryAuditLog | None"] = relationship("InventoryAuditLog")
+
+
+STOCKTAKE_STATUSES: tuple[str, ...] = ("open", "review", "applied", "cancelled")
+
+# What review found for a line. Only some of them change stock when applied (see
+# inventory/stocktake.py); the rest are shown for a person to act on.
+STOCKTAKE_VARIANCES: tuple[str, ...] = (
+    "match",  # counted where the system has it, or the same quantity
+    "missing",  # expected here and not counted
+    "found",  # counted, and the system had it as missing
+    "wrong_location",  # counted in another zone of the count
+    "unexpected",  # counted, and the system had it outside the count
+    "quantity",  # a bulk count that differs from the shelf
+    "not_counted",  # bulk stock on the shelf that nobody entered a count for
+    "out_on_job",  # counted on the shelf, but the system has it out on a job
+    "written_off",  # counted, but retired or sold
+)
+
+
+class StocktakeSession(Base):
+    """A count of one zone (and its sub-zones) or of a list of products.
+
+    ``open`` while counting, ``review`` once the variances are worked out,
+    ``applied`` once accepted lines changed stock, or ``cancelled``.
+    """
+
+    __tablename__ = "stocktake_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN (" + ", ".join(f"'{value}'" for value in STOCKTAKE_STATUSES) + ")",
+            name="ck_stocktake_sessions_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(20), default="open", server_default="open", index=True)
+    # Scope: a zone and everything under it, a list of products, or both (those
+    # products in that zone).
+    scope_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
+    scope_product_ids: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    applied_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    lines: Mapped[list["StocktakeLine"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan", order_by="StocktakeLine.id"
+    )
+
+
+class StocktakeLine(Base):
+    """One device, or one bulk product in one zone, in a count.
+
+    ``line_key`` (``d:<device>`` or ``b:<product>:<zone>``) makes a repeated count
+    (an offline queue replaying) update the line instead of adding another.
+
+    A device line has ``zone_id`` set where it was counted (null: not counted)
+    and ``expected_zone_id`` where the system had it at review. A bulk line has
+    ``zone_id`` (the shelf), ``counted_quantity`` and ``expected_quantity``, the
+    units the system had there when the count was entered.
+    """
+
+    __tablename__ = "stocktake_lines"
+    __table_args__ = (
+        UniqueConstraint("session_id", "line_key", name="uq_stocktake_lines_session_key"),
+        CheckConstraint(
+            "variance IS NULL OR variance IN (" + ", ".join(f"'{value}'" for value in STOCKTAKE_VARIANCES) + ")",
+            name="ck_stocktake_lines_variance",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("stocktake_sessions.id", ondelete="CASCADE"), index=True)
+    line_key: Mapped[str] = mapped_column(String(64))
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
+    zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    expected_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    expected_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counted_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    counted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    variance: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Whether applying the count should act on this line (review can untick it).
+    accepted: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # What applying did: "applied", or "skipped" when the stock changed since review.
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    session: Mapped[StocktakeSession] = relationship(back_populates="lines")
 
 
 class VendorProduct(Base):

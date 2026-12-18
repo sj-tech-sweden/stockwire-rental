@@ -23,6 +23,7 @@ import { usePersonsStore } from '../stores/persons'
 import { useProjectsStore } from '../stores/projects'
 import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
+import { useStocktakeStore } from '../stores/stocktake'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
 import { setBackendReachable } from '../services/offline/orbitSync'
@@ -74,6 +75,7 @@ export default ({ store }) => {
   const projectsStore = useProjectsStore(store)
   const displaysStore = useDisplaysStore(store)
   const customFieldsStore = useCustomFieldsStore(store)
+  const stocktakeStore = useStocktakeStore(store)
 
   const refreshCaseSuggestions = debounce(async () => {
     await caseSuggestionsStore.refreshAll()
@@ -99,6 +101,19 @@ export default ({ store }) => {
       crewStore.fetchCertifications(),
     ])
     crewStore.crewRevision++
+  })
+
+  // Stocktakes: refresh the list if it was loaded, and each count open on
+  // this client (other phones counting the same zone tick off here too).
+  const pendingStocktakes = new Set()
+  const refreshStocktakes = debounce(async () => {
+    const ids = [...pendingStocktakes].filter(id => stocktakeStore.views?.[id])
+    pendingStocktakes.clear()
+    const tasks = ids.map(id => stocktakeStore.fetchSession(id))
+    if (stocktakeStore.source && stocktakeStore.source !== 'none') {
+      tasks.push(stocktakeStore.fetchSessions(), stocktakeStore.fetchOverview())
+    }
+    await Promise.allSettled(tasks)
   })
 
   const refreshPurchasing = debounce(async () => {
@@ -463,6 +478,11 @@ export default ({ store }) => {
     if (topic.startsWith('projects.')) refreshProjects()
     if (topic.startsWith('displays.')) refreshDisplays()
     if (topic.startsWith('custom_fields.')) refreshCustomFields()
+    if (topic.startsWith('stocktakes.')) {
+      const stocktakeId = Number(event?.payload?.id || 0)
+      if (stocktakeId) pendingStocktakes.add(stocktakeId)
+      refreshStocktakes()
+    }
     if (
       topic.startsWith('activity.')
       || topic.startsWith('inventory.')

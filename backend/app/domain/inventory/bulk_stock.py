@@ -404,6 +404,42 @@ def count(
     )
 
 
+def apply_count(
+    db: Session,
+    product: Product,
+    zone_id: int,
+    counted: int,
+    expected: int,
+    *,
+    user_id: int | None = None,
+    scan: InventoryAuditLog | None = None,
+) -> StockMovement | None:
+    """Correct the shelf in a zone by what a stocktake found: ``counted - expected``.
+
+    ``expected`` is what the system had when the count was entered, so units
+    taken out or put back since then are not undone. The shelf never goes below
+    zero. Returns None when nothing changes. The movement reason is ``stocktake``.
+    """
+    _require_bulk(product)
+    zone = _require_zone(db, zone_id)
+    level = _level(db, product.id, zone.id)
+    target = max(int(level.on_hand) + int(counted) - int(expected), 0)
+    delta = target - int(level.on_hand)
+    if delta == 0:
+        return None
+    level.on_hand = target
+    return record_movement(
+        db,
+        reason="stocktake",
+        product_id=product.id,
+        quantity=abs(delta),
+        from_zone_id=zone.id if delta < 0 else None,
+        to_zone_id=zone.id if delta > 0 else None,
+        user_id=user_id,
+        scan=scan,
+    )
+
+
 def move(
     db: Session,
     product: Product,

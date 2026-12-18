@@ -77,6 +77,20 @@ export const SCAN_MESSAGE_KEYS = {
   charge_back_not_chargeable: 'returns.errorChargeNotChargeable',
   charge_back_exists: 'returns.errorChargeExists',
   charge_back_amount_required: 'returns.errorChargeAmountRequired',
+  // Stocktake
+  stocktake_wrong_status: 'stocktake.errorWrongStatus',
+  stocktake_zone_out_of_scope: 'stocktake.errorZoneOutOfScope',
+  stocktake_product_out_of_scope: 'stocktake.errorProductOutOfScope',
+  stocktake_scope_required: 'stocktake.errorScopeRequired',
+  stocktake_nothing_to_count: 'stocktake.errorNothingToCount',
+  stocktake_product_not_found: 'stocktake.errorProductNotFound',
+  stocktake_line_not_found: 'stocktake.errorLineNotFound',
+  stocktake_line_not_actionable: 'stocktake.errorLineNotActionable',
+  product_not_bulk: 'stocktake.errorNotBulk',
+  stocktake_missing: 'stocktake.auditMissing',
+  stocktake_found: 'stocktake.auditFound',
+  stocktake_moved: 'stocktake.auditMoved',
+  stocktake_quantity: 'stocktake.auditQuantity',
 }
 
 // Unknown codes, or a response without one (older backend, queued replay),
