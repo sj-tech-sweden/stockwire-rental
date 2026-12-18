@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -286,6 +287,15 @@ def test_a_failed_push_keeps_its_row_with_the_error_and_the_next_run_retries_it(
     assert _run(db_session, _Connector(failing)) == (0, 1)
     row = _one(db_session, "twenty", "company", company.id)
     assert row.attempts == 1 and "Twenty rejected it" in row.last_error
+    assert row.next_attempt_at is not None
+
+    # Still backing off: the next run leaves it alone.
+    assert _run(db_session, _Connector(failing)) == (0, 0)
+    assert _one(db_session, "twenty", "company", company.id).attempts == 1
+
+    # Its time has come.
+    row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
 
     async def working(db, entity_type, record):
         return f"tw-{uuid.uuid4().hex}"
@@ -363,7 +373,7 @@ def test_productionplanner_reads_the_outbox_every_run_and_sweeps_once_a_day(monk
         calls.append("outbox")
         return 0, 0
 
-    async def sweep(db, connector, entity_type, since):
+    async def sweep(db, connector, entity_type, since, **kwargs):
         calls.append(("sweep", since))
         return 0, 0
 
@@ -390,3 +400,50 @@ def test_a_failing_queue_write_does_not_stop_the_users_own_save(db_session, monk
 
     db_session.expire_all()
     assert db_session.get(Company, company.id) is not None
+
+
+def test_the_wait_between_retries_doubles_up_to_six_hours():
+    from app.domain.integrations.outbox import retry_delay
+
+    assert [retry_delay(n) for n in (1, 2, 3, 4)] == [timedelta(minutes=m) for m in (1, 2, 4, 8)]
+    assert retry_delay(50) == timedelta(hours=6)
+
+
+def test_a_new_change_to_a_backing_off_record_is_sent_at_once(db_session):
+    company = Company(name=_name())
+    db_session.add(company)
+    db_session.commit()
+    row = _one(db_session, "twenty", "company", company.id)
+    row.attempts, row.last_error = 5, "boom"
+    row.next_attempt_at = datetime.now(UTC) + timedelta(hours=5)
+    db_session.commit()
+
+    company.notes = "fixed it"
+    db_session.commit()
+
+    row = _one(db_session, "twenty", "company", company.id)
+    assert row.attempts == 0 and row.next_attempt_at is None and row.last_error is None
+
+
+def test_a_record_that_fails_in_a_sweep_goes_to_the_outbox_with_a_backoff_and_is_not_retried_by_the_next_sweep(db_session):
+    from app.domain.integrations.auto_sync import _outbound_stage
+
+    company = Company(name=_name())
+    db_session.add(company)
+    db_session.commit()
+    _queue_only(db_session)  # nothing queued: the sweep finds the company by itself
+    calls = []
+
+    async def failing(db, entity_type, record):
+        calls.append(record.id)
+        raise RuntimeError("Twenty is down")
+
+    connector = _Connector(failing, scope=lambda entity_type, query: query.filter(Company.id == company.id))
+    assert asyncio.run(_outbound_stage(db_session, connector, "company", None, queue_failures=True)) == (0, 1)
+    row = _one(db_session, "twenty", "company", company.id)
+    assert row.attempts == 1 and "Twenty is down" in row.last_error and row.next_attempt_at is not None
+
+    # A second sweep and a drain both leave it alone until its backoff is over.
+    assert asyncio.run(_outbound_stage(db_session, connector, "company", None, queue_failures=True)) == (0, 0)
+    assert _run(db_session, connector) == (0, 0)
+    assert calls == [company.id]

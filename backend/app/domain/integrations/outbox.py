@@ -12,7 +12,7 @@ stage's periodic sweep catches those.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, event, inspect, select
@@ -35,6 +35,31 @@ _PROJECT_DEPENDENCY_COLUMNS = {
     "company": frozenset({"name"}),
     "venue": frozenset({"name", "address", "city", "country"}),
 }
+
+
+def retry_delay(attempts: int) -> timedelta:
+    """How long to wait after the ``attempts``-th failed push of a record: a minute, doubling
+    each time, up to six hours."""
+    return min(timedelta(minutes=2 ** min(max(0, attempts - 1), 10)), timedelta(hours=6))
+
+
+def queue_failure(db: Session, system: str, entity_type: str, entity_id: int, error: str | None) -> None:
+    """Put a record whose push failed outside the outbox (in a sweep) into it, backing off,
+    so its retries follow the same schedule as any other failed record. Commits."""
+    from app.domain.integrations.models import IntegrationOutbox
+
+    row = (
+        db.query(IntegrationOutbox)
+        .filter_by(system=system, entity_type=entity_type, entity_id=entity_id)
+        .first()
+    )
+    if row is None:
+        row = IntegrationOutbox(system=system, entity_type=entity_type, entity_id=entity_id, attempts=0)
+        db.add(row)
+    row.attempts += 1
+    row.last_error = (error or "")[:500]
+    row.next_attempt_at = datetime.now(UTC) + retry_delay(row.attempts)
+    db.commit()
 
 
 def _targets() -> dict[type, tuple[str, str]]:
@@ -78,7 +103,7 @@ def _upsert(conn, table, system: str, entity_type: str, entity_id: int) -> None:
     # earlier failure no longer counts against the new change.
     stmt = stmt.on_conflict_do_update(
         index_elements=["system", "entity_type", "entity_id"],
-        set_={"version": table.c.version + 1, "attempts": 0, "last_error": None, "updated_at": now},
+        set_={"version": table.c.version + 1, "attempts": 0, "last_error": None, "next_attempt_at": None, "updated_at": now},
     )
     conn.execute(stmt)
 
