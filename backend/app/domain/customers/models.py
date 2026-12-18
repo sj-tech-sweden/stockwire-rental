@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, fun
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 from app.domain.integrations.link_props import PrimaryExternalLink
 
 
@@ -46,7 +47,7 @@ class Company(PrimaryExternalLink, Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
     )
@@ -95,7 +96,7 @@ class Person(PrimaryExternalLink, Base):
     email_notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     preferred_language: Mapped[str | None] = mapped_column(String(10), nullable=True, default="en")
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
     )

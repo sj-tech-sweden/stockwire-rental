@@ -1,8 +1,9 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.db.clock import utcnow
 from app.db.models import (
     Company,
     Device,
@@ -104,8 +105,8 @@ def seed_demo_data() -> None:
                 status="pending",
                 amount=Decimal("1500.00"),
                 currency="SEK",
-                transaction_date=datetime.utcnow(),
-                due_date=datetime.utcnow() + timedelta(days=14),
+                transaction_date=utcnow(),
+                due_date=utcnow() + timedelta(days=14),
             )
         )
         db.commit()

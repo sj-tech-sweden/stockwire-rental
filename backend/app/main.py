@@ -14,8 +14,10 @@ from app.domain.auth.security import validate_api_key_pepper, validate_password_
 from app.domain.inventory.scan_errors import ScanError, scan_error_handler
 from app.domain.integrations.auto_sync import start_twenty_auto_sync, stop_twenty_auto_sync
 from app.domain.warehouse_leds.mqtt_client import start_mqtt_client, stop_mqtt_client
-import os
 import logging
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from alembic.config import Config as AlembicConfig
@@ -28,7 +30,19 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 limiter = Limiter(key_func=get_remote_address, enabled=settings.app_env != "test")
 
-app = FastAPI(title=settings.app_name)
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Startup, then shutdown in the order the handlers used to run (they are defined below)."""
+    run_startup_checks()
+    await start_realtime_fanout()
+    try:
+        yield
+    finally:
+        await stop_realtime_fanout()
+        run_shutdown()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(ScanError, scan_error_handler)
@@ -174,7 +188,6 @@ def _ensure_notification_columns() -> None:
         logger.warning(f"Failed to ensure notification columns: {e}")
 
 
-@app.on_event("startup")
 def run_startup_checks() -> None:
     # Fail fast if API_KEY_PEPPER or PASSWORD_PEPPER are misconfigured in non-dev/test environments
     validate_api_key_pepper()
@@ -220,7 +233,6 @@ def run_startup_checks() -> None:
         print(f"Report template seeding skipped: {exc}")
 
 
-@app.on_event("startup")
 async def start_realtime_fanout() -> None:
     # Valkey pub/sub makes realtime events reach clients on every worker.
     from app.domain.realtime.hub import realtime_hub
@@ -228,14 +240,12 @@ async def start_realtime_fanout() -> None:
     await realtime_hub.start_pubsub()
 
 
-@app.on_event("shutdown")
 async def stop_realtime_fanout() -> None:
     from app.domain.realtime.hub import realtime_hub
 
     await realtime_hub.stop_pubsub()
 
 
-@app.on_event("shutdown")
 def run_shutdown() -> None:
     stop_mqtt_client()
     stop_twenty_auto_sync()

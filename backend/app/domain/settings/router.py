@@ -24,6 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.db.clock import utcnow
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
@@ -456,7 +457,7 @@ def update_integrations(
     _validate_url_port(pp_base_url, "ProductionPlanner Base URL")
     if urlparse(pp_base_url).scheme != "https":
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="ProductionPlanner Base URL must use HTTPS",
         )
     _ensure_allowed_integration_host("productionplanner", pp_base_url)
@@ -487,7 +488,7 @@ def update_integrations(
             parsed_sw = urlparse(api_url)
             if parsed_sw.scheme not in {"http", "https"}:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Stockwire API URL must use http or https",
                 )
         instance_id = _normalize_instance_identifier(sw_instance.id) or "stockwire-main"
@@ -1922,9 +1923,9 @@ def _normalize_label_template_payload(
     current_user: User,
     existing: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    now = datetime.utcnow().isoformat()
+    now = utcnow().isoformat()
     existing_id = str(existing.get("id") or "").strip() if isinstance(existing, dict) else ""
-    template_id = existing_id or f"tpl-{int(datetime.utcnow().timestamp() * 1000)}"
+    template_id = existing_id or f"tpl-{int(utcnow().timestamp() * 1000)}"
 
     created_by_user_id = int(existing.get("created_by_user_id") or 0) if isinstance(existing, dict) else int(current_user.id or 0)
     created_by_name = str(existing.get("created_by_name") or "").strip() if isinstance(existing, dict) else str(current_user.full_name or current_user.email or "")
@@ -2523,7 +2524,7 @@ def _normalize_stagewire_instances(
             parsed_sw = urlparse(api_url)
             if parsed_sw.scheme not in {"http", "https"}:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Stagewire API URL must use http or https",
                 )
         instance_id = _normalize_instance_identifier(sw_instance.id) or "stagewire-main"

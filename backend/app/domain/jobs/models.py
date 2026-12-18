@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.db.clock import utcnow
 from app.domain.integrations.link_props import PrimaryExternalLink
 
 
@@ -35,7 +36,7 @@ class Job(PrimaryExternalLink, Base):
     invoice_paid_at: Mapped[date] = mapped_column(Date, nullable=True)
     email_notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
@@ -108,7 +109,7 @@ class JobExternalLink(Base):
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     source: Mapped[str] = mapped_column(String(80))
     reference: Mapped[str] = mapped_column(String(120))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     job: Mapped[Job] = relationship(back_populates="external_links")
 
@@ -161,9 +162,9 @@ class PartnerSubrentalRequest(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", index=True)
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
     items: Mapped[list["PartnerSubrentalItem"]] = relationship(
@@ -236,7 +237,7 @@ class ReturnException(Base):
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     resolution: Mapped[str | None] = mapped_column(String(20), nullable=True)
     resolved_by_user_id: Mapped[int | None] = mapped_column(

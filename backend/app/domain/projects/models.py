@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, false,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 
 
 def _utc_now() -> datetime:
@@ -21,7 +22,7 @@ class Project(Base):
     end_date: Mapped[date] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="active", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # Bumped on every ORM update. The ProductionPlanner sync does not filter on it: a
     # project's payload also depends on its customer and venue, so it compares payload hashes.
     updated_at: Mapped[datetime] = mapped_column(
@@ -39,7 +40,7 @@ class Project(Base):
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
 
     company: Mapped["Company | None"] = relationship("Company", back_populates="projects")
-    venue: Mapped["Venue"] = relationship()
+    venue: Mapped["Venue"] = relationship(back_populates="projects")
     jobs: Mapped[list["Job"]] = relationship(back_populates="project")
     links: Mapped[list["ExternalLink"]] = relationship(
         "ExternalLink",

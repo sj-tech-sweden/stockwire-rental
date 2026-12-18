@@ -1,5 +1,6 @@
 """The Eventory product sync and the API reads behind it (characterization of the moved code)."""
 
+import io
 import json
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
@@ -215,7 +216,7 @@ def _api(routes):
         path = req.full_url.split("api.eventory.example", 1)[1]
         answer = routes[path]
         if isinstance(answer, int):
-            raise HTTPError(req.full_url, answer, "err", {}, None)
+            raise HTTPError(req.full_url, answer, "err", {}, io.BytesIO())
         if isinstance(answer, Exception):
             raise answer
         return _Response(answer)

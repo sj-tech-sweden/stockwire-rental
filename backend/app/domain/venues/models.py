@@ -4,6 +4,7 @@ from sqlalchemy import DateTime, Float, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 
 
 class Venue(Base):
@@ -20,8 +21,8 @@ class Venue(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="venue")
 
-    projects: Mapped[list["Project"]] = relationship()
+    projects: Mapped[list["Project"]] = relationship(back_populates="venue")

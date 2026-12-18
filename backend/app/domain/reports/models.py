@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.clock import utcnow
 
 
 class Letterhead(Base):
@@ -21,7 +22,7 @@ class Letterhead(Base):
     margin_bottom_mm: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("20.0"))
     margin_left_mm: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("20.0"))
     margin_right_mm: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("20.0"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     asset_file: Mapped["AssetFile | None"] = relationship()
     templates: Mapped[list["ReportTemplate"]] = relationship(back_populates="letterhead")
@@ -43,9 +44,9 @@ class ReportTemplate(Base):
     data_source_type: Mapped[str] = mapped_column(String(50), default="job")
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
     letterhead: Mapped[Letterhead | None] = relationship(back_populates="templates")
@@ -68,7 +69,7 @@ class GeneratedReportLog(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     format: Mapped[str] = mapped_column(String(10), default="pdf")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     template: Mapped[ReportTemplate | None] = relationship(back_populates="generation_logs")
     asset_file: Mapped["AssetFile | None"] = relationship()
