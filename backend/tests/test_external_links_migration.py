@@ -1,0 +1,98 @@
+"""Migration 0122 copies the ids kept in the old per-integration columns into external_links."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import sqlalchemy as sa
+
+from app.domain.integrations.models import ExternalLink
+
+MIGRATION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "20261218_0122_external_links_and_updated_at.py"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("migration_0122", MIGRATION)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _old_schema(conn):
+    """The tables as they were before the migration, with only the columns it reads."""
+    for table in ("companies", "persons", "products"):
+        conn.execute(
+            sa.text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, external_source TEXT, external_reference TEXT)")
+        )
+    conn.execute(
+        sa.text(
+            "CREATE TABLE jobs (id INTEGER PRIMARY KEY, external_source TEXT, external_reference TEXT, "
+            "twenty_rental_job_id TEXT, productionplanner_project_id TEXT, eventory_job_ids TEXT)"
+        )
+    )
+    conn.execute(sa.text("CREATE TABLE projects (id INTEGER PRIMARY KEY, productionplanner_project_id TEXT)"))
+    conn.execute(sa.text("CREATE TABLE job_external_links (id INTEGER PRIMARY KEY, job_id INTEGER, source TEXT, reference TEXT)"))
+    ExternalLink.__table__.create(conn)
+
+
+def _links(conn):
+    rows = conn.execute(
+        sa.text("SELECT entity_type, entity_id, system, instance_id, external_id FROM external_links ORDER BY 1, 2, 3, 4")
+    ).fetchall()
+    return [tuple(row) for row in rows]
+
+
+def test_the_backfill_copies_every_kind_of_old_link_and_skips_what_is_empty_or_taken():
+    migration = _load()
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        _old_schema(conn)
+        conn.execute(sa.text("INSERT INTO companies VALUES (1, 'twenty', 'co-1'), (2, '', 'co-2'), (3, 'twenty', NULL)"))
+        conn.execute(sa.text("INSERT INTO persons VALUES (1, 'twenty', 'pe-1')"))
+        conn.execute(sa.text("INSERT INTO products VALUES (1, 'eventory', 'evs:r1')"))
+        conn.execute(
+            sa.text(
+                "INSERT INTO jobs VALUES "
+                "(1, 'twenty', 'opp-1', 'rental-1', 'pp-job-1', :ev1), "
+                "(2, 'twenty', 'opp-1', NULL, NULL, :ev2), "  # the same Twenty id on another job: first wins
+                "(3, NULL, NULL, '', '', 'not json'), "
+                "(4, NULL, NULL, NULL, NULL, :ev4)"
+            ),
+            {
+                "ev1": json.dumps({"evs": "ev-job-1", "other": "ev-job-2", "empty": ""}),
+                "ev2": json.dumps({"evs": "ev-job-1"}),  # already linked to job 1
+                "ev4": json.dumps(["a list"]),
+            },
+        )
+        conn.execute(sa.text("INSERT INTO projects VALUES (1, 'pp-proj-1'), (2, NULL)"))
+        conn.execute(
+            sa.text(
+                "INSERT INTO job_external_links (job_id, source, reference) VALUES "
+                "(1, 'stagewire', 'sw-1'), (1, 'twenty', 'other-twenty')"  # the second: job 1 already has a twenty link
+            )
+        )
+
+        migration._backfill_links(conn)
+        links = _links(conn)
+
+        assert links == [
+            ("company", 1, "twenty", "", "co-1"),
+            ("job", 1, "eventory", "evs", "ev-job-1"),
+            ("job", 1, "eventory", "other", "ev-job-2"),
+            ("job", 1, "productionplanner", "", "pp-job-1"),
+            ("job", 1, "stagewire", "", "sw-1"),
+            ("job", 1, "twenty", "", "opp-1"),
+            ("job", 1, "twenty", "rental", "rental-1"),
+            ("person", 1, "twenty", "", "pe-1"),
+            ("product", 1, "eventory", "", "evs:r1"),
+            ("project", 1, "productionplanner", "", "pp-proj-1"),
+        ]
+
+        # Running it again adds nothing.
+        migration._backfill_links(conn)
+        assert _links(conn) == links
+
+
+def test_the_migration_is_a_single_head_after_0121():
+    migration = _load()
+    assert migration.revision == "0122" and migration.down_revision == "0121"
