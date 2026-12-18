@@ -24,6 +24,29 @@
           </div>
         </div>
 
+        <div v-if="siteRows.length" class="q-mb-md" data-test="site-availability">
+          <div class="text-subtitle2 q-mb-xs">{{ t('sites.availabilityBySite') }}</div>
+          <q-markup-table flat bordered dense>
+            <thead>
+              <tr>
+                <th class="text-left">{{ t('sites.site') }}</th>
+                <th class="text-right">{{ t('inventory.columnReserved') }}</th>
+                <th class="text-right">{{ t('inventory.columnAvailable') }}</th>
+                <th class="text-right">{{ t('sites.incoming') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in siteRows" :key="row.site_id">
+                <td>{{ row.site_name }}</td>
+                <td class="text-right">{{ row.max_reserved_quantity }}</td>
+                <td class="text-right text-weight-medium">{{ row.available_quantity }}</td>
+                <td class="text-right">{{ row.incoming_quantity || '' }}</td>
+              </tr>
+            </tbody>
+          </q-markup-table>
+          <div class="text-caption text-grey-7 q-mt-xs">{{ t('sites.availabilityRangeNote', { days }) }}</div>
+        </div>
+
         <div class="row items-center q-col-gutter-xs q-mb-sm text-caption text-grey-7">
           <div class="col-auto">{{ t('inventory.availability.heatmap') }}</div>
           <div class="col-auto"><q-badge color="negative" text-color="white" :label="t('inventory.availability.lowShortage')" /></div>
@@ -70,11 +93,13 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
+import { useSitesStore } from '../stores/sites'
+import { api } from '../boot/axios'
 import { bufferedWindow } from '../utils/date-buffers'
 
 const props = defineProps({
@@ -91,6 +116,7 @@ const $q = useQuasar()
 const { t } = useI18n()
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
+const sitesStore = useSitesStore()
 
 const isPhone = computed(() => $q.screen.lt.md)
 
@@ -102,6 +128,29 @@ const daysOptions = [
   { label: t('inventory.daysCount', { count: 60 }), value: 60 },
   { label: t('inventory.daysCount', { count: 90 }), value: 90 },
 ]
+
+// Per-site figures over the same window as the calendar, only when there is more than one site.
+const siteRows = ref([])
+let siteRequest = 0
+
+async function loadSiteRows() {
+  siteRows.value = []
+  if (!props.modelValue || !props.product?.id || !sitesStore.multiSite) return
+  const request = ++siteRequest
+  const start = new Date()
+  const end = new Date(start)
+  end.setDate(start.getDate() + Math.max(Number(days.value || 60) - 1, 0))
+  try {
+    const { data } = await api.get(`/api/v1/inventory/products/${props.product.id}/availability/sites`, {
+      params: { start_date: toYmd(start), end_date: toYmd(end) },
+    })
+    if (request === siteRequest) siteRows.value = Array.isArray(data) ? data : []
+  } catch {
+    if (request === siteRequest) siteRows.value = []
+  }
+}
+
+watch(() => [props.modelValue, props.product?.id, days.value, sitesStore.multiSite], loadSiteRows, { immediate: true })
 
 const calendarColumns = [
   { name: 'date', label: t('inventory.columnDate'), field: 'date', align: 'left' },
@@ -156,6 +205,7 @@ const calendarRows = computed(() => {
       if (retired) return false
       if (condition === 'damaged') return false
       if (status === 'maintenance') return false
+      if (status === 'in_transit') return false // on its way to another site: not here, not there
       return true
     }).length
 

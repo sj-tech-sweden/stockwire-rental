@@ -190,6 +190,21 @@
               <q-select v-model="form.parent_id" :options="parentLocationOptions" :label="t('inventory.parentLocation')" outlined dense clearable emit-value map-options />
             </div>
           </div>
+          <div v-if="showSiteSelect" class="row q-col-gutter-sm q-mb-sm">
+            <div class="col-12">
+              <q-select
+                v-model="form.site_id"
+                :options="siteOptions"
+                :label="t('sites.site')"
+                :hint="t('sites.zoneSiteHint')"
+                outlined
+                dense
+                emit-value
+                map-options
+                data-test="zone-site"
+              />
+            </div>
+          </div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-6">
               <q-input v-model.number="form.sort_order" type="number" :label="t('inventory.sortOrder')" outlined dense />
@@ -230,6 +245,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
+import { useSitesStore } from '../stores/sites'
 import { slugify } from '../utils/slugify'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
@@ -246,6 +262,7 @@ const emit = defineEmits(['update:modelValue', 'saved'])
 const { t } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
+const sitesStore = useSitesStore()
 
 const formRef = ref(null)
 const saving = ref(false)
@@ -262,6 +279,7 @@ const emptyForm = () => ({
   qr_code: '',
   rfid: '',
   parent_id: null,
+  site_id: null,
   sort_order: 0,
   is_active: true,
   pos_x: 0,
@@ -287,6 +305,7 @@ watch(() => props.modelValue, (open) => {
   if (open) {
     error.value = ''
     showColorPicker.value = false
+    if (!sitesStore.sites.length) sitesStore.fetchAll().catch(() => {})
     if (props.zone) {
       form.value = {
         code: props.zone.code ?? '',
@@ -296,6 +315,7 @@ watch(() => props.modelValue, (open) => {
         qr_code: props.zone.qr_code ?? '',
         rfid: props.zone.rfid ?? '',
         parent_id: props.zone.parent_id ?? null,
+        site_id: props.zone.site_id ?? null,
         sort_order: Number(props.zone.sort_order ?? 0),
         is_active: !!props.zone.is_active,
         pos_x: props.zone.pos_x ?? 0,
@@ -317,7 +337,7 @@ watch(() => props.modelValue, (open) => {
       codeEdited.value = true
       autoGenerateCode.value = false
     } else {
-      form.value = { ...emptyForm(), zone_type: locationTypeOptions.value[0]?.value || 'rack' }
+      form.value = { ...emptyForm(), zone_type: locationTypeOptions.value[0]?.value || 'rack', site_id: sitesStore.currentSiteId }
       codeEdited.value = false
       autoGenerateCode.value = true
     }
@@ -352,6 +372,11 @@ const parentLocationOptions = computed(() => {
   walk(store.zoneTree)
   return flat
 })
+
+// Only a top-level location belongs to a site (sub-locations inherit it), and only an
+// installation with more than one site shows the choice.
+const showSiteSelect = computed(() => sitesStore.multiSite && form.value.parent_id == null)
+const siteOptions = computed(() => sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })))
 
 const filteredPresets = computed(() => {
   const type = form.value.zone_type
@@ -446,6 +471,7 @@ async function save() {
       city: form.value.city?.trim() || null,
       country: form.value.country?.trim() || null,
     }
+    if (showSiteSelect.value) payload.site_id = form.value.site_id
 
     if (props.zone) {
       await store.updateZone(props.zone.id, payload)
