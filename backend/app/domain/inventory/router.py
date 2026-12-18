@@ -86,6 +86,7 @@ from app.domain.inventory.movements import (
     set_device_status,
 )
 from app.domain.inventory import bulk_stock
+from app.domain.inventory.sites import SiteError, effective_site_id, settle_zone_site
 from app.domain.jobs import returns as job_returns
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import (
@@ -4086,6 +4087,24 @@ def _apply_effective_zone_coords(zone: Zone) -> None:
     zone.effective_postal_code = pc
     zone.effective_city = city
     zone.effective_country = country
+    zone.effective_site_id = _zone_site_id(zone)
+
+
+def _zone_site_id(zone: Zone) -> int | None:
+    """The site stored on the zone or its nearest ancestor (None: the default site)."""
+    cur: Zone | None = zone
+    while cur is not None:
+        if cur.site_id is not None:
+            return cur.site_id
+        cur = cur.parent
+    return None
+
+
+def _settle_zone_site(db: Session, zone: Zone, *, inherited_site_id: int | None = None) -> None:
+    try:
+        settle_zone_site(db, zone, inherited_site_id=inherited_site_id)
+    except SiteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 def _apply_effective_zones(zones: list[Zone]) -> None:
@@ -4145,7 +4164,11 @@ def create_zone(payload: ZoneCreate, db: Session = Depends(get_db)) -> Zone:
         if parent is None:
             raise HTTPException(status_code=404, detail="Parent location not found")
 
-    zone = Zone(**payload.model_dump())
+    data = payload.model_dump()
+    if data.get("parent_id") is not None and data.get("site_id") is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
+    zone = Zone(**data)
+    _settle_zone_site(db, zone)
     _maybe_geocode_zone(zone)
     db.add(zone)
     db.commit()
@@ -4166,8 +4189,12 @@ def bulk_update_zones(
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(payload.ids))).all())
     patch = payload.model_dump(exclude_unset=True, exclude={"ids"})
     for zone in rows:
+        before_site = effective_site_id(db, zone) if "parent_id" in patch else None
+        if "parent_id" in patch:
+            zone.site_id = None
         for key, value in patch.items():
             setattr(zone, key, value)
+        _settle_zone_site(db, zone, inherited_site_id=before_site)
         _maybe_geocode_zone(zone)
     db.commit()
     for zone in rows:
@@ -4188,8 +4215,14 @@ def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)
     if "parent_id" in updates:
         _validate_zone_parent_assignment(db, zone, updates["parent_id"])
 
+    before_site = effective_site_id(db, zone) if "parent_id" in updates else None
+    if "parent_id" in updates and "site_id" not in updates:
+        zone.site_id = None
     for key, value in updates.items():
         setattr(zone, key, value)
+    if zone.parent_id is not None and updates.get("site_id") is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
+    _settle_zone_site(db, zone, inherited_site_id=before_site)
     _maybe_geocode_zone(zone)
     db.commit()
     db.refresh(zone)
@@ -4220,7 +4253,11 @@ def move_zone(
             raise HTTPException(status_code=400, detail="before_id must have the same parent as move target")
 
     old_parent_id = zone.parent_id
+    before_site = effective_site_id(db, zone)
     zone.parent_id = target_parent_id
+    if old_parent_id != target_parent_id:
+        zone.site_id = None
+        _settle_zone_site(db, zone, inherited_site_id=before_site)
 
     sibling_query = (
         select(Zone)
@@ -4507,6 +4544,7 @@ def create_subzones_bulk(
         data = item.model_dump()
         data["code"] = code
         data["parent_id"] = location_id
+        data["site_id"] = None
         zone = Zone(**data)
         db.add(zone)
         created.append(zone)

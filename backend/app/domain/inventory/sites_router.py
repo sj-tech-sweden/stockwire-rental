@@ -1,0 +1,172 @@
+"""Sites (physical warehouses): list for everyone, manage as an administrator."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.models import User
+from app.domain.inventory.models import Site, Zone
+from app.domain.inventory.sites import default_site
+from app.domain.realtime.events import emit_realtime_event
+
+router = APIRouter(prefix="/sites", tags=["sites"], dependencies=[Depends(get_current_user)])
+
+
+class SiteBase(BaseModel):
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=255)
+    is_active: bool = True
+    mqtt_warehouse_id: str | None = Field(default=None, max_length=100)
+
+
+class SiteCreate(SiteBase):
+    is_default: bool = False
+
+
+class SiteUpdate(BaseModel):
+    code: str | None = Field(default=None, min_length=1, max_length=50)
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    is_active: bool | None = None
+    is_default: bool | None = None
+    mqtt_warehouse_id: str | None = Field(default=None, max_length=100)
+
+
+class SiteRead(SiteBase):
+    id: int
+    is_default: bool
+    created_at: datetime | None = None
+    zone_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class MySiteUpdate(BaseModel):
+    site_id: int | None = None
+
+
+class MySiteRead(BaseModel):
+    site_id: int | None = None  # the user's own choice, None when they use the default
+    effective_site_id: int | None = None
+
+
+def _read(db: Session, site: Site) -> SiteRead:
+    count = db.scalar(select(func.count()).select_from(Zone).where(Zone.site_id == site.id, Zone.parent_id.is_(None)))
+    read = SiteRead.model_validate(site)
+    read.zone_count = int(count or 0)
+    return read
+
+
+def _clear_other_defaults(db: Session, keep_id: int) -> None:
+    db.execute(update(Site).where(Site.id != keep_id, Site.is_default.is_(True)).values(is_default=False))
+
+
+def _clean(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value or None
+
+
+@router.get("", response_model=list[SiteRead])
+def list_sites(db: Session = Depends(get_db)) -> list[SiteRead]:
+    sites = db.scalars(select(Site).order_by(Site.is_default.desc(), Site.name, Site.id)).all()
+    return [_read(db, site) for site in sites]
+
+
+@router.post("", response_model=SiteRead, dependencies=[Depends(require_admin)])
+def create_site(payload: SiteCreate, db: Session = Depends(get_db)) -> SiteRead:
+    data = payload.model_dump()
+    data["code"] = data["code"].strip()
+    data["name"] = data["name"].strip()
+    data["mqtt_warehouse_id"] = _clean(data["mqtt_warehouse_id"])
+    first = db.scalar(select(func.count()).select_from(Site)) == 0
+    site = Site(**data)
+    site.is_default = bool(payload.is_default) or first
+    db.add(site)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A site with that code already exists") from None
+    if site.is_default:
+        _clear_other_defaults(db, site.id)
+    db.commit()
+    db.refresh(site)
+    emit_realtime_event("inventory.updated", {"entity": "site", "action": "create", "id": site.id})
+    return _read(db, site)
+
+
+@router.put("/{site_id}", response_model=SiteRead, dependencies=[Depends(require_admin)])
+def update_site(site_id: int, payload: SiteUpdate, db: Session = Depends(get_db)) -> SiteRead:
+    site = db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    updates = payload.model_dump(exclude_unset=True)
+    if "mqtt_warehouse_id" in updates:
+        updates["mqtt_warehouse_id"] = _clean(updates["mqtt_warehouse_id"])
+    if updates.get("is_default") is False and site.is_default:
+        raise HTTPException(status_code=400, detail="Make another site the default instead")
+    if updates.get("is_active") is False and (site.is_default or updates.get("is_default")):
+        raise HTTPException(status_code=400, detail="The default site cannot be inactive")
+    for key in ("code", "name"):
+        if key in updates:
+            updates[key] = (updates[key] or "").strip()
+            if not updates[key]:
+                raise HTTPException(status_code=400, detail=f"{key} cannot be empty")
+    for key, value in updates.items():
+        setattr(site, key, value)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A site with that code already exists") from None
+    if site.is_default:
+        _clear_other_defaults(db, site.id)
+    db.commit()
+    db.refresh(site)
+    emit_realtime_event("inventory.updated", {"entity": "site", "action": "update", "id": site.id})
+    return _read(db, site)
+
+
+@router.delete("/{site_id}", status_code=204, dependencies=[Depends(require_admin)])
+def delete_site(site_id: int, db: Session = Depends(get_db)) -> None:
+    site = db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    if site.is_default:
+        raise HTTPException(status_code=400, detail="The default site cannot be deleted")
+    if db.scalar(select(func.count()).select_from(Zone).where(Zone.site_id == site.id)):
+        raise HTTPException(status_code=409, detail="Move the site's locations to another site first")
+    db.execute(update(User).where(User.default_site_id == site.id).values(default_site_id=None))
+    db.delete(site)
+    db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "site", "action": "delete", "id": site_id})
+
+
+@router.get("/me/default", response_model=MySiteRead)
+def my_site(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> MySiteRead:
+    fallback = default_site(db)
+    return MySiteRead(
+        site_id=current_user.default_site_id,
+        effective_site_id=current_user.default_site_id or (fallback.id if fallback else None),
+    )
+
+
+@router.put("/me/default", response_model=MySiteRead)
+def set_my_site(
+    payload: MySiteUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> MySiteRead:
+    if payload.site_id is not None and db.get(Site, payload.site_id) is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    user = db.get(User, current_user.id)
+    user.default_site_id = payload.site_id
+    db.commit()
+    return my_site(db, user)

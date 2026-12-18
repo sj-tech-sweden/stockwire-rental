@@ -30,6 +30,8 @@ class User(Base):
     external_provider: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     external_subject: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    # The site this user works at; null means the default site.
+    default_site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), nullable=True)
 
     # relationships
     roles: Mapped[list[Role]] = relationship("Role", secondary="user_roles", back_populates="users")

@@ -750,6 +750,7 @@ class ZoneBase(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int = 0
     is_active: bool = True
     pos_x: int | None = None
@@ -781,6 +782,7 @@ class ZoneUpdate(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int | None = None
     is_active: bool | None = None
     pos_x: int | None = None
@@ -815,6 +817,7 @@ class ZoneRead(ZoneBase):
     effective_postal_code: str | None = None
     effective_city: str | None = None
     effective_country: str | None = None
+    effective_site_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -828,6 +831,7 @@ class ZoneTreeRead(BaseModel):
     qr_code: str | None = None
     rfid: str | None = None
     parent_id: int | None = None
+    site_id: int | None = None
     sort_order: int = 0
     is_active: bool = True
     pos_x: int | None = None
@@ -853,6 +857,7 @@ class ZoneTreeRead(BaseModel):
     effective_postal_code: str | None = None
     effective_city: str | None = None
     effective_country: str | None = None
+    effective_site_id: int | None = None
     children: list["ZoneTreeRead"] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}

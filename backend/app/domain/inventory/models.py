@@ -432,6 +432,21 @@ class DefectComment(Base):
     defect_report: Mapped[DefectReport] = relationship(back_populates="comments")
 
 
+class Site(Base):
+    """A physical site (warehouse). Top-level zones belong to a site; sub-zones inherit it."""
+
+    __tablename__ = "sites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # The warehouse id in this site's LED/MQTT topics. Empty: the global MQTT_WAREHOUSE_ID.
+    mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
 class Zone(Base):
     __tablename__ = "zones"
 
@@ -443,6 +458,9 @@ class Zone(Base):
     qr_code: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     rfid: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Set on top-level zones only; a sub-zone belongs to the site of its top-level ancestor
+    # (see inventory/sites.py).
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), nullable=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     pos_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
