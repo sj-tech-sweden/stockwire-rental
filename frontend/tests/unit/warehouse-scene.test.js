@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildWarehouseScene, framingFor, shapeOf, summarizeFindings, dimensionCoverage, LARGE_ITEM_CM,
+} from '../../src/utils/warehouse-scene'
+
+const zone = (id, over = {}) => ({
+  id, name: `Z${id}`, zone_type: 'rack', parent_id: null, pos_x: 0, pos_y: 0, pos_z: 0,
+  map_width: 100, map_depth: 50, map_height: 230, rotation: 0, ...over,
+})
+const product = (id, over = {}) => ({ id, name: `P${id}`, width_cm: null, depth_cm: null, height_cm: null, ...over })
+const device = (id, product_id, zoneId, over = {}) => ({ id, product_id, location_zone_id: zoneId, status: 'available', ...over })
+const codes = scene => scene.findings.map(f => f.code)
+
+function warehouse() {
+  const zones = [
+    zone(1, { zone_type: 'warehouse', map_width: 1000, map_depth: 800, map_height: 300 }),
+    zone(2, { parent_id: 1, pos_x: 100, pos_y: 100, map_width: 120, map_depth: 60 }),
+    zone(3, { zone_type: 'shelf', parent_id: 2, pos_x: 100, pos_y: 100, pos_z: 40, map_width: 120, map_depth: 60, map_height: 3 }),
+    zone(4, { zone_type: 'bin', parent_id: 1, pos_x: 400, pos_y: 100, map_width: 40, map_depth: 30, map_height: 30 }),
+    zone(5, { zone_type: 'shelf', parent_id: 1, pos_x: 600, pos_y: 100, map_width: 100, map_depth: 40, map_height: 180 }),
+  ]
+  return zones
+}
+
+describe('shapeOf', () => {
+  it('tells a rack board from a stand-alone shelf unit', () => {
+    const rack = zone(2)
+    expect(shapeOf(zone(3, { zone_type: 'shelf', map_height: 3 }), rack)).toBe('board')
+    expect(shapeOf(zone(3, { zone_type: 'shelf', map_height: 60 }), rack)).toBe('board')
+    expect(shapeOf(zone(3, { zone_type: 'shelf', map_height: 180 }), null)).toBe('shelf_unit')
+    expect(shapeOf(zone(3, { zone_type: 'shelf', map_height: 5 }), null)).toBe('board')
+  })
+  it('maps the other types', () => {
+    expect(shapeOf(zone(1, { zone_type: 'bin' }))).toBe('bin')
+    expect(shapeOf(zone(1, { zone_type: 'warehouse' }))).toBe('floor')
+    expect(shapeOf(zone(1, { zone_type: 'truck' }))).toBe('platform')
+    expect(shapeOf(zone(1, { zone_type: 'pallet' }))).toBe('pallet')
+  })
+})
+
+describe('buildWarehouseScene locations', () => {
+  it('builds clean data without findings', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    expect(scene.boxes).toHaveLength(5)
+    expect(scene.findings.filter(f => f.severity === 'warning')).toEqual([])
+    expect(scene.bounds.max).toEqual({ x: 1000, y: 800, z: 300 })
+    expect(scene.boxes[0].zoneId).toBe(1) // parents first
+  })
+
+  it('swaps the footprint for a quarter turn and flags other angles', () => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { rotation: 90, map_width: 100, map_depth: 40 }), zone(2, { pos_x: 500, rotation: 45 })] })
+    const turned = scene.boxes.find(b => b.zoneId === 1)
+    expect(turned.footprint.x1 - turned.footprint.x0).toBe(40)
+    expect(turned.footprint.y1 - turned.footprint.y0).toBe(100)
+    expect(codes(scene)).toContain('zone_rotation_not_right_angle')
+    expect(codes(scene).filter(c => c === 'zone_rotation_not_right_angle')).toHaveLength(1)
+  })
+
+  it('reports locations with no position or no size and leaves them out', () => {
+    const scene = buildWarehouseScene({ zones: [zone(1), zone(2, { pos_x: null, pos_y: null }), zone(3, { map_width: null })] })
+    expect(scene.boxes.map(b => b.id)).toEqual([1])
+    expect(scene.omitted).toEqual([2, 3])
+    expect(codes(scene)).toEqual(expect.arrayContaining(['zone_no_position', 'zone_no_size']))
+  })
+
+  it('reports a missing height, a child outside its parent and overlapping siblings', () => {
+    const zones = [
+      zone(1, { zone_type: 'warehouse', map_width: 500, map_depth: 500 }),
+      zone(2, { parent_id: 1, map_height: null, pos_x: 10, pos_y: 10 }),
+      zone(3, { parent_id: 1, pos_x: 50, pos_y: 20 }),
+      zone(4, { parent_id: 1, pos_x: 480, pos_y: 10 }),
+    ]
+    const scene = buildWarehouseScene({ zones })
+    expect(codes(scene)).toEqual(expect.arrayContaining(['zone_no_height', 'zone_overlap', 'zone_outside_parent']))
+    expect(scene.boxes.find(b => b.id === 2).h).toBe(230) // by type
+  })
+
+  it('does not call stacked locations overlapping', () => {
+    const zones = [zone(1, { pos_z: 0, map_height: 40 }), zone(2, { pos_z: 40, map_height: 40 })]
+    expect(codes(buildWarehouseScene({ zones }))).not.toContain('zone_overlap')
+  })
+
+  it('keeps to one site', () => {
+    const zones = [zone(1, { effective_site_id: 1 }), zone(2, { effective_site_id: 2, pos_x: 300 })]
+    expect(buildWarehouseScene({ zones, siteId: 2 }).boxes.map(b => b.id)).toEqual([2])
+  })
+})
+
+describe('buildWarehouseScene devices', () => {
+  const zones = warehouse()
+  const products = [
+    product(1, { width_cm: 60, depth_cm: 40, height_cm: 30 }), // large
+    product(2, { width_cm: 5, depth_cm: 5, height_cm: 20 }), // small
+    product(3), // no dimensions
+    product(4, { product_type: 'case', width_cm: 100, depth_cm: 50, height_cm: 50 }),
+    product(5, { product_type: 'case' }),
+  ]
+
+  it('draws a large item alone and groups the rest per product', () => {
+    const devices = [device(1, 1, 3), device(2, 2, 3), device(3, 2, 3), device(4, 3, 3)]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    expect(scene.items.filter(i => i.kind === 'device')).toHaveLength(1)
+    const groups = scene.items.filter(i => i.kind === 'group')
+    expect(groups.map(g => [g.productId, g.count])).toEqual([[2, 2], [3, 1]])
+    expect(groups.find(g => g.productId === 3).defaulted).toBe(true)
+    expect(LARGE_ITEM_CM).toBe(30)
+  })
+
+  it('puts the items on the board and keeps them deterministic', () => {
+    const devices = [device(1, 1, 3), device(2, 2, 3)]
+    const a = buildWarehouseScene({ zones, devices, products })
+    const b = buildWarehouseScene({ zones, devices: [...devices].reverse(), products })
+    expect(a.items).toEqual(b.items)
+    expect(a.items[0].z).toBe(43) // board at 40 + 3
+  })
+
+  it('shows what is in a bin as one fill', () => {
+    const devices = [device(1, 1, 4), device(2, 2, 4), device(3, 3, 4)]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    expect(scene.items).toHaveLength(1)
+    expect(scene.items[0]).toMatchObject({ kind: 'fill', count: 3 })
+  })
+
+  it('draws a case, and puts devices in a case where the case is', () => {
+    const devices = [device(1, 4, 5), device(2, 2, null, { case_device_id: 1 }), device(3, 2, 99, { case_device_id: 1 })]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    expect(scene.items).toHaveLength(1)
+    expect(scene.items[0]).toMatchObject({ kind: 'case', contents: 2, deviceIds: [1, 2, 3] })
+  })
+
+  it('draws a case without a size at a guess and reports it', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 5, 5)], products })
+    expect(scene.items[0]).toMatchObject({ kind: 'case', defaulted: true })
+    expect(codes(scene)).toContain('case_no_dimensions')
+  })
+
+  it('skips devices that are out on a job or in transit, and reports ones in undrawn locations', () => {
+    const z = [...zones, zone(9, { pos_x: null })]
+    const devices = [device(1, 1, 3, { status: 'on_job' }), device(2, 1, 3, { status: 'in_transit' }), device(3, 1, 9)]
+    const scene = buildWarehouseScene({ zones: z, devices, products })
+    expect(scene.items).toHaveLength(0)
+    expect(codes(scene)).toContain('devices_in_undrawn_zone')
+  })
+
+  it('reports products without dimensions, worst first with a count, and a size distribution', () => {
+    const devices = [device(1, 1, 3), device(2, 2, 3), device(3, 3, 3), device(4, 3, 3)]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    const missing = scene.findings.filter(f => f.code === 'product_no_dimensions')
+    expect(missing).toEqual([expect.objectContaining({ productId: 3, count: 2 })])
+    expect(scene.stats.longestSides['30-60']).toBe(0)
+    expect(scene.stats.longestSides['60-100']).toBe(1) // 60 cm
+    expect(scene.stats.longestSides['10-30']).toBe(1) // 20 cm
+    expect(dimensionCoverage(devices, products)).toEqual({ products: 3, withDimensions: 2, missing: 1 })
+  })
+
+  it('flags items that do not fit', () => {
+    const big = product(7, { width_cm: 90, depth_cm: 50, height_cm: 50 })
+    const devices = [1, 2, 3, 4, 5, 6].map(i => device(i, 7, 5))
+    const scene = buildWarehouseScene({ zones: warehouse(), devices, products: [big] })
+    expect(codes(scene)).toContain('items_do_not_fit')
+  })
+
+  it('summarises findings by code, warnings first', () => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { rotation: 45 }), zone(2, { map_height: null, pos_x: 300 })] })
+    const summary = summarizeFindings(scene.findings)
+    expect(summary[0].severity).toBe('warning')
+    expect(summary.at(-1).code).toBe('zone_no_height')
+  })
+})
+
+describe('framingFor', () => {
+  it('returns null with nothing to look at', () => {
+    expect(framingFor(buildWarehouseScene({ zones: warehouse() }), [999])).toBeNull()
+  })
+
+  it('looks at the centre of the highlighted location from far enough', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    const framing = framingFor(scene, [5])
+    expect(framing.target).toEqual({ x: 650, y: 120, z: 90 })
+    expect(framing.position.z).toBeGreaterThan(framing.target.z)
+    expect(framing.distance).toBeGreaterThan(framing.radius)
+  })
+
+  it('stays further away for a bigger selection', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    expect(framingFor(scene, [2, 5]).distance).toBeGreaterThan(framingFor(scene, [5]).distance)
+  })
+
+  it('comes from the side with nothing in the way', () => {
+    // A wall of racks south of the target blocks the front, so the camera goes round.
+    const zones = [
+      zone(1, { pos_x: 0, pos_y: 300, map_width: 100, map_depth: 50 }),
+      zone(2, { pos_x: -400, pos_y: 150, map_width: 900, map_depth: 30 }),
+    ]
+    const scene = buildWarehouseScene({ zones })
+    const framing = framingFor(scene, [1])
+    expect(framing.azimuthDegrees).not.toBe(0)
+    expect(framing.blocked).toBe(0)
+  })
+
+  it('does not count the room around the target as in the way', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    expect(framingFor(scene, [3]).blocked).toBe(0)
+  })
+})
