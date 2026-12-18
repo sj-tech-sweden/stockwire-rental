@@ -880,7 +880,7 @@ export default {
     zones: 'Locations',
     empty: 'No sites yet.',
     ledWarehouseId: 'LED warehouse id',
-    ledWarehouseHint: 'The warehouse id in this site\'s LED topics. Leave empty to use the global setting.',
+    ledWarehouseHint: 'The warehouse id in this site\'s LED topics. Letters, digits, - and _. Leave empty to keep the controllers\' topics without a warehouse level.',
     deleteConfirm: 'Delete the site {name}?',
     deleteHasZones: 'It still has {count} locations. Move them to another site first.',
     useDefault: 'Default site',

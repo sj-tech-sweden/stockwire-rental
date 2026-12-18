@@ -14,6 +14,7 @@ from app.domain.inventory.models import Device, Zone
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse_leds import mqtt_client
+from app.domain.warehouse_leds.topics import topic_base, warehouse_id_for
 from app.domain.warehouse_leds.esp_home import generate_esphome_yaml, generate_secrets_template
 from app.domain.warehouse_leds.models import LEDBinMapping, LEDController, LEDControllerZone
 from app.domain.warehouse_leds.schemas import (
@@ -324,7 +325,7 @@ def highlight_bins(
                 if not ctrl or not ctrl.is_active:
                     continue
                 mqtt_client.publish_bin_state(
-                    ctrl.topic_suffix or ctrl.controller_id,
+                    topic_base(db, ctrl),
                     mapping.id,
                     mqtt_client.bin_state_for(bin_item.color or body.color, bin_item.pattern or body.pattern),
                 )
@@ -365,7 +366,7 @@ def locate_device(
         ctrl = db.get(LEDController, mapping.controller_id)
         if not ctrl or not ctrl.is_active:
             continue
-        mqtt_client.publish_bin_state(ctrl.topic_suffix or ctrl.controller_id, mapping.id, "next")
+        mqtt_client.publish_bin_state(topic_base(db, ctrl), mapping.id, "next")
         controllers_notified.add(ctrl.id)
 
     return {
@@ -398,7 +399,7 @@ def show_return_location(
         ctrl = db.get(LEDController, mapping.controller_id)
         if not ctrl or not ctrl.is_active:
             continue
-        mqtt_client.publish_bin_state(ctrl.topic_suffix or ctrl.controller_id, mapping.id, "return")
+        mqtt_client.publish_bin_state(topic_base(db, ctrl), mapping.id, "return")
         controllers_notified.add(ctrl.id)
 
     return {
@@ -461,7 +462,7 @@ def highlight_job_bins(
                 )
 
             controllers_notified.add(ctrl.id)
-            lit_bins[mapping.id] = ctrl.topic_suffix or ctrl.controller_id
+            lit_bins[mapping.id] = topic_base(db, ctrl)
 
             highlighted_details.append(
                 LEDJobHighlightDetail(
@@ -505,7 +506,7 @@ def clear_all_leds(
 
     cleared = 0
     for ctrl in controllers:
-        if mqtt_client.publish_clear(ctrl.topic_suffix or ctrl.controller_id):
+        if mqtt_client.publish_clear(topic_base(db, ctrl)):
             cleared += 1
 
     return {"controllers_cleared": cleared}
@@ -527,7 +528,7 @@ def identify_all_leds(
     identified = 0
     for ctrl in controllers:
         if mqtt_client.publish_identify(
-            controller_id=ctrl.topic_suffix or ctrl.controller_id,
+            controller_id=topic_base(db, ctrl),
             color=color,
             duration_seconds=duration,
         ):
@@ -548,7 +549,7 @@ def get_all_controller_statuses(
     controllers = db.execute(select(LEDController)).scalars().all()
     result = []
     for ctrl in controllers:
-        cached = mqtt_client.get_controller_status(ctrl.topic_suffix or ctrl.controller_id)
+        cached = mqtt_client.get_controller_status(topic_base(db, ctrl))
         result.append(
             LEDStatusResponse(
                 controller_id=ctrl.controller_id,
@@ -590,6 +591,7 @@ def download_esphome_yaml(
         controller_id=controller_id,
         led_count=led_count,
         topic_suffix=(ctrl.topic_suffix if ctrl and ctrl.topic_suffix else None),
+        warehouse_id=(warehouse_id_for(db, ctrl) if ctrl else None),
         bins=bins,
         mqtt_broker=app_settings.mqtt_broker_host,
         mqtt_port=app_settings.mqtt_broker_port,

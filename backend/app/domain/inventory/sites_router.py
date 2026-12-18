@@ -16,6 +16,7 @@ from app.domain.auth.models import User
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.sites import default_site
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.warehouse_leds.topics import WAREHOUSE_ID_PATTERN
 
 router = APIRouter(prefix="/sites", tags=["sites"], dependencies=[Depends(get_current_user)])
 
@@ -73,6 +74,14 @@ def _clean(value: str | None) -> str | None:
     return value or None
 
 
+def _clean_warehouse_id(value: str | None) -> str | None:
+    """The id becomes one level of an MQTT topic, so it cannot hold a separator, wildcard or space."""
+    value = _clean(value)
+    if value is not None and not WAREHOUSE_ID_PATTERN.match(value):
+        raise HTTPException(status_code=422, detail="The LED warehouse id can only contain letters, digits, - and _")
+    return value
+
+
 @router.get("", response_model=list[SiteRead])
 def list_sites(db: Session = Depends(get_db)) -> list[SiteRead]:
     sites = db.scalars(select(Site).order_by(Site.is_default.desc(), Site.name, Site.id)).all()
@@ -84,7 +93,7 @@ def create_site(payload: SiteCreate, db: Session = Depends(get_db)) -> SiteRead:
     data = payload.model_dump()
     data["code"] = data["code"].strip()
     data["name"] = data["name"].strip()
-    data["mqtt_warehouse_id"] = _clean(data["mqtt_warehouse_id"])
+    data["mqtt_warehouse_id"] = _clean_warehouse_id(data["mqtt_warehouse_id"])
     first = db.scalar(select(func.count()).select_from(Site)) == 0
     site = Site(**data)
     site.is_default = bool(payload.is_default) or first
@@ -109,7 +118,7 @@ def update_site(site_id: int, payload: SiteUpdate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="Site not found")
     updates = payload.model_dump(exclude_unset=True)
     if "mqtt_warehouse_id" in updates:
-        updates["mqtt_warehouse_id"] = _clean(updates["mqtt_warehouse_id"])
+        updates["mqtt_warehouse_id"] = _clean_warehouse_id(updates["mqtt_warehouse_id"])
     if updates.get("is_default") is False and site.is_default:
         raise HTTPException(status_code=400, detail="Make another site the default instead")
     if updates.get("is_active") is False and (site.is_default or updates.get("is_default")):
