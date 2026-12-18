@@ -61,7 +61,6 @@ from app.domain.settings.schemas import DEFAULT_CATEGORY_PREFILL_PATHS
 from app.domain.route_planner.routing import geocode
 from app.domain.integrations.eventory.auto_scan import trigger_auto_scan
 from app.domain.realtime.events import emit_realtime_event
-from app.domain.integrations.outbound import push_job_to_twenty
 from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
@@ -5098,8 +5097,6 @@ def _announce_job_started(
     )
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
-    if background_tasks is not None:
-        background_tasks.add_task(push_job_to_twenty, job.id)
 
 
 def _refuse_product_out_on_jobs(db: Session, product: Product) -> None:

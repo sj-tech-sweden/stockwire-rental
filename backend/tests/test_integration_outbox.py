@@ -447,3 +447,58 @@ def test_a_record_that_fails_in_a_sweep_goes_to_the_outbox_with_a_backoff_and_is
     assert asyncio.run(_outbound_stage(db_session, connector, "company", None, queue_failures=True)) == (0, 0)
     assert _run(db_session, connector) == (0, 0)
     assert calls == [company.id]
+
+
+# -- the job that sends the queue ---------------------------------------------
+
+
+def test_the_twenty_outbox_job_pushes_queued_changes_even_with_no_sync_interval(db_session, twenty_on, monkeypatch):
+    from app.domain.integrations import auto_sync
+
+    twenty_on.sync_interval_minutes = 0
+    company = Company(name=_name())
+    db_session.add(company)
+    db_session.commit()
+    company_id = company.id
+    assert _one(db_session, "twenty", "company", company_id) is not None
+
+    seen = []
+
+    async def fake_drain(db, client):
+        seen.append(client)
+        db.query(IntegrationOutbox).filter_by(system="twenty", entity_type="company", entity_id=company_id).delete()
+        db.commit()
+        return 1, 0
+
+    monkeypatch.setattr(auto_sync, "_drain_twenty_outbox", fake_drain)
+    auto_sync._run_twenty_outbox()
+
+    assert len(seen) == 1
+    assert _rows(db_session, "twenty", "company", company_id) == []
+
+
+def test_the_twenty_outbox_job_does_nothing_while_twenty_is_off(db_session, twenty_on, monkeypatch):
+    from app.domain.integrations import auto_sync
+
+    twenty_on.is_active = False
+    db_session.commit()
+
+    async def boom(db, client):
+        raise AssertionError("must not drain")
+
+    monkeypatch.setattr(auto_sync, "_drain_twenty_outbox", boom)
+    auto_sync._run_twenty_outbox()
+
+
+def test_the_twenty_outbox_job_raises_when_a_push_failed_so_the_runner_backs_off(db_session, twenty_on, monkeypatch):
+    from app.domain.integrations import auto_sync
+
+    db_session.add(Company(name=_name()))
+    db_session.commit()
+
+    async def failing(db, client):
+        return 0, 2
+
+    monkeypatch.setattr(auto_sync, "_drain_twenty_outbox", failing)
+    with pytest.raises(RuntimeError):
+        auto_sync._run_twenty_outbox()

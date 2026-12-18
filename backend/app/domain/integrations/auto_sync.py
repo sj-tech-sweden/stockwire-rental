@@ -51,6 +51,48 @@ def _run_twenty_sync_now(*, raise_errors: bool = False) -> None:
         db.close()
 
 
+async def _drain_twenty_outbox(db, client) -> tuple[int, int]:
+    from app.domain.integrations.connectors.twenty import TwentyConnector
+
+    connector = TwentyConnector(client)
+    pushed = failed = 0
+    for entity_type in connector.entity_types:
+        stage_pushed, stage_failed = await _outbox_stage(db, connector, entity_type)
+        pushed += stage_pushed
+        failed += stage_failed
+    return pushed, failed
+
+
+def _run_twenty_outbox() -> None:
+    """Push what changed in Stockwire to Twenty, every scheduler tick while Twenty is active.
+
+    Request handlers only write the change (the outbox row is part of that transaction);
+    this job sends it. It does not depend on ``sync_interval_minutes``, which only paces
+    the full two-way sync. Raises when a push failed so the job runner backs off.
+    """
+    from app.db.session import SessionLocal
+    from app.domain.integrations.models import IntegrationOutbox, TwentyConfig
+    from app.domain.integrations.twenty_client import TwentyClient
+
+    db = SessionLocal()
+    try:
+        config = db.query(TwentyConfig).first()
+        if not config or not config.is_active or not config.api_key:
+            return
+        if not db.query(IntegrationOutbox.id).filter(IntegrationOutbox.system == "twenty").first():
+            return
+        client = TwentyClient(api_key=config.api_key, base_url=config.base_url)
+        loop = asyncio.new_event_loop()
+        try:
+            _, failed = loop.run_until_complete(_drain_twenty_outbox(db, client))
+        finally:
+            loop.close()
+        if failed:
+            raise RuntimeError(f"Twenty outbox: {failed} record(s) failed")
+    finally:
+        db.close()
+
+
 # How often the outbound sweep runs next to the outbox, and how far before the last one it reads.
 _OUTBOUND_SWEEP_INTERVAL = timedelta(hours=24)
 _OUTBOUND_SWEEP_OVERLAP = timedelta(hours=1)
@@ -507,6 +549,7 @@ def _scheduler_loop() -> None:
     logger.info("Periodic integration scheduler started")
     while not _stop_event.is_set():
         for name, job in (
+            ("twenty-outbox", _run_twenty_outbox),
             ("twenty-sync", _check_and_sync),
             ("productionplanner-sync", _run_productionplanner_sync),
             ("vendor-catalog", _run_vendor_catalog_sync),
