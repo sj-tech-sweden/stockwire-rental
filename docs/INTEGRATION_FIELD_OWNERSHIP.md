@@ -204,3 +204,17 @@ Every integration writes to `integration_sync_log` (`integrations/sync_log.py`):
 ProductionPlanner, Eventory and the partner instances one row per record or run, the vendor
 catalog and FX rates one row per run (`record_run`, in its own session). Administrators read all
 of it in Settings > Sync log (`GET /integrations/sync-log` and `/integrations/sync-log/systems`).
+
+## Connectors and importers
+
+A **connector** (`integrations/connectors/`) exchanges edits of one record both ways. It
+implements `OutboundConnector` (`model`, `payload` = map_out, `push`) and, when it reads the other
+system, `InboundConnector` (`pull_changes`, `apply` = map_in plus the upsert and merge). The shared
+stages in `auto_sync` (`_outbox_stage`, `_outbound_stage`, `inbound_stage`) do the paging, hashing,
+links, logging and per-record failure handling. Twenty implements both sides; ProductionPlanner and
+the Eventory booking connector are outbound only. Twenty's REST read cannot filter by change time,
+so its pull reads every record each run (the outbound side is incremental).
+
+An **importer** reads a catalog and upserts products; it does not exchange edits of a record, and it
+keeps its own run loop, claim and log rows: the Eventory product sync, the partner catalog sync and
+the vendor catalog sync.

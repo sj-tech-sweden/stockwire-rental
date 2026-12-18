@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta, timezone
 from sqlalchemy import or_
 
 from app.domain.integrations.job_runner import run_job
-from app.domain.integrations.links import linked_to
 
 logger = logging.getLogger(__name__)
 
@@ -334,19 +333,48 @@ async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
     return pushed, failed
 
 
+class InboundCounts:
+    """What an inbound stage did: records read, stored (created or updated), left alone, failed."""
+
+    def __init__(self) -> None:
+        self.processed = 0
+        self.synced = 0
+        self.failed = 0
+
+
+async def inbound_stage(db, connector, entity_type: str, on_record=None) -> InboundCounts:
+    """Pull the records of one type from ``connector`` and apply each one.
+
+    One record that cannot be applied is logged and counted, and the stage goes on with the
+    next. ``on_record(counts, remote, result)`` is called after each record (``result`` is
+    None for a failed one), for a caller that reports progress.
+    """
+    counts = InboundCounts()
+    async for page in connector.pull_changes(entity_type):
+        for remote in page:
+            counts.processed += 1
+            result = None
+            try:
+                result = await connector.apply(db, entity_type, remote)
+                if result != "ignored":
+                    counts.synced += 1
+                if counts.processed % 10 == 0:
+                    logger.info("Auto-sync inbound-%s: %d processed", entity_type, counts.processed)
+                    db.expire_all()
+            except Exception:
+                counts.failed += 1
+                db.rollback()
+                logger.exception("Auto-sync: failed inbound %s %s", entity_type, remote.get("id"))
+            if on_record is not None:
+                on_record(counts, remote, result)
+    db.commit()
+    return counts
+
+
 async def _do_sync(db, client) -> None:
-    from app.domain.customers.models import Company, Person
     from app.domain.integrations.connectors.twenty import TwentyConnector
     from app.domain.integrations.models import TwentyConfig
-    from app.domain.integrations.sync_engine import (
-        SYNC_PAGE_SIZE,
-        sync_company_inbound,
-        sync_company_outbound,
-        sync_job_inbound,
-        sync_person_inbound,
-        sync_person_outbound,
-        sync_quotes_to_twenty,
-    )
+    from app.domain.integrations.sync_engine import sync_quotes_to_twenty
 
     run_started = datetime.now(UTC)
     config = db.query(TwentyConfig).first()
@@ -375,116 +403,14 @@ async def _do_sync(db, client) -> None:
         config.outbound_synced_at = run_started
         db.commit()
 
-    # Inbound: companies → Company entities
-    logger.info("Auto-sync stage: inbound companies")
-    offset = 0
-    processed = 0
-    while True:
-        companies_data = await client.list_objects("companies", limit=SYNC_PAGE_SIZE, offset=offset)
-        data_val = companies_data.get("data", [])
-        if isinstance(data_val, list):
-            companies = data_val
-        else:
-            companies = data_val.get("companies", {}).get("edges", [])
-        if not companies:
-            break
-        for edge in companies:
-            company = edge.get("node", edge)
-            processed += 1
-            try:
-                created = await sync_company_inbound(db, client, company)
-                if created:
-                    try:
-                        company_entity = db.query(Company).filter(
-                            linked_to(Company, "company", "twenty", str(company.get("id"))),
-                        ).first()
-                        if company_entity:
-                            await sync_company_outbound(db, client, company_entity, force=True)
-                    except Exception:
-                        logger.exception(
-                            "Auto-sync: failed to write back stockwire fields for company %s",
-                            company.get("id"),
-                        )
-                if processed % 10 == 0:
-                    logger.info("Auto-sync inbound-company: %d processed", processed)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed inbound company %s", company.get("id"))
-        if len(companies) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: inbound companies (%d processed)", processed)
-
-    # Inbound: people → Person entities
-    logger.info("Auto-sync stage: inbound persons")
-    offset = 0
-    processed = 0
-    while True:
-        people_data = await client.list_objects("people", limit=SYNC_PAGE_SIZE, offset=offset)
-        data_val = people_data.get("data", [])
-        if isinstance(data_val, list):
-            people = data_val
-        else:
-            people = data_val.get("people", {}).get("edges", [])
-        if not people:
-            break
-        for edge in people:
-            person = edge.get("node", edge)
-            processed += 1
-            try:
-                created = await sync_person_inbound(db, client, person)
-                if created:
-                    try:
-                        person_entity = db.query(Person).filter(
-                            linked_to(Person, "person", "twenty", str(person.get("id"))),
-                        ).first()
-                        if person_entity:
-                            await sync_person_outbound(db, client, person_entity, force=True)
-                    except Exception:
-                        logger.exception(
-                            "Auto-sync: failed to write back stockwire fields for person %s",
-                            person.get("id"),
-                        )
-                if processed % 10 == 0:
-                    logger.info("Auto-sync inbound-person: %d processed", processed)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed inbound person %s", person.get("id"))
-        if len(people) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: inbound persons (%d processed)", processed)
-
-    # Inbound: opportunities → jobs (only update existing Stockwire jobs)
-    logger.info("Auto-sync stage: inbound jobs")
-    offset = 0
-    processed = 0
-    while True:
-        opps_data = await client.list_objects("opportunities", limit=SYNC_PAGE_SIZE, offset=offset)
-        data_val = opps_data.get("data", [])
-        if isinstance(data_val, list):
-            opps = data_val
-        else:
-            opps = data_val.get("opportunities", {}).get("edges", [])
-        if not opps:
-            break
-        for edge in opps:
-            opp = edge.get("node", edge)
-            processed += 1
-            try:
-                updated = await sync_job_inbound(db, client, opp)
-                if processed % 10 == 0:
-                    logger.info("Auto-sync inbound-job: %d processed (updated=%s)", processed, updated)
-                    db.expire_all()
-            except Exception:
-                logger.exception("Auto-sync: failed inbound opportunity %s", opp.get("id"))
-        if len(opps) < SYNC_PAGE_SIZE:
-            break
-        offset += SYNC_PAGE_SIZE
-    db.commit()
-    logger.info("Auto-sync stage complete: inbound jobs (%d processed)", processed)
+    # Inbound: what Twenty has, mapped and merged into our records.
+    for entity_type in connector.entity_types:
+        stage = STAGE_LABELS[entity_type]
+        logger.info("Auto-sync stage: inbound %s", stage)
+        counts = await inbound_stage(db, connector, entity_type)
+        logger.info(
+            "Auto-sync stage complete: inbound %s (%d processed, %d failed)", stage, counts.processed, counts.failed
+        )
 
     # Outbound: quotes → Twenty opportunity notes
     logger.info("Auto-sync stage: outbound quotes")

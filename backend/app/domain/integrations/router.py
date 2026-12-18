@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.customers.models import Company, Person
-from app.domain.integrations.links import linked_to
 from app.domain.integrations.schemas import (
     TwentyConfigCreate,
     TwentyConfigRead,
@@ -23,11 +22,8 @@ from app.domain.integrations.schemas import (
 )
 from app.domain.integrations.sync_engine import (
     SYNC_PAGE_SIZE,
-    sync_company_inbound,
     sync_company_outbound,
-    sync_job_inbound,
     sync_job_outbound,
-    sync_person_inbound,
     sync_person_outbound,
 )
 from app.domain.integrations.twenty_client import TwentyClient
@@ -437,131 +433,38 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                 )
 
         if payload.direction in ("inbound", "both"):
-            if "company" in entity_types or "customer" in entity_types:
-                _update_job(job_id, stage="inbound companies")
-                offset = 0
-                processed = 0
-                while True:
-                    companies_data = await client.list_objects("companies", limit=SYNC_PAGE_SIZE, offset=offset)
-                    data_val = companies_data.get("data", [])
-                    if isinstance(data_val, list):
-                        companies = data_val
-                    elif isinstance(data_val, dict):
-                        inner = data_val.get("companies", data_val)
-                        companies = inner.get("edges", inner) if isinstance(inner, dict) else inner if isinstance(inner, list) else []
-                    else:
-                        companies = []
-                    if not companies:
-                        break
-                    for edge in companies:
-                        company = edge.get("node", edge)
-                        processed += 1
-                        try:
-                            created = await sync_company_inbound(db, client, company)
-                            synced += 1
-                            if created:
-                                try:
-                                    company_entity = db.query(Company).filter(
-                                        linked_to(Company, "company", "twenty", str(company.get("id"))),
-                                    ).first()
-                                    if company_entity:
-                                        await sync_company_outbound(db, client, company_entity, force=True)
-                                except Exception:
-                                    logger.warning(
-                                        "Write-back of stockwire fields failed for company %s (inbound sync succeeded)",
-                                        company.get("id"),
-                                    )
-                        except Exception as exc:
-                            failed += 1
-                            logger.exception("Sync failed for inbound company %s: %s", company.get("id"), exc)
-                        _update_job(job_id, processed=processed, synced=synced, failed=failed)
-                    if len(companies) < SYNC_PAGE_SIZE:
-                        break
-                    offset += SYNC_PAGE_SIZE
-                logger.info(
-                    "Background sync (job=%s) inbound companies complete: synced=%d, failed=%d",
-                    job_id, synced, failed,
-                )
+            from app.domain.integrations.auto_sync import inbound_stage
+            from app.domain.integrations.connectors.twenty import TwentyConnector
 
-            if "person" in entity_types:
-                _update_job(job_id, stage="inbound persons")
-                offset = 0
-                processed = 0
-                while True:
-                    people_data = await client.list_objects("people", limit=SYNC_PAGE_SIZE, offset=offset)
-                    data_val = people_data.get("data", [])
-                    if isinstance(data_val, list):
-                        people = data_val
-                    elif isinstance(data_val, dict):
-                        inner = data_val.get("people", data_val)
-                        people = inner.get("edges", inner) if isinstance(inner, dict) else inner if isinstance(inner, list) else []
-                    else:
-                        people = []
-                    if not people:
-                        break
-                    for edge in people:
-                        person = edge.get("node", edge)
-                        processed += 1
-                        try:
-                            created = await sync_person_inbound(db, client, person)
-                            synced += 1
-                            if created:
-                                try:
-                                    person_entity = db.query(Person).filter(
-                                        linked_to(Person, "person", "twenty", str(person.get("id"))),
-                                    ).first()
-                                    if person_entity:
-                                        await sync_person_outbound(db, client, person_entity, force=True)
-                                except Exception:
-                                    logger.warning(
-                                        "Write-back of stockwire fields failed for person %s (inbound sync succeeded)",
-                                        person.get("id"),
-                                    )
-                        except Exception as exc:
-                            failed += 1
-                            logger.exception("Sync failed for inbound person %s: %s", person.get("id"), exc)
-                        _update_job(job_id, processed=processed, synced=synced, failed=failed)
-                    if len(people) < SYNC_PAGE_SIZE:
-                        break
-                    offset += SYNC_PAGE_SIZE
-                logger.info(
-                    "Background sync (job=%s) inbound persons complete: synced=%d, failed=%d",
-                    job_id, synced, failed,
-                )
+            connector = TwentyConnector(client)
+            # The names a caller may use for each entity type ("customer" is the old one for company).
+            wanted = {"company": {"company", "customer"}, "person": {"person"}, "job": {"job"}}
+            for entity_type, stage in (("company", "companies"), ("person", "persons"), ("job", "jobs")):
+                if not wanted[entity_type] & set(entity_types):
+                    continue
+                _update_job(job_id, stage=f"inbound {stage}")
 
-            if "job" in entity_types:
-                _update_job(job_id, stage="inbound jobs")
-                offset = 0
-                processed = 0
-                while True:
-                    opps_data = await client.list_objects("opportunities", limit=SYNC_PAGE_SIZE, offset=offset)
-                    data_val = opps_data.get("data", [])
-                    if isinstance(data_val, list):
-                        opps = data_val
-                    elif isinstance(data_val, dict):
-                        inner = data_val.get("opportunities", data_val)
-                        opps = inner.get("edges", inner) if isinstance(inner, dict) else inner if isinstance(inner, list) else []
-                    else:
-                        opps = []
-                    if not opps:
-                        break
-                    for edge in opps:
-                        opp = edge.get("node", edge)
-                        processed += 1
-                        try:
-                            updated = await sync_job_inbound(db, client, opp)
-                            if updated:
-                                synced += 1
-                        except Exception as exc:
-                            failed += 1
-                            logger.exception("Sync failed for inbound opportunity %s: %s", opp.get("id"), exc)
-                        _update_job(job_id, processed=processed, synced=synced, failed=failed)
-                    if len(opps) < SYNC_PAGE_SIZE:
-                        break
-                    offset += SYNC_PAGE_SIZE
+                def progress_reporter(base_synced: int, base_failed: int):
+                    """Progress is shown for the whole run, so this stage's counts start from the run's."""
+
+                    def report(counts, _remote, _result):
+                        _update_job(
+                            job_id,
+                            processed=counts.processed,
+                            synced=base_synced + counts.synced,
+                            failed=base_failed + counts.failed,
+                        )
+
+                    return report
+
+                counts = await inbound_stage(
+                    db, connector, entity_type, on_record=progress_reporter(synced, failed)
+                )
+                synced += counts.synced
+                failed += counts.failed
                 logger.info(
-                    "Background sync (job=%s) inbound jobs complete: synced=%d, failed=%d",
-                    job_id, synced, failed,
+                    "Background sync (job=%s) inbound %s complete: synced=%d, failed=%d",
+                    job_id, stage, counts.synced, counts.failed,
                 )
 
         _update_job(job_id, status="completed")
