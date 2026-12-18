@@ -97,3 +97,45 @@ def test_only_an_admin_can_read_the_log(client, role):
     app.dependency_overrides.pop(require_admin, None)
 
     assert client.get("/api/v1/integrations/sync-log").status_code in (401, 403)
+
+
+def test_old_catalog_and_rate_runs_are_pruned_but_other_systems_are_kept(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    old = datetime.now(UTC) - timedelta(days=sync_log.RUN_LOG_KEEP_DAYS + 5)
+    for system in ("fx", "twenty"):
+        db_session.add(
+            IntegrationSyncLog(system=system, direction="inbound", entity_type="old", operation="update", status="success", created_at=old)
+        )
+    db_session.commit()
+
+    sync_log.record_run("fx", "rates", ok=True)
+
+    assert not [r for r in _rows(db_session, "fx") if r.entity_type == "old"]
+    assert [r for r in _rows(db_session, "twenty") if r.entity_type == "old"]
+
+
+def test_a_manual_vendor_import_that_fails_after_syncing_is_logged_once_as_a_success(client, db_session, monkeypatch):
+    from app.domain.inventory import vendor_router
+
+    token = uuid.uuid4().hex[:6]
+    source_id = f"src-{token}"
+    source = {"id": source_id, "name": "Catalog", "plugin_id": "p", "vendor_id": None}
+    vendor_router._write_sources(db_session, [source])
+
+    class Plugin:
+        def run(self):
+            return []
+
+    monkeypatch.setattr(vendor_router, "get_plugin", lambda *args, **kwargs: Plugin())
+    monkeypatch.setattr(vendor_router, "upsert_vendor_products", lambda *args, **kwargs: {"created": 0, "updated": 0})
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("realtime down")
+
+    monkeypatch.setattr(vendor_router, "emit_realtime_event", boom)
+    vendor_router.IMPORT_JOBS[f"job-{token}"] = {}
+    vendor_router._run_vendor_import_job(f"job-{token}", source_id, source)
+
+    rows = [r for r in _rows(db_session, "vendor_catalog") if r.external_id == source_id]
+    assert [r.status for r in rows] == ["success"]

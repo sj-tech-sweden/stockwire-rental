@@ -833,6 +833,7 @@ export default {
       statuses: {
         success: 'Lyckades',
         failed: 'Misslyckades',
+        pending: 'Väntar',
       },
     },
     notifications: {

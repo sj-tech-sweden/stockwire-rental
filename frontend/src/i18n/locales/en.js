@@ -833,6 +833,7 @@ export default {
       statuses: {
         success: 'Success',
         failed: 'Failed',
+        pending: 'Pending',
       },
     },
     notifications: {

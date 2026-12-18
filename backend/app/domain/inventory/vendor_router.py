@@ -532,6 +532,7 @@ def _run_vendor_import_job(job_id: str, source_id: str, source: dict) -> None:
 
     _update(status="running", stage="fetching")
     db = SessionLocal()
+    synced = False
     try:
         plugin = get_plugin(source["plugin_id"], source.get("field_map", {}), source.get("config", {}))
         records = plugin.run()
@@ -556,11 +557,13 @@ def _run_vendor_import_job(job_id: str, source_id: str, source: dict) -> None:
             updated=result["updated"],
         )
         _update_source_synced_at(db, source_id, records=result)
+        synced = True  # the run is logged as a success; a later error must not log it as a failure too
         # Emitted when the background import finishes, not when it is queued.
         emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "import", "id": source_id})
     except Exception as exc:
         logger.exception("Vendor import job %s failed", job_id)
-        sync_log.record_run("vendor_catalog", "catalog", ok=False, external_id=str(source_id), error=str(exc))
+        if not synced:
+            sync_log.record_run("vendor_catalog", "catalog", ok=False, external_id=str(source_id), error=str(exc))
         _update(status="failed", stage="finished", error=str(exc))
     finally:
         db.close()

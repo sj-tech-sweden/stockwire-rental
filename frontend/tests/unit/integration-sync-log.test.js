@@ -100,4 +100,41 @@ describe('integration sync log', () => {
     expect(el.textContent).toContain('Inga synkförsök ännu.')
     expect(el.textContent).toContain('Varje synkförsök för varje integration')
   })
+
+  it('shows a pending attempt as pending, not as a success', async () => {
+    get.mockImplementation(async url =>
+      url.endsWith('/systems')
+        ? { data: [] }
+        : { data: { items: [{ ...items[2], id: 9, status: 'pending' }], total: 1, skip: 0, limit: 25, has_more: false } },
+    )
+    const el = await mountLog()
+
+    const badge = el.querySelector('tbody .q-badge')
+    expect(badge.textContent).toContain('Pending')
+    expect(badge.className).not.toContain('bg-positive')
+  })
+
+  it('keeps the newest answer when an older request finishes later', async () => {
+    const el = await mountLog()
+    let releaseSlow
+    let logCalls = 0
+    get.mockImplementation(url => {
+      if (url.endsWith('/systems')) return Promise.resolve({ data: [] })
+      logCalls += 1
+      if (logCalls === 1) return new Promise(resolve => { releaseSlow = () => resolve({ data: { items: [items[0]], total: 1 } }) })
+      return Promise.resolve({ data: { items: [items[2]], total: 1 } })
+    })
+
+    const toggle = label => [...el.querySelectorAll('[data-testid="sync-log-status"] button')].find(node => node.textContent.trim() === label)
+    toggle('Failed').click() // slow
+    await flush()
+    toggle('Success').click() // newer, answers first
+    await flush()
+    releaseSlow()
+    await flush()
+
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(el.querySelector('tbody').textContent).toContain('Twenty')
+    expect(el.querySelector('tbody').textContent).not.toContain('FX rates')
+  })
 })

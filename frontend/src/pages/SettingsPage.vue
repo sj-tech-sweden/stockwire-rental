@@ -15,7 +15,7 @@
       <q-tab name="calendar-feeds" icon="calendar_month" :label="t('settings.tabs.calendarFeeds')" />
       <q-tab name="warehouse-leds" icon="developer_board" :label="t('settings.tabs.warehouseLeds')" />
 
-      <q-tab name="sync-log" icon="history" :label="t('settings.tabs.syncLog')" />
+      <q-tab v-if="authStore.isAdmin" name="sync-log" icon="history" :label="t('settings.tabs.syncLog')" />
       <q-tab name="llm" icon="smart_toy" :label="t('settings.tabs.llm')" />
       <q-tab name="fxRates" icon="currency_exchange" :label="t('settings.tabs.fxRates')" />
       <q-tab name="about" icon="info" :label="t('settings.tabs.about')" />
@@ -1938,7 +1938,7 @@
         </q-card>
       </q-tab-panel>
 
-      <q-tab-panel name="sync-log" class="q-pa-md">
+      <q-tab-panel v-if="authStore.isAdmin" name="sync-log" class="q-pa-md">
         <div class="text-h6 q-mb-md">{{ t('settings.syncLog.title') }}</div>
         <IntegrationSyncLog />
       </q-tab-panel>

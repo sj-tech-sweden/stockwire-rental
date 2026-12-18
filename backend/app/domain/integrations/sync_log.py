@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import func, select
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.domain.integrations.models import IntegrationSyncLog
@@ -77,11 +79,26 @@ def record_run(
                 error_message=None if ok else (error or "failed")[:500],
                 payload=json.dumps(payload, default=str) if payload else None,
             )
+            if system in RUN_LOG_SYSTEMS:
+                _prune_runs(db, system)
             db.commit()
         finally:
             db.close()
     except Exception:
         logger.exception("Could not write the %s sync log", system)
+
+
+# Systems logged once per run (not per record). A catalog or rate run repeats all year, so
+# their old rows are dropped to keep the log, and the screen's counts, small.
+RUN_LOG_SYSTEMS = ("vendor_catalog", "fx")
+RUN_LOG_KEEP_DAYS = 90
+
+
+def _prune_runs(db: Session, system: str) -> None:
+    cutoff = datetime.now(UTC) - timedelta(days=RUN_LOG_KEEP_DAYS)
+    db.execute(
+        delete(IntegrationSyncLog).where(IntegrationSyncLog.system == system, IntegrationSyncLog.created_at < cutoff)
+    )
 
 
 def systems_summary(db: Session) -> list[dict]:

@@ -60,7 +60,7 @@
       </template>
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="props.row.status === 'failed' ? 'negative' : 'positive'" :label="statusLabel(props.row.status)" />
+          <q-badge :color="statusColor(props.row.status)" :label="statusLabel(props.row.status)" />
         </q-td>
       </template>
       <template #body-cell-error_message="props">
@@ -97,7 +97,12 @@ function directionLabel(value) {
   return ['inbound', 'outbound'].includes(value) ? t(`settings.syncLog.directions.${value}`) : value
 }
 function statusLabel(value) {
-  return ['success', 'failed'].includes(value) ? t(`settings.syncLog.statuses.${value}`) : value
+  return ['success', 'failed', 'pending'].includes(value) ? t(`settings.syncLog.statuses.${value}`) : value
+}
+function statusColor(value) {
+  if (value === 'failed') return 'negative'
+  if (value === 'success') return 'positive'
+  return 'grey-7'
 }
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : ''
@@ -127,7 +132,11 @@ function toggleSystem(value) {
   system.value = system.value === value ? null : value
 }
 
+// Only the newest request may fill the screen: a slow earlier answer must not replace it.
+let latestRequest = 0
+
 async function load() {
+  const request = ++latestRequest
   loading.value = true
   error.value = ''
   try {
@@ -139,13 +148,14 @@ async function load() {
       api.get('/api/v1/integrations/sync-log', { params }),
       api.get('/api/v1/integrations/sync-log/systems'),
     ])
+    if (request !== latestRequest) return
     rows.value = log.data.items
     pagination.value = { ...pagination.value, rowsNumber: log.data.total }
     summary.value = systems.data
   } catch {
-    error.value = t('settings.syncLog.loadFailed')
+    if (request === latestRequest) error.value = t('settings.syncLog.loadFailed')
   } finally {
-    loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
