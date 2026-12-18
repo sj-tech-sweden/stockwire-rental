@@ -17,6 +17,7 @@ from app.domain.warehouse.schemas import (
     PickShortage,
 )
 from app.domain.warehouse_leds import mqtt_client
+from app.domain.warehouse_leds.topics import topic_base
 from app.domain.warehouse_leds.models import LEDBinMapping, LEDController
 
 # Devices that can go out on a job. Anything else (maintenance, quarantine,
@@ -224,12 +225,12 @@ def light_next_items(
         controller = db.get(LEDController, mapping.controller_id)
         if controller is None or not controller.is_active:
             continue
-        mqtt_client.publish_bin_state(controller.topic_suffix or controller.controller_id, mapping.id, "off")
+        mqtt_client.publish_bin_state(topic_base(db, controller), mapping.id, "off")
         notified.add(controller.id)
 
     for controller, mapping, is_next in plan:
         mqtt_client.publish_bin_state(
-            controller.topic_suffix or controller.controller_id,
+            topic_base(db, controller),
             mapping.id,
             "next" if is_next else "later",
         )

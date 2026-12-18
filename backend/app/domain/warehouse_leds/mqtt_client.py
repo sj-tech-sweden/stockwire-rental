@@ -38,9 +38,12 @@ def get_all_statuses() -> dict[str, dict[str, Any]]:
 def _on_connect(client: mqtt.Client, userdata: Any, flags: dict, rc: int, properties: Any = None) -> None:
     if rc == 0:
         logger.info("MQTT connected to %s:%s", settings.mqtt_broker_host, settings.mqtt_broker_port)
-        status_topic = _topic("+/status")
-        client.subscribe(status_topic)
-        logger.info("Subscribed to %s", status_topic)
+        # A controller's status is <prefix>/<controller>/status, or <prefix>/<warehouse>/<controller>/status
+        # at a site with a warehouse id.
+        for pattern in ("+/status", "+/+/status"):
+            status_topic = _topic(pattern)
+            client.subscribe(status_topic)
+            logger.info("Subscribed to %s", status_topic)
     else:
         logger.error("MQTT connection failed with code %s", rc)
 
@@ -51,9 +54,10 @@ def _on_disconnect(client: mqtt.Client, userdata: Any, rc: int, properties: Any 
 
 def _on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
     try:
-        parts = msg.topic.split("/")
-        if len(parts) >= 2 and parts[-1] == "status":
-            controller_id = parts[-2]
+        prefix = f"{settings.mqtt_topic_prefix}/"
+        if msg.topic.startswith(prefix) and msg.topic.endswith("/status"):
+            # Keyed as the publish side names the controller: "<controller>" or "<warehouse>/<controller>".
+            controller_id = msg.topic[len(prefix):-len("/status")]
             payload = json.loads(msg.payload.decode())
             _status_cache[controller_id] = payload
             logger.debug("Status update from %s: %s", controller_id, payload.get("status"))

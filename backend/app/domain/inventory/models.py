@@ -442,7 +442,8 @@ class Site(Base):
     name: Mapped[str] = mapped_column(String(255))
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
-    # The warehouse id in this site's LED/MQTT topics. Empty: the global MQTT_WAREHOUSE_ID.
+    # The warehouse id in this site's LED/MQTT topics (warehouse_leds/topics.py). Empty: the
+    # controllers' topics have no warehouse level.
     mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 

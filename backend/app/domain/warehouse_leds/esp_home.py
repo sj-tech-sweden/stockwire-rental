@@ -69,6 +69,7 @@ def generate_esphome_yaml(
     mqtt_password: str = "",
     mqtt_topic_prefix: str = "stockwire",
     topic_suffix: str | None = None,
+    warehouse_id: str | None = None,
     bins: Sequence[BinSpec] = (),
     wifi_ssid: str = "YOUR_WIFI_SSID",
     wifi_password: str = "YOUR_WIFI_PASSWORD",
@@ -76,7 +77,8 @@ def generate_esphome_yaml(
     api_key: str = "",
 ) -> str:
     suffix = topic_suffix or controller_id
-    base = f"{mqtt_topic_prefix}/{suffix}"
+    # The site's warehouse id, when it has one, sits between the prefix and the controller.
+    base = f"{mqtt_topic_prefix}/{warehouse_id}/{suffix}" if warehouse_id else f"{mqtt_topic_prefix}/{suffix}"
     cmd_topic = f"{base}/cmd"
     status_topic = f"{base}/status"
     light_ids = [bin_light_id(mapping_id) for mapping_id, *_ in bins]

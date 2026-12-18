@@ -880,7 +880,7 @@ export default {
     zones: 'Platser',
     empty: 'Inga lagerställen ännu.',
     ledWarehouseId: 'LED-lager-id',
-    ledWarehouseHint: 'Lager-id i lagerställets LED-topics. Lämna tomt för att använda den globala inställningen.',
+    ledWarehouseHint: 'Lager-id i lagerställets LED-topics. Bokstäver, siffror, - och _. Lämna tomt för att behålla kontrollernas topics utan lagernivå.',
     deleteConfirm: 'Ta bort lagerstället {name}?',
     deleteHasZones: 'Det har fortfarande {count} platser. Flytta dem till ett annat lagerställe först.',
     useDefault: 'Standardlagerställe',
