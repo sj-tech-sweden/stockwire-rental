@@ -5,12 +5,35 @@
     <q-chip v-if="plan && plan.total > plan.shown" dense class="warehouse-3d__cap" data-test="warehouse-3d-cap">
       {{ t('inventory.warehouse3d.showingOf', { shown: plan.shown, total: plan.total }) }}
     </q-chip>
-    <q-btn
-      v-if="!loading" dense flat round icon="center_focus_strong" class="warehouse-3d__reset"
-      :aria-label="t('inventory.warehouse3d.recenter')" @click="frame(true)"
-    >
-      <q-tooltip>{{ t('inventory.warehouse3d.recenter') }}</q-tooltip>
-    </q-btn>
+    <div v-if="!loading" class="warehouse-3d__buttons column items-end q-gutter-xs">
+      <q-btn
+        v-if="!walking" dense flat round icon="center_focus_strong"
+        :aria-label="t('inventory.warehouse3d.recenter')" @click="frame(true)"
+      >
+        <q-tooltip>{{ t('inventory.warehouse3d.recenter') }}</q-tooltip>
+      </q-btn>
+      <q-btn
+        dense :flat="!walking" round :color="walking ? 'primary' : undefined" icon="directions_walk"
+        :aria-label="walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk')"
+        data-test="walk-toggle" @click="toggleWalk"
+      >
+        <q-tooltip>{{ walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk') }}</q-tooltip>
+      </q-btn>
+    </div>
+    <template v-if="walking">
+      <div class="warehouse-3d__hint text-caption" data-test="walk-hint">{{ t('inventory.warehouse3d.walkHint') }}</div>
+      <div class="warehouse-3d__pad" data-test="walk-pad">
+        <q-btn
+          v-for="b in padButtons" :key="b.name" round dense color="grey-9" text-color="white" :icon="b.icon"
+          :class="`warehouse-3d__pad-${b.name}`" :aria-label="t(`inventory.warehouse3d.${b.label}`)"
+          @pointerdown.prevent="hold(b.state)" @pointerup="release" @pointerleave="release" @pointercancel="release"
+        />
+        <q-btn
+          round dense :color="running ? 'primary' : 'grey-9'" text-color="white" icon="bolt" class="warehouse-3d__pad-run"
+          :aria-label="t('inventory.warehouse3d.run')" @click="running = !running; hold(held)"
+        />
+      </div>
+    </template>
   </div>
 </template>
 
@@ -20,6 +43,7 @@ import { useI18n } from 'vue-i18n'
 import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
+import { walkBounds, walkColliders, walkStartFor } from '../utils/warehouse-walk'
 import { webglSupported } from '../utils/warehouse-renderer'
 
 const props = defineProps({
@@ -40,6 +64,41 @@ const host = ref(null)
 const loading = ref(true)
 const view = shallowRef(null)
 const plan = shallowRef(null)
+const walking = ref(false)
+const running = ref(false)
+
+const padButtons = [
+  { name: 'forward', icon: 'keyboard_arrow_up', label: 'moveForward', state: { forward: 1 } },
+  { name: 'back', icon: 'keyboard_arrow_down', label: 'moveBack', state: { forward: -1 } },
+  { name: 'left', icon: 'keyboard_arrow_left', label: 'moveLeft', state: { right: -1 } },
+  { name: 'right', icon: 'keyboard_arrow_right', label: 'moveRight', state: { right: 1 } },
+]
+// Holding a button sets a direction; the speed button adds to whatever is held.
+let held = {}
+function hold(state) {
+  held = state
+  view.value?.setMove({ forward: held.forward || 0, right: held.right || 0, run: running.value })
+}
+function release() {
+  held = {}
+  view.value?.setMove({ forward: 0, right: 0, run: running.value })
+}
+
+function beginWalk() {
+  const start = walkStartFor(scene.value, props.highlightZoneIds)
+  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value))
+}
+function toggleWalk() {
+  if (walking.value) {
+    view.value?.stopWalk()
+    walking.value = false
+    running.value = false
+    frame(true)
+  } else {
+    walking.value = true
+    beginWalk()
+  }
+}
 
 const scene = computed(() => buildWarehouseScene({
   zones: props.zones, devices: props.devices, products: props.products, siteId: props.siteId,
@@ -54,7 +113,7 @@ function draw() {
     devices: props.devices,
     products: props.products,
   })
-  view.value?.setPlan(plan.value)
+  view.value?.setPlan(plan.value, scene.value.bounds)
 }
 
 // Orbit to what is highlighted, or to the whole site when nothing is.
@@ -95,7 +154,12 @@ watch(scene, () => { draw() })
 watch(() => [props.selectedDeviceIds, props.openCaseIds], draw)
 // Compared by content: callers often pass a fresh array with the same ids on every render, and
 // that must not throw the camera back to the default view.
-watch(() => props.highlightZoneIds.join(','), () => { draw(); frame(true) })
+watch(() => props.highlightZoneIds.join(','), () => {
+  draw()
+  // Walking: go and stand in front of what was picked. Otherwise orbit to it.
+  if (walking.value) beginWalk()
+  else frame(true)
+})
 // A different site, or zones arriving after the view opened, need the camera to find them.
 watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => { frame(false) })
 
@@ -109,5 +173,13 @@ onBeforeUnmount(() => {
 .warehouse-3d { position: relative; width: 100%; height: 100%; min-height: 300px; }
 .warehouse-3d__canvas { position: absolute; inset: 0; }
 .warehouse-3d__cap { position: absolute; left: 8px; bottom: 8px; }
-.warehouse-3d__reset { position: absolute; right: 8px; top: 8px; }
+.warehouse-3d__buttons { position: absolute; right: 8px; top: 8px; }
+.warehouse-3d__hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; background: rgba(17, 24, 29, 0.7); color: #fff; padding: 2px 10px; border-radius: 10px; pointer-events: none; max-width: 90%; text-align: center; }
+.warehouse-3d__pad { position: absolute; left: 12px; bottom: 40px; width: 132px; height: 132px; touch-action: none; user-select: none; }
+.warehouse-3d__pad .q-btn { position: absolute; opacity: 0.85; }
+.warehouse-3d__pad-forward { left: 44px; top: 0; }
+.warehouse-3d__pad-back { left: 44px; bottom: 0; }
+.warehouse-3d__pad-left { left: 0; top: 44px; }
+.warehouse-3d__pad-right { right: 0; top: 44px; }
+.warehouse-3d__pad-run { left: 44px; top: 44px; }
 </style>
