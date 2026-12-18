@@ -104,7 +104,8 @@ def test_a_sub_zone_counts_as_its_sites_and_stock_in_transit_is_at_neither(clien
         "/api/v1/transfers",
         json={"from_site_id": w.a, "to_site_id": w.b, "lines": [{"product_id": product, "quantity": 1}]},
     ).json()
-    assert client.post(f"/api/v1/transfers/{transfer['id']}/pack", json={"device_id": device.id}).status_code == 200
+    resp = client.post(f"/api/v1/transfers/{transfer['id']}/pack", json={"device_id": device.id})
+    assert resp.status_code == 200
     assert (w.avail(product, w.a)["total_quantity"], w.avail(product, w.b)["total_quantity"]) == (0, 1)
 
     rows = {r["site_id"]: r for r in availability_by_site(db_session, [product], DAY, DAY)[product]}
@@ -146,7 +147,8 @@ def test_the_availability_endpoints_take_a_site_and_list_every_site(client, db_s
     assert one["total_quantity"] == 1
     many = client.get("/api/v1/inventory/products/availability", params={**params, "product_ids": product, "site_id": w.a}).json()
     assert many[0]["total_quantity"] == 2
-    assert client.get(f"/api/v1/inventory/products/{product}/availability", params={**params, "site_id": 999999}).status_code == 404
+    resp = client.get(f"/api/v1/inventory/products/{product}/availability", params={**params, "site_id": 999999})
+    assert resp.status_code == 404
 
     sites = client.get(f"/api/v1/inventory/products/{product}/availability/sites", params=params).json()
     by_site = {row["site_id"]: row for row in sites}
@@ -169,14 +171,16 @@ def test_a_shortage_names_the_other_sites_that_have_some_free(client, db_session
 
     # The same job supplied from the site that has the stock: no shortage.
     ok = w.job(product, 3, site_id=w.b)
-    assert not [s for s in client.get("/api/v1/inventory/rental-shortages").json() if s["job_id"] == ok.id]
+    after = client.get("/api/v1/inventory/rental-shortages").json()
+    assert not [s for s in after if s["job_id"] == ok.id]
 
 
 def test_a_new_job_takes_its_creators_default_site_and_an_unknown_site_is_refused(client, db_session):
     w = World(client, db_session)
     explicit = client.post("/api/v1/jobs", json={"job_code": f"J-{_tok()}", "site_id": w.b})
     assert explicit.status_code == 200 and explicit.json()["site_id"] == w.b
-    assert client.post("/api/v1/jobs", json={"job_code": f"J-{_tok()}", "site_id": 999999}).status_code == 404
+    resp = client.post("/api/v1/jobs", json={"job_code": f"J-{_tok()}", "site_id": 999999})
+    assert resp.status_code == 404
     moved = client.put(f"/api/v1/jobs/{explicit.json()['id']}", json={"site_id": w.a})
     assert moved.json()["site_id"] == w.a
 
