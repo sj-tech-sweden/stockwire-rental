@@ -60,6 +60,8 @@ from app.domain.cases.settings import get_date_buffers
 from app.domain.settings.schemas import DEFAULT_CATEGORY_PREFILL_PATHS
 from app.domain.route_planner.routing import geocode
 from app.domain.integrations.eventory.auto_scan import trigger_auto_scan
+from app.domain.integrations.links import linked_to, remember_link
+from app.domain.integrations.models import ExternalLink
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -271,7 +273,7 @@ async def import_inventory(
         if ext_ref:
             try:
                 existing = db.scalar(
-                    select(Product).where(Product.external_source == 'hirehop').where(Product.external_reference == ext_ref)
+                    select(Product).where(linked_to(Product, "product", "hirehop", ext_ref))
                 )
             except Exception:
                 existing = None
@@ -346,12 +348,13 @@ async def import_inventory(
             prod_data['height_cm'] = p.get('height_cm')
             prod_data['width_cm'] = p.get('width_cm')
             prod_data['depth_cm'] = p.get('depth_cm')
-            prod_data['external_source'] = 'hirehop'
-            prod_data['external_reference'] = ext_ref
 
             product = Product(**{k: v for k, v in prod_data.items() if v is not None})
             db.add(product)
             try:
+                db.flush()
+                if ext_ref:
+                    remember_link(db, "product", product, "hirehop", ext_ref)
                 db.commit()
                 db.refresh(product)
                 record_activity(
@@ -1370,8 +1373,7 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
         select(Product)
         .where(
             Product.is_rental_product.is_(True),
-            Product.external_reference.is_not(None),
-            (Product.external_source == "eventory") | (Product.external_source.is_(None)),
+            linked_to(Product, "product", "eventory", instance_id=None),
         )
         .order_by(Product.name, Product.id)
     ).all())
@@ -1642,8 +1644,6 @@ def clone_product(
     # Reset stock; clear barcode and external linkage.
     data["eventory_available_qty"] = 0
     data["barcode"] = None
-    data["external_source"] = None
-    data["external_reference"] = None
 
     product = Product(**data)
     db.add(product)
@@ -5039,7 +5039,14 @@ def _find_rental_product_by_scan_code(db: Session, scan_code: str) -> Product | 
         )
         .where(
             (func.upper(Product.sku) == normalized)
-            | (func.upper(Product.external_reference) == normalized)
+            | Product.id.in_(
+                select(ExternalLink.entity_id).where(
+                    ExternalLink.entity_type == "product",
+                    # The id itself, or the old "instance:id" form of an Eventory/partner reference.
+                    (func.upper(ExternalLink.external_id) == normalized)
+                    | (func.upper(ExternalLink.instance_id + ":" + ExternalLink.external_id) == normalized),
+                )
+            )
         )
     )
 

@@ -415,7 +415,6 @@ async function save() {
   saving.value = true
   dialogError.value = ''
   try {
-    const keepSyncedLink = isSyncedEventoryProduct(draft.value)
     const payload = {
       sku: draft.value.sku.trim(),
       name: draft.value.name.trim(),
@@ -425,8 +424,6 @@ async function save() {
       daily_rate: Number(draft.value.daily_rate || 0),
       product_type: 'rental',
       is_rental_product: true,
-      external_source: keepSyncedLink ? 'eventory' : null,
-      external_reference: keepSyncedLink ? draft.value.external_reference : null,
       replace_cost: Number(draft.value.replace_cost || 0),
     }
 

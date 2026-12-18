@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 import pytest
 from fastapi import HTTPException
 
+from app.domain.integrations.links import linked_to
 from app.domain.customers.models import Company
 from app.domain.integrations.eventory import client as eventory_client
 from app.domain.integrations.eventory import sync as eventory_sync
@@ -27,6 +28,12 @@ INSTANCE = {
     "price_margin_percent": 0,
     "sync_interval_minutes": 0,
 }
+
+
+def _has_reference(reference):
+    """Products linked to this Eventory \"instance:rental\" reference."""
+    instance_id, rental_id = reference.split(":", 1)
+    return linked_to(Product, "product", "eventory", rental_id, instance_id)
 
 
 def _configure(db, **overrides):
@@ -81,7 +88,7 @@ def test_a_first_sync_imports_products_with_a_supplier_margin_and_packlists(db_s
     result = eventory_sync.run_sync(db_session, "evs")
 
     assert (result.imported, result.updated, result.skipped, result.total) == (1, 0, 2, 3)
-    product = db_session.query(Product).filter_by(external_reference="evs:r1").one()
+    product = db_session.query(Product).filter(_has_reference("evs:r1")).one()
     assert product.sku == "EVT-EVS-r1"
     assert product.is_rental_product is True and product.external_source == "eventory"
     assert float(product.rental_price) == 100.0
@@ -114,7 +121,7 @@ def test_a_second_sync_updates_by_reference_and_keeps_the_rate_without_a_margin(
     _configure(db_session)
     monkeypatch.setattr(eventory_sync, "fetch_products", _products({"id": "r2", "name": "Wash", "price": 50.0}))
     eventory_sync.run_sync(db_session, "evs")
-    product = db_session.query(Product).filter_by(external_reference="evs:r2").one()
+    product = db_session.query(Product).filter(_has_reference("evs:r2")).one()
     product.daily_rate = 999  # a rate someone set by hand
     db_session.commit()
 
@@ -402,7 +409,7 @@ def test_a_rental_whose_details_could_not_be_read_keeps_its_last_known_values(db
         _products({"id": "r-keep", "name": "Keep", "price": 100.0, "quantity_available": 5, "packlists": packlists}),
     )
     eventory_sync.run_sync(db_session, "evs")
-    product = db_session.query(Product).filter_by(external_reference="evs:r-keep").one()
+    product = db_session.query(Product).filter(_has_reference("evs:r-keep")).one()
     daily = float(product.daily_rate)
 
     monkeypatch.setattr(
@@ -443,7 +450,7 @@ def test_a_sync_started_by_the_instance_name_uses_the_stored_id_everywhere(clien
 
     monkeypatch.setattr(eventory_sync, "fetch_products", _products({"id": "r-alias", "name": "Alias", "price": 1}))
     eventory_sync.run_sync(db_session, "sync-eventory")
-    assert db_session.query(Product).filter_by(external_reference="evs:r-alias").count() == 1
+    assert db_session.query(Product).filter(_has_reference("evs:r-alias")).count() == 1
     assert _stored_instance(db_session)["sync_running"] is False
 
 

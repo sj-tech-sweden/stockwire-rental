@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 
 import pytest
 
+from app.domain.integrations.links import set_product_link
 from app.domain.integrations.eventory.connector import EventoryConnector
 from app.domain.integrations.links import get_link, set_link
 from app.domain.inventory.models import Product
@@ -103,15 +104,14 @@ def _job(db, code, *, dates=True, rental=True, booked=None, **extra):
     db.add(job)
     db.flush()
     if rental:
-        product = Product(
-            sku=f"{code}-RENT",
-            name="Rented light",
-            is_rental_product=True,
-            external_source="eventory",
-            external_reference="ev-1:rental-9",
-        )
-        db.add(product)
-        db.flush()
+        # One rental product for every job: its Eventory rental id can be linked once.
+        product = db.query(Product).filter_by(sku="EV-SHARED-RENT").first()
+        if product is None:
+            product = Product(sku="EV-SHARED-RENT", name="Rented light", is_rental_product=True)
+            db.add(product)
+            db.flush()
+            set_product_link(db, product, "eventory", "ev-1:rental-9")
+            db.flush()
         db.add(JobRequirement(job_id=job.id, product_id=product.id, quantity_required=4))
     if booked:
         set_link(db, "job", job.id, "eventory", booked, instance_id="ev-1")
@@ -286,10 +286,12 @@ def test_push_is_refused_while_the_same_job_is_being_synced(db_session, eventory
 
 def test_the_payload_sums_a_rental_added_twice_and_skips_lines_without_an_eventory_id(db_session):
     job = _job(db_session, "EV-SUM")
-    product = db_session.query(Product).filter_by(sku="EV-SUM-RENT").one()
+    product = db_session.query(Product).filter_by(sku="EV-SHARED-RENT").one()
     db_session.add(JobRequirement(job_id=job.id, product_id=product.id, quantity_required=2))
-    no_id = Product(sku="EV-SUM-NOID", name="Odd", is_rental_product=True, external_reference="ev-1:")
+    no_id = Product(sku="EV-SUM-NOID", name="Odd", is_rental_product=True)
     db_session.add(no_id)
+    db_session.flush()
+    set_product_link(db_session, no_id, "eventory", "ev-1:")
     db_session.flush()
     db_session.add(JobRequirement(job_id=job.id, product_id=no_id.id, quantity_required=5))
     db_session.commit()

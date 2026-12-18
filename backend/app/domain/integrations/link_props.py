@@ -26,3 +26,26 @@ class PrimaryExternalLink:
     def external_reference(self) -> str | None:
         link = self._primary_link()
         return link.external_id if link else None
+
+
+class ProductExternalLink:
+    """A product's ``external_source`` and "instance:id" ``external_reference``, from its links."""
+
+    def _product_link(self):
+        from app.domain.integrations.links import PRODUCT_SYSTEMS
+
+        links = [link for link in self.links if link.system in PRODUCT_SYSTEMS]
+        links.sort(key=lambda link: (PRODUCT_SYSTEMS.index(link.system), link.instance_id or ""))
+        return links[0] if links else None
+
+    @property
+    def external_source(self) -> str | None:
+        link = self._product_link()
+        return link.system if link else None
+
+    @property
+    def external_reference(self) -> str | None:
+        from app.domain.integrations.links import product_reference
+
+        link = self._product_link()
+        return product_reference(link.system, link.instance_id or "", link.external_id) if link else None

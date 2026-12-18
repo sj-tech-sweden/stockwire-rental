@@ -1,6 +1,7 @@
 """Tests for case suggestions, reclaimable excess and buffered overlap windows."""
 from datetime import date
 
+from app.domain.integrations.links import set_product_link
 from app.domain.cases.settings import get_case_rules, get_date_buffers
 from app.domain.inventory.availability import calculate_product_availability
 from app.domain.inventory.models import Device, Product, ProductComponent
@@ -267,8 +268,6 @@ def test_rental_shortages_suggest_eventory_items_by_category_and_name(client, db
         category="Audio",
         product_type="rental",
         is_rental_product=True,
-        external_source="eventory",
-        external_reference="instance-a:mic-1",
         eventory_available_qty=2,
     )
     unrelated_item = Product(
@@ -277,11 +276,13 @@ def test_rental_shortages_suggest_eventory_items_by_category_and_name(client, db
         category="Lighting",
         product_type="rental",
         is_rental_product=True,
-        external_source="eventory",
-        external_reference="instance-a:light-1",
         eventory_available_qty=5,
     )
     db_session.add_all([eventory_item, unrelated_item])
+    db_session.commit()
+    set_product_link(db_session, eventory_item, "eventory", "instance-a:mic-1")
+    db_session.flush()
+    set_product_link(db_session, unrelated_item, "eventory", "instance-a:light-1")
     db_session.commit()
 
     response = client.get("/api/v1/inventory/rental-shortages")

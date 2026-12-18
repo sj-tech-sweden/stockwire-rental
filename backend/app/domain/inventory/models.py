@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignK
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.domain.integrations.link_props import ProductExternalLink
 from app.domain.inventory.device_status import DEVICE_STATUS_VALUES
 
 
@@ -58,7 +59,7 @@ class ProductTypeTranslation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
 
-class Product(Base):
+class Product(ProductExternalLink, Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint(
@@ -83,8 +84,6 @@ class Product(Base):
     is_rental_product: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     rental_price: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    external_source: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
-    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     barcode: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     eventory_available_qty: Mapped[int] = mapped_column(Integer, default=0)
     # Sub-rental units on hand (received from the supplier and not out on a job or
@@ -124,6 +123,13 @@ class Product(Base):
 
     category_node: Mapped["InventoryCategory | None"] = relationship(back_populates="products")
     devices: Mapped[list["Device"]] = relationship(back_populates="product")
+    links: Mapped[list["ExternalLink"]] = relationship(
+        "ExternalLink",
+        primaryjoin="and_(Product.id == foreign(ExternalLink.entity_id), ExternalLink.entity_type == 'product')",
+        viewonly=True,
+        order_by="ExternalLink.system",
+        lazy="selectin",
+    )
     requirements: Mapped[list["JobRequirement"]] = relationship(
         back_populates="product", overlaps="product"
     )
