@@ -584,6 +584,86 @@ class StockMovement(Base):
     scan: Mapped["InventoryAuditLog | None"] = relationship("InventoryAuditLog")
 
 
+TRANSFER_STATUSES: tuple[str, ...] = ("draft", "packing", "in_transit", "received", "cancelled")
+
+
+class TransferOrder(Base):
+    """Gear moving from one site to another: planned, packed, in transit, received.
+
+    Packing takes stock out of the source site at once (a device becomes ``in_transit``,
+    bulk units leave their zone's level), so what is on its way is available at neither
+    site until it is received.
+    """
+
+    __tablename__ = "transfer_orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN (" + ", ".join(f"'{value}'" for value in TRANSFER_STATUSES) + ")",
+            name="ck_transfer_orders_status",
+        ),
+        CheckConstraint("from_site_id != to_site_id", name="ck_transfer_orders_distinct_sites"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str | None] = mapped_column(String(40), unique=True, index=True, nullable=True)
+    from_site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="RESTRICT"), index=True)
+    to_site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+    from_site: Mapped["Site"] = relationship("Site", foreign_keys=[from_site_id])
+    to_site: Mapped["Site"] = relationship("Site", foreign_keys=[to_site_id])
+    lines: Mapped[list["TransferLine"]] = relationship(
+        back_populates="transfer", cascade="all, delete-orphan", order_by="TransferLine.id"
+    )
+    items: Mapped[list["TransferItem"]] = relationship(
+        back_populates="transfer", cascade="all, delete-orphan", order_by="TransferItem.id"
+    )
+
+
+class TransferLine(Base):
+    """What was asked for: a quantity of one product."""
+
+    __tablename__ = "transfer_lines"
+    __table_args__ = (UniqueConstraint("transfer_id", "product_id", name="uq_transfer_line_product"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(ForeignKey("transfer_orders.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+
+    transfer: Mapped[TransferOrder] = relationship(back_populates="lines")
+    product: Mapped["Product"] = relationship("Product")
+
+
+class TransferItem(Base):
+    """What was packed: one device, or a number of units of a bulk product from one zone."""
+
+    __tablename__ = "transfer_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(ForeignKey("transfer_orders.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    received_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    from_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    to_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    packed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    transfer: Mapped[TransferOrder] = relationship(back_populates="items")
+    device: Mapped["Device | None"] = relationship("Device")
+    product: Mapped["Product"] = relationship("Product")
+
+
 class VendorProduct(Base):
     __tablename__ = "vendor_products"
 

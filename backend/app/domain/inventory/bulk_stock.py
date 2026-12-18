@@ -29,6 +29,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.inventory.movements import record_movement
 from app.domain.inventory.scan_errors import ScanError
+from app.domain.inventory.sites import ensure_same_site
 from app.domain.jobs.models import Job
 
 
@@ -420,6 +421,7 @@ def move(
     target = _require_zone(db, to_zone_id)
     if source.id == target.id:
         raise ScanError(400, "Choose another location to move to", "bulk_move_same_zone")
+    ensure_same_site(db, source.id, target.id)
     # Lock both rows in id order so two opposite moves cannot deadlock.
     levels = {zone_id: _level(db, product.id, zone_id) for zone_id in sorted((source.id, target.id))}
     if levels[source.id].on_hand < quantity:
@@ -440,6 +442,50 @@ def move(
         to_zone_id=target.id,
         user_id=user_id,
         scan=scan,
+    )
+
+
+def pack_for_transfer(
+    db: Session,
+    product: Product,
+    quantity: int,
+    zone_id: int | None,
+    *,
+    user_id: int | None = None,
+) -> StockMovement:
+    """Take units off a zone's shelf and onto a transfer. They are on no shelf until received."""
+    _require_bulk(product)
+    quantity = _require_quantity(quantity)
+    zone = _require_zone(db, zone_id)
+    level = _level(db, product.id, zone.id)
+    if level.on_hand < quantity:
+        raise ScanError(
+            409,
+            f"Only {level.on_hand} of {product.name} in {zone.name}",
+            "bulk_not_enough_in_zone",
+            {"product": product.name, "zone": zone.name, "on_hand": level.on_hand},
+        )
+    level.on_hand -= quantity
+    return record_movement(
+        db, reason="transfer", product_id=product.id, quantity=quantity, from_zone_id=zone.id, user_id=user_id
+    )
+
+
+def unpack_from_transfer(
+    db: Session,
+    product: Product,
+    quantity: int,
+    zone_id: int | None,
+    *,
+    user_id: int | None = None,
+) -> StockMovement:
+    """Put units from a transfer on a zone's shelf: received at the other site, or sent back."""
+    _require_bulk(product)
+    quantity = _require_quantity(quantity)
+    zone = _require_zone(db, zone_id)
+    _level(db, product.id, zone.id).on_hand += quantity
+    return record_movement(
+        db, reason="transfer", product_id=product.id, quantity=quantity, to_zone_id=zone.id, user_id=user_id
     )
 
 

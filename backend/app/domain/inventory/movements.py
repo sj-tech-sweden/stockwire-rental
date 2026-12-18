@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.inventory.device_status import DeviceStatus, transition_device
 from app.domain.inventory.models import Device, InventoryAuditLog, Product, StockMovement
+from app.domain.inventory.sites import ensure_same_site
 
 # A status change to one of these takes the device out of stock for good or until found.
 WRITE_OFF_STATUSES = frozenset({DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD})
@@ -99,6 +100,7 @@ def move_device(
     before = device.location_zone_id
     if before == zone_id:
         return None
+    ensure_same_site(db, before, zone_id)
     device.location_zone_id = zone_id
     return record_movement(
         db,
