@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.domain.integrations import sync_log
 from app.domain.auth.deps import get_current_user, require_editor
 
 # Register the web scraper importer plugins so they appear in
@@ -559,6 +560,7 @@ def _run_vendor_import_job(job_id: str, source_id: str, source: dict) -> None:
         emit_realtime_event("inventory.updated", {"entity": "vendor_product", "action": "import", "id": source_id})
     except Exception as exc:
         logger.exception("Vendor import job %s failed", job_id)
+        sync_log.record_run("vendor_catalog", "catalog", ok=False, external_id=str(source_id), error=str(exc))
         _update(status="failed", stage="finished", error=str(exc))
     finally:
         db.close()
@@ -577,3 +579,10 @@ def _update_source_synced_at(db: Session, source_id: str, records: dict | None =
     if records:
         source.setdefault("last_result", {}).update(records)
     _write_sources(db, sources)
+    sync_log.record_run(
+        "vendor_catalog",
+        "catalog",
+        ok=True,
+        external_id=str(source_id),
+        payload={"source": source.get("name"), **{k: v for k, v in (records or {}).items() if isinstance(v, int)}},
+    )

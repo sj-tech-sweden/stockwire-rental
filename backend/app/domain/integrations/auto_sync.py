@@ -699,11 +699,13 @@ def _run_vendor_catalog_sync() -> None:
 def _notify_vendor_sync_failure(db, source: dict, exc: Exception) -> None:
     """Record the failure on the source and notify staff via the notification system."""
     from app.domain.auth.models import User
+    from app.domain.integrations import sync_log
     from app.domain.inventory.vendor_router import _read_sources, _write_sources
     from app.domain.notifications.service import send_notification
 
     error_msg = str(exc)
     now_iso = datetime.now(UTC).isoformat()
+    sync_log.record_run("vendor_catalog", "catalog", ok=False, external_id=str(source.get("id")), error=error_msg)
 
     # Throttle retries by touching last_synced_at and surface the error on the source.
     sources = _read_sources(db)

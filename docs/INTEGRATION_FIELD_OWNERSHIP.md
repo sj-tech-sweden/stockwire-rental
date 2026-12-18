@@ -197,3 +197,10 @@ link) for jobs, companies and persons; the Eventory, partner or HireHop link for
 an Eventory or partner product's reference reads as `instance:id` (the link's `instance_id` and
 `external_id`). They are read-only: a product's links are made by the Eventory sync, the partner
 catalog sync and the HireHop import.
+
+## The sync log
+
+Every integration writes to `integration_sync_log` (`integrations/sync_log.py`): Twenty,
+ProductionPlanner, Eventory and the partner instances one row per record or run, the vendor
+catalog and FX rates one row per run (`record_run`, in its own session). Administrators read all
+of it in Settings > Sync log (`GET /integrations/sync-log` and `/integrations/sync-log/systems`).

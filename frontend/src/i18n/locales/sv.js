@@ -808,6 +808,32 @@ export default {
       llm: 'AI-assistent',
       about: 'Om',
       fxRates: 'Valutakurser',
+      syncLog: 'Synklogg',
+    },
+    syncLog: {
+      title: 'Synkloggen',
+      intro: 'Varje synkförsök för varje integration, nyast först. Välj ett system för att filtrera listan.',
+      system: 'System',
+      error: 'Fel',
+      lastFailure: 'Senaste misslyckande',
+      empty: 'Inga synkförsök ännu.',
+      loadFailed: 'Det gick inte att läsa in synkloggen.',
+      systems: {
+        twenty: 'Twenty',
+        productionplanner: 'ProductionPlanner',
+        eventory: 'Eventory',
+        partner: 'Partnerinstanser',
+        vendor_catalog: 'Leverantörskatalog',
+        fx: 'Valutakurser',
+      },
+      directions: {
+        inbound: 'Inkommande',
+        outbound: 'Utgående',
+      },
+      statuses: {
+        success: 'Lyckades',
+        failed: 'Misslyckades',
+      },
     },
     notifications: {
       quickActions: 'Snabbåtgärder',
@@ -5715,6 +5741,27 @@ export default {
             body: [
               'Varje integration har en Testa anslutning-knapp så att du kan verifiera URL och nyckel innan du förlitar dig på den.',
               'Eventory och Twenty visar också synkroniseringsstatus och låter dig utlösa en synkronisering manuellt.',
+            ],
+          },
+        ],
+      },
+      settingsSyncLog: {
+        title: 'Synklogg',
+        summary: 'Se varje synkförsök för varje integration på ett ställe.',
+        group: 'settings',
+        parent: 'settingsIntegrations',
+        sections: [
+          {
+            heading: 'Vad den visar',
+            body: [
+              'Öppna Inställningar > Synklogg för att se varje synkförsök för Twenty, ProductionPlanner, Eventory, partnerinstanser, leverantörskatalogen och valutakurser, nyast först, med riktning, enhet, åtgärd, status och eventuellt fel.',
+              'Korten ovanför listan visar för varje system hur många försök som lyckades och misslyckades och när det senast lyckades. Klicka på ett kort, eller använd filtren System och Status, för att begränsa listan.',
+            ],
+          },
+          {
+            heading: 'Vem kan se den',
+            body: [
+              'Bara administratörer kan öppna synkloggen. Använd Uppdatera för att läsa in de senaste försöken.',
             ],
           },
         ],
