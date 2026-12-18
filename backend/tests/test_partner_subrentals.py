@@ -2,6 +2,7 @@ import json
 from datetime import date
 from uuid import uuid4
 
+from app.domain.integrations.links import linked_to
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs.models import (
@@ -68,7 +69,7 @@ def test_incoming_subrental_creates_confirmed_job_and_is_idempotent(client, db_s
     repeated = client.post("/api/v1/jobs/subrentals/incoming", json=payload)
     assert repeated.status_code == 200, repeated.text
     assert repeated.json()["job_id"] == result["job_id"]
-    assert db_session.query(Job).filter(Job.external_source == "stockwire_subrental").count() == 1
+    assert db_session.query(Job).filter(linked_to(Job, "job", "stockwire_subrental")).count() == 1
     assert db_session.query(PartnerSubrentalRequest).count() == 1
 
 

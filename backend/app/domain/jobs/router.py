@@ -49,7 +49,7 @@ from app.domain.history.service import (
     record_action,
     record_change,
 )
-from app.domain.integrations.links import ExternalLinkConflict, remember_link, set_link
+from app.domain.integrations.links import ExternalLinkConflict, linked_to, remember_link, set_link
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
     JobCreate,
@@ -377,12 +377,11 @@ def create_incoming_subrental(
         end_date=payload.end_date,
         description=f"Subrental for partner job {payload.source_job_code}",
         notes=f"Created from Stockwire partner job {payload.source_job_code}",
-        external_source="stockwire_subrental",
-        external_reference=f"{peer_id[:40]}:{request_key}",
         external_origin=peer_id[:80],
     )
     db.add(job)
     db.flush()
+    remember_link(db, "job", job, "stockwire_subrental", f"{peer_id[:40]}:{request_key}")
     for product, quantity, _ in mapped_items:
         db.add(
             JobRequirement(
@@ -1034,7 +1033,7 @@ def list_jobs(
         stmt = stmt.where(
             or_(
                 Job.id.in_(linked),
-                (Job.external_source == source) & (Job.external_reference == reference),
+                linked_to(Job, "job", source, reference),
             )
         )
     if project_id is not None:

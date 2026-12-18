@@ -140,6 +140,27 @@ def remember_link(
     return link
 
 
+def forget_link(db: Session, entity_type: str, record: Any, system: str, instance_id: str = "") -> None:
+    """Remove the record's link to ``system`` (for example after the other side deleted it)."""
+    link = get_link(db, entity_type, record.id, system, instance_id)
+    if link is not None:
+        db.delete(link)
+        db.flush()
+    db.expire(record, ["links"])
+
+
+def linked_to(model: Any, entity_type: str, system: str, external_id: str | None = None, instance_id: str = ""):
+    """A filter for records of ``model`` linked to ``system`` (to this id when given)."""
+    conditions = [
+        ExternalLink.entity_type == entity_type,
+        ExternalLink.system == system,
+        ExternalLink.instance_id == instance_id,
+    ]
+    if external_id is not None:
+        conditions.append(ExternalLink.external_id == str(external_id))
+    return model.id.in_(select(ExternalLink.entity_id).where(*conditions))
+
+
 def record_sync(link: ExternalLink, last_hash: str) -> None:
     """Remember what was last synced for this link."""
     link.last_hash = last_hash

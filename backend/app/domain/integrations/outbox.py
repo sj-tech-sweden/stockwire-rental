@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Columns whose change alone is no reason to send a record again: the timestamp, and what a
 # push or an inbound sync itself writes (the link to the other system).
-_LINK_COLUMNS = frozenset({"updated_at", "external_source", "external_reference", "external_origin"})
+_LINK_COLUMNS = frozenset({"updated_at", "external_origin"})
 _IGNORED_COLUMNS: dict[str, frozenset[str]] = {
     "company": _LINK_COLUMNS,
     "person": _LINK_COLUMNS,
@@ -115,7 +115,43 @@ def _twenty_active(conn) -> bool:
     return bool(row and row[0] and row[1])
 
 
+_LINKED_TABLES = {
+    "jobs": "job",
+    "companies": "company",
+    "persons": "person",
+    "projects": "project",
+    "products": "product",
+}
+
+
+def _drop_links(session: Session) -> None:
+    """A deleted record takes its external links with it. Otherwise its ids would stay
+    reserved and block the same external record from being linked to a new one."""
+    from app.domain.integrations.models import ExternalLink
+
+    doomed: dict[str, list[int]] = {}
+    for obj in session.deleted:
+        entity_type = _LINKED_TABLES.get(getattr(obj, "__tablename__", ""))
+        if entity_type is not None and obj.id is not None:
+            doomed.setdefault(entity_type, []).append(obj.id)
+    if not doomed:
+        return
+    conn = session.connection()
+    with conn.begin_nested():
+        for entity_type, ids in doomed.items():
+            conn.execute(
+                delete(ExternalLink.__table__).where(
+                    ExternalLink.__table__.c.entity_type == entity_type,
+                    ExternalLink.__table__.c.entity_id.in_(ids),
+                )
+            )
+
+
 def _after_flush(session: Session, flush_context: Any) -> None:
+    try:
+        _drop_links(session)
+    except Exception:
+        logger.exception("Could not remove the external links of deleted records")
     try:
         _queue_changes(session)
     except Exception:

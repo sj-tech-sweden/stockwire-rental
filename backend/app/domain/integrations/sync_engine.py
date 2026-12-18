@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company, Person
 from app.domain.integrations import merge, sync_log
+from app.domain.integrations.links import forget_link, linked_to, remember_link
 from app.domain.integrations.merge import Unit
 from app.domain.integrations.twenty_client import TwentyClient
 from app.domain.jobs.models import Job
@@ -461,16 +462,14 @@ async def sync_job_outbound(
                     "Opportunity %s no longer exists in Twenty; recreating job %s",
                     twenty_opp_id, job.id,
                 )
-                job.external_source = None
-                job.external_reference = None
+                forget_link(db, "job", job, "twenty")
                 twenty_opp_id = None
                 base = None
 
         if not twenty_opp_id:
             result = await client.create_object("opportunities", opp_data)
             twenty_opp_id = _extract_twenty_id(result, "opportunities")
-            job.external_source = "twenty"
-            job.external_reference = twenty_opp_id
+            remember_link(db, "job", job, "twenty", twenty_opp_id)
             job.external_origin = job.external_origin or "stockwire"
             _log_sync(db, "outbound", "job", job.id, twenty_opp_id, "create", "success")
 
@@ -496,8 +495,7 @@ async def sync_job_inbound(db: Session, client: TwentyClient, twenty_opp: dict) 
     opp_id = twenty_opp.get("id")
 
     existing = db.query(Job).filter(
-        Job.external_source == "twenty",
-        Job.external_reference == opp_id,
+        linked_to(Job, "job", "twenty", opp_id),
     ).first()
 
     if not existing:
@@ -600,16 +598,14 @@ async def sync_company_outbound(
                     "Company %s no longer exists in Twenty; recreating company %s",
                     twenty_company_id, company.id,
                 )
-                company.external_source = None
-                company.external_reference = None
+                forget_link(db, "company", company, "twenty")
                 twenty_company_id = None
                 base = None
 
         if not twenty_company_id:
             result = await client.create_object("companies", company_data)
             twenty_company_id = _extract_twenty_id(result, "companies")
-            company.external_source = "twenty"
-            company.external_reference = twenty_company_id
+            remember_link(db, "company", company, "twenty", twenty_company_id)
             company.external_origin = company.external_origin or "stockwire"
             _log_sync(db, "outbound", "company", company.id, twenty_company_id, "create", "success")
 
@@ -675,8 +671,7 @@ async def sync_person_outbound(
                         "Person %s not found in Twenty, will recreate (reason=%s)",
                         person.id, "404" if is_404 else "not_found",
                     )
-                    person.external_source = None
-                    person.external_reference = None
+                    forget_link(db, "person", person, "twenty")
                     twenty_person_id = None
                     base = None
                 else:
@@ -690,8 +685,7 @@ async def sync_person_outbound(
             try:
                 result = await client.create_object("people", person_data)
                 twenty_person_id = _extract_twenty_id(result, "people")
-                person.external_source = "twenty"
-                person.external_reference = twenty_person_id
+                remember_link(db, "person", person, "twenty", twenty_person_id)
                 person.external_origin = person.external_origin or "stockwire"
                 _log_sync(db, "outbound", "person", person.id, twenty_person_id, "create", "success")
                 logger.warning("Successfully CREATED person %s in Twenty (twenty_id=%s)", person.id, twenty_person_id)
@@ -706,8 +700,7 @@ async def sync_person_outbound(
                     )
                     if existing_twenty_id:
                         twenty_person_id = existing_twenty_id
-                        person.external_source = "twenty"
-                        person.external_reference = twenty_person_id
+                        remember_link(db, "person", person, "twenty", twenty_person_id)
                         person.external_origin = person.external_origin or "stockwire"
                         _log_sync(db, "outbound", "person", person.id, twenty_person_id, "create", "success")
                         logger.info("Linked person %s to existing Twenty person %s", person.id, twenty_person_id)
@@ -734,8 +727,7 @@ async def sync_company_inbound(db: Session, client: TwentyClient, twenty_company
     company_name = twenty_company.get("name", "")
 
     existing = db.query(Company).filter(
-        Company.external_source == "twenty",
-        Company.external_reference == company_id,
+        linked_to(Company, "company", "twenty", company_id),
     ).first()
 
     address_data = twenty_company.get("address") or {}
@@ -770,12 +762,11 @@ async def sync_company_inbound(db: Session, client: TwentyClient, twenty_company
         postal_code=postal_code or None,
         country=country or None,
         notes=sw_notes,
-        external_source="twenty",
-        external_reference=company_id,
         external_origin="twenty",
     )
     db.add(new_company)
     db.flush()
+    remember_link(db, "company", new_company, "twenty", company_id)
     _log_sync(db, "inbound", "company", new_company.id, company_id, "create", "success")
     db.commit()
     return True
@@ -796,15 +787,13 @@ async def sync_person_inbound(db: Session, client: TwentyClient, twenty_person: 
     company_id = None
     if twenty_company_id:
         company = db.query(Company).filter(
-            Company.external_source == "twenty",
-            Company.external_reference == str(twenty_company_id),
+            linked_to(Company, "company", "twenty", str(twenty_company_id)),
         ).first()
         if company:
             company_id = company.id
 
     existing = db.query(Person).filter(
-        Person.external_source == "twenty",
-        Person.external_reference == person_id,
+        linked_to(Person, "person", "twenty", person_id),
     ).first()
 
     emails_data = twenty_person.get("emails") or {}
@@ -831,12 +820,11 @@ async def sync_person_inbound(db: Session, client: TwentyClient, twenty_person: 
         email=email,
         phone=phone,
         company_id=company_id,
-        external_source="twenty",
-        external_reference=person_id,
         external_origin="twenty",
     )
     db.add(new_person)
     db.flush()
+    remember_link(db, "person", new_person, "twenty", person_id)
     _log_sync(db, "inbound", "person", new_person.id, person_id, "create", "success")
     db.commit()
     return True
@@ -943,8 +931,7 @@ async def sync_quotes_to_twenty(db: Session, client: TwentyClient, *, public_bas
         db.query(Job)
         .filter(
             Job.status == "quotation",
-            Job.external_source == "twenty",
-            Job.external_reference.isnot(None),
+            linked_to(Job, "job", "twenty"),
         )
         .all()
     )

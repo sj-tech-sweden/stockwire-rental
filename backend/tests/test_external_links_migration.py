@@ -155,3 +155,42 @@ def test_the_productionplanner_drop_migration_keeps_ids_that_were_only_in_the_co
         ("project", 1, "pp-a"),
         ("project", 2, "pp-b"),
     ]
+
+
+def test_the_record_columns_drop_migration_keeps_ids_that_were_only_in_the_columns():
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "20261227_0132_drop_record_external_source_reference.py"
+    spec = importlib.util.spec_from_file_location("migration_0132", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0132", "0131")
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        for table in ("jobs", "companies", "persons"):
+            conn.exec_driver_sql(
+                f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, external_source TEXT, external_reference TEXT)"
+            )
+        ExternalLink.__table__.create(conn)
+        conn.exec_driver_sql(
+            "INSERT INTO jobs VALUES (1, 'twenty', 'opp-1'), (2, 'twenty', ''), (3, NULL, 'x'), "
+            "(4, 'twenty', 'opp-1'), (5, 'stockwire_subrental', 'p:1')"
+        )
+        conn.exec_driver_sql("INSERT INTO companies VALUES (1, 'twenty', 'co-1'), (2, 'twenty', 'co-2')")
+        conn.exec_driver_sql("INSERT INTO persons VALUES (1, 'twenty', 'pe-1')")
+        conn.exec_driver_sql(
+            "INSERT INTO external_links (entity_type, entity_id, system, instance_id, external_id, created_at, updated_at) "
+            "VALUES ('company', 2, 'twenty', '', 'co-newer', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        migration._backfill(conn)
+        migration._backfill(conn)  # twice: nothing doubles
+        rows = conn.exec_driver_sql(
+            "SELECT entity_type, entity_id, system, external_id FROM external_links ORDER BY entity_type, entity_id"
+        ).fetchall()
+    # Job 4 repeats job 1's id, job 2/3 are empty, and company 2 already has a Twenty link.
+    assert rows == [
+        ("company", 1, "twenty", "co-1"),
+        ("company", 2, "twenty", "co-newer"),
+        ("job", 1, "twenty", "opp-1"),
+        ("job", 5, "stockwire_subrental", "p:1"),
+        ("person", 1, "twenty", "pe-1"),
+    ]
