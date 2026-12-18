@@ -119,8 +119,8 @@ class DeviceHistory:
     # (start, end, job_id); end is None while it is still out.
     trips: list[tuple[datetime, datetime | None, int | None]] = field(default_factory=list)
     first_movement: datetime | None = None
-    # When it last became missing, retired or sold (and stayed that way).
-    gone_at: datetime | None = None
+    # Spans when it was missing, retired or sold: (start, end); end None while still gone.
+    gone_spans: list[list] = field(default_factory=list)
 
     @property
     def last_out(self) -> datetime | None:
@@ -131,9 +131,17 @@ class DeviceHistory:
         """When it came back from its last trip (None if it never went out, or is still out)."""
         return self.trips[-1][1] if self.trips else None
 
+    def trips_before(self, moment: datetime) -> list[tuple[datetime, datetime | None, int | None]]:
+        """Trips that had started by ``moment``, cut off there (end None: still out then)."""
+        return [(start, end if end is not None and end <= moment else None, job) for start, end, job in self.trips if start < moment]
 
-def device_histories(db: Session, device_ids: list[int] | None = None, until: datetime | None = None) -> dict[int, DeviceHistory]:
-    """Trips out to jobs and the write-off moment of each device, from stock_movements."""
+
+def device_histories(db: Session, device_ids: list[int] | None = None) -> dict[int, DeviceHistory]:
+    """Trips out to jobs and the spans each device was written off, from stock_movements.
+
+    Reads the whole ledger: a write-off after a report's period still says the
+    device was owned until then.
+    """
     query = select(
         StockMovement.device_id,
         StockMovement.created_at,
@@ -147,8 +155,6 @@ def device_histories(db: Session, device_ids: list[int] | None = None, until: da
         if not device_ids:
             return {}
         query = query.where(StockMovement.device_id.in_(device_ids))
-    if until is not None:
-        query = query.where(StockMovement.created_at < until)
     query = query.order_by(StockMovement.device_id, StockMovement.created_at, StockMovement.id)
 
     histories: dict[int, DeviceHistory] = defaultdict(DeviceHistory)
@@ -166,27 +172,46 @@ def device_histories(db: Session, device_ids: list[int] | None = None, until: da
             if started is not None:
                 history.trips.append((started[0], at, started[1]))
         if to_status is not None:
-            history.gone_at = at if to_status in GONE_STATUSES else None
+            gone_now = bool(history.gone_spans) and history.gone_spans[-1][1] is None
+            if to_status in GONE_STATUSES and not gone_now:
+                history.gone_spans.append([at, None])
+            elif to_status not in GONE_STATUSES and gone_now:
+                history.gone_spans[-1][1] = at
     for device_id, (start, job_id) in open_trip.items():
         histories[device_id].trips.append((start, None, job_id))
     return dict(histories)
 
 
-def _owned_window(device: Device, history: DeviceHistory | None) -> tuple[datetime | None, datetime | None]:
-    """From when to when you owned the device (end None: still own it)."""
+def _owned_since(device: Device, history: DeviceHistory | None) -> datetime | None:
+    """When you got the device: its purchase date, when it was added, or its first movement."""
     starts = [
         _as_datetime(device.purchase_date),
         _aware(device.created_at),
         history.first_movement if history is not None else None,
     ]
-    start = min((value for value in starts if value is not None), default=None)
-    end = None
-    if device.status in GONE_STATUSES:
-        end = (history.gone_at if history is not None else None) or _as_datetime(device.retire_date)
-        if end is None:
-            # Gone, but the ledger doesn't say when: count it as gone the whole time.
-            end = start
-    return start, end
+    return min((value for value in starts if value is not None), default=None)
+
+
+def _gone_spans(device: Device, history: DeviceHistory | None, owned_since: datetime) -> list[list]:
+    """Spans the device was written off. A device gone now with nothing in the ledger
+    to say since when (gone before the ledger began) is gone from its retire date,
+    else for its whole life."""
+    spans = [list(span) for span in history.gone_spans] if history is not None else []
+    still_gone = bool(spans) and spans[-1][1] is None
+    if device.status in GONE_STATUSES and not still_gone:
+        spans.append([_as_datetime(device.retire_date) or owned_since, None])
+    return spans
+
+
+def _days_owned(device: Device, history: DeviceHistory | None, period: Period) -> float:
+    """Days in the period you owned the device, leaving out the spans it was written off."""
+    since = _owned_since(device, history)
+    if since is None:
+        return 0.0
+    days = _overlap_days(since, period.end, period)
+    for start, end in _gone_spans(device, history, since):
+        days -= _overlap_days(max(start, since), end or period.end, period)
+    return max(days, 0.0)
 
 
 def _days_out(history: DeviceHistory | None, period: Period) -> tuple[float, int]:
@@ -229,17 +254,14 @@ def utilisation_report(
     shelf plus out on jobs) for every day of the period.
     """
     devices = _owned_devices(db, product_id)
-    histories = device_histories(db, [d.id for d in devices], until=period.end)
+    histories = device_histories(db, [d.id for d in devices])
     products = _products_by_id(db, {d.product_id for d in devices})
 
     device_rows: list[dict] = []
     by_product: dict[int, dict] = defaultdict(lambda: {"days_out": 0.0, "days_owned": 0.0, "trips": 0, "devices": 0})
     for device in devices:
         history = histories.get(device.id)
-        owned_from, owned_until = _owned_window(device, history)
-        if owned_from is None:
-            continue
-        days_owned = _overlap_days(owned_from, owned_until or period.end, period)
+        days_owned = _days_owned(device, history, period)
         if days_owned <= 0:
             continue
         days_out, trips = _days_out(history, period)
@@ -441,7 +463,15 @@ def payback_report(db: Session, period: Period, *, product_id: int | None = None
 
     device_rows = []
     by_product: dict[int, dict] = defaultdict(
-        lambda: {"revenue": ZERO, "period_revenue": ZERO, "purchase_price": ZERO, "devices": 0, "paid_back": 0}
+        lambda: {
+            "revenue": ZERO,
+            "period_revenue": ZERO,
+            "purchase_price": ZERO,
+            "priced_revenue": ZERO,
+            "devices": 0,
+            "priced_devices": 0,
+            "paid_back": 0,
+        }
     )
     for device in devices:
         revenue = _money(lifetime.get(device.id))
@@ -469,8 +499,12 @@ def payback_report(db: Session, period: Period, *, product_id: int | None = None
         bucket = by_product[device.product_id]
         bucket["revenue"] += revenue
         bucket["period_revenue"] += period_revenue
-        bucket["purchase_price"] += price or ZERO
         bucket["devices"] += 1
+        if price:
+            # Payback compares like with like: only devices with a price count.
+            bucket["purchase_price"] += price
+            bucket["priced_revenue"] += revenue
+            bucket["priced_devices"] += 1
         bucket["paid_back"] += 1 if paid_back else 0
 
     product_rows = [
@@ -479,7 +513,7 @@ def payback_report(db: Session, period: Period, *, product_id: int | None = None
             "product_name": products[pid].name if pid in products else None,
             "sku": products[pid].sku if pid in products else None,
             **info,
-            "payback": _ratio(float(info["revenue"]), float(info["purchase_price"])),
+            "payback": _ratio(float(info["priced_revenue"]), float(info["purchase_price"])),
         }
         for pid, info in by_product.items()
     ]
@@ -502,9 +536,10 @@ def payback_report(db: Session, period: Period, *, product_id: int | None = None
 def idle_report(db: Session, *, months: int = DEFAULT_IDLE_MONTHS, today: date | None = None) -> dict:
     """Stock you own that hasn't been out on a job for ``months`` months: candidates to sell.
 
-    Devices out now, gone (missing, retired, sold) or bought within the window are
-    left out. Bulk products (not consumables) are listed when units sit on the
-    shelf and none went out in the window.
+    Judged as of the end of ``today`` from the ledger: devices out on a job then,
+    written off then (missing, retired, sold) or got within the window are left
+    out. Bulk products (not consumables) are listed when units sit on the shelf
+    and none went out in the window; their units are counted as they are now.
     """
     months = max(int(months or DEFAULT_IDLE_MONTHS), 1)
     today = today or datetime.now(UTC).date()
@@ -512,22 +547,25 @@ def idle_report(db: Session, *, months: int = DEFAULT_IDLE_MONTHS, today: date |
     cutoff = datetime.combine(cutoff_day, time.min, tzinfo=UTC)
     now = datetime.combine(today + timedelta(days=1), time.min, tzinfo=UTC)
 
-    devices = [
-        d for d in _owned_devices(db) if d.status not in GONE_STATUSES and d.current_job_id is None
-    ]
+    devices = _owned_devices(db)
     histories = device_histories(db, [d.id for d in devices])
     products = _products_by_id(db, {d.product_id for d in devices})
     device_rows = []
     for device in devices:
-        history = histories.get(device.id)
-        owned_from, _ = _owned_window(device, history)
+        history = histories.get(device.id) or DeviceHistory()
+        owned_from = _owned_since(device, history)
         if owned_from is None or owned_from >= cutoff:
             continue
-        last_out = history.last_out if history is not None else None
+        if any(start <= now and (end is None or now < end) for start, end in _gone_spans(device, history, owned_from)):
+            continue
+        trips = history.trips_before(now)
+        if trips and trips[-1][1] is None:
+            continue  # out on a job then
+        last_out = trips[-1][0] if trips else None
         if last_out is not None and last_out >= cutoff:
             continue
         product = products.get(device.product_id)
-        since = (history.last_back if history is not None else None) or last_out or owned_from
+        since = (trips[-1][1] if trips else None) or owned_from
         device_rows.append(
             {
                 "device_id": device.id,
@@ -569,6 +607,7 @@ def _idle_bulk(db: Session, cutoff: datetime, now: datetime) -> list[dict]:
                 StockMovement.device_id.is_(None),
                 StockMovement.reason == "scan_out",
                 StockMovement.product_id.in_([p.id for p in products]),
+                StockMovement.created_at < now,
             )
             .group_by(StockMovement.product_id)
         ).all()
@@ -576,7 +615,7 @@ def _idle_bulk(db: Session, cutoff: datetime, now: datetime) -> list[dict]:
     first_seen = dict(
         db.execute(
             select(StockMovement.product_id, func.min(StockMovement.created_at))
-            .where(StockMovement.product_id.in_([p.id for p in products]))
+            .where(StockMovement.product_id.in_([p.id for p in products]), StockMovement.created_at < now)
             .group_by(StockMovement.product_id)
         ).all()
     )

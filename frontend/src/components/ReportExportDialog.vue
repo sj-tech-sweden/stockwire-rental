@@ -269,6 +269,7 @@ async function loadPreview() {
       props.entityType,
       Number(props.entityId),
       selectedLanguage.value,
+      props.params,
     )
   } catch { /* ignore */ }
 }

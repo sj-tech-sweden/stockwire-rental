@@ -11,7 +11,7 @@
         <q-input v-model.number="idleMonths" type="number" min="1" max="120" dense outlined :label="t('warehouseReports.idleMonths')" />
       </div>
       <div class="col-auto row q-gutter-sm">
-        <q-btn unelevated color="primary" icon="refresh" :label="t('warehouseReports.run')" :loading="store.loading" @click="load" />
+        <q-btn unelevated color="primary" icon="refresh" :label="t('warehouseReports.run')" :loading="Boolean(store.loading[report])" @click="load" />
         <q-btn flat color="primary" icon="download" :label="t('reports.export')" @click="exportOpen = true" />
       </div>
     </div>
@@ -24,7 +24,7 @@
       <q-tab name="maintenance" icon="build" :label="t('warehouseReports.maintenance')" />
     </q-tabs>
 
-    <q-banner v-if="store.stale" dense class="bg-warning text-black q-mb-sm rounded-borders">{{ t('warehouseReports.offline') }}</q-banner>
+    <q-banner v-if="store.stale[report]" dense class="bg-warning text-black q-mb-sm rounded-borders">{{ t('warehouseReports.offline') }}</q-banner>
     <div class="text-caption text-grey-7 q-mb-sm">{{ t(`warehouseReports.hint.${report}`) }}</div>
 
     <template v-if="data">

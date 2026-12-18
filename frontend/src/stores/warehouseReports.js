@@ -18,9 +18,13 @@ export const useWarehouseReportsStore = defineStore('warehouseReports', () => {
   const reports = ref({})
   const params = ref({})
   const summary = ref(null)
-  const loading = ref(false)
-  // Whether a report shown now came from the offline snapshot.
-  const stale = ref(false)
+  // Per report: a request in flight, and whether the answer shown came from the offline snapshot.
+  const loading = ref({})
+  const stale = ref({})
+  // The latest request per report: an older answer that lands later is dropped, so a
+  // realtime refresh of the old period can't overwrite the period just asked for.
+  const latest = {}
+  let summaryRequest = 0
 
   async function load(url, key, query) {
     try {
@@ -35,21 +39,25 @@ export const useWarehouseReportsStore = defineStore('warehouseReports', () => {
   }
 
   async function fetchReport(report, query = {}) {
-    loading.value = true
+    const request = (latest[report] || 0) + 1
+    latest[report] = request
+    params.value = { ...params.value, [report]: query }
+    loading.value = { ...loading.value, [report]: true }
     try {
       const { data, stale: fromCache } = await load(`${BASE}/${report}`, snapshotKey(report, query), query)
+      if (latest[report] !== request) return reports.value[report]
       reports.value = { ...reports.value, [report]: data }
-      params.value = { ...params.value, [report]: query }
-      stale.value = fromCache
+      stale.value = { ...stale.value, [report]: fromCache }
       return data
     } finally {
-      loading.value = false
+      if (latest[report] === request) loading.value = { ...loading.value, [report]: false }
     }
   }
 
   async function fetchSummary(query = {}) {
+    const request = ++summaryRequest
     const { data } = await load(`${BASE}/summary`, snapshotKey('summary', query), query)
-    summary.value = data
+    if (request === summaryRequest) summary.value = data
     return data
   }
 

@@ -304,6 +304,13 @@ def test_report_generator_renders_the_warehouse_templates(client, db_session):
     assert "ÅTERBETALNING AV UTRUSTNING" in preview.text
     assert "WR-GEN-1" in preview.text
 
+    designer = client.get(
+        f"/api/v1/reports/templates/{templates['Equipment Payback']['id']}/preview",
+        params={"entity_type": "warehouse_report", "entity_id": 0, **PERIOD},
+    )
+    assert designer.status_code == 200, designer.text
+    assert designer.json()["context"]["period"]["date_to"] == "2025-12-31"
+
     context = warehouse.report_context(db, PERIOD)
     row = _row(context["payback"]["devices"], asset_tag="WR-GEN-1")
     assert row["revenue"] == "40.00"
@@ -317,3 +324,57 @@ def test_dashboard_summary(client, db_session):
     data = response.json()
     assert set(data) == {"utilisation", "idle", "shrinkage"}
     assert data["idle"]["months"] == 6
+
+
+def test_utilisation_judges_ownership_from_the_ledger_not_todays_status(client, db_session):
+    db = db_session
+    desk = _product(db, "WR-OWN")
+    # Missing since 2026: still owned for all of 2025.
+    later = _device(db, desk, "WR-OWN-1", status="missing")
+    _move(db, "write_off", "2026-03-01", device=later, from_status="available", to_status="missing")
+    # Missing for 30 days in 2025, then found: those days are not owned.
+    found = _device(db, desk, "WR-OWN-2")
+    _move(db, "write_off", "2025-05-01", device=found, from_status="available", to_status="missing")
+    _move(db, "stocktake", "2025-05-31", device=found, from_status="missing", to_status="available")
+    # Sold before the ledger began, with no retire date: never counted.
+    _device(db, desk, "WR-OWN-3", status="sold")
+
+    report = client.get(f"{URL}/utilisation", params={**PERIOD, "product_id": desk.id}).json()
+    assert _row(report["devices"], asset_tag="WR-OWN-1")["days_owned"] == 365.0
+    assert _row(report["devices"], asset_tag="WR-OWN-2")["days_owned"] == 335.0
+    assert "WR-OWN-3" not in {row["asset_tag"] for row in report["devices"]}
+
+
+def test_product_payback_counts_only_devices_with_a_price(client, db_session):
+    db = db_session
+    stand = _product(db, "WR-PRICE")
+    priced = _device(db, stand, "WR-PRICE-1", purchase_price=Decimal("1000"))
+    unpriced = _device(db, stand, "WR-PRICE-2")
+    job = _job(db, "WR-PRICE-J", "2025-02-01", "2025-02-05", lines=[(stand, 2, Decimal("100"))])
+    _trip(db, priced, job, "2025-02-01", "2025-02-06")
+    _trip(db, unpriced, job, "2025-02-01", "2025-02-06")
+
+    product = _row(client.get(f"{URL}/payback", params={**PERIOD, "product_id": stand.id}).json()["products"], product_id=stand.id)
+    assert Decimal(str(product["revenue"])) == Decimal("1000")
+    assert product["payback"] == 0.5
+
+
+def test_idle_for_a_past_date_uses_the_ledger_as_it_was_then(db_session):
+    db = db_session
+    case = _product(db, "WR-PAST")
+    # Idle in the first half of 2025, out in July: idle as of 30 June.
+    july = _device(db, case, "WR-PAST-1")
+    job = _job(db, "WR-PAST-J", "2025-07-05", "2025-07-06")
+    _trip(db, july, job, "2025-07-05", "2025-07-07")
+    # Sold in August: still stock on 30 June.
+    sold = _device(db, case, "WR-PAST-2", status="sold")
+    _move(db, "write_off", "2025-08-01", device=sold, from_status="available", to_status="sold")
+    # Out on a job over 30 June: not idle then.
+    busy = _device(db, case, "WR-PAST-3")
+    _trip(db, busy, job, "2024-12-20", "2025-07-02")
+
+    tags = {row["asset_tag"] for row in warehouse.idle_report(db, months=6, today=date(2025, 6, 30))["devices"]}
+    assert {"WR-PAST-1", "WR-PAST-2"} <= tags
+    assert "WR-PAST-3" not in tags
+    later = {row["asset_tag"] for row in warehouse.idle_report(db, months=3, today=date(2025, 9, 30))["devices"]}
+    assert not later & {"WR-PAST-1", "WR-PAST-2"}

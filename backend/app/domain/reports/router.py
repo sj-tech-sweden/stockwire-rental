@@ -367,15 +367,23 @@ def preview_template(
     entity_type: str = "job",
     entity_id: int | None = None,
     language: str = "en",
+    date_from: str | None = None,
+    date_to: str | None = None,
+    idle_months: int | None = None,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Render template preview (returns the flowable JSON with resolved context)."""
+    """Render template preview (returns the flowable JSON with resolved context).
+
+    ``date_from``, ``date_to`` and ``idle_months`` are a warehouse_report's period,
+    as ``params`` carries them on /generate.
+    """
     template = db.get(ReportTemplate, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
     pdf_service = PDFService(db)
-    context = pdf_service.resolve_context(entity_type, entity_id or 1)
+    params = {"date_from": date_from, "date_to": date_to, "idle_months": idle_months}
+    context = pdf_service.resolve_context(entity_type, entity_id or 1, params)
     context["now"] = date.today().isoformat()
 
     body_json = pdf_service._resolve_body(template, language)
