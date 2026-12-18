@@ -17,6 +17,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
 import { webglSupported } from '../utils/warehouse-renderer'
@@ -33,6 +34,8 @@ const props = defineProps({
 const emit = defineEmits(['unsupported', 'pick'])
 
 const { t } = useI18n()
+const sitesStore = useSitesStore()
+let unmounted = false
 const host = ref(null)
 const loading = ref(true)
 const view = shallowRef(null)
@@ -40,6 +43,7 @@ const plan = shallowRef(null)
 
 const scene = computed(() => buildWarehouseScene({
   zones: props.zones, devices: props.devices, products: props.products, siteId: props.siteId,
+  defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 
 function draw() {
@@ -66,15 +70,21 @@ onMounted(async () => {
   }
   try {
     const { createWarehouseRenderer } = await import('../utils/warehouse-renderer')
-    view.value = await createWarehouseRenderer(host.value, {
+    const created = await createWarehouseRenderer(host.value, {
       onPick: picked => emit('pick', picked),
       onContextLost: () => emit('unsupported'),
     })
+    if (unmounted) {
+      // Closed while the chunk was loading: do not leave a WebGL context behind.
+      created.dispose()
+      return
+    }
+    view.value = created
     draw()
     frame(false)
   } catch {
     // The chunk could not load (offline, never cached) or WebGL failed: the 2D map takes over.
-    emit('unsupported')
+    if (!unmounted) emit('unsupported')
     return
   } finally {
     loading.value = false
@@ -83,9 +93,16 @@ onMounted(async () => {
 
 watch(scene, () => { draw() })
 watch(() => [props.selectedDeviceIds, props.openCaseIds], draw)
-watch(() => props.highlightZoneIds, () => { draw(); frame(true) })
+// Compared by content: callers often pass a fresh array with the same ids on every render, and
+// that must not throw the camera back to the default view.
+watch(() => props.highlightZoneIds.join(','), () => { draw(); frame(true) })
+// A different site, or zones arriving after the view opened, need the camera to find them.
+watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => { frame(false) })
 
-onBeforeUnmount(() => view.value?.dispose())
+onBeforeUnmount(() => {
+  unmounted = true
+  view.value?.dispose()
+})
 </script>
 
 <style scoped>

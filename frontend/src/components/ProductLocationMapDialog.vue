@@ -34,7 +34,7 @@
           :devices="store.devices"
           :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
-          :target-zone-ids="zoneDeviceCounts.map(zc => zc.zone.id)"
+          :target-zone-ids="targetZoneIds"
           :focus-zone-id="drillDownFocusId"
           @drill-down="onDrillDown"
           @drill-up="onDrillUp"
@@ -119,6 +119,8 @@ const zoneDeviceCounts = computed(() => {
     .filter(Boolean)
     .sort((a, b) => a.path.localeCompare(b.path))
 })
+
+const targetZoneIds = computed(() => zoneDeviceCounts.value.map(zc => zc.zone.id))
 
 const highlightZoneIds = computed(() => {
   const ids = new Set()

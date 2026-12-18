@@ -2,7 +2,7 @@
 // open shelf units, bins with an open top, flight cases with lids and latches, and so on. Still
 // no WebGL, so what gets drawn is testable. Coordinates stay in the scene's centimetres (x, y on
 // the floor, z up); the renderer maps them to its own axes.
-import { productDims, WALL_CM } from './warehouse-scene'
+import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 const POST_CM = 4
@@ -62,7 +62,7 @@ function zonePrimitives(box, extra) {
       ]
     }
     case 'board':
-      return [local(box, 0, 0, 0, w, d, Math.max(h, 2), { ...extra, part: 'board' })]
+      return [local(box, 0, 0, 0, w, d, Math.min(Math.max(h, 2), BOARD_THICKNESS_CM), { ...extra, part: 'board' })]
     default:
       return [local(box, 0, 0, 0, w, d, h, { ...extra, part: 'block' })]
   }
@@ -78,11 +78,12 @@ function boxOf(item, extra) {
 // the front and a handle at the end.
 function casePrimitives(item, extra) {
   const { x, y, z, w, d, h } = item
+  const body = extra.role === 'highlight' ? HIGHLIGHT_COLOR : '#33373d'
   const cap = Math.min(4, w / 6, d / 6, h / 4)
   const metal = '#b8bec6'
-  const fields = { ...extra, deviceIds: item.deviceIds, itemId: item.id }
+  const fields = { ...extra, zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id }
   const out = [
-    boxOf(item, { ...fields, part: 'case-body', color: '#33373d', rounded: Math.min(CASE_RADIUS_CM, h / 4) }),
+    boxOf(item, { ...fields, part: 'case-body', color: body, rounded: Math.min(CASE_RADIUS_CM, h / 4) }),
     boxOf({ ...item, x: x - 0.2, y: y - 0.2, w: w + 0.4, d: d + 0.4, z: z + h * 0.62, h: 1 }, { ...fields, part: 'case-seam', color: '#1c1e22' }),
   ]
   for (const cx of [x, x + w - cap]) {
@@ -99,6 +100,7 @@ function casePrimitives(item, extra) {
 
 // What is in an opened case: one block per product, side by side along the case.
 function caseContents(item, devices, products) {
+  const zoneId = item.zoneId
   const productById = new Map((products || []).map(p => [p.id, p]))
   const deviceById = new Map((devices || []).map(d => [d.id, d]))
   const counts = new Map()
@@ -116,7 +118,7 @@ function caseContents(item, devices, products) {
     const d = Math.min(dims?.d ?? item.d - 2 * WALL_CM, item.d - 2 * WALL_CM)
     const h = Math.min(dims?.h ?? item.h / 2, item.h - WALL_CM)
     out.push(boxOf({ x, y: item.y + WALL_CM, z: item.z + WALL_CM, w, d, h }, {
-      part: 'case-content', color: hue(productId), role: 'solid', deviceIds: [], count, defaulted: !dims, badge: count > 1 ? String(count) : null,
+      part: 'case-content', color: hue(productId), role: 'solid', zoneId, deviceIds: item.deviceIds, count, defaulted: !dims, badge: count > 1 ? String(count) : null,
     }))
     x += share
   }

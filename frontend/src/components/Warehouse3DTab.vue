@@ -9,7 +9,7 @@
       </div>
       <div class="col">
         <q-select
-          :model-value="selectedZoneId" :options="zoneOptions" :label="t('inventory.warehouse3d.findLocation')"
+          :model-value="selectedZoneId" :options="zoneSelectOptions" :label="t('inventory.warehouse3d.findLocation')"
           outlined dense clearable use-input hide-selected fill-input emit-value map-options input-debounce="0"
           data-test="zone-select" @filter="filterZones" @update:model-value="selectZone"
         />
@@ -113,6 +113,12 @@ const zoneOptions = computed(() => {
     .filter(o => !needle || o.label.toLowerCase().includes(needle))
     .slice(0, 50)
 })
+// The selection can come from a click in the view, so it must be an option even past the first 50.
+const zoneSelectOptions = computed(() => {
+  const id = selectedZoneId.value
+  if (id == null || zoneOptions.value.some(o => o.value === id)) return zoneOptions.value
+  return [{ label: zonePath(store.zones, id).map(p => p.name).join(' / '), value: id }, ...zoneOptions.value]
+})
 function filterZones(value, update) {
   update(() => { zoneFilter.value = value })
 }
@@ -142,8 +148,8 @@ function onPick(picked) {
     selectZone(null)
     return
   }
-  const wasSelectedZone = picked.zoneId === selectedZoneId.value
-  if (!wasSelectedZone) selectZone(picked.zoneId)
+  // A part with no location of its own keeps the current one instead of clearing it.
+  if (picked.zoneId != null && picked.zoneId !== selectedZoneId.value) selectZone(picked.zoneId)
   selectedDeviceIds.value = picked.deviceIds || []
   const first = (picked.deviceIds || []).map(id => store.devices.find(d => d.id === id)).find(Boolean)
   const isCase = first && store.products.find(p => p.id === first.product_id)?.product_type === 'case'

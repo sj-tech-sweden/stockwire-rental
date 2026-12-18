@@ -24,8 +24,8 @@
           :devices="store.devices"
           :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
-          :target-zone-ids="[zone.id]"
-          :target-device-ids="device?.id ? [device.id] : []"
+          :target-zone-ids="targetZoneIds"
+          :target-device-ids="targetDeviceIds"
           :focus-zone-id="currentFocusZoneId"
           :breadcrumb="currentBreadcrumb"
           @drill-down="onDrillDown"
@@ -104,6 +104,9 @@ const highlightZoneIds = computed(() => {
   }
   return [...ids, ...ancestors.reverse()]
 })
+
+const targetZoneIds = computed(() => (zone.value ? [zone.value.id] : []))
+const targetDeviceIds = computed(() => (props.device?.id ? [props.device.id] : []))
 
 const drillDownFocusId = ref(null)
 

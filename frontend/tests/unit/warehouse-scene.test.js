@@ -136,6 +136,14 @@ describe('buildWarehouseScene devices', () => {
     expect(scene.items[0]).toMatchObject({ kind: 'case', contents: 2, deviceIds: [1, 2, 3] })
   })
 
+  it('counts devices in a case inside a case for both cases', () => {
+    const devices = [device(1, 4, 5), device(2, 4, null, { case_device_id: 1 }), device(3, 2, null, { case_device_id: 2 })]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    expect(scene.items).toHaveLength(1)
+    expect(scene.items[0]).toMatchObject({ kind: 'case', contents: 2 })
+    expect(scene.items[0].deviceIds.sort()).toEqual([1, 2, 3])
+  })
+
   it('draws a case without a size at a guess and reports it', () => {
     const scene = buildWarehouseScene({ zones, devices: [device(1, 5, 5)], products })
     expect(scene.items[0]).toMatchObject({ kind: 'case', defaulted: true })
