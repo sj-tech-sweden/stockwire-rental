@@ -203,10 +203,11 @@ function groupSize(unit, count) {
 function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
   const productById = new Map((products || []).map(product => [product.id, product]))
   const devicesById = new Map((devices || []).map(device => [device.id, device]))
-  const stats = { devices: 0, placed: 0, undrawn: 0, defaulted: 0, longestSides: Object.fromEntries(SIZE_BUCKETS.map(b => [b, 0])) }
+  const stats = { devices: 0, placed: 0, undrawn: 0, unlocated: 0, defaulted: 0, longestSides: Object.fromEntries(SIZE_BUCKETS.map(b => [b, 0])) }
   const inCase = new Map() // case device id -> device ids inside it
   const perZone = new Map()
   const missingDims = new Map() // product id -> device count
+  const unlocated = new Map() // product id -> devices with no location
 
   for (const device of devices || []) {
     if (!isPlaced(device)) continue
@@ -223,7 +224,10 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
       continue
     }
     const zoneId = effectiveZoneId(device, devicesById)
-    if (zoneId == null) continue
+    if (zoneId == null) {
+      unlocated.set(device.product_id, (unlocated.get(device.product_id) || 0) + 1)
+      continue
+    }
     if (!perZone.has(zoneId)) perZone.set(zoneId, [])
     perZone.get(zoneId).push(device)
   }
@@ -306,6 +310,14 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     items.push(...ordered)
   }
   stats.placed = items.reduce((sum, item) => sum + item.count, 0)
+
+  stats.unlocated = [...unlocated.values()].reduce((sum, count) => sum + count, 0)
+  if (stats.unlocated) {
+    // Worst first, so the products to place first are at the top.
+    const products = [...unlocated].sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .map(([productId, count]) => ({ productId, count, name: productById.get(productId)?.name || '' }))
+    findings.push({ code: 'devices_no_location', severity: 'warning', count: stats.unlocated, products })
+  }
 
   for (const [productId, count] of missingDims) {
     const product = productById.get(productId)

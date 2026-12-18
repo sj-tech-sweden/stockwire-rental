@@ -153,6 +153,20 @@ describe('buildWarehouseScene devices', () => {
     expect(dimensionCoverage(devices, products)).toEqual({ products: 3, withDimensions: 2, missing: 1 })
   })
 
+  it('counts devices with no location, by product, worst first', () => {
+    const devices = [device(1, 2, null), device(2, 3, null), device(3, 3, null), device(4, 1, 3), device(5, 2, null, { status: 'on_job' })]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    const finding = scene.findings.find(f => f.code === 'devices_no_location')
+    expect(finding.count).toBe(3)
+    expect(finding.products.map(p => [p.productId, p.count])).toEqual([[3, 2], [2, 1]])
+    expect(scene.stats.unlocated).toBe(3)
+  })
+
+  it('does not count a device in a case as unlocated', () => {
+    const devices = [device(1, 4, 5), device(2, 2, null, { case_device_id: 1 })]
+    expect(codes(buildWarehouseScene({ zones, devices, products }))).not.toContain('devices_no_location')
+  })
+
   it('flags items that do not fit', () => {
     const big = product(7, { width_cm: 90, depth_cm: 50, height_cm: 50 })
     const devices = [1, 2, 3, 4, 5, 6].map(i => device(i, 7, 5))
