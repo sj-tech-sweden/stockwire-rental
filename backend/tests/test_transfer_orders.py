@@ -106,7 +106,8 @@ def test_a_device_in_transit_is_available_at_neither_site_and_after_receiving_at
     assert (device.status, device.location_zone_id) == ("in_transit", None)
     assert w.available(w.product) == before - 1  # gone from A and not yet at B
 
-    assert w.post(transfer, "ship").json()["status"] == "in_transit"
+    shipped = w.post(transfer, "ship").json()
+    assert shipped["status"] == "in_transit"
     assert w.available(w.product) == before - 1
 
     received = w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b)
@@ -127,8 +128,10 @@ def test_a_device_is_found_by_its_scanned_code(w):
     device_id = w.device()
     tag = w.db.get(Device, device_id).asset_tag
     transfer = w.transfer((w.product, 1))
-    assert w.post(transfer, "pack", code=tag).status_code == 200
-    assert w.post(transfer, "pack", code="no-such-code").status_code == 404
+    resp = w.post(transfer, "pack", code=tag)
+    assert resp.status_code == 200
+    resp = w.post(transfer, "pack", code="no-such-code")
+    assert resp.status_code == 404
 
 
 def test_bulk_units_leave_the_source_shelf_when_packed_and_join_the_target_when_received(w):
@@ -136,17 +139,21 @@ def test_bulk_units_leave_the_source_shelf_when_packed_and_join_the_target_when_
     transfer = w.transfer((w.bulk, 6))
     assert w.available(w.bulk) == 10
 
-    assert w.post(transfer, "pack", product_id=w.bulk, quantity=4, zone_code=w.db.get(Zone, w.zone_a).code).status_code == 200
+    resp = w.post(transfer, "pack", product_id=w.bulk, quantity=4, zone_code=w.db.get(Zone, w.zone_a).code)
+    assert resp.status_code == 200
     assert w.level(w.zone_a) == 6 and w.available(w.bulk) == 6  # on the road, on no shelf
 
-    assert w.post(transfer, "pack", product_id=w.bulk, quantity=3, zone_id=w.zone_a).status_code == 409  # only 2 more asked for
-    assert w.post(transfer, "pack", product_id=w.bulk, quantity=2, zone_id=w.zone_a).status_code == 200
+    resp = w.post(transfer, "pack", product_id=w.bulk, quantity=3, zone_id=w.zone_a)
+    assert resp.status_code == 409  # only 2 more asked for
+    resp = w.post(transfer, "pack", product_id=w.bulk, quantity=2, zone_id=w.zone_a)
+    assert resp.status_code == 200
     w.post(transfer, "ship")
 
     half = w.post(transfer, "receive", product_id=w.bulk, quantity=5, zone_id=w.zone_b)
     assert half.status_code == 200 and half.json()["status"] == "in_transit"
     assert w.level(w.zone_b) == 5 and w.available(w.bulk) == 9
-    assert w.post(transfer, "receive", product_id=w.bulk, quantity=2, zone_id=w.zone_b).status_code == 409  # 1 left
+    resp = w.post(transfer, "receive", product_id=w.bulk, quantity=2, zone_id=w.zone_b)
+    assert resp.status_code == 409  # 1 left
     done = w.post(transfer, "receive", product_id=w.bulk, quantity=1, zone_id=w.zone_b)
     assert done.json()["status"] == "received"
     assert (w.level(w.zone_a), w.level(w.zone_b), w.available(w.bulk)) == (4, 6, 10)
@@ -161,11 +168,16 @@ def test_packing_is_refused_for_a_wrong_site_a_busy_device_or_a_product_not_on_t
     ok = w.device()
     transfer = w.transfer((w.product, 1))
 
-    assert w.post(transfer, "pack", device_id=at_b).status_code == 409
-    assert w.post(transfer, "pack", device_id=out).status_code == 409
-    assert w.post(transfer, "pack", device_id=other).status_code == 400
-    assert w.post(transfer, "pack", device_id=ok).status_code == 200
-    assert w.post(transfer, "pack", device_id=w.device()).status_code == 409  # the line is full
+    resp = w.post(transfer, "pack", device_id=at_b)
+    assert resp.status_code == 409
+    resp = w.post(transfer, "pack", device_id=out)
+    assert resp.status_code == 409
+    resp = w.post(transfer, "pack", device_id=other)
+    assert resp.status_code == 400
+    resp = w.post(transfer, "pack", device_id=ok)
+    assert resp.status_code == 200
+    resp = w.post(transfer, "pack", device_id=w.device())
+    assert resp.status_code == 409  # the line is full
 
 
 def test_a_device_out_on_a_job_cannot_be_packed(w):
@@ -178,20 +190,27 @@ def test_a_device_out_on_a_job_cannot_be_packed(w):
     device = w.db.get(Device, device_id)
     device.current_job_id = job.id
     w.db.commit()
-    assert w.post(w.transfer((w.product, 1)), "pack", device_id=device_id).status_code == 409
+    resp = w.post(w.transfer((w.product, 1)), "pack", device_id=device_id)
+    assert resp.status_code == 409
 
 
 def test_receiving_needs_a_sent_transfer_the_right_device_and_a_zone_at_the_receiving_site(w):
     device_id = w.device()
     transfer = w.transfer((w.product, 1))
     w.post(transfer, "pack", device_id=device_id)
-    assert w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b).status_code == 409  # not sent yet
+    resp = w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b)
+    assert resp.status_code == 409  # not sent yet
     w.post(transfer, "ship")
-    assert w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_a).status_code == 409  # wrong site
-    assert w.post(transfer, "receive", device_id=w.device(), zone_id=w.zone_b).status_code == 409  # not on the order
-    assert w.post(transfer, "receive", device_id=device_id).status_code == 404  # no zone
-    assert w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b).status_code == 200
-    assert w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b).status_code == 409  # already done
+    resp = w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_a)
+    assert resp.status_code == 409  # wrong site
+    resp = w.post(transfer, "receive", device_id=w.device(), zone_id=w.zone_b)
+    assert resp.status_code == 409  # not on the order
+    resp = w.post(transfer, "receive", device_id=device_id)
+    assert resp.status_code == 404  # no zone
+    resp = w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b)
+    assert resp.status_code == 200
+    resp = w.post(transfer, "receive", device_id=device_id, zone_id=w.zone_b)
+    assert resp.status_code == 409  # already done
 
 
 def test_a_sub_zone_counts_as_part_of_its_sites(w):
@@ -200,12 +219,14 @@ def test_a_sub_zone_counts_as_part_of_its_sites(w):
     transfer = w.transfer((w.product, 1))
     w.post(transfer, "pack", device_id=device_id)
     w.post(transfer, "ship")
-    assert w.post(transfer, "receive", device_id=device_id, zone_id=shelf_b).status_code == 200
+    resp = w.post(transfer, "receive", device_id=device_id, zone_id=shelf_b)
+    assert resp.status_code == 200
 
 
 def test_nothing_can_be_shipped_before_something_is_packed(w):
     transfer = w.transfer((w.product, 1))
-    assert w.post(transfer, "ship").status_code == 409
+    resp = w.post(transfer, "ship")
+    assert resp.status_code == 409
 
 
 def test_cancelling_puts_packed_stock_back_where_it_was_and_a_sent_transfer_cannot_be_cancelled(w):
@@ -226,27 +247,36 @@ def test_cancelling_puts_packed_stock_back_where_it_was_and_a_sent_transfer_cann
     sent = w.transfer((w.product, 1))
     w.post(sent, "pack", device_id=w.device())
     w.post(sent, "ship")
-    assert w.post(sent, "cancel").status_code == 409
+    resp = w.post(sent, "cancel")
+    assert resp.status_code == 409
 
 
 def test_lines_can_change_while_packing_but_not_below_what_is_packed(w):
     transfer = w.transfer((w.product, 2))
     w.post(transfer, "pack", device_id=w.device())
     url = f"{TRANSFERS}/{transfer['id']}"
-    assert w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 3}]}).status_code == 200
-    assert w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 1}]}).status_code == 200
-    assert w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 0}]}).status_code == 422
-    assert w.client.put(url, json={"lines": [{"product_id": w.bulk, "quantity": 1}]}).status_code == 409  # drops a packed line
+    resp = w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 3}]})
+    assert resp.status_code == 200
+    resp = w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 1}]})
+    assert resp.status_code == 200
+    resp = w.client.put(url, json={"lines": [{"product_id": w.product, "quantity": 0}]})
+    assert resp.status_code == 422
+    resp = w.client.put(url, json={"lines": [{"product_id": w.bulk, "quantity": 1}]})
+    assert resp.status_code == 409  # drops a packed line
     w.post(transfer, "ship")
-    assert w.client.put(url, json={"notes": "x", "lines": [{"product_id": w.product, "quantity": 1}]}).status_code == 409
+    resp = w.client.put(url, json={"notes": "x", "lines": [{"product_id": w.product, "quantity": 1}]})
+    assert resp.status_code == 409
 
 
 def test_a_transfer_needs_two_different_sites_and_real_products(w):
     base = {"from_site_id": w.a, "to_site_id": w.a, "lines": []}
-    assert w.client.post(TRANSFERS, json=base).status_code == 400
-    assert w.client.post(TRANSFERS, json={**base, "to_site_id": 999999}).status_code == 404
+    resp = w.client.post(TRANSFERS, json=base)
+    assert resp.status_code == 400
+    resp = w.client.post(TRANSFERS, json={**base, "to_site_id": 999999})
+    assert resp.status_code == 404
     bad = {**base, "to_site_id": w.b, "lines": [{"product_id": 999999, "quantity": 1}]}
-    assert w.client.post(TRANSFERS, json=bad).status_code == 404
+    resp = w.client.post(TRANSFERS, json=bad)
+    assert resp.status_code == 404
 
 
 def test_the_list_filters_by_status_and_site(w):
@@ -256,7 +286,8 @@ def test_the_list_filters_by_status_and_site(w):
     ids = lambda **q: {t["id"] for t in w.client.get(TRANSFERS, params=q).json()}  # noqa: E731
     assert {one["id"], two["id"]} <= ids(site_id=w.a)
     assert one["id"] in ids(status="cancelled") and two["id"] not in ids(status="cancelled")
-    assert w.client.get(TRANSFERS, params={"status": "nonsense"}).status_code == 422
+    resp = w.client.get(TRANSFERS, params={"status": "nonsense"})
+    assert resp.status_code == 422
 
 
 def test_a_plain_move_between_sites_is_refused_but_within_a_site_it_works(w, client):
@@ -281,7 +312,8 @@ def test_in_transit_can_only_be_set_by_packing(w):
     with pytest.raises(DeviceStatusError) as error:
         check_transition("available", DeviceStatus.IN_TRANSIT)
     assert error.value.code == "device_status_scan_only" and "transfer" in error.value.detail
-    assert w.client.put(f"/api/v1/inventory/devices/{w.device()}", json={"status": "in_transit"}).status_code == 409
+    resp = w.client.put(f"/api/v1/inventory/devices/{w.device()}", json={"status": "in_transit"})
+    assert resp.status_code == 409
 
 
 def test_the_migration_adds_the_status_and_the_tables_and_downgrades_cleanly():
