@@ -50,6 +50,7 @@ vi.mock('../../src/stores/autoSave', () => ({ useAutoSaveStore: () => fakeStore(
 vi.mock('../../src/stores/caseSuggestions', () => ({ useCaseSuggestionsStore: () => fakeStore('caseSuggestions') }))
 vi.mock('../../src/stores/storage', () => ({ useStorageStore: () => fakeStore('storage') }))
 vi.mock('../../src/stores/persons', () => ({ usePersonsStore: () => fakeStore('persons') }))
+vi.mock('../../src/stores/stocktake', () => ({ useStocktakeStore: () => fakeStore('stocktake') }))
 vi.mock('../../src/stores/projects', () => ({ useProjectsStore: () => fakeStore('projects') }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))

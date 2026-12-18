@@ -57,6 +57,22 @@ describe('replaying scans saved offline', () => {
     expect(result).toMatchObject({ flushed: 1, rejected: 1 })
   })
 
+  it('a stocktake count refused because the count was finished elsewhere does not block the queue', async () => {
+    const COUNT = '/api/v1/stocktakes/3/devices'
+    await queueMutation({ method: 'put', url: COUNT, data: { device_id: 1, zone_id: 2 }, conflictPolicy: 'lww', ordered: true })
+    await queueMutation({ method: 'post', url: SCAN, data: { scan_code: 'D-3', action: 'job_in' } })
+    const calls = []
+
+    const result = await flushQueuedMutations(async (mutation) => {
+      calls.push(mutation.url)
+      if (mutation.url === COUNT) throw httpError(409, 'This count is review')
+      return { data: {} }
+    })
+
+    expect(calls).toEqual([COUNT, SCAN])
+    expect(result).toMatchObject({ flushed: 1, rejected: 1 })
+  })
+
   it('keeps retrying, in order, when the failure may be temporary', async () => {
     await queueMutation({ method: 'post', url: PACK, data: { scan_id: 'a' }, conflictPolicy: 'guarded', ordered: true })
     await queueMutation({ method: 'post', url: PACK, data: { scan_id: 'b' }, conflictPolicy: 'guarded', ordered: true })

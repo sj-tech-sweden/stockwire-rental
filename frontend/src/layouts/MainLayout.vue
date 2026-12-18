@@ -364,6 +364,7 @@ const navGroups = [
       { icon: 'swap_horiz', labelKey: 'app.nav.transfers', to: '/transfers', requiresMultiSite: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
       { icon: 'qr_code_scanner', labelKey: 'app.nav.scan', to: '/scan' },
+      { icon: 'fact_check', labelKey: 'app.nav.stocktake', to: '/stocktake' },
     ],
   },
   {

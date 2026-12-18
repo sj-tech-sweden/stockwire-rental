@@ -60,9 +60,12 @@ def set_device_status(
     target: str | DeviceStatus,
     *,
     user_id: int | None = None,
+    reason: str | None = None,
+    scan: InventoryAuditLog | None = None,
 ) -> bool:
     """Change a device's status by hand (or by a rule such as an open defect) and log it.
 
+    ``reason`` replaces the movement reason (a stocktake passes ``stocktake``).
     Raises ``DeviceStatusError`` when the change is not allowed. Returns True when
     the status changed.
     """
@@ -74,7 +77,8 @@ def set_device_status(
         from app.domain.jobs.returns import device_left_missing
 
         device_left_missing(db, device, user_id)
-    reason = "write_off" if device.status in WRITE_OFF_STATUSES else "status_change"
+    if reason is None:
+        reason = "write_off" if device.status in WRITE_OFF_STATUSES else "status_change"
     record_movement(
         db,
         reason=reason,
@@ -84,6 +88,7 @@ def set_device_status(
         from_status=before,
         to_status=device.status,
         user_id=user_id,
+        scan=scan,
     )
     return True
 
@@ -95,6 +100,7 @@ def move_device(
     *,
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
+    reason: str = "move",
 ) -> StockMovement | None:
     """Put a device in another zone and log it. Returns the movement, or None if it was already there."""
     before = device.location_zone_id
@@ -104,7 +110,7 @@ def move_device(
     device.location_zone_id = zone_id
     return record_movement(
         db,
-        reason="move",
+        reason=reason,
         device=device,
         from_zone_id=before,
         to_zone_id=zone_id,

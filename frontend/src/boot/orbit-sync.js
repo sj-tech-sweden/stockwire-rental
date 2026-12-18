@@ -50,7 +50,22 @@ const announcedRejections = new Set()
 // nothing: the server only asks how many. Refuse it like any other scan the
 // server won't take, so it is set aside and the user is told, not dropped.
 export function throwIfBulkQuantityMissing(mutation, response) {
-  if (!String(mutation?.url || '').endsWith('/inventory/scan/process')) return
+  const url = String(mutation?.url || '')
+  if (!url.endsWith('/inventory/scan/process') && !/\/stocktakes\/\d+\/scan$/.test(url)) return
+  // A stocktake scan says so in `kind` (it is not an inventory scan response).
+  if (url.includes('/stocktakes/')) {
+    if (response?.data?.kind !== 'bulk_quantity_required') return
+    const error = new Error('Bulk count needs a quantity')
+    error.response = {
+      status: 409,
+      data: {
+        detail: `${response.data.product_name || 'This product'} is counted by quantity. Scan it again and enter how many.`,
+        message_code: 'bulk_quantity_required',
+        message_params: { product: response.data.product_name || '' },
+      },
+    }
+    throw error
+  }
   if (response?.data?.message_code !== 'bulk_quantity_required') return
   const error = new Error('Bulk scan needs a quantity')
   error.response = {
