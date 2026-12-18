@@ -7,6 +7,8 @@ import logging
 import threading
 from datetime import UTC, datetime, timedelta, timezone
 
+from sqlalchemy import or_
+
 from app.domain.integrations.job_runner import run_job
 
 logger = logging.getLogger(__name__)
@@ -151,14 +153,17 @@ async def _sync_record(db, connector, entity_type: str, record) -> tuple[str, st
         return _FAILED, error
 
 
-async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, int]:
+async def _outbound_stage(db, connector, entity_type: str, since, *, queue_failures: bool = False) -> tuple[int, int]:
     """Push the records of one type through ``connector`` that changed since ``since``
     (all of them when None). This reads ``updated_at``, so it is the sweep that backs up
     the outbox, not the way changes are normally found.
 
     A record is skipped when its payload hashes to the value stored after its last
-    successful push. Returns (pushed, failed).
+    successful push. With ``queue_failures`` a record that fails is put in the outbox, so
+    its retries back off like any other and the sweep does not have to be repeated.
+    Returns (pushed, failed).
     """
+    from app.domain.integrations.outbox import queue_failure
     from app.domain.integrations.sync_engine import SYNC_PAGE_SIZE
 
     model = connector.model(entity_type)
@@ -176,16 +181,50 @@ async def _outbound_stage(db, connector, entity_type: str, since) -> tuple[int, 
         batch = query.order_by(model.id).limit(SYNC_PAGE_SIZE).all()
         if not batch:
             break
+        waiting = _backing_off(db, connector.system, entity_type, [record.id for record in batch]) if queue_failures else set()
         for record in batch:
             last_id = record.id
-            outcome, _ = await _sync_record(db, connector, entity_type, record)
+            if last_id in waiting:
+                continue  # failed lately: the outbox retries it when its backoff is over
+            outcome, error = await _sync_record(db, connector, entity_type, record)
             if outcome == _PUSHED:
                 pushed += 1
             elif outcome == _FAILED:
                 failed += 1
+                if queue_failures:
+                    queue_failure(db, connector.system, entity_type, last_id, error)
         if len(batch) < SYNC_PAGE_SIZE:
             break
     return pushed, failed
+
+
+def _backing_off(db, system: str, entity_type: str, entity_ids: list[int]) -> set[int]:
+    """Which of these records have a failed push waiting out its backoff in the outbox."""
+    from app.domain.integrations.models import IntegrationOutbox
+
+    rows = db.query(IntegrationOutbox.entity_id).filter(
+        IntegrationOutbox.system == system,
+        IntegrationOutbox.entity_type == entity_type,
+        IntegrationOutbox.entity_id.in_(entity_ids),
+        IntegrationOutbox.next_attempt_at > datetime.now(UTC),
+    )
+    return {row[0] for row in rows}
+
+
+def _record_failure(db, row_id: int, version: int, error: str | None) -> None:
+    """Count a failed push and set when it may be tried again (see outbox.retry_delay)."""
+    from app.domain.integrations.models import IntegrationOutbox
+    from app.domain.integrations.outbox import retry_delay
+
+    row = db.query(IntegrationOutbox).filter(
+        IntegrationOutbox.id == row_id, IntegrationOutbox.version == version
+    ).first()
+    if row is None:  # changed or removed meanwhile: the new change is tried at once
+        return
+    row.attempts += 1
+    row.last_error = (error or "")[:500]
+    row.next_attempt_at = datetime.now(UTC) + retry_delay(row.attempts)
+    db.commit()
 
 
 async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
@@ -209,6 +248,7 @@ async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
         ).delete(synchronize_session=False)
         db.commit()
 
+    now = datetime.now(UTC)
     pushed = 0
     failed = 0
     last_id = 0
@@ -219,6 +259,8 @@ async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
                 IntegrationOutbox.system == system,
                 IntegrationOutbox.entity_type == entity_type,
                 IntegrationOutbox.id > last_id,
+                # A record that failed waits out its backoff; a new change clears it.
+                or_(IntegrationOutbox.next_attempt_at.is_(None), IntegrationOutbox.next_attempt_at <= now),
             )
             .order_by(IntegrationOutbox.id)
             .limit(SYNC_PAGE_SIZE)
@@ -238,13 +280,7 @@ async def _outbox_stage(db, connector, entity_type: str) -> tuple[int, int]:
             outcome, error = await _sync_record(db, connector, entity_type, record)
             if outcome == _FAILED:
                 failed += 1
-                db.query(IntegrationOutbox).filter(
-                    IntegrationOutbox.id == row_id, IntegrationOutbox.version == version
-                ).update(
-                    {IntegrationOutbox.attempts: IntegrationOutbox.attempts + 1, IntegrationOutbox.last_error: (error or "")[:500]},
-                    synchronize_session=False,
-                )
-                db.commit()
+                _record_failure(db, row_id, version, error)
             elif outcome == _PUSHED or outcome == _SKIPPED:
                 if outcome == _PUSHED:
                     pushed += 1
@@ -278,22 +314,21 @@ async def _do_sync(db, client) -> None:
     # changed outside the ORM, with an hour of overlap for transactions that commit late.
     sweep_due = swept_at is None or run_started - _aware(swept_at) >= _OUTBOUND_SWEEP_INTERVAL
     since = None if swept_at is None else _aware(swept_at) - _OUTBOUND_SWEEP_OVERLAP
-    sweep_failed_total = 0
     for entity_type in connector.entity_types:
         stage = STAGE_LABELS[entity_type]
         logger.info("Auto-sync stage: outbound %s (outbox%s)", stage, ", sweep" if sweep_due else "")
         pushed, failed = await _outbox_stage(db, connector, entity_type)
         if sweep_due:
-            sweep_pushed, sweep_failed = await _outbound_stage(db, connector, entity_type, since)
+            sweep_pushed, sweep_failed = await _outbound_stage(
+                db, connector, entity_type, since, queue_failures=True
+            )
             pushed += sweep_pushed
             failed += sweep_failed
-            sweep_failed_total += sweep_failed
         logger.info("Auto-sync stage complete: outbound %s (%d pushed, %d failed)", stage, pushed, failed)
 
-    # Move the sweep watermark only when every push of the sweep succeeded, so a failed
-    # record is read again by the next one. A record stuck in the outbox keeps its own row
-    # and does not hold the sweep back.
-    if sweep_due and config is not None and sweep_failed_total == 0:
+    # A record that failed in the sweep is in the outbox now, retried with backoff, so the
+    # sweep itself is done.
+    if sweep_due and config is not None:
         config.outbound_synced_at = run_started
         db.commit()
 
@@ -501,11 +536,11 @@ async def _push_productionplanner_projects(db, client) -> tuple[int, int]:
         now = time.monotonic()
         last_sweep = _productionplanner_state["last_sweep"]
         if last_sweep is None or now - last_sweep >= _OUTBOUND_SWEEP_INTERVAL.total_seconds():
-            stage_pushed, stage_failed = await _outbound_stage(db, connector, entity_type, None)
+            stage_pushed, stage_failed = await _outbound_stage(db, connector, entity_type, None, queue_failures=True)
             pushed += stage_pushed
             failed += stage_failed
-            if not stage_failed:
-                _productionplanner_state["last_sweep"] = now
+            # Failures are in the outbox now, retried with backoff: the sweep is done.
+            _productionplanner_state["last_sweep"] = now
     return pushed, failed
 
 

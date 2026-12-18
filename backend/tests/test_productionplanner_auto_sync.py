@@ -59,6 +59,17 @@ def _project(db, name, auto_sync):
     return project
 
 
+@pytest.fixture(autouse=True)
+def _no_sweep():
+    """These tests are about what the outbox queues; the daily sweep has its own test."""
+    import time
+
+    saved = auto_sync._productionplanner_state["last_sweep"]
+    auto_sync._productionplanner_state["last_sweep"] = time.monotonic()
+    yield
+    auto_sync._productionplanner_state["last_sweep"] = saved
+
+
 def _run(db, client):
     return asyncio.run(auto_sync._push_productionplanner_projects(db, client))
 
@@ -153,6 +164,14 @@ def test_a_null_auto_sync_on_update_keeps_the_value(client):
     assert result.json()["productionplanner_auto_sync"] is True
 
 
+def _end_backoff(db):
+    """Let the failed projects be tried again now (a failed push waits before its retry)."""
+    from app.domain.integrations.models import IntegrationOutbox
+
+    db.query(IntegrationOutbox).update({IntegrationOutbox.next_attempt_at: None})
+    db.commit()
+
+
 def test_a_retry_after_a_partial_create_adds_the_missing_venue(db_session):
     from app.domain.venues.models import Venue
 
@@ -172,6 +191,7 @@ def test_a_retry_after_a_partial_create_adds_the_missing_venue(db_session):
     db_session.refresh(project)
     assert project.productionplanner_project_id == "pp-auto-partial-1"
     assert get_link(db_session, "project", project.id, "productionplanner") is None
+    _end_backoff(db_session)
 
     added = []
 
@@ -217,6 +237,7 @@ def test_a_resumed_create_adds_only_the_steps_that_are_missing(db_session, monke
     first = _Recorder(fail_task_number=2)
     assert _run(db_session, first) == (0, 1)
     assert first.locations == ["Resume Arena"] and len(first.tasks) == 1
+    _end_backoff(db_session)
 
     second = _Recorder()
     assert _run(db_session, second) == (1, 0)
