@@ -24,7 +24,7 @@
           :label="t('transfers.new')"
           :disable="!sitesStore.multiSite"
           data-test="transfer-new"
-          @click="createOpen = true"
+          @click="openNew()"
         />
       </div>
     </div>
@@ -60,30 +60,34 @@
       </q-item>
     </q-list>
 
-    <TransferDialog v-model="createOpen" @saved="onCreated" />
+    <TransferDialog v-model="createOpen" :preset="preset" @saved="onCreated" />
   </q-page>
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import TransferDialog from '../components/TransferDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { statusColor, totals } from '../utils/transfers'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
+const inventory = useInventoryStore()
 const sitesStore = useSitesStore()
 const store = useTransfersStore()
 
 const status = ref(null)
 const error = ref('')
 const createOpen = ref(false)
+const preset = ref(null)
 
 const statusOptions = computed(() => [
   { label: t('transfers.status.all'), value: null },
@@ -100,13 +104,29 @@ async function load() {
   }
 }
 
+function openNew(value = null) {
+  preset.value = value
+  createOpen.value = true
+}
+
+// "Move to another warehouse" on a product or device lands here with ?product=<id> or ?device=<id>.
+async function openFromQuery() {
+  const { product, device } = route.query
+  if (!product && !device) return
+  await router.replace({ path: route.path })
+  if (!authStore.canEdit || !sitesStore.multiSite) return
+  if (!inventory.products?.length) await inventory.fetchAll().catch(() => {})
+  openNew(device ? { device_id: Number(device) } : { product_id: Number(product) })
+}
+
 function onCreated(created) {
   if (created?.id > 0) router.push(`/transfers/${created.id}`)
 }
 
 watch(status, load)
-onMounted(() => {
-  if (!sitesStore.sites.length) sitesStore.fetchAll().catch(() => {})
+onMounted(async () => {
+  if (!sitesStore.sites.length) await sitesStore.fetchAll().catch(() => {})
   load()
+  await openFromQuery()
 })
 </script>

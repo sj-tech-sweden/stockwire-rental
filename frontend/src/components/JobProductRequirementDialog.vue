@@ -2,7 +2,7 @@
   <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="onDialogUpdate">
     <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 900px; max-width: 98vw; height: 90vh'" class="ec-card column">
       <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ t('jobs.addProductRequirements') }}</div>
+        <div class="text-h6">{{ title || t('jobs.addProductRequirements') }}</div>
         <q-space />
         <q-btn
           flat
@@ -28,8 +28,10 @@
               <q-card-section class="q-pb-xs">
                 <div class="text-subtitle2">
                   {{ item.product.sku }} · {{ item.product.name }}
-                  <q-badge v-if="item.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-ml-xs" />
-                  <q-badge v-else color="warning" text-color="white" label="Check" class="q-ml-xs" />
+                  <template v-if="!siteId">
+                    <q-badge v-if="item.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-ml-xs" />
+                    <q-badge v-else color="warning" text-color="white" label="Check" class="q-ml-xs" />
+                  </template>
                 </div>
                 <div v-if="item.parentProduct" class="text-caption text-primary q-mb-xs">
                   <q-icon name="link" size="12px" />
@@ -41,15 +43,20 @@
               </q-card-section>
               <q-card-section class="q-pt-none">
                 <div class="row q-col-gutter-sm items-end">
-                  <div class="col-12 col-md-auto">
-                    <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
+                  <div v-if="siteId" class="col-12 col-md-auto">
+                    <q-badge color="positive" text-color="white" :label="siteStockLabel(item.product)" />
                   </div>
-                  <div class="col-12 col-md-auto">
-                    <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" />
-                  </div>
-                  <div class="col-12 col-md-auto">
-                    <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" />
-                  </div>
+                  <template v-else>
+                    <div class="col-12 col-md-auto">
+                      <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
+                    </div>
+                    <div class="col-12 col-md-auto">
+                      <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" />
+                    </div>
+                    <div class="col-12 col-md-auto">
+                      <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" />
+                    </div>
+                  </template>
                   <div class="col-12 col-md-2">
                     <q-input
                       :model-value="item.row.quantity_required"
@@ -183,22 +190,27 @@
                   <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
                   <div class="text-caption text-grey-7">
                     {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
-                    <q-badge v-if="productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
-                    <q-badge v-if="productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
+                    <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
+                    <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
                   </div>
                 </q-card-section>
 
                 <q-card-section class="q-pt-none">
                   <div class="row q-col-gutter-sm items-end">
-                    <div class="col-6 col-md-3">
-                      <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
+                    <div v-if="siteId" class="col-12 col-md-9">
+                      <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
                     </div>
-                    <div class="col-6 col-md-3">
-                      <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
-                    </div>
-                    <div class="col-6 col-md-3">
-                      <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
-                    </div>
+                    <template v-else>
+                      <div class="col-6 col-md-3">
+                        <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
+                      </div>
+                      <div class="col-6 col-md-3">
+                        <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
+                      </div>
+                      <div class="col-6 col-md-3">
+                        <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
+                      </div>
+                    </template>
                     <div class="col-6 col-md-auto">
                       <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
                     </div>
@@ -286,6 +298,8 @@ import { filterRequirementSourceProducts, isRentalProduct } from '../utils/job-r
 import { translateCategory, translatePrefillCategoryLine } from '../utils/translate-helpers'
 import { bufferedWindow, windowsOverlap } from '../utils/date-buffers'
 import ProductLocationMapDialog from './ProductLocationMapDialog.vue'
+import { useSitesStore } from '../stores/sites'
+import { packableDevices } from '../utils/transfers'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -294,6 +308,10 @@ const props = defineProps({
   startDate: { type: String, default: null },
   endDate: { type: String, default: null },
   jobId: { type: Number, default: null },
+  // Set to use the picker for something other than a job: the title changes and each product shows
+  // what is in stock at this site instead of the job availability.
+  title: { type: String, default: '' },
+  siteId: { type: Number, default: null },
   dateBuffers: { type: Object, default: () => ({ pre_days: 1, post_days: 1 }) },
   includeRentalProducts: Boolean,
 })
@@ -319,6 +337,23 @@ const requirementTypeFilter = ref(null)
 const requirementSort = ref('category_name')
 const productLocationMapOpen = ref(false)
 const productLocationMapProduct = ref(null)
+
+const sitesStore = useSitesStore()
+const siteName = computed(() => sitesStore.siteName(props.siteId) || '')
+const siteDeviceCounts = computed(() => {
+  const counts = new Map()
+  if (!props.siteId) return counts
+  const devices = packableDevices(inventoryStore.devices, inventoryStore.zones, props.siteId, sitesStore.defaultSite?.id ?? null)
+  for (const device of devices) counts.set(device.product_id, (counts.get(device.product_id) || 0) + 1)
+  return counts
+})
+
+// What can be taken from the site: devices that are in stock there, or the units on hand for bulk.
+function siteStockLabel(product) {
+  const bulk = product?.tracking_mode === 'bulk'
+  const count = bulk ? Number(product.on_hand_quantity || 0) : (siteDeviceCounts.value.get(product?.id) || 0)
+  return t(bulk ? 'transfers.pick.onHandAt' : 'transfers.pick.atSiteName', { count, site: siteName.value })
+}
 
 function openProductLocationMap(product) {
   productLocationMapProduct.value = product

@@ -164,6 +164,7 @@
             </q-item-section>
             <q-item-section side top>
               <div class="row no-wrap items-center q-gutter-xs">
+                <MoveToSiteButton flat dense color="primary" size="sm" :device-id="row.id" @start="emit('update:modelValue', false)" />
                 <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" size="sm" @click="openDeviceLocate(row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
@@ -284,6 +285,15 @@
           @click="confirmDeleteProduct"
         />
         <q-space />
+        <MoveToSiteButton
+          v-if="product && !product.is_rental_product && product.product_type !== 'rental'"
+          outline
+          color="primary"
+          :label="t('transfers.moveToSite')"
+          :class="isPhone ? 'full-width q-mb-sm' : ''"
+          :product-id="product.id"
+          @start="emit('update:modelValue', false)"
+        />
         <q-btn
           color="primary"
           icon="picture_as_pdf"
@@ -329,6 +339,7 @@ import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import WarehouseMap from './WarehouseMap.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
+import MoveToSiteButton from './MoveToSiteButton.vue'
 
 const props = defineProps({
   modelValue: Boolean,

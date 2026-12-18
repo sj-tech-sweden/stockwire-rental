@@ -839,6 +839,25 @@ export default {
     queued: 'I kö',
     queuedNote: 'Sparad på den här enheten och skickas när du är online igen.',
     progress: '{packed} av {quantity} packade, {received} mottagna',
+    moveToSite: 'Flytta till annat lager',
+    pick: {
+      addProducts: 'Lägg till produkter',
+      empty: 'Inget tillagt än. Lägg till produkter eller välj enheter nedan.',
+      devicesTitle: 'Välj enheter',
+      devicesHint: 'Sök eller skanna enheterna som ska flyttas. De packas så fort lagerflytten skapas.',
+      searchDevices: 'Sök på tillgångsnummer, serienummer eller produkt',
+      noDevices: 'Inga enheter att välja på avsändande lagerställe.',
+      picked: 'Valde {code}',
+      notFound: 'Inget på avsändande lagerställe matchar {code}.',
+      devicesPicked: '{count} valda',
+      atSiteName: '{count} i lager på {site}',
+      onHandAt: '{count} i lager',
+      packLater: 'Sparat offline. Packa enheterna när du är online igen.',
+      packFailed: '{count} enhet(er) kunde inte packas. Packa dem från lagerflytten.',
+      toPack: 'Enheter att packa',
+      toReceive: 'Enheter på väg',
+      nothingToReceive: 'Inga enheter kvar att ta emot.',
+    },
     pending: {
       pack: 'Packa',
       receive: 'Ta emot',
@@ -5870,6 +5889,14 @@ export default {
             body: [
               'Öppna Lager > Lagerflyttar (visas när du har mer än ett lagerställe) och välj Ny lagerflytt. Välj lagerstället utrustningen lämnar, lagerstället den går till samt produkter och antal.',
               'Du kan ändra rader och anteckningar medan lagerflytten är ett utkast eller packas.',
+            ],
+          },
+          {
+            heading: 'Välj vad som ska flyttas',
+            body: [
+              'Välj Lägg till produkter för att söka i katalogen på samma sätt som när du lägger till produkter i ett jobb; varje produkt visar hur många som finns i lager på avsändande lagerställe. För att flytta bestämda enheter söker eller skannar du dem under Välj enheter: de packas så fort lagerflytten skapas.',
+              'Från en produkt eller enhet väljer du Flytta till annat lager (pilknappen i Lager-listan eller knappen i produkt- och enhetsfönstren). Lagerflytten öppnas med produkten eller enheten ifylld och börjar från lagerstället den finns på.',
+              'På en lagerflytt kan du trycka på en enhet i listan i stället för att skriva dess kod, både vid packning och vid mottagning.',
             ],
           },
           {

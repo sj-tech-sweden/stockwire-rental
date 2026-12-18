@@ -166,6 +166,14 @@
       <q-card-actions :align="isPhone ? 'stretch' : 'right'" :class="isPhone ? 'q-pa-md bg-grey-2' : ''">
         <template v-if="deviceEditing">
           <q-btn flat color="negative" icon="delete" :label="t('app.actions.delete')" :class="isPhone ? 'full-width q-mb-sm' : ''" @click="confirmDeleteDevice" />
+          <MoveToSiteButton
+            outline
+            color="primary"
+            :label="t('transfers.moveToSite')"
+            :class="isPhone ? 'full-width q-mb-sm' : ''"
+            :device-id="deviceEditing?.id ?? null"
+            @start="closeDialog"
+          />
           <q-space />
         </template>
         <q-btn flat :class="isPhone ? 'full-width q-mb-sm' : ''" :label="t('app.actions.cancel')" @click="closeDialog" />
@@ -222,6 +230,7 @@ import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import DeviceCustomFieldsDialog from './DeviceCustomFieldsDialog.vue'
+import MoveToSiteButton from './MoveToSiteButton.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
