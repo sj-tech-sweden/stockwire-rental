@@ -103,7 +103,7 @@
                 <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="effectiveLocationZoneId" flat dense round color="orange" icon="lightbulb" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
+                <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
               </q-item-label>
@@ -623,6 +623,7 @@ const jobsStore = useJobsStore()
 const companiesStore = useCompaniesStore()
 const settingsStore = useSettingsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
+warehouseLedsStore.ensureLoaded()
 
 const effectiveIsPhone = computed(() => props.isPhone || $q.screen.lt.md)
 const { imageUrl: productImageUrl, fetchImage: fetchProductImage, cleanup: cleanupProductImage } = useProductImage()

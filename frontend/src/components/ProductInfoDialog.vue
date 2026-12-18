@@ -144,7 +144,7 @@
         <div class="text-subtitle2 q-mb-sm row items-center">
           <span class="col">{{ t('inventory.infoDialogs.linkedDevices') }}</span>
           <q-btn
-            v-if="linkedDevices.length"
+            v-if="linkedDevices.some(device => warehouseLedsStore.deviceHasLed(device))"
             flat dense color="orange" icon="lightbulb" size="sm"
             :label="t('warehouseLeds.actions.locateAll')"
             @click="locateAllDevicesLed"
@@ -168,7 +168,7 @@
                 <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" size="sm" @click="openDeviceLocate(row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="orange" icon="lightbulb" size="sm" @click="locateDeviceLed(row.id)">
+                <q-btn v-if="warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" size="sm" @click="locateDeviceLed(row.id)">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
                 <q-btn
@@ -363,6 +363,7 @@ const companiesStore = useCompaniesStore()
 const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
+warehouseLedsStore.ensureLoaded()
 
 const infoCustomFieldValues = ref([])
 const { imageUrl: productImageUrl, fetchImage: fetchProductImage, cleanup: cleanupProductImage } = useProductImage()
@@ -456,7 +457,7 @@ async function locateDeviceLed(deviceId) {
 
 async function locateAllDevicesLed() {
   if (!props.product?.id) return
-  const devices = (store.devices || []).filter(d => d.product_id === props.product.id && d.location_zone_id)
+  const devices = (store.devices || []).filter(d => d.product_id === props.product.id && warehouseLedsStore.deviceHasLed(d))
   if (!devices.length) {
     $q.notify({ type: 'warning', message: t('warehouseLeds.noDevicesWithLocation') })
     return

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../boot/axios'
 import { isOnline, queueMutation, cacheSnapshot, readSnapshot } from '../services/offline/orbitSync'
 
@@ -26,6 +26,40 @@ export const useWarehouseLedsStore = defineStore('warehouseLeds', () => {
     mappings.value = Array.isArray(cached.mappings) ? cached.mappings : mappings.value
     statuses.value = Array.isArray(cached.statuses) ? cached.statuses : statuses.value
     return true
+  }
+
+  // Which locations have an LED to light. The locate buttons are only shown where one does:
+  // a controller that is active and a bin mapped to the location (what the server needs to light it).
+  const activeControllerIds = computed(() => new Set(controllers.value.filter(c => c.is_active !== false).map(c => c.id)))
+  const ledZoneIds = computed(() => new Set(
+    mappings.value.filter(m => activeControllerIds.value.has(m.controller_id)).map(m => m.zone_id),
+  ))
+  const hasLeds = computed(() => ledZoneIds.value.size > 0)
+  const zoneHasLed = zoneId => zoneId != null && ledZoneIds.value.has(zoneId)
+  // The server lights the bins of the device's own location, so that is the one that counts.
+  const deviceHasLed = device => zoneHasLed(device?.location_zone_id)
+
+  // Load the setup once so every screen can tell whether to offer the LED buttons. Without
+  // a connection it falls back to the saved copy; if there is none, the buttons stay hidden.
+  let loadPromise = null
+  function ensureLoaded() {
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          const [{ data: controllerData }, { data: mappingData }] = await Promise.all([
+            api.get('/api/v1/warehouse-leds/controllers'),
+            api.get('/api/v1/warehouse-leds/mappings'),
+          ])
+          controllers.value = controllerData
+          mappings.value = mappingData
+          await persistFetchAllSnapshot()
+        } catch {
+          await restoreFetchAllSnapshot()
+          loadPromise = null
+        }
+      })()
+    }
+    return loadPromise
   }
 
   async function fetchControllers() {
@@ -183,6 +217,10 @@ export const useWarehouseLedsStore = defineStore('warehouseLeds', () => {
     mappings,
     statuses,
     loading,
+    hasLeds,
+    zoneHasLed,
+    deviceHasLed,
+    ensureLoaded,
     fetchControllers,
     createController,
     updateController,
