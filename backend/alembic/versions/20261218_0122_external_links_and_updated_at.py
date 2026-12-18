@@ -52,6 +52,10 @@ WHERE {where}
     WHERE e.system = {system} AND e.instance_id = {instance}
       AND e.entity_type = '{entity_type}' AND e.external_id = {external}
   )
+  AND src.id = (
+    SELECT MIN(s2.id) FROM {table} s2
+    WHERE {where_s2} AND {system_s2} = {system} AND {external_s2} = {external}
+  )
 """
 
 
@@ -65,6 +69,10 @@ def _insert_links(conn, *, entity_type, table, system, instance, external, where
                 instance=instance,
                 external=external,
                 where=where,
+                # Two records with the same external id in one statement: only the first is linked.
+                where_s2=where.replace("src.", "s2."),
+                system_s2=system.replace("src.", "s2."),
+                external_s2=external.replace("src.", "s2."),
             )
         )
     )
@@ -104,8 +112,12 @@ def upgrade() -> None:
     op.create_index("ix_external_links_entity_id", "external_links", ["entity_id"])
     op.create_index("ix_external_links_system", "external_links", ["system"])
 
-    conn = op.get_bind()
+    _backfill_links(op.get_bind())
 
+
+def _backfill_links(conn) -> None:
+    """Copy the ids kept in the per-integration columns into external_links. Skips rows that
+    are already linked and ids that already belong to another record, so it can run twice."""
     for entity_type, table in SOURCE_PAIRS:
         _insert_links(
             conn,
