@@ -3,6 +3,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
+import { useTransfersStore } from '../stores/transfers'
 import { useJobsStore } from '../stores/jobs'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useRoutePlannerStore } from '../stores/routePlanner'
@@ -53,6 +54,7 @@ export default ({ store }) => {
 
   const inventoryStore = useInventoryStore(store)
   const sitesStore = useSitesStore(store)
+  const transfersStore = useTransfersStore(store)
   const jobsStore = useJobsStore(store)
   const companiesStore = useCompaniesStore(store)
   const venuesStore = useVenuesStore(store)
@@ -354,6 +356,9 @@ export default ({ store }) => {
         return
       }
     }
+    // A transfer changes its own list and, through the stock it moves, devices and bulk levels:
+    // refresh the list here and let the full reload below bring the stock up to date.
+    if (topic === 'inventory.updated' && payload?.entity === 'transfer') void transfersStore.refreshAll().catch(() => {})
     const plan = topic === 'inventory.updated' ? planInventoryRefresh(payload) : false
     if (plan) {
       ;(plan.devices || []).forEach(id => pendingDevices.add(id))

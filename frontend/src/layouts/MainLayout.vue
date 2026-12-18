@@ -360,6 +360,8 @@ const navGroups = [
       { icon: 'receipt_long', labelKey: 'app.nav.purchaseOrders', to: '/purchase-orders' },
       // Receiving changes stock, so it is editor-only (#953).
       { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive', requiresEditor: true },
+      // Moving gear between sites only matters when there is more than one.
+      { icon: 'swap_horiz', labelKey: 'app.nav.transfers', to: '/transfers', requiresMultiSite: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
       { icon: 'qr_code_scanner', labelKey: 'app.nav.scan', to: '/scan' },
     ],
@@ -425,7 +427,7 @@ const drawerWidth = computed(() => 280)
 // Hide entries the signed-in role cannot use (the router guard enforces the same).
 const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
-  children: group.children.filter(child => !child.requiresEditor || authStore.canEdit),
+  children: group.children.filter(child => (!child.requiresEditor || authStore.canEdit) && (!child.requiresMultiSite || sitesStore.multiSite)),
 })))
 
 const allNavItems = computed(() => {
