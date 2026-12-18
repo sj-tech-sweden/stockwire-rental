@@ -7,7 +7,7 @@ from uuid import uuid4
 from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -50,7 +50,6 @@ from app.domain.history.service import (
     record_change,
 )
 from app.domain.integrations.links import ExternalLinkConflict, set_link
-from app.domain.integrations.outbound import push_job_to_twenty
 from app.services.metrics import created_total, deleted_total, entities_count
 from app.domain.jobs.schemas import (
     JobCreate,
@@ -1064,7 +1063,7 @@ def generate_job_code(db: Session = Depends(get_db), prefix: str = "JOB-") -> di
 
 
 @router.post("", response_model=JobRead)
-def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
+def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> Job:
     data = payload.model_dump()
     link_source, link_reference = data.pop("external_source"), data.pop("external_reference")
     if link_source:
@@ -1099,12 +1098,11 @@ def create_job(payload: JobCreate, background_tasks: BackgroundTasks, db: Sessio
     created_total.labels(entity="job").inc()
     entities_count.labels(entity="job").inc()
     db.commit()
-    background_tasks.add_task(push_job_to_twenty, job.id)
     return job
 
 
 @router.put("/{job_id}", response_model=JobRead)
-def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Job:
+def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> Job:
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -1158,7 +1156,6 @@ def update_job(job_id: int, payload: JobUpdate, background_tasks: BackgroundTask
     )
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
     db.commit()
-    background_tasks.add_task(push_job_to_twenty, job.id)
     return job
 
 

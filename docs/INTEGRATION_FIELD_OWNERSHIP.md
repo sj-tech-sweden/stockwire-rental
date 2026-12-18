@@ -11,7 +11,7 @@ something surprising, it says so under **Known gaps**.
 | Piece | What it does | Where |
 |-------|--------------|-------|
 | `external_links` | One row per (record, system, instance): the record's id in the other system, the hash of what was last sent and when. | `integrations/links.py`, `ExternalLink` |
-| Outbox | A row per (system, record), written in the same transaction as a change. The scheduler sends only queued records. A daily sweep reads `updated_at` for changes made outside the ORM. | `integrations/outbox.py`, `auto_sync._outbox_stage` |
+| Outbox | A row per (system, record), written in the same transaction as a change. Request handlers never push: the `twenty-outbox` job (every minute while Twenty is active, whatever the sync interval) and the other connectors' jobs send only queued records. A daily sweep reads `updated_at` for changes made outside the ORM. | `integrations/outbox.py`, `auto_sync._outbox_stage` |
 | Payload hash | A record is not sent again when the fields the connector maps are unchanged since the last successful push. Only mapped fields count, so editing any other field never causes a push. | `links.payload_hash` |
 | `external_origin` | `stockwire` or `twenty` on companies, persons and jobs: which side created the record. | model columns |
 | `integration_sync_log` | One row per sync attempt, for every system. | `integrations/sync_log.py` |
