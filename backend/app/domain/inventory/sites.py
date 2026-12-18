@@ -85,3 +85,17 @@ def settle_zone_site(db: Session, zone: Zone, *, inherited_site_id: int | None =
         return
     fallback = default_site(db)
     zone.site_id = fallback.id if fallback is not None else None
+
+
+def ensure_same_site(db: Session, from_zone_id: int | None, to_zone_id: int | None) -> None:
+    """Refuse a plain move between two sites: that is a transfer, which has an in-transit state."""
+    if from_zone_id is None or to_zone_id is None or from_zone_id == to_zone_id:
+        return
+    if site_of_zone_id(db, from_zone_id) != site_of_zone_id(db, to_zone_id):
+        from app.domain.inventory.scan_errors import ScanError
+
+        raise ScanError(
+            409,
+            "That location is at another site; move gear between sites with a transfer order",
+            "transfer_required",
+        )

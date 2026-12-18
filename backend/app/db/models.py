@@ -38,6 +38,9 @@ from app.domain.inventory.models import (
     ProductComponent,
     ProductSupplier,
     Site,
+    TransferItem,
+    TransferLine,
+    TransferOrder,
     Zone,
 )
 from app.domain.jobs.models import (
@@ -76,6 +79,9 @@ __all__ = [
     "InventoryAuditLog",
     "StockMovement",
     "Site",
+    "TransferItem",
+    "TransferLine",
+    "TransferOrder",
     "Zone",
     "Company",
     "Person",

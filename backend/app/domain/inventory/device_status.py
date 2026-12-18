@@ -7,6 +7,9 @@ unknown status or a change the table does not allow never reaches the database.
 integration or the assistant cannot put a device out on a job by hand, because
 that left the device counted as picked without a job scan behind it.
 
+``in_transit`` means "packed for a transfer to another site and not yet received". Only the
+transfer functions set it. A device in transit is available at neither site.
+
 ``condition`` (good, damaged, ...) is a separate field and is not handled here.
 """
 
@@ -17,6 +20,7 @@ class DeviceStatus(StrEnum):
     AVAILABLE = "available"
     RESERVED = "reserved"
     IN_USE = "in_use"  # scanned out to a job
+    IN_TRANSIT = "in_transit"  # packed for a transfer between sites, not yet received
     MAINTENANCE = "maintenance"
     QUARANTINE = "quarantine"  # held back for a check before it can go out again
     MISSING = "missing"
@@ -38,9 +42,23 @@ _AT_HOME = frozenset(
 
 ALLOWED_TRANSITIONS: dict[DeviceStatus, frozenset[DeviceStatus]] = {
     DeviceStatus.AVAILABLE: _AT_HOME
-    | {DeviceStatus.IN_USE, DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD},
+    | {
+        DeviceStatus.IN_USE,
+        DeviceStatus.IN_TRANSIT,
+        DeviceStatus.MISSING,
+        DeviceStatus.RETIRED,
+        DeviceStatus.SOLD,
+    },
     DeviceStatus.RESERVED: _AT_HOME
-    | {DeviceStatus.IN_USE, DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD},
+    | {
+        DeviceStatus.IN_USE,
+        DeviceStatus.IN_TRANSIT,
+        DeviceStatus.MISSING,
+        DeviceStatus.RETIRED,
+        DeviceStatus.SOLD,
+    },
+    # Received (or the transfer was cancelled), held for a check on arrival, or lost on the way.
+    DeviceStatus.IN_TRANSIT: frozenset({DeviceStatus.AVAILABLE, DeviceStatus.QUARANTINE, DeviceStatus.MISSING}),
     # Back from a job: checked in, sent to repair or held, or never came back.
     DeviceStatus.IN_USE: frozenset(
         {
@@ -64,8 +82,14 @@ ALLOWED_TRANSITIONS: dict[DeviceStatus, frozenset[DeviceStatus]] = {
     DeviceStatus.SOLD: frozenset(),
 }
 
-# Statuses only scanning may set.
-SCAN_ONLY_STATUSES = frozenset({DeviceStatus.IN_USE})
+# Statuses only scanning may set: a job scan for in_use, a transfer pack scan for in_transit.
+SCAN_ONLY_STATUSES = frozenset({DeviceStatus.IN_USE, DeviceStatus.IN_TRANSIT})
+
+
+def _scan_only_detail(status: DeviceStatus) -> str:
+    if status == DeviceStatus.IN_TRANSIT:
+        return "Only packing a transfer order can set a device in transit; pack it on the transfer instead"
+    return "Only scanning can set a device out on a job; scan it out to the job instead"
 
 # Statuses a new device may start in when created by hand, import or receiving.
 INITIAL_STATUSES = frozenset(DeviceStatus) - SCAN_ONLY_STATUSES
@@ -95,7 +119,7 @@ def check_initial_status(value: str | DeviceStatus | None) -> DeviceStatus:
     status = parse_device_status(value or DeviceStatus.AVAILABLE)
     if status not in INITIAL_STATUSES:
         raise DeviceStatusError(
-            f"A new device cannot start as {status.value}; scan it out to a job instead",
+            f"A new device cannot start as {status.value}; it is set by scanning (out to a job, or packing a transfer)",
             "device_status_scan_only",
         )
     return status
@@ -118,7 +142,7 @@ def check_transition(
         return to
     if to in SCAN_ONLY_STATUSES and not by_scan:
         raise DeviceStatusError(
-            "Only scanning can set a device out on a job; scan it out to the job instead",
+            _scan_only_detail(to),
             "device_status_scan_only",
         )
     if frm is not None and to not in ALLOWED_TRANSITIONS[frm]:

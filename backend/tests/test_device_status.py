@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.domain.inventory.device_status import (
     ALLOWED_TRANSITIONS,
+    SCAN_ONLY_STATUSES,
     DeviceStatus,
     DeviceStatusError,
     check_initial_status,
@@ -43,7 +44,7 @@ def _device(db, tag, status="available", sku=None):
 
 @pytest.mark.parametrize(("current", "target"), ALL_PAIRS, ids=[f"{a}->{b}" for a, b in ALL_PAIRS])
 def test_each_change_by_hand_follows_the_table(current, target):
-    allowed = target in ALLOWED_TRANSITIONS[current] and target != DeviceStatus.IN_USE
+    allowed = target in ALLOWED_TRANSITIONS[current] and target not in SCAN_ONLY_STATUSES
     if allowed:
         assert check_transition(current, target) == target
     else:
