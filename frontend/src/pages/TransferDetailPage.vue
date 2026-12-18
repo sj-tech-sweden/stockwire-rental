@@ -45,6 +45,27 @@
         />
       </div>
 
+      <div v-if="canEdit && inTransit" class="row q-gutter-sm q-mb-md">
+        <q-btn
+          v-if="nothingArrived"
+          outline
+          color="negative"
+          icon="undo"
+          :label="t('transfers.callBack')"
+          data-test="transfer-call-back"
+          @click="cancelOpen = true"
+        />
+        <q-btn
+          v-else
+          outline
+          color="negative"
+          icon="playlist_add_check"
+          :label="t('transfers.closeShort')"
+          data-test="transfer-close-short"
+          @click="closeShortOpen = true"
+        />
+      </div>
+
       <!-- Scan a device: pack it while the transfer is open, receive it once it is on its way. -->
       <q-card v-if="canEdit && (canChange || inTransit)" flat bordered class="q-pa-md q-mb-md">
         <div class="text-subtitle2 q-mb-xs">{{ inTransit ? t('transfers.receiveDevices') : t('transfers.packDevices') }}</div>
@@ -91,6 +112,7 @@
             <th class="text-right">{{ t('transfers.requested') }}</th>
             <th class="text-right">{{ t('transfers.packed') }}</th>
             <th class="text-right">{{ t('transfers.receivedColumn') }}</th>
+            <th v-if="anyLost" class="text-right">{{ t('transfers.lostColumn') }}</th>
             <th v-if="canEdit" class="text-left">{{ t('transfers.bulkAction') }}</th>
           </tr>
         </thead>
@@ -100,6 +122,7 @@
             <td class="text-right">{{ line.quantity }}</td>
             <td class="text-right">{{ line.packed_quantity }}</td>
             <td class="text-right">{{ line.received_quantity }}</td>
+            <td v-if="anyLost" class="text-right">{{ line.lost_quantity || 0 }}</td>
             <td v-if="canEdit">
               <div v-if="isBulk(line.product_id) && (canChange || inTransit) && transfer.id > 0" class="row items-center q-gutter-xs no-wrap">
                 <q-input
@@ -149,8 +172,8 @@
             </q-item-section>
             <q-item-section side>
               <q-badge
-                :color="item.received_quantity >= item.quantity ? 'positive' : 'purple'"
-                :label="item.received_quantity >= item.quantity ? t('transfers.status.received') : t('transfers.status.in_transit')"
+                :color="itemColor(item)"
+                :label="itemLabel(item)"
               />
             </q-item-section>
           </q-item>
@@ -164,12 +187,25 @@
     <q-dialog v-model="cancelOpen">
       <q-card style="width: 420px; max-width: 95vw" class="ec-card">
         <q-card-section>
-          <div class="text-h6">{{ t('transfers.cancel') }}</div>
-          <div class="q-mt-sm">{{ t('transfers.cancelConfirm') }}</div>
+          <div class="text-h6">{{ inTransit ? t('transfers.callBack') : t('transfers.cancel') }}</div>
+          <div class="q-mt-sm">{{ inTransit ? t('transfers.callBackConfirm') : t('transfers.cancelConfirm') }}</div>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('app.actions.close')" @click="cancelOpen = false" />
-          <q-btn color="negative" unelevated :label="t('transfers.cancel')" data-test="transfer-cancel-confirm" @click="confirmCancel" />
+          <q-btn color="negative" unelevated :label="inTransit ? t('transfers.callBack') : t('transfers.cancel')" data-test="transfer-cancel-confirm" @click="confirmCancel" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="closeShortOpen">
+      <q-card style="width: 420px; max-width: 95vw" class="ec-card">
+        <q-card-section>
+          <div class="text-h6">{{ t('transfers.closeShort') }}</div>
+          <div class="q-mt-sm">{{ t('transfers.closeShortConfirm') }}</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat :label="t('app.actions.close')" @click="closeShortOpen = false" />
+          <q-btn color="negative" unelevated :label="t('transfers.closeShort')" data-test="transfer-close-short-confirm" @click="confirmCloseShort" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -206,6 +242,7 @@ const scanCode = ref('')
 const scanOpen = ref(false)
 const editOpen = ref(false)
 const cancelOpen = ref(false)
+const closeShortOpen = ref(false)
 const zoneId = ref(null)
 const lastScan = ref(null)
 const bulkQuantity = ref({})
@@ -215,6 +252,11 @@ const transfer = computed(() => store.byId(route.params.id))
 const canEdit = computed(() => authStore.canEdit)
 const canChange = computed(() => ['draft', 'packing'].includes(transfer.value?.status))
 const inTransit = computed(() => transfer.value?.status === 'in_transit')
+// A shipment can be called back while none of it has arrived; after that it is closed short.
+const nothingArrived = computed(() => (transfer.value?.lines || []).every(line => !line.received_quantity && !line.lost_quantity))
+const anyLost = computed(() => (transfer.value?.lines || []).some(line => line.lost_quantity > 0))
+const itemColor = item => (item.lost_quantity > 0 ? 'negative' : item.received_quantity >= item.quantity ? 'positive' : 'purple')
+const itemLabel = item => (item.lost_quantity > 0 ? t('transfers.itemLost') : item.received_quantity >= item.quantity ? t('transfers.status.received') : t('transfers.status.in_transit'))
 const hasPacked = computed(() => (transfer.value?.items?.length || 0) > 0 || (transfer.value?.lines || []).some(line => line.packed_quantity > 0))
 
 // Packing takes from a location at the sending site, receiving puts into one at the receiving site.
@@ -303,6 +345,11 @@ async function submitBulk(line) {
     ? store.receive(transfer.value.id, body)
     : store.pack(transfer.value.id, body)), '')
   if (ok) bulkQuantity.value = { ...bulkQuantity.value, [line.product_id]: null }
+}
+
+async function confirmCloseShort() {
+  closeShortOpen.value = false
+  await run('close-short', () => store.closeShort(transfer.value.id), t('transfers.closedShort'))
 }
 
 async function confirmCancel() {

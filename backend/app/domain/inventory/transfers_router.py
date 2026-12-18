@@ -56,6 +56,7 @@ class TransferLineRead(BaseModel):
     quantity: int
     packed_quantity: int
     received_quantity: int
+    lost_quantity: int = 0
 
 
 class TransferItemRead(BaseModel):
@@ -65,6 +66,7 @@ class TransferItemRead(BaseModel):
     asset_tag: str | None = None
     quantity: int
     received_quantity: int
+    lost_quantity: int = 0
     from_zone_id: int | None = None
     to_zone_id: int | None = None
     packed_at: datetime | None = None
@@ -108,6 +110,7 @@ def _read(transfer: TransferOrder) -> TransferRead:
                 quantity=line.quantity,
                 packed_quantity=transfers.packed_quantity(transfer, line.product_id),
                 received_quantity=transfers.received_quantity(transfer, line.product_id),
+                lost_quantity=transfers.lost_quantity(transfer, line.product_id),
             )
             for line in transfer.lines
         ],
@@ -119,6 +122,7 @@ def _read(transfer: TransferOrder) -> TransferRead:
                 asset_tag=item.device.asset_tag if item.device is not None else None,
                 quantity=item.quantity,
                 received_quantity=item.received_quantity,
+                lost_quantity=item.lost_quantity,
                 from_zone_id=item.from_zone_id,
                 to_zone_id=item.to_zone_id,
                 packed_at=item.packed_at,
@@ -159,6 +163,8 @@ def _device(db: Session, payload: PackRequest) -> Device:
             raise ScanError(409, str(exc), "scan_code_ambiguous") from exc
     if device is None:
         raise ScanError(404, "Device not found", "device_not_found")
+    # Lock the row: two transfers scanning one device queue up and the second sees its new status.
+    db.refresh(device, with_for_update=True)
     return device
 
 
@@ -267,3 +273,10 @@ def cancel(transfer_id: int, db: Session = Depends(get_db), user: User = Depends
     transfer = _load(db, transfer_id)
     transfers.cancel(db, transfer, user_id=user.id)
     return _done(db, transfer, "cancel")
+
+
+@router.post("/{transfer_id}/close-short", response_model=TransferRead)
+def close_short(transfer_id: int, db: Session = Depends(get_db), user: User = Depends(require_editor)) -> TransferRead:
+    transfer = _load(db, transfer_id)
+    transfers.close_short(db, transfer, user_id=user.id)
+    return _done(db, transfer, "close_short")

@@ -154,7 +154,7 @@ describe('transfers store', () => {
 describe('transfer helpers', () => {
   it('totals the lines', () => {
     expect(totals({ lines: [{ quantity: 6, packed_quantity: 4, received_quantity: 1 }, { quantity: 1, packed_quantity: 1, received_quantity: 0 }] }))
-      .toEqual({ quantity: 7, packed: 5, received: 1 })
+      .toEqual({ quantity: 7, packed: 5, received: 1, lost: 0 })
   })
 
   it('finds the zones at a site, a zone with no site counting as the default site', () => {

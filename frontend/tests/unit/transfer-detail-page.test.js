@@ -181,6 +181,39 @@ describe('transfer detail page', () => {
     expect(el.querySelector('[data-test="transfer-last-scan"]').textContent).toContain('Choose a location at the right site.')
   })
 
+  it('calls back a shipment while nothing has arrived', async () => {
+    post.mockResolvedValue({ data: { ...base, status: 'cancelled' } })
+    const el = await mountPage({ ...base, status: 'in_transit', items: [{ id: 1, product_id: 11, device_id: 7, asset_tag: 'AT-7', quantity: 1, received_quantity: 0 }] })
+    expect(el.querySelector('[data-test="transfer-close-short"]')).toBeNull()
+    el.querySelector('[data-test="transfer-call-back"]').click()
+    await flush()
+    document.querySelector('[data-test="transfer-cancel-confirm"]').click()
+    await flush()
+    expect(post).toHaveBeenCalledWith('/api/v1/transfers/5/cancel', undefined)
+  })
+
+  it('closes a shipment short once part of it has arrived, and shows what was lost', async () => {
+    const arrived = { ...base, status: 'in_transit', lines: [{ ...base.lines[0], packed_quantity: 6, received_quantity: 4 }, base.lines[1]], items: [] }
+    post.mockResolvedValue({
+      data: {
+        ...arrived,
+        status: 'received',
+        lines: [{ ...arrived.lines[0], lost_quantity: 2 }, { ...base.lines[1], lost_quantity: 0 }],
+        items: [{ id: 1, product_id: 10, quantity: 6, received_quantity: 4, lost_quantity: 2 }],
+      },
+    })
+    const el = await mountPage(arrived)
+    expect(el.querySelector('[data-test="transfer-call-back"]')).toBeNull()
+    el.querySelector('[data-test="transfer-close-short"]').click()
+    await flush()
+    document.querySelector('[data-test="transfer-close-short-confirm"]').click()
+    await flush()
+    expect(post).toHaveBeenCalledWith('/api/v1/transfers/5/close-short', undefined)
+    expect(el.querySelector('[data-test="transfer-status"]').textContent).toContain('Received')
+    expect(el.querySelector('[data-test="transfer-item"]').textContent).toContain('Lost')
+    expect(el.querySelector('[data-test="transfer-close-short"]')).toBeNull()
+  })
+
   it('translates to Swedish', async () => {
     const el = await mountPage(base, 'sv')
     expect(el.querySelector('[data-test="transfer-status"]').textContent).toContain('Utkast')

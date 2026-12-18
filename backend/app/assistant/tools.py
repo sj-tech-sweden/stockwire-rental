@@ -25,6 +25,7 @@ from app.domain.inventory.models import (
     Device,
     InventoryCategory,
     Product,
+    Site,
     VendorProduct,
 )
 from app.domain.inventory.movements import set_device_status
@@ -81,6 +82,7 @@ TOOLS = [
                     "item_name": {"type": "string", "description": "Exact product name or SKU"},
                     "start_date": {"type": "string", "format": "date", "description": "First rental date (inclusive)"},
                     "end_date": {"type": "string", "format": "date", "description": "Last rental date (inclusive)"},
+                    "site": {"type": "string", "description": "Optional site name or code: only count that site's stock"},
                 },
                 "required": ["item_name", "start_date", "end_date"],
             },
@@ -459,8 +461,20 @@ def _check_date_range_availability(args: dict, db: Session) -> dict:
     except ValueError:
         return {"error": "start_date and end_date must be valid ISO dates (YYYY-MM-DD)"}
 
+    site_id = None
+    site_name = str(args.get("site") or "").strip()
+    if site_name:
+        site = db.scalar(
+            select(Site).where(
+                Site.is_active.is_(True),
+                or_(func.lower(Site.name) == site_name.lower(), func.lower(Site.code) == site_name.lower()),
+            )
+        )
+        if site is None:
+            return {"error": f"Site not found: {site_name}"}
+        site_id = site.id
     availability = calculate_product_availability(
-        db, [product.id], start_date, end_date
+        db, [product.id], start_date, end_date, site_id=site_id
     )[0]
     return {
         **availability,

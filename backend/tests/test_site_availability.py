@@ -9,7 +9,7 @@ from pathlib import Path
 import sqlalchemy as sa
 
 from app.domain.inventory.availability import availability_by_site, calculate_product_availability
-from app.domain.inventory.models import Device, Product, StockLevel, Zone
+from app.domain.inventory.models import Device, Product, Site, StockLevel, Zone
 from app.domain.jobs.models import Job, JobRequirement
 
 DAY = date(2027, 5, 10)
@@ -206,3 +206,20 @@ def test_the_job_site_migration_adds_and_drops_the_column():
         with Operations.context(MigrationContext.configure(conn)):
             migration.downgrade()
         assert "site_id" not in [c["name"] for c in sa.inspect(conn).get_columns("jobs")]
+
+
+def test_the_assistant_can_check_availability_for_one_site(client, db_session):
+    from app.assistant.tools import _check_date_range_availability
+
+    w = World(client, db_session)
+    product = w.product()
+    w.devices(product, w.zone_a, 1)
+    w.devices(product, w.zone_b, 3)
+    site_b = db_session.get(Site, w.b)
+    args = {"item_name": f"{db_session.get(Product, product).sku}", "start_date": DAY.isoformat(), "end_date": DAY.isoformat()}
+
+    everywhere = _check_date_range_availability(args, db_session)
+    at_b = _check_date_range_availability({**args, "site": site_b.name}, db_session)
+    unknown = _check_date_range_availability({**args, "site": "Nowhere"}, db_session)
+    assert (everywhere["total_quantity"], at_b["total_quantity"]) == (4, 3)
+    assert "error" in unknown

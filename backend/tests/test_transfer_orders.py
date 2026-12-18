@@ -12,7 +12,14 @@ from sqlalchemy import select
 
 from app.domain.inventory.availability import calculate_product_availability
 from app.domain.inventory.device_status import DeviceStatus, DeviceStatusError, check_transition
-from app.domain.inventory.models import Device, Product, StockLevel, StockMovement, Zone
+from app.domain.inventory.models import (
+    Device,
+    Product,
+    StockLevel,
+    StockMovement,
+    TransferOrder,
+    Zone,
+)
 
 TRANSFERS = "/api/v1/transfers"
 DAY = date(2027, 3, 1)
@@ -229,7 +236,7 @@ def test_nothing_can_be_shipped_before_something_is_packed(w):
     assert resp.status_code == 409
 
 
-def test_cancelling_puts_packed_stock_back_where_it_was_and_a_sent_transfer_cannot_be_cancelled(w):
+def test_cancelling_puts_packed_stock_back_where_it_was(w):
     device_id = w.device()
     w.stock(w.zone_a, 5)
     transfer = w.transfer((w.product, 1), (w.bulk, 3))
@@ -244,11 +251,11 @@ def test_cancelling_puts_packed_stock_back_where_it_was_and_a_sent_transfer_cann
     assert (device.status, device.location_zone_id) == ("available", w.zone_a)
     assert w.level(w.zone_a) == 5
 
-    sent = w.transfer((w.product, 1))
-    w.post(sent, "pack", device_id=w.device())
-    w.post(sent, "ship")
-    resp = w.post(sent, "cancel")
-    assert resp.status_code == 409
+    done = w.transfer((w.product, 1))
+    w.post(done, "pack", device_id=w.device())
+    w.post(done, "ship")
+    w.post(done, "receive", device_id=w.db.scalar(select(Device.id).where(Device.status == "in_transit")), zone_id=w.zone_b)
+    assert w.post(done, "cancel").status_code == 409
 
 
 def test_lines_can_change_while_packing_but_not_below_what_is_packed(w):
@@ -342,3 +349,106 @@ def test_the_migration_adds_the_status_and_the_tables_and_downgrades_cleanly():
             migration.downgrade()
         assert conn.exec_driver_sql("SELECT status FROM devices").scalar() == "quarantine"
         assert not sa.inspect(conn).has_table("transfer_orders")
+
+
+def test_a_sent_transfer_can_be_called_back_until_something_has_arrived(w):
+    first, second = w.device(), w.device()
+    w.stock(w.zone_a, 4)
+    sent = w.transfer((w.product, 2), (w.bulk, 3))
+    for device_id in (first, second):
+        w.post(sent, "pack", device_id=device_id)
+    w.post(sent, "pack", product_id=w.bulk, quantity=3, zone_id=w.zone_a)
+    w.post(sent, "ship")
+    assert w.level(w.zone_a) == 1
+
+    called_back = w.post(sent, "cancel")
+    assert called_back.status_code == 200 and called_back.json()["status"] == "cancelled"
+    assert w.level(w.zone_a) == 4
+    for device_id in (first, second):
+        device = w.db.get(Device, device_id)
+        w.db.refresh(device)
+        assert (device.status, device.location_zone_id) == ("available", w.zone_a)
+
+    partly = w.transfer((w.product, 2))
+    third, fourth = w.device(), w.device()
+    for device_id in (third, fourth):
+        w.post(partly, "pack", device_id=device_id)
+    w.post(partly, "ship")
+    w.post(partly, "receive", device_id=third, zone_id=w.zone_b)
+    refused = w.post(partly, "cancel")
+    assert refused.status_code == 409 and refused.json()["message_code"] == "transfer_partly_received"
+
+
+def test_a_short_shipment_is_closed_by_writing_off_what_did_not_arrive(w):
+    arrived, lost = w.device(), w.device()
+    w.stock(w.zone_a, 6)
+    transfer = w.transfer((w.product, 2), (w.bulk, 5))
+    for device_id in (arrived, lost):
+        w.post(transfer, "pack", device_id=device_id)
+    w.post(transfer, "pack", product_id=w.bulk, quantity=5, zone_id=w.zone_a)
+    w.post(transfer, "ship")
+    w.post(transfer, "receive", device_id=arrived, zone_id=w.zone_b)
+    w.post(transfer, "receive", product_id=w.bulk, quantity=3, zone_id=w.zone_b)
+    assert w.db.get(TransferOrder, transfer["id"]).status == "in_transit"
+
+    closed = w.post(transfer, "close-short")
+    assert closed.status_code == 200, closed.text
+    body = closed.json()
+    assert body["status"] == "received" and body["received_at"]
+    assert {line["product_id"]: line["lost_quantity"] for line in body["lines"]} == {w.product: 1, w.bulk: 2}
+    device = w.db.get(Device, lost)
+    w.db.refresh(device)
+    assert device.status == "missing"
+    assert w.level(w.zone_b) == 3 and w.level(w.zone_a) == 1
+    reasons = w.db.scalars(select(StockMovement.reason).where(StockMovement.device_id == lost).order_by(StockMovement.id)).all()
+    assert reasons == ["transfer", "write_off"]
+    assert w.post(transfer, "close-short").status_code == 409  # already finished
+    assert w.available(w.product) == 1
+
+
+def test_a_device_already_marked_missing_in_transit_can_be_closed_out(w):
+    missing = w.device()
+    transfer = w.transfer((w.product, 1))
+    w.post(transfer, "pack", device_id=missing)
+    w.post(transfer, "ship")
+    assert w.client.put(f"/api/v1/inventory/devices/{missing}", json={"status": "missing"}).status_code == 200
+    closed = w.post(transfer, "close-short")
+    assert closed.status_code == 200 and closed.json()["status"] == "received"
+
+
+def test_units_on_a_transfer_still_count_in_the_reorder_figures(w):
+    from app.domain.inventory.bulk_stock import stock_for_reorder
+
+    w.stock(w.zone_a, 5)
+    transfer = w.transfer((w.bulk, 4))
+    bulk = w.db.get(Product, w.bulk)
+    assert stock_for_reorder(w.db, [bulk])[w.bulk] == 5
+    w.post(transfer, "pack", product_id=w.bulk, quantity=4, zone_id=w.zone_a)
+    w.post(transfer, "ship")
+    w.db.expire_all()
+    assert stock_for_reorder(w.db, [bulk])[w.bulk] == 5
+    w.post(transfer, "receive", product_id=w.bulk, quantity=4, zone_id=w.zone_b)
+    w.db.expire_all()
+    assert stock_for_reorder(w.db, [bulk])[w.bulk] == 5
+
+
+def test_the_lost_quantity_migration_adds_and_drops_the_column():
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "20270101_0137_transfer_lost_quantity.py"
+    spec = importlib.util.spec_from_file_location("migration_0137", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0137", "0136")
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE transfer_items (id INTEGER PRIMARY KEY, quantity INTEGER)")
+        conn.exec_driver_sql("INSERT INTO transfer_items (id, quantity) VALUES (1, 2)")
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+        assert conn.exec_driver_sql("SELECT lost_quantity FROM transfer_items").scalar() == 0
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.downgrade()
+        assert "lost_quantity" not in [c["name"] for c in sa.inspect(conn).get_columns("transfer_items")]

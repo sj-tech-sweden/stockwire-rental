@@ -16,6 +16,7 @@ export function totals(transfer) {
     quantity: lines.reduce((sum, line) => sum + (line.quantity || 0), 0),
     packed: lines.reduce((sum, line) => sum + (line.packed_quantity || 0), 0),
     received: lines.reduce((sum, line) => sum + (line.received_quantity || 0), 0),
+    lost: lines.reduce((sum, line) => sum + (line.lost_quantity || 0), 0),
   }
 }
 
