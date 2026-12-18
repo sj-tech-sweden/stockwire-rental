@@ -210,7 +210,7 @@ of it in Settings > Sync log (`GET /integrations/sync-log` and `/integrations/sy
 A **connector** (`integrations/connectors/`) exchanges edits of one record both ways. It
 implements `OutboundConnector` (`model`, `payload` = map_out, `push`) and, when it reads the other
 system, `InboundConnector` (`pull_changes`, `apply` = map_in plus the upsert and merge). The shared
-stages in `auto_sync` (`_outbox_stage`, `_outbound_stage`, `_inbound_stage`) do the paging, hashing,
+stages in `auto_sync` (`_outbox_stage`, `_outbound_stage`, `inbound_stage`) do the paging, hashing,
 links, logging and per-record failure handling. Twenty implements both sides; ProductionPlanner and
 the Eventory booking connector are outbound only. Twenty's REST read cannot filter by change time,
 so its pull reads every record each run (the outbound side is incremental).
