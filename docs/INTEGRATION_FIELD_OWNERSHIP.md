@@ -31,9 +31,9 @@ Triggered by the scheduler (`twenty-sync`, every *sync interval*) and by Twenty 
 
 | Field | Sent to Twenty | Read from Twenty | Rule |
 |-------|----------------|------------------|------|
-| `name` | yes | yes | Shared. Last writer wins. |
-| `address`, `city`, `postal_code`, `country` | yes | yes (only when non-empty) | Shared. A cleared field in Twenty does not clear it here. |
-| `notes` | yes (`stockwireNotes`) | yes (`stockwireNotes`, or `notes`) | Shared. |
+| `name` | yes | yes | Shared: merged, see below. |
+| `address`, `city`, `postal_code`, `country` | yes | yes (only when non-empty) | Shared: merged. A cleared field in Twenty does not clear it here. |
+| `notes` | yes (`stockwireNotes`) | yes (`stockwireNotes`, or `notes`) | Shared: merged. |
 | `email`, `phone`, flags (`is_customer`, ...), freight, language, ... | no | no | Stockwire owns; Twenty never sees them. |
 | `external_source`, `external_reference`, `external_origin` | set on create | set on create | Link columns. Not synced as data. |
 
@@ -41,19 +41,19 @@ Triggered by the scheduler (`twenty-sync`, every *sync interval*) and by Twenty 
 
 | Field | Sent | Read | Rule |
 |-------|------|------|------|
-| `first_name`, `last_name` | yes | yes (when non-empty) | Shared. |
-| `email`, `phone` | yes (phone is sanitised) | yes (when non-empty) | Shared. |
-| `company_id` | yes, as the company's Twenty id | yes, resolved from the Twenty company id (only if that company is linked) | Shared. |
+| `first_name`, `last_name` | yes | yes (when non-empty) | Shared: merged. |
+| `email`, `phone` | yes (phone is sanitised) | yes (when non-empty) | Shared: merged. |
+| `company_id` | yes, as the company's Twenty id | yes, resolved from the Twenty company id (only if that company is linked) | Shared: merged. |
 
 ### Jobs (Twenty opportunities)
 
 | Field | Sent | Read | Rule |
 |-------|------|------|------|
-| `job_code`, `company_name` | `name` = `"<job_code> - <company_name>"`, and `stockwireJobCode` | `job_code` only when the job has none | Stockwire owns the code. See known gaps for the name. |
-| `status` | `stage` (mapped) | `stage` (mapped back) | Shared. A change to `completed` or `cancelled` from Twenty puts unreturned gear on the follow-up list instead of silently closing the job. |
-| `sales_price` | `amount` (when set) | `amount` (when non-zero) | Shared. |
-| `start_date` | `stockwireStartDate` | `stockwireStartDate` | Shared. |
-| `end_date` | `closeDate` and `stockwireEndDate` | `closeDate` | Shared. |
+| `job_code`, `company_name` | `name` = `"<job_code> - <company_name>"`, and `stockwireJobCode` | the customer part of `name` (after `"<job_code> - "`); `job_code` only when the job has none | Stockwire owns the code. A free-form opportunity name is taken as the company name. |
+| `status` | `stage` (mapped) | `stage` (mapped back) | Shared: merged. A change to `completed` or `cancelled` from Twenty puts unreturned gear on the follow-up list instead of silently closing the job. |
+| `sales_price` | `amount` (when set) | `amount` (when non-zero) | Shared: merged. |
+| `start_date` | `stockwireStartDate` | `stockwireStartDate` | Shared: merged. |
+| `end_date` | `closeDate` and `stockwireEndDate` | `closeDate` | Shared: merged. |
 | `description` | no | yes | Twenty owns. |
 | the job's company | `companyId`, when the company is linked | no | Stockwire owns. |
 | quote PDF | posted as a note on the opportunity | no | Stockwire owns (separate quote sync, tracked by `quote_synced_at`). |
@@ -68,6 +68,24 @@ Rules that apply to all three:
   pushed from Stockwire (`external_source = "twenty"`).
 - **Deleted in Twenty:** the next push finds the record missing, clears the local link and
   creates it again. A deletion in Stockwire is not sent to Twenty.
+
+### How shared fields are merged
+
+Each shared field (an address counts as one) is compared with the value both sides last agreed
+on, kept in `external_links.last_snapshot`:
+
+| Changed since the last sync | Result |
+|-----------------------------|--------|
+| only in Twenty | Twenty's value is taken. |
+| only in Stockwire | Ours stays, and the next push sends it. A pull never overwrites an edit that has not been pushed yet. |
+| in both, to the same value | Nothing to do. |
+| in both, to different values | The side that created the record wins (`external_origin`). Logged in the sync log as "Changed on both sides ...". |
+
+A push sends only the fields that changed here since the last sync, so a field someone edited
+in Twenty is not overwritten by an unrelated change of ours. A job's status is compared as its
+Twenty stage (several statuses share one), a phone number in the form Twenty accepts.
+A record linked before the merge base existed takes Twenty's non-empty values once, as before,
+and keeps a base from then on. Twenty's job description is never sent, so it is always taken.
 
 ## ProductionPlanner
 
@@ -152,19 +170,14 @@ did not change.
 These are how the code behaves today; none of them is a decision. They are listed so a change
 can be made on purpose.
 
-1. **Shared Twenty fields are last-writer-wins, and both directions run.** A record that
-   Stockwire created and Twenty also edited is pushed whenever it changes here and
-   overwritten from Twenty on every pull. If both sides change a field between two syncs,
-   the one that syncs last wins. There is no per-field timestamp or merge. Records that
-   Twenty created are protected (they are never pushed back).
-2. **An inbound opportunity writes its whole name into the job's `company_name`.** The name
-   Stockwire sends is `"<job_code> - <company_name>"`, so after a round trip `company_name`
-   becomes `"J-100 - Acme"`.
-3. **Inbound fields that are empty are ignored**, so clearing a field in Twenty never
-   clears it in Stockwire.
-4. **Job lines are not kept in sync after a ProductionPlanner project is created.**
-5. **A deletion is not propagated** in either direction, for any system.
-6. **An Eventory sync overwrites a locally edited product name or category**; only
+1. **A field emptied on one side is never emptied on the other.** Empty values are not sent and
+   not taken, so clearing a field here leaves Twenty's old value in Twenty (and it is not
+   written back here).
+2. **A push that Twenty only partly accepts** (it lacks a custom `stockwire*` field and the
+   update is retried without them) still counts those fields as sent.
+3. **Job lines are not kept in sync after a ProductionPlanner project is created.**
+4. **A deletion is not propagated** in either direction, for any system.
+5. **An Eventory sync overwrites a locally edited product name or category**; only
    `daily_rate` is protected, and only without a margin.
 
 ## When you change a mapping

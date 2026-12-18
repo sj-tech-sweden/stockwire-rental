@@ -1,13 +1,16 @@
 import logging
 import os
 import secrets
+from collections.abc import Callable
 from datetime import datetime, timezone
+from typing import Any
 
 import httpx
 from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company, Person
-from app.domain.integrations import sync_log
+from app.domain.integrations import merge, sync_log
+from app.domain.integrations.merge import Unit
 from app.domain.integrations.twenty_client import TwentyClient
 from app.domain.jobs.models import Job
 
@@ -164,6 +167,172 @@ def _customer_part_of_name(job_code: str | None, name: str | None) -> str:
     return text
 
 
+# -- the fields Stockwire and Twenty both edit, for the three-way merge (see merge.py) --------
+
+
+def _conflict_note(conflicts: list[str], record: Any) -> str | None:
+    if not conflicts:
+        return None
+    winner = record.external_origin or "stockwire"
+    return f"Changed on both sides since the last sync: {', '.join(conflicts)}. {winner} wins."
+
+
+def _remote_address(twenty_company: dict) -> tuple[str, str, str, str]:
+    data = twenty_company.get("address") or {}
+    if isinstance(data, dict):
+        return (
+            data.get("addressStreet1") or "",
+            data.get("addressCity") or "",
+            data.get("addressPostcode") or "",
+            data.get("addressCountry") or "",
+        )
+    return (str(data) if data else "", twenty_company.get("city") or "", twenty_company.get("postalCode") or "", twenty_company.get("country") or "")
+
+
+def _set_address(company: Company, value: tuple) -> None:
+    for attr, part in zip(("address", "city", "postal_code", "country"), value, strict=True):
+        if part:  # a part Twenty leaves empty is not cleared here
+            setattr(company, attr, part)
+
+
+def _company_units() -> list[Unit]:
+    return [
+        Unit("name", lambda c: c.name, lambda r: r.get("name"), lambda c, v: setattr(c, "name", v), ("name",)),
+        Unit(
+            "address",
+            lambda c: (c.address, c.city, c.postal_code, c.country),
+            _remote_address,
+            _set_address,
+            ("address",),
+        ),
+        Unit(
+            "notes",
+            lambda c: c.notes,
+            lambda r: r.get("stockwireNotes") or r.get("notes"),
+            lambda c, v: setattr(c, "notes", v),
+            ("stockwireNotes",),
+        ),
+    ]
+
+
+def _remote_phone(twenty_person: dict) -> str | None:
+    data = twenty_person.get("phones") or {}
+    phone = data.get("primaryPhoneNumber") if isinstance(data, dict) else None
+    return _sanitize_phone(phone) if phone else None
+
+
+def _remote_email(twenty_person: dict) -> str | None:
+    data = twenty_person.get("emails") or {}
+    return data.get("primaryEmail") if isinstance(data, dict) else None
+
+
+def _person_units() -> list[Unit]:
+    def set_name(person: Person, value: tuple) -> None:
+        first, last = value
+        if first:
+            person.first_name = first
+        if last:
+            person.last_name = last
+
+    return [
+        Unit(
+            "name",
+            lambda p: (p.first_name, p.last_name),
+            lambda r: ((r.get("name") or {}).get("firstName", ""), (r.get("name") or {}).get("lastName", "")),
+            set_name,
+            ("name",),
+        ),
+        Unit("email", lambda p: p.email, _remote_email, lambda p, v: setattr(p, "email", v), ("emails",)),
+        # Compared in the form Twenty accepts, so a phone written as "070-123 45 67" here is
+        # not seen as changed when Twenty holds "+46701234567".
+        Unit(
+            "phone",
+            lambda p: _sanitize_phone(p.phone or ""),
+            _remote_phone,
+            lambda p, v: setattr(p, "phone", v),
+            ("phones",),
+        ),
+    ]
+
+
+def _remote_amount(opp: dict) -> float | None:
+    raw = opp.get("amount")
+    try:
+        if isinstance(raw, dict):
+            micros = raw.get("amountMicros")
+            value = float(micros) / 1_000_000 if micros else 0
+        else:
+            value = float(raw) if raw else 0
+    except (TypeError, ValueError):
+        return None
+    return round(value, 2) or None
+
+
+def _job_units(db: Session, job_code: str | None) -> list[Unit]:
+    reverse_stages = _reverse_stage_map()
+
+    def set_status(job: Job, stage: str) -> None:
+        status = reverse_stages.get(stage, "draft")
+        if status in ("completed", "cancelled") and job.status not in ("completed", "cancelled"):
+            # No one to ask here: gear still out stays on the job, on the follow-up list.
+            from app.domain.jobs.returns import flag_return_later
+
+            flag_return_later(db, job)
+        job.status = status
+
+    def date_of(value: Any) -> str | None:
+        return str(value)[:10] if value else None
+
+    def set_date(attr: str) -> Callable[[Job, str], None]:
+        return lambda job, value: setattr(job, attr, datetime.fromisoformat(value).date())
+
+    return [
+        Unit(
+            "customer",
+            lambda j: _customer_part_of_name(j.job_code, j.company_name),
+            lambda r: _customer_part_of_name(job_code, r.get("name")),
+            lambda j, v: setattr(j, "company_name", str(v)[:255]),
+            ("name",),
+        ),
+        # The opportunity name also carries the job code, so a new code is a change to send.
+        Unit("code", lambda j: j.job_code, lambda r: None, lambda j, v: None, ("name", "stockwireJobCode")),
+        Unit(
+            "status",
+            # Compared as stages: several statuses share one, so "cancelled" here and "NEW" there agree.
+            lambda j: STAGE_MAP.get(j.status, "SCREENING"),
+            lambda r: r.get("stage"),
+            set_status,
+            ("stage",),
+        ),
+        # The status itself, which can change within one stage.
+        Unit("status_label", lambda j: j.status, lambda r: None, lambda j, v: None, ("stockwireStatus",)),
+        Unit(
+            "amount",
+            lambda j: round(float(j.sales_price), 2) if j.sales_price else None,
+            _remote_amount,
+            lambda j, v: setattr(j, "sales_price", v),
+            ("amount",),
+        ),
+        Unit(
+            "end_date",
+            lambda j: j.end_date.isoformat() if j.end_date else None,
+            lambda r: date_of(r.get("closeDate")),
+            set_date("end_date"),
+            ("closeDate", "stockwireEndDate"),
+        ),
+        Unit(
+            "start_date",
+            lambda j: j.start_date.isoformat() if j.start_date else None,
+            lambda r: date_of(r.get("stockwireStartDate")),
+            set_date("start_date"),
+            ("stockwireStartDate",),
+        ),
+        # Twenty's description is never sent back: Twenty owns it.
+        Unit("description", lambda j: j.description, lambda r: r.get("description"), lambda j, v: setattr(j, "description", v)),
+    ]
+
+
+
 def _job_to_opportunity_payload(job: Job) -> dict:
     from app.config import settings
 
@@ -276,11 +445,16 @@ async def sync_job_outbound(
                 opp_data["companyId"] = company.external_reference
 
         twenty_opp_id = None
+        units = _job_units(db, job.job_code)
+        base = None
+        sent: list[str] = []
 
         if job.external_source == "twenty" and job.external_reference:
             twenty_opp_id = job.external_reference
+            base = merge.load_base(db, "job", job.id)
+            update_data, sent = merge.outbound_payload(units, job, opp_data, base)
             try:
-                await _safe_update(client, "opportunities", twenty_opp_id, opp_data)
+                await _safe_update(client, "opportunities", twenty_opp_id, update_data)
                 _log_sync(db, "outbound", "job", job.id, twenty_opp_id, "update", "success")
             except TwentyRecordNotFoundError:
                 logger.warning(
@@ -290,6 +464,7 @@ async def sync_job_outbound(
                 job.external_source = None
                 job.external_reference = None
                 twenty_opp_id = None
+                base = None
 
         if not twenty_opp_id:
             result = await client.create_object("opportunities", opp_data)
@@ -299,6 +474,7 @@ async def sync_job_outbound(
             job.external_origin = job.external_origin or "stockwire"
             _log_sync(db, "outbound", "job", job.id, twenty_opp_id, "create", "success")
 
+        merge.remember_outbound(db, "job", job, units, sent, base)
         db.commit()
     except Exception as e:
         logger.exception("Failed to sync job %s to Twenty", job.id)
@@ -318,7 +494,6 @@ async def sync_job_inbound(db: Session, client: TwentyClient, twenty_opp: dict) 
     Returns True if the job was updated, False if no matching job was found.
     """
     opp_id = twenty_opp.get("id")
-    opp_name = twenty_opp.get("name", "")
 
     existing = db.query(Job).filter(
         Job.external_source == "twenty",
@@ -329,49 +504,15 @@ async def sync_job_inbound(db: Session, client: TwentyClient, twenty_opp: dict) 
         logger.warning("Ignoring Twenty opportunity %s: no matching Stockwire job", opp_id)
         return False
 
-    reverse_stages = _reverse_stage_map()
-    stage = twenty_opp.get("stage", "SCREENING")
-    stockwire_status = reverse_stages.get(stage, "draft")
-
-    raw_amount = twenty_opp.get("amount")
-    try:
-        if isinstance(raw_amount, dict):
-            amount_micros = raw_amount.get("amountMicros")
-            amount = float(amount_micros) / 1_000_000 if amount_micros else 0
-        elif raw_amount:
-            amount = float(raw_amount)
-        else:
-            amount = 0
-    except (TypeError, ValueError):
-        logger.warning("Could not parse opportunity amount: %r", raw_amount)
-        amount = 0
-
-    logger.debug(
-        "Inbound job update: job_id=%s opp_id=%s name=%r status=%r amount=%s",
-        existing.id, opp_id, opp_name, stockwire_status, amount,
+    base = merge.load_base(db, "job", existing.id)
+    new_base, conflicts = merge.merge_inbound(
+        _job_units(db, existing.job_code), existing, twenty_opp, base, existing.external_origin or "stockwire"
     )
-    # The opportunity name is "<job_code> - <customer>": only the customer part is the job's
-    # company name. Truncated to fit in VARCHAR(255).
-    customer = _customer_part_of_name(existing.job_code, opp_name)
-    if customer:
-        existing.company_name = customer[:255]
-    if stockwire_status in ("completed", "cancelled") and existing.status not in ("completed", "cancelled"):
-        # No one to ask here: gear still out stays on the job, on the follow-up list.
-        from app.domain.jobs.returns import flag_return_later
-
-        flag_return_later(db, existing)
-    existing.status = stockwire_status
-    if amount:
-        existing.sales_price = amount
-    if twenty_opp.get("closeDate"):
-        existing.end_date = datetime.fromisoformat(twenty_opp["closeDate"]).date()
-    if twenty_opp.get("stockwireStartDate"):
-        existing.start_date = datetime.fromisoformat(twenty_opp["stockwireStartDate"]).date()
+    merge.save_base(db, "job", existing, new_base)
     if twenty_opp.get("stockwireJobCode") and not existing.job_code:
         existing.job_code = twenty_opp["stockwireJobCode"]
-    if twenty_opp.get("description"):
-        existing.description = twenty_opp["description"]
-    _log_sync(db, "inbound", "job", existing.id, opp_id, "update", "success")
+    logger.debug("Inbound job update: job_id=%s opp_id=%s conflicts=%s", existing.id, opp_id, conflicts)
+    _log_sync(db, "inbound", "job", existing.id, opp_id, "update", "success", payload=_conflict_note(conflicts, existing))
     db.commit()
     return True
 
@@ -443,11 +584,16 @@ async def sync_company_outbound(
         company_data = _company_to_company_payload(company)
 
         twenty_company_id = None
+        units = _company_units()
+        base = None
+        sent: list[str] = []
 
         if company.external_source == "twenty" and company.external_reference:
             twenty_company_id = company.external_reference
+            base = merge.load_base(db, "company", company.id)
+            update_data, sent = merge.outbound_payload(units, company, company_data, base)
             try:
-                await _safe_update(client, "companies", twenty_company_id, company_data)
+                await _safe_update(client, "companies", twenty_company_id, update_data)
                 _log_sync(db, "outbound", "company", company.id, twenty_company_id, "update", "success")
             except TwentyRecordNotFoundError:
                 logger.warning(
@@ -457,6 +603,7 @@ async def sync_company_outbound(
                 company.external_source = None
                 company.external_reference = None
                 twenty_company_id = None
+                base = None
 
         if not twenty_company_id:
             result = await client.create_object("companies", company_data)
@@ -466,6 +613,7 @@ async def sync_company_outbound(
             company.external_origin = company.external_origin or "stockwire"
             _log_sync(db, "outbound", "company", company.id, twenty_company_id, "create", "success")
 
+        merge.remember_outbound(db, "company", company, units, sent, base)
         db.commit()
     except Exception as e:
         logger.exception("Failed to sync company %s to Twenty", company.id)
@@ -502,15 +650,20 @@ async def sync_person_outbound(
 
         logger.warning("sync_person_outbound: person_id=%s person_data=%s", person.id, person_data)
         twenty_person_id = None
+        units = _person_units()
+        base = None
+        sent: list[str] = []
 
         if person.external_source == "twenty" and person.external_reference:
             twenty_person_id = person.external_reference
+            base = merge.load_base(db, "person", person.id)
+            update_data, sent = merge.outbound_payload(units, person, person_data, base)
             logger.warning(
                 "Attempting to UPDATE person %s in Twenty (twenty_id=%s)",
                 person.id, twenty_person_id,
             )
             try:
-                await _safe_update(client, "people", twenty_person_id, person_data)
+                await _safe_update(client, "people", twenty_person_id, update_data)
                 _log_sync(db, "outbound", "person", person.id, twenty_person_id, "update", "success")
                 logger.warning("Successfully UPDATED person %s in Twenty", person.id)
             except (TwentyRecordNotFoundError, httpx.HTTPStatusError) as e:
@@ -525,6 +678,7 @@ async def sync_person_outbound(
                     person.external_source = None
                     person.external_reference = None
                     twenty_person_id = None
+                    base = None
                 else:
                     raise
 
@@ -562,6 +716,7 @@ async def sync_person_outbound(
                 else:
                     raise
 
+        merge.remember_outbound(db, "person", person, units, sent, base)
         db.commit()
     except Exception as e:
         logger.exception("Failed to sync person %s to Twenty", person.id)
@@ -598,23 +753,13 @@ async def sync_company_inbound(db: Session, client: TwentyClient, twenty_company
     sw_notes = twenty_company.get("stockwireNotes") or twenty_company.get("notes")
 
     if existing:
-        logger.debug(
-            "Inbound company update: company_id=%s twenty_id=%s name=%r -> %r",
-            existing.id, company_id, existing.name, company_name,
+        logger.debug("Inbound company update: company_id=%s twenty_id=%s", existing.id, company_id)
+        base = merge.load_base(db, "company", existing.id)
+        new_base, conflicts = merge.merge_inbound(
+            _company_units(), existing, twenty_company, base, existing.external_origin or "stockwire"
         )
-        if company_name:
-            existing.name = company_name
-        if address:
-            existing.address = address
-        if city:
-            existing.city = city
-        if postal_code:
-            existing.postal_code = postal_code
-        if country:
-            existing.country = country
-        if sw_notes:
-            existing.notes = sw_notes
-        _log_sync(db, "inbound", "company", existing.id, company_id, "update", "success")
+        merge.save_base(db, "company", existing, new_base)
+        _log_sync(db, "inbound", "company", existing.id, company_id, "update", "success", payload=_conflict_note(conflicts, existing))
         db.commit()
         return False
 
@@ -668,21 +813,15 @@ async def sync_person_inbound(db: Session, client: TwentyClient, twenty_person: 
     phone = phones_data.get("primaryPhoneNumber") if isinstance(phones_data, dict) else None
 
     if existing:
-        logger.debug(
-            "Inbound person update: person_id=%s twenty_id=%s name=%r %r",
-            existing.id, person_id, first_name, last_name,
+        logger.debug("Inbound person update: person_id=%s twenty_id=%s", existing.id, person_id)
+        base = merge.load_base(db, "person", existing.id)
+        new_base, conflicts = merge.merge_inbound(
+            _person_units(), existing, twenty_person, base, existing.external_origin or "stockwire"
         )
-        if first_name:
-            existing.first_name = first_name
-        if last_name:
-            existing.last_name = last_name
-        if email:
-            existing.email = email
-        if phone:
-            existing.phone = phone
+        merge.save_base(db, "person", existing, new_base)
         if company_id is not None:
             existing.company_id = company_id
-        _log_sync(db, "inbound", "person", existing.id, person_id, "update", "success")
+        _log_sync(db, "inbound", "person", existing.id, person_id, "update", "success", payload=_conflict_note(conflicts, existing))
         db.commit()
         return False
 
