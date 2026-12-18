@@ -58,7 +58,9 @@ def _backfill(conn) -> None:
         conn.execute(
             sa.text(
                 "INSERT INTO external_links (entity_type, entity_id, system, instance_id, external_id, created_at, updated_at) "
-                "SELECT 'product', :p, :s, :i, :x, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP "
+                # Typed: Postgres cannot tell text from varchar for a parameter used both in the select list and in a comparison.
+                "SELECT 'product', CAST(:p AS INTEGER), CAST(:s AS VARCHAR), CAST(:i AS VARCHAR), CAST(:x AS VARCHAR), "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP "
                 "WHERE NOT EXISTS (SELECT 1 FROM external_links WHERE entity_type = 'product' AND entity_id = :p "
                 "AND system = :s AND instance_id = :i) "
                 "AND NOT EXISTS (SELECT 1 FROM external_links WHERE entity_type = 'product' AND system = :s "
