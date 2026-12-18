@@ -284,19 +284,7 @@
                 </q-select>
               </div>
               <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
-                <q-select
-                  v-model="form.site_id"
-                  v-on="autoForm.discrete('site_id')"
-                  :options="jobSiteOptions"
-                  :label="t('sites.site')"
-                  :hint="t('sites.jobSiteHint')"
-                  outlined
-                  dense
-                  emit-value
-                  map-options
-                  :disable="!authStore.canEdit"
-                  data-test="job-site"
-                />
+                <JobSiteSelect v-model="form.site_id" v-on="autoForm.discrete('site_id')" :disable="!authStore.canEdit" />
               </div>
             </div>
 
@@ -879,6 +867,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { usePersonsStore } from '../stores/persons'
 import { useVenuesStore } from '../stores/venues'
 import { useSitesStore } from '../stores/sites'
+import JobSiteSelect from '../components/JobSiteSelect.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -933,10 +922,6 @@ const companiesStore = useCompaniesStore()
 const personsStore = usePersonsStore()
 const venuesStore = useVenuesStore()
 const sitesStore = useSitesStore()
-const jobSiteOptions = computed(() => [
-  { label: t('sites.useDefault'), value: null },
-  ...sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })),
-])
 const projectsStore = useProjectsStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()

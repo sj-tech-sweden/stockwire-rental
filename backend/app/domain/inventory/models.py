@@ -655,6 +655,8 @@ class TransferItem(Base):
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     received_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    # Units written off when the transfer was closed short (lost on the way).
+    lost_quantity: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     from_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
     to_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
     packed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)

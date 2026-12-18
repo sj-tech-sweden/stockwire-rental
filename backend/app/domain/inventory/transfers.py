@@ -6,9 +6,10 @@ and no zone, and bulk units sit on no shelf, so the stock is available at neithe
 (availability reads device status and shelf levels). The caller commits.
 
 Order lifecycle: ``draft`` (lines planned) -> ``packing`` (first scan) -> ``in_transit``
-(shipped) -> ``received``. A draft or packing order can be ``cancelled``, which puts what
-was packed back where it came from. An order already shipped cannot be cancelled; what
-arrives is received, and what is lost is marked missing on its device.
+(shipped) -> ``received``. A draft, packing or shipped order can be ``cancelled``, which puts
+what was packed back where it came from (a shipped one only while nothing has been received).
+A shipment that arrives short is ``close_short``-ed: what is still on its way is written off
+(a device becomes missing, bulk units are lost) and the order is ``received``.
 """
 
 from datetime import UTC, datetime
@@ -54,6 +55,15 @@ def received_quantity(transfer: TransferOrder, product_id: int) -> int:
     return sum(item.received_quantity for item in transfer.items if item.product_id == product_id)
 
 
+def lost_quantity(transfer: TransferOrder, product_id: int) -> int:
+    return sum(item.lost_quantity for item in transfer.items if item.product_id == product_id)
+
+
+def open_quantity(item: TransferItem) -> int:
+    """Units of a packed item still on their way: not received and not written off."""
+    return max(item.quantity - item.received_quantity - item.lost_quantity, 0)
+
+
 def in_transit_quantity(db: Session, product_id: int, *, to_site_id: int | None = None) -> int:
     """Units of a product packed and not yet received, over all open shipments."""
     query = (
@@ -63,7 +73,7 @@ def in_transit_quantity(db: Session, product_id: int, *, to_site_id: int | None 
     )
     if to_site_id is not None:
         query = query.where(TransferOrder.to_site_id == to_site_id)
-    return sum(max(item.quantity - item.received_quantity, 0) for item in db.scalars(query).all())
+    return sum(open_quantity(item) for item in db.scalars(query).all())
 
 
 # --- Creating and editing ----------------------------------------------------------
@@ -235,7 +245,7 @@ def _require_target_zone(db: Session, transfer: TransferOrder, zone_id: int | No
 
 
 def _finish_if_complete(transfer: TransferOrder) -> None:
-    if all(item.received_quantity >= item.quantity for item in transfer.items):
+    if all(open_quantity(item) == 0 for item in transfer.items):
         transfer.status = "received"
         transfer.received_at = _now()
 
@@ -244,7 +254,7 @@ def receive_device(
     db: Session, transfer: TransferOrder, device: Device, zone_id: int | None, *, user_id: int | None = None
 ) -> TransferItem:
     _require_receiving(transfer)
-    item = next((i for i in transfer.items if i.device_id == device.id and i.received_quantity == 0), None)
+    item = next((i for i in transfer.items if i.device_id == device.id and open_quantity(i) > 0), None)
     if item is None:
         raise _fail(409, f"{device.asset_tag} is not on this transfer", "transfer_device_not_on_order", device=device.asset_tag)
     zone = _require_target_zone(db, transfer, zone_id)
@@ -280,8 +290,8 @@ def receive_bulk(
     quantity = int(quantity or 0)
     if quantity < 1:
         raise _fail(400, "Enter a quantity of 1 or more", "transfer_quantity_invalid")
-    open_items = [i for i in transfer.items if i.product_id == product.id and i.device_id is None and i.received_quantity < i.quantity]
-    remaining = sum(i.quantity - i.received_quantity for i in open_items)
+    open_items = [i for i in transfer.items if i.product_id == product.id and i.device_id is None and open_quantity(i) > 0]
+    remaining = sum(open_quantity(i) for i in open_items)
     if remaining == 0:
         raise _fail(409, f"{product.name} is not on this transfer", "transfer_product_not_on_order", product=product.name)
     if quantity > remaining:
@@ -291,10 +301,10 @@ def receive_bulk(
     touched = []
     left = quantity
     for item in open_items:
-        take = min(item.quantity - item.received_quantity, left)
+        take = min(open_quantity(item), left)
         item.received_quantity += take
         item.to_zone_id = zone.id
-        if item.received_quantity >= item.quantity:
+        if open_quantity(item) == 0:
             item.received_at = _now()
         touched.append(item)
         left -= take
@@ -304,30 +314,72 @@ def receive_bulk(
     return touched
 
 
-# --- Cancelling --------------------------------------------------------------------
+# --- Cancelling and closing short ----------------------------------------------------
+
+
+def _send_back(db: Session, item: TransferItem, *, user_id: int | None) -> None:
+    """Put what is still on its way back where it was packed."""
+    if item.device is not None:
+        device = item.device
+        before = device.status
+        transition_device(device, DeviceStatus.AVAILABLE, by_scan=True)
+        device.location_zone_id = item.from_zone_id
+        record_movement(
+            db,
+            reason="transfer",
+            device=device,
+            to_zone_id=item.from_zone_id,
+            from_status=before,
+            to_status=device.status,
+            user_id=user_id,
+        )
+    else:
+        product = db.get(Product, item.product_id)
+        bulk_stock.unpack_from_transfer(db, product, open_quantity(item), item.from_zone_id, user_id=user_id)
 
 
 def cancel(db: Session, transfer: TransferOrder, *, user_id: int | None = None) -> None:
-    """Cancel a transfer that has not been sent: everything packed goes back where it was."""
-    if transfer.status not in OPEN_FOR_PACKING:
-        raise _fail(409, "A transfer that has been sent cannot be cancelled", "transfer_not_cancellable")
+    """Cancel a transfer: everything packed goes back where it was.
+
+    A shipped transfer can be called back as long as nothing of it has been received; after
+    that, close it short instead.
+    """
+    if transfer.status not in (*OPEN_FOR_PACKING, "in_transit"):
+        raise _fail(409, "This transfer can no longer be cancelled", "transfer_not_cancellable")
+    if any(item.received_quantity or item.lost_quantity for item in transfer.items):
+        raise _fail(409, "Part of this transfer has arrived; close it short instead", "transfer_partly_received")
     for item in list(transfer.items):
-        if item.device is not None:
-            device = item.device
-            before = device.status
-            transition_device(device, DeviceStatus.AVAILABLE, by_scan=True)
-            device.location_zone_id = item.from_zone_id
-            record_movement(
-                db,
-                reason="transfer",
-                device=device,
-                to_zone_id=item.from_zone_id,
-                from_status=before,
-                to_status=device.status,
-                user_id=user_id,
-            )
-        else:
-            product = db.get(Product, item.product_id)
-            bulk_stock.unpack_from_transfer(db, product, item.quantity, item.from_zone_id, user_id=user_id)
+        _send_back(db, item, user_id=user_id)
         transfer.items.remove(item)
     transfer.status = "cancelled"
+
+
+def close_short(db: Session, transfer: TransferOrder, *, user_id: int | None = None) -> None:
+    """Finish a shipment that arrived short: what has not arrived is written off.
+
+    A device still on its way becomes missing (one already marked missing stays so), bulk units
+    are recorded as lost. The order becomes ``received``; the shortfall is on its items.
+    """
+    _require_receiving(transfer)
+    for item in transfer.items:
+        remaining = open_quantity(item)
+        if remaining == 0:
+            continue
+        if item.device is not None:
+            device = item.device
+            if device.status != DeviceStatus.MISSING.value:
+                before = device.status
+                transition_device(device, DeviceStatus.MISSING, by_scan=True)
+                record_movement(
+                    db,
+                    reason="write_off",
+                    device=device,
+                    from_status=before,
+                    to_status=device.status,
+                    user_id=user_id,
+                )
+        else:
+            record_movement(db, reason="write_off", product_id=item.product_id, quantity=remaining, from_zone_id=None, user_id=user_id)
+        item.lost_quantity += remaining
+    transfer.status = "received"
+    transfer.received_at = _now()

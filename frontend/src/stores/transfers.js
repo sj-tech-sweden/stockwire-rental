@@ -182,6 +182,8 @@ export const useTransfersStore = defineStore('transfers', () => {
 
   const ship = id => step(id, 'ship', undefined, current => ({ ...current, status: 'in_transit' }))
   const cancel = id => step(id, 'cancel', undefined, current => ({ ...current, status: 'cancelled' }))
+  // A shipment that arrived short: what has not arrived is written off.
+  const closeShort = id => step(id, 'close-short', undefined, current => ({ ...current, status: 'received' }))
 
-  return { transfers, loading, byId, fetchAll, refreshAll, fetchOne, createTransfer, updateTransfer, pack, receive, ship, cancel }
+  return { transfers, loading, byId, fetchAll, refreshAll, fetchOne, createTransfer, updateTransfer, pack, receive, ship, cancel, closeShort }
 })

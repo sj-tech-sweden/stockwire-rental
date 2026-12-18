@@ -93,6 +93,7 @@ export const SCAN_MESSAGE_KEYS = {
   transfer_product_not_on_order: 'transfers.errors.transferProductNotOnOrder',
   transfer_receive_too_many: 'transfers.errors.transferReceiveTooMany',
   transfer_not_cancellable: 'transfers.errors.transferNotCancellable',
+  transfer_partly_received: 'transfers.errors.transferPartlyReceived',
   transfer_product_not_owned: 'transfers.errors.transferProductNotOwned',
   transfer_required: 'transfers.errors.transferRequired',
   scan_code_ambiguous: 'transfers.errors.scanCodeAmbiguous',

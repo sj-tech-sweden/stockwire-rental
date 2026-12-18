@@ -25,6 +25,8 @@ from app.domain.inventory.models import (
     Product,
     StockLevel,
     StockMovement,
+    TransferItem,
+    TransferOrder,
     Zone,
 )
 from app.domain.inventory.movements import record_movement
@@ -288,6 +290,26 @@ def jobs_with_product_out(db: Session, product_id: int) -> list[int]:
 WRITTEN_OFF_STATUSES = (DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD)
 
 
+def on_transfer_totals(db: Session, product_ids: list[int]) -> dict[int, int]:
+    """Units of each bulk product packed on a transfer and not yet received or written off."""
+    if not product_ids:
+        return {}
+    rows = db.execute(
+        select(
+            TransferItem.product_id,
+            func.sum(TransferItem.quantity - TransferItem.received_quantity - TransferItem.lost_quantity),
+        )
+        .join(TransferOrder, TransferOrder.id == TransferItem.transfer_id)
+        .where(
+            TransferItem.product_id.in_(product_ids),
+            TransferItem.device_id.is_(None),
+            TransferOrder.status.in_(("packing", "in_transit")),
+        )
+        .group_by(TransferItem.product_id)
+    ).all()
+    return {int(product_id): max(int(units or 0), 0) for product_id, units in rows}
+
+
 def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     """Units of each product that you own and will have back, for low-stock and restock.
 
@@ -303,6 +325,9 @@ def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     returning = [product.id for product in bulk if not is_consumable(product)]
     for product_id, out in out_totals(db, returning, active_jobs_only=True).items():
         counts[product_id] = counts.get(product_id, 0) + out
+    # Packed for another site and not yet received: owned, and on its way to a shelf.
+    for product_id, units in on_transfer_totals(db, [product.id for product in bulk]).items():
+        counts[product_id] = counts.get(product_id, 0) + units
     if serialized_ids:
         rows = db.execute(
             select(Device.product_id, func.count())
