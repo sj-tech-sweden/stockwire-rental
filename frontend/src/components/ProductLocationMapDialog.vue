@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: 750px; max-width: 95vw; max-height: 85vh" class="ec-card column">
+    <q-card style="min-width: min(750px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card column">
       <q-card-section class="row items-center q-pb-sm shrink-0">
         <q-icon name="inventory_2" size="24px" color="primary" class="q-mr-sm" />
         <div class="text-h6">{{ t('inventory.productLocationMap.title') }}</div>
@@ -34,6 +34,7 @@
           :devices="store.devices"
           :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
+          :target-zone-ids="targetZoneIds"
           :focus-zone-id="drillDownFocusId"
           @drill-down="onDrillDown"
           @drill-up="onDrillUp"
@@ -118,6 +119,8 @@ const zoneDeviceCounts = computed(() => {
     .filter(Boolean)
     .sort((a, b) => a.path.localeCompare(b.path))
 })
+
+const targetZoneIds = computed(() => zoneDeviceCounts.value.map(zc => zc.zone.id))
 
 const highlightZoneIds = computed(() => {
   const ids = new Set()

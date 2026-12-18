@@ -11,6 +11,7 @@ export const WALL_CM = 2
 export const BIN_CAPACITY = 20 // items a bin holds before it is drawn full
 const TOLERANCE_CM = 1
 const MIN_FRAME_RADIUS_CM = 60 // a small target is shown with its surroundings, not filling the view
+export const BOARD_THICKNESS_CM = 3 // how thick a shelf board is drawn, whatever height it is stored with
 const BOARD_MAX_HEIGHT_CM = 10 // a "shelf" this thin is a board of a rack, not a standalone unit
 
 // Height used when a location has none, by type (the same sizes the location presets use).
@@ -220,8 +221,13 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     else missingDims.set(device.product_id, (missingDims.get(device.product_id) || 0) + 1)
 
     if (device.case_device_id != null && devicesById.has(device.case_device_id)) {
-      if (!inCase.has(device.case_device_id)) inCase.set(device.case_device_id, [])
-      inCase.get(device.case_device_id).push(device.id)
+      // It counts for the case it is in and for every case that one is in.
+      let outer = device.case_device_id
+      for (let depth = 0; outer != null && depth < 10; depth += 1) {
+        if (!inCase.has(outer)) inCase.set(outer, [])
+        inCase.get(outer).push(device.id)
+        outer = devicesById.get(outer)?.case_device_id ?? null
+      }
       // It sits where its case sits, whatever location it was last recorded in.
       continue
     }
@@ -300,7 +306,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     }
     const ordered = [...placed.sort((a, b) => a.deviceId - b.deviceId), ...groupItems.sort((a, b) => a.productId - b.productId)]
     // On a board the things stand on top of it; in a frame or box they stand on its floor.
-    const floorZ = box.kind === 'board' ? box.z + box.h : box.z
+    const floorZ = box.kind === 'board' ? box.z + Math.min(box.h, BOARD_THICKNESS_CM) : box.z
     const inner = { x0: box.footprint.x0 + WALL_CM, y0: box.footprint.y0 + WALL_CM, x1: box.footprint.x1 - WALL_CM, y1: box.footprint.y1 - WALL_CM }
     const result = layout(ordered, inner, floorZ)
     if (result.overflow || result.top > box.z + box.h + (box.kind === 'board' ? 200 : TOLERANCE_CM)) {
@@ -355,9 +361,11 @@ export function buildWarehouseScene({ zones = [], devices = [], products = [], s
   const findings = []
   checkLocations(siteZones, boxById, findings)
 
+  const deviceById = new Map((devices || []).map(d => [d.id, d]))
+  const siteZoneIds = new Set(siteZones.map(zone => zone.id))
   const siteDevices = (devices || []).filter((device) => {
-    const zoneId = effectiveZoneId(device, new Map(devices.map(d => [d.id, d])))
-    return zoneId == null || siteZones.some(zone => zone.id === zoneId)
+    const zoneId = effectiveZoneId(device, deviceById)
+    return zoneId == null || siteZoneIds.has(zoneId)
   })
   const { items, stats } = buildDeviceItems({ devices: siteDevices, products, boxById, zoneById: new Map(siteZones.map(z => [z.id, z])), findings })
 

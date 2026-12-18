@@ -103,6 +103,32 @@ describe('drawPlan devices', () => {
   })
 })
 
+describe('drawPlan cases and boards', () => {
+  const devices = [device(1, 4, 5), device(2, 1, null, { case_device_id: 1 })]
+  const scene = buildWarehouseScene({ zones, devices, products })
+
+  it('gives every part of a case, and of an opened case, the location it is in', () => {
+    for (const plan of [drawPlan(scene), drawPlan(scene, { openCaseIds: [1], devices, products })]) {
+      const pieces = plan.parts.filter(p => p.kind === 'box' && (p.itemId === 'device-1' || p.part === 'case-content'))
+      expect(pieces.length).toBeGreaterThan(0)
+      expect(pieces.every(p => p.zoneId === 5)).toBe(true)
+    }
+  })
+
+  it('turns a case amber when it, or a device inside it, is selected', () => {
+    expect(parts(drawPlan(scene), 'case-body')[0].color).not.toBe(HIGHLIGHT_COLOR)
+    expect(parts(drawPlan(scene, { selectedDeviceIds: [2] }), 'case-body')[0].color).toBe(HIGHLIGHT_COLOR)
+  })
+
+  it('draws a rack shelf as a thin board whatever height it is stored with, with items on top', () => {
+    const tall = [zone(1), zone(2, { zone_type: 'shelf', parent_id: 1, map_height: 40, pos_z: 50 })]
+    const built = buildWarehouseScene({ zones: tall, devices: [device(1, 2, 2)], products })
+    const board = drawPlan(built).parts.find(p => p.part === 'board')
+    expect(board.sz).toBe(3)
+    expect(built.items[0].z).toBe(53)
+  })
+})
+
 describe('drawPlan highlight', () => {
   const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 3)], products })
 

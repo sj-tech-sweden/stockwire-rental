@@ -6,21 +6,26 @@ import en from '../../src/i18n/locales/en'
 import sv from '../../src/i18n/locales/sv'
 
 vi.mock('quasar', async () => await import('quasar/dist/quasar.client.js'))
+const seen = []
+let noWebgl = false
+vi.mock('../../src/components/Warehouse3DView.vue', () => ({
+  default: { name: 'Warehouse3DView', props: ['zones', 'devices', 'products', 'highlightZoneIds', 'selectedDeviceIds', 'siteId'], emits: ['unsupported'], setup(props, { emit }) { seen.push(props); if (noWebgl) Promise.resolve().then(() => emit('unsupported')); return () => h('div', { 'data-test': 'view-3d' }) } },
+}))
 vi.mock('../../src/components/WarehouseMap.vue', () => ({ default: { name: 'WarehouseMap', render: () => h('div', { 'data-test': 'map-2d' }) } }))
 
 const quasarComponents = Object.fromEntries(Object.entries(QuasarClient).filter(([n, v]) => /^Q[A-Z]/.test(n) && v?.name))
 let app
-afterEach(() => { app?.unmount(); app = null; document.body.innerHTML = ''; localStorage.clear() })
+afterEach(() => { noWebgl = false; app?.unmount(); app = null; document.body.innerHTML = ''; localStorage.clear() })
 beforeEach(() => localStorage.clear())
 
 async function flush() {
   for (let i = 0; i < 10; i += 1) { await Promise.resolve(); await nextTick() }
 }
-async function mount() {
+async function mount(props = {}) {
   const { default: Switch } = await import('../../src/components/WarehouseMapSwitch.vue')
   const el = document.createElement('div')
   document.body.appendChild(el)
-  app = createApp({ render: () => h(Switch, { zones: [], devices: [], products: [] }) })
+  app = createApp({ render: () => h(Switch, { zones: [], devices: [], products: [], ...props }) })
   app.use(QuasarClient.Quasar, { plugins: {} })
   app.use(createI18n({ legacy: false, locale: 'en', messages: { en, sv } }))
   for (const [name, c] of Object.entries(quasarComponents)) app.component(name, c)
@@ -37,12 +42,28 @@ describe('WarehouseMapSwitch', () => {
   })
 
   it('goes back to 2D with a notice where WebGL is missing, and remembers the choice', async () => {
-    // jsdom has no WebGL, like an old browser.
+    noWebgl = true // like an old browser
     localStorage.setItem('warehouseViewMode', '3d')
     const el = await mount()
     expect(el.querySelector('[data-test="map-2d"]')).not.toBeNull()
     expect(el.querySelector('[data-test="view-fallback"]')).not.toBeNull()
     expect(localStorage.getItem('warehouseViewMode')).toBe('3d')
+  })
+
+  it('points the 3D view at the target, not at the 2D highlight with its parents', async () => {
+    localStorage.setItem('warehouseViewMode', '3d')
+    seen.length = 0
+    const el = await mount({ highlightZoneIds: [1, 2, 3], targetZoneIds: [3], targetDeviceIds: [9] })
+    expect(el.querySelector('[data-test="view-3d"]')).not.toBeNull()
+    expect(seen.at(-1).highlightZoneIds).toEqual([3])
+    expect(seen.at(-1).selectedDeviceIds).toEqual([9])
+  })
+
+  it('falls back to the 2D highlight when no target is given', async () => {
+    localStorage.setItem('warehouseViewMode', '3d')
+    seen.length = 0
+    await mount({ highlightZoneIds: [1, 2] })
+    expect(seen.at(-1).highlightZoneIds).toEqual([1, 2])
   })
 
   it('has the same keys in English and Swedish', () => {

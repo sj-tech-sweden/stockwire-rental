@@ -27,6 +27,14 @@ import Warehouse3DView from './Warehouse3DView.vue'
 
 defineOptions({ inheritAttrs: false })
 
+// What the 3D view looks at. The 2D map highlights a location together with its parents, but the
+// 3D view wants only the location itself (it turns the parents see-through), so callers say
+// which locations and devices are the target. Without these it uses the 2D highlight.
+const props = defineProps({
+  targetZoneIds: { type: Array, default: null },
+  targetDeviceIds: { type: Array, default: () => [] },
+})
+
 const STORAGE_KEY = 'warehouseViewMode'
 const attrs = useAttrs()
 const { t } = useI18n()
@@ -56,7 +64,8 @@ const threeProps = computed(() => ({
   zones: attrs.zones || [],
   devices: attrs.devices || [],
   products: attrs.products || [],
-  highlightZoneIds: attrs.highlightZoneIds || attrs['highlight-zone-ids'] || [],
+  highlightZoneIds: props.targetZoneIds || attrs.highlightZoneIds || attrs['highlight-zone-ids'] || [],
+  selectedDeviceIds: props.targetDeviceIds,
   siteId: attrs.siteId ?? attrs['site-id'] ?? null,
 }))
 </script>
