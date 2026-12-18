@@ -49,7 +49,7 @@ Triggered by the scheduler (`twenty-sync`, every *sync interval*) and by Twenty 
 
 | Field | Sent | Read | Rule |
 |-------|------|------|------|
-| `job_code`, `company_name` | `name` = `"<job_code> - <company_name>"`, and `stockwireJobCode` | `job_code` only when the job has none | Stockwire owns the code. See known gaps for the name. |
+| `job_code`, `company_name` | `name` = `"<job_code> - <company_name>"`, and `stockwireJobCode` | the customer part of `name` (after `"<job_code> - "`); `job_code` only when the job has none | Stockwire owns the code. A free-form opportunity name is taken as the company name. |
 | `status` | `stage` (mapped) | `stage` (mapped back) | Shared. A change to `completed` or `cancelled` from Twenty puts unreturned gear on the follow-up list instead of silently closing the job. |
 | `sales_price` | `amount` (when set) | `amount` (when non-zero) | Shared. |
 | `start_date` | `stockwireStartDate` | `stockwireStartDate` | Shared. |
@@ -157,14 +157,11 @@ can be made on purpose.
    overwritten from Twenty on every pull. If both sides change a field between two syncs,
    the one that syncs last wins. There is no per-field timestamp or merge. Records that
    Twenty created are protected (they are never pushed back).
-2. **An inbound opportunity writes its whole name into the job's `company_name`.** The name
-   Stockwire sends is `"<job_code> - <company_name>"`, so after a round trip `company_name`
-   becomes `"J-100 - Acme"`.
-3. **Inbound fields that are empty are ignored**, so clearing a field in Twenty never
+2. **Inbound fields that are empty are ignored**, so clearing a field in Twenty never
    clears it in Stockwire.
-4. **Job lines are not kept in sync after a ProductionPlanner project is created.**
-5. **A deletion is not propagated** in either direction, for any system.
-6. **An Eventory sync overwrites a locally edited product name or category**; only
+3. **Job lines are not kept in sync after a ProductionPlanner project is created.**
+4. **A deletion is not propagated** in either direction, for any system.
+5. **An Eventory sync overwrites a locally edited product name or category**; only
    `daily_rate` is protected, and only without a margin.
 
 ## When you change a mapping
