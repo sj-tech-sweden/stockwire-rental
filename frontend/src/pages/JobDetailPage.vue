@@ -1208,25 +1208,22 @@ const eventorySyncInstances = computed(() => {
   )
 })
 
-function getEventoryJobId(instanceId) {
-  if (!currentJob.value?.eventory_job_ids) return null
-  try {
-    const ids = JSON.parse(currentJob.value.eventory_job_ids)
-    return ids[instanceId] || null
-  } catch {
-    return null
+// The job's Eventory booking ids by instance, from its external links.
+function eventoryBookingIds() {
+  const ids = {}
+  for (const link of currentJob.value?.links || []) {
+    if (link.system === 'eventory' && link.external_id) ids[link.instance_id] = link.external_id
   }
+  return ids
+}
+
+function getEventoryJobId(instanceId) {
+  return eventoryBookingIds()[instanceId] || null
 }
 
 async function verifyEventoryJobs() {
-  if (!currentJob.value?.eventory_job_ids) return
-  let ids
-  try {
-    ids = JSON.parse(currentJob.value.eventory_job_ids)
-  } catch {
-    return
-  }
-  if (!ids || Object.keys(ids).length === 0) return
+  const ids = eventoryBookingIds()
+  if (Object.keys(ids).length === 0) return
 
   eventoryVerifying.value = true
   const results = {}
@@ -2096,7 +2093,7 @@ async function loadData() {
     pageLoading.value = false
   }
 
-  if (!isNewJob.value && currentJob.value?.eventory_job_ids) {
+  if (!isNewJob.value && Object.keys(eventoryBookingIds()).length > 0) {
     verifyEventoryJobs()
   }
 }

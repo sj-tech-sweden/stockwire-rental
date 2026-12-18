@@ -96,3 +96,30 @@ def test_the_backfill_copies_every_kind_of_old_link_and_skips_what_is_empty_or_t
 def test_the_migration_is_a_single_head_after_0121():
     migration = _load()
     assert migration.revision == "0122" and migration.down_revision == "0121"
+
+
+def test_the_drop_migration_keeps_ids_that_were_only_in_the_columns():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "20261225_0130_drop_job_eventory_and_twenty_rental_columns.py"
+    spec = importlib.util.spec_from_file_location("migration_0130", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0130", "0129")
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE jobs (id INTEGER PRIMARY KEY, twenty_rental_job_id TEXT, eventory_job_ids TEXT)")
+        ExternalLink.__table__.create(conn)
+        conn.exec_driver_sql(
+            "INSERT INTO jobs VALUES (1, 'r-1', '{\"a\": \"ev-1\", \"b\": \"ev-2\"}'), (2, NULL, 'not json'), "
+            "(3, NULL, '[]'), (4, '  ', '{\"a\": \"ev-1\"}')"
+        )
+        migration._copy_ids(conn)
+        migration._copy_ids(conn)  # twice: nothing doubles
+        rows = conn.exec_driver_sql(
+            "SELECT entity_id, system, instance_id, external_id FROM external_links ORDER BY entity_id, system, instance_id"
+        ).fetchall()
+    # Job 4's id belongs to job 1 already, so it is not linked twice.
+    assert rows == [(1, "eventory", "a", "ev-1"), (1, "eventory", "b", "ev-2"), (1, "twenty", "rental", "r-1")]

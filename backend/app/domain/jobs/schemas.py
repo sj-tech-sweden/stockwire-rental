@@ -122,8 +122,6 @@ class JobRead(JobBase):
     # The complete list for the job page: links plus the ids still kept in their own
     # columns and other apps' ids. Read-only.
     linked_records: list[LinkedRecordRead] = Field(default_factory=list)
-    twenty_rental_job_id: str | None = None
-    eventory_job_ids: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -40,17 +40,6 @@ from app.domain.jobs.models import Job, JobRequirement
 SYSTEM = "eventory"
 
 
-def legacy_booking_ids(job: Job) -> dict[str, str]:
-    """The legacy ``eventory_job_ids`` column as a dict, or {} when it is empty or unreadable."""
-    if not job.eventory_job_ids:
-        return {}
-    try:
-        value = json.loads(job.eventory_job_ids)
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
 class EventoryConnector:
     system = SYSTEM
     entity_types = ("job",)
@@ -128,11 +117,9 @@ class EventoryConnector:
         return external_ref.split(":", 1)[1] if ":" in external_ref else ""
 
     def booking_id(self, job: Job) -> str | None:
-        """The Eventory job id on this instance: the link row first, then the legacy JSON column."""
+        """The Eventory job id on this instance, from the job's link."""
         link = get_link(self.db, "job", job.id, SYSTEM, self.instance_id)
-        if link is not None:
-            return link.external_id
-        return legacy_booking_ids(job).get(self.instance_id) or None
+        return link.external_id if link is not None else None
 
     def _check_link_free(self, job: Job, eventory_job_id: str) -> None:
         """Refuse before calling Eventory when this booking id is already linked to another job."""
@@ -151,10 +138,7 @@ class EventoryConnector:
             )
 
     def _remember_booking(self, job: Job, eventory_job_id: str) -> None:
-        """Store the booking id in the legacy column and in external_links, with the sync time."""
-        ids = legacy_booking_ids(job)
-        ids[self.instance_id] = eventory_job_id
-        job.eventory_job_ids = json.dumps(ids)
+        """Store the booking id in external_links, with the sync time."""
         try:
             link = set_link(self.db, "job", job.id, SYSTEM, eventory_job_id, instance_id=self.instance_id)
         except ExternalLinkConflict as exc:
