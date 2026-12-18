@@ -94,8 +94,13 @@ class TwentyConnector:
             if entity:
                 await outbound(db, self.client, entity, force=True)
         except Exception:
+            # The import is already committed. Clear a failed session so the next record is not hit by it.
+            db.rollback()
             logger.warning(
-                "Write-back of stockwire fields failed for %s %s (inbound sync succeeded)", entity_type, remote.get("id")
+                "Write-back of stockwire fields failed for %s %s (inbound sync succeeded)",
+                entity_type,
+                remote.get("id"),
+                exc_info=True,
             )
         return "created"
 

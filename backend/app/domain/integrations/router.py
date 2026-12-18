@@ -433,7 +433,7 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                 )
 
         if payload.direction in ("inbound", "both"):
-            from app.domain.integrations.auto_sync import _inbound_stage
+            from app.domain.integrations.auto_sync import inbound_stage
             from app.domain.integrations.connectors.twenty import TwentyConnector
 
             connector = TwentyConnector(client)
@@ -443,22 +443,28 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                 if not wanted[entity_type] & set(entity_types):
                     continue
                 _update_job(job_id, stage=f"inbound {stage}")
-                before = (synced, failed)
 
-                def report(counts, remote, result, before=before):
-                    _update_job(
-                        job_id,
-                        processed=counts.processed,
-                        synced=before[0] + counts.synced,
-                        failed=before[1] + counts.failed,
-                    )
+                def progress_reporter(base_synced: int, base_failed: int):
+                    """Progress is shown for the whole run, so this stage's counts start from the run's."""
 
-                counts = await _inbound_stage(db, connector, entity_type, on_record=report)
+                    def report(counts, _remote, _result):
+                        _update_job(
+                            job_id,
+                            processed=counts.processed,
+                            synced=base_synced + counts.synced,
+                            failed=base_failed + counts.failed,
+                        )
+
+                    return report
+
+                counts = await inbound_stage(
+                    db, connector, entity_type, on_record=progress_reporter(synced, failed)
+                )
                 synced += counts.synced
                 failed += counts.failed
                 logger.info(
                     "Background sync (job=%s) inbound %s complete: synced=%d, failed=%d",
-                    job_id, stage, synced, failed,
+                    job_id, stage, counts.synced, counts.failed,
                 )
 
         _update_job(job_id, status="completed")

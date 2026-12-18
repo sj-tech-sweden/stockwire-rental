@@ -129,7 +129,7 @@ async def test_the_stage_isolates_a_failing_record_and_counts_each_outcome(db_se
     seen = []
     records = [{"id": "a"}, {"id": "bad"}, {"id": "skip"}, {"id": "d"}]
 
-    counts = await auto_sync._inbound_stage(
+    counts = await auto_sync.inbound_stage(
         db_session, _Fake(records, fail={"bad"}), "company", on_record=lambda c, remote, result: seen.append((remote["id"], result))
     )
 
@@ -152,3 +152,16 @@ async def test_a_sync_run_pulls_every_type_through_the_connector(db_session, mon
 
     assert db_session.query(Company).filter_by(name="Run Co").count() == 1
     assert [call.args[0] for call in client.list_objects.call_args_list] == ["companies", "people", "opportunities"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_write_back_clears_the_session_so_the_next_record_is_not_hit(db_session, monkeypatch):
+    monkeypatch.setattr(sync_engine, "sync_company_outbound", AsyncMock(side_effect=RuntimeError("write-back failed")))
+    rollbacks = []
+    real_rollback = db_session.rollback
+    monkeypatch.setattr(db_session, "rollback", lambda: (rollbacks.append(1), real_rollback())[1])
+
+    result = await TwentyConnector(_client()).apply(db_session, "company", {"id": _tw(), "name": "Break A"})
+
+    assert result == "created" and rollbacks == [1]
+    assert db_session.query(Company).filter_by(name="Break A").count() == 1  # the import survived the rollback

@@ -342,7 +342,7 @@ class InboundCounts:
         self.failed = 0
 
 
-async def _inbound_stage(db, connector, entity_type: str, on_record=None) -> InboundCounts:
+async def inbound_stage(db, connector, entity_type: str, on_record=None) -> InboundCounts:
     """Pull the records of one type from ``connector`` and apply each one.
 
     One record that cannot be applied is logged and counted, and the stage goes on with the
@@ -407,7 +407,7 @@ async def _do_sync(db, client) -> None:
     for entity_type in connector.entity_types:
         stage = STAGE_LABELS[entity_type]
         logger.info("Auto-sync stage: inbound %s", stage)
-        counts = await _inbound_stage(db, connector, entity_type)
+        counts = await inbound_stage(db, connector, entity_type)
         logger.info(
             "Auto-sync stage complete: inbound %s (%d processed, %d failed)", stage, counts.processed, counts.failed
         )
