@@ -18,10 +18,11 @@
         </div>
       </q-card-section>
       <q-card-section v-if="zone" class="q-pt-none" style="height: 420px">
-        <WarehouseMap
+        <WarehouseMapSwitch
           :zones="store.zones"
           :zone-tree="store.zoneTree"
           :devices="store.devices"
+          :products="store.products"
           :highlight-zone-ids="highlightZoneIds"
           :focus-zone-id="currentFocusZoneId"
           :breadcrumb="currentBreadcrumb"
@@ -43,7 +44,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
-import WarehouseMap from './WarehouseMap.vue'
+import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

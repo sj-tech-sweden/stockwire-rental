@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import { buildWarehouseScene, framingFor } from '../../src/utils/warehouse-scene'
+import { drawPlan, HIGHLIGHT_COLOR } from '../../src/utils/warehouse-plan'
+
+const zone = (id, over = {}) => ({
+  id, name: `Z${id}`, zone_type: 'rack', parent_id: null, pos_x: 0, pos_y: 0, pos_z: 0,
+  map_width: 100, map_depth: 50, map_height: 230, rotation: 0, ...over,
+})
+const product = (id, over = {}) => ({ id, name: `P${id}`, ...over })
+const device = (id, product_id, zoneId, over = {}) => ({ id, product_id, location_zone_id: zoneId, status: 'available', ...over })
+
+const zones = [
+  zone(1, { zone_type: 'warehouse', map_width: 1000, map_depth: 800, map_height: 300 }),
+  zone(2, { parent_id: 1, pos_x: 100, pos_y: 100, map_width: 120, map_depth: 60 }),
+  zone(3, { zone_type: 'shelf', parent_id: 2, pos_x: 100, pos_y: 100, pos_z: 40, map_width: 120, map_depth: 60, map_height: 3 }),
+  zone(4, { zone_type: 'bin', parent_id: 1, pos_x: 400, pos_y: 100, map_width: 40, map_depth: 30, map_height: 30 }),
+  zone(5, { zone_type: 'shelf', parent_id: 1, pos_x: 600, pos_y: 100, map_width: 100, map_depth: 40, map_height: 180 }),
+  zone(6, { zone_type: 'pallet', parent_id: 1, pos_x: 800, pos_y: 100, map_width: 120, map_depth: 80, map_height: 15 }),
+]
+const products = [
+  product(1, { width_cm: 60, depth_cm: 40, height_cm: 30 }),
+  product(2),
+  product(4, { product_type: 'case', width_cm: 100, depth_cm: 50, height_cm: 50 }),
+]
+const parts = (plan, name, zoneId) => plan.parts.filter(p => p.part === name && (zoneId == null || p.zoneId === zoneId))
+
+describe('drawPlan shapes', () => {
+  const plan = drawPlan(buildWarehouseScene({ zones, devices: [], products }))
+
+  it('draws a rack as posts and two frame boards, not a solid block', () => {
+    expect(parts(plan, 'post', 2)).toHaveLength(4)
+    expect(parts(plan, 'board', 2)).toHaveLength(2)
+    expect(plan.parts.filter(p => p.zoneId === 2 && p.part === 'block')).toHaveLength(0)
+  })
+  it('draws a stand-alone shelf as an open unit with boards at several levels', () => {
+    expect(parts(plan, 'post', 5)).toHaveLength(4)
+    expect(parts(plan, 'board', 5)).toHaveLength(4)
+  })
+  it('draws a thin shelf under a rack as one board', () => {
+    expect(parts(plan, 'board', 3)).toHaveLength(1)
+  })
+  it('draws a bin with a floor and four walls and no lid', () => {
+    expect(parts(plan, 'bin-floor', 4)).toHaveLength(1)
+    expect(parts(plan, 'bin-wall', 4)).toHaveLength(4)
+    const tops = parts(plan, 'bin-wall', 4).map(p => p.cz + p.sz / 2)
+    expect(Math.max(...tops)).toBe(30)
+  })
+  it('draws a pallet as a deck on runners and the warehouse as floor and walls', () => {
+    expect(parts(plan, 'deck', 6)).toHaveLength(1)
+    expect(parts(plan, 'runner', 6)).toHaveLength(3)
+    expect(parts(plan, 'floor', 1)).toHaveLength(1)
+    expect(parts(plan, 'wall', 1)).toHaveLength(4)
+  })
+  it('turns the parts of a rotated location about its centre', () => {
+    const turned = drawPlan(buildWarehouseScene({ zones: [zone(1, { rotation: 90, map_width: 100, map_depth: 40 })] }))
+    const post = turned.parts.filter(p => p.part === 'post')
+    const xs = new Set(post.map(p => Math.round(p.cx)))
+    const ys = new Set(post.map(p => Math.round(p.cy)))
+    expect(xs.size).toBe(2)
+    expect(ys.size).toBe(2)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(Math.max(...ys) - Math.min(...ys)) // now taller than wide
+    expect(post[0].rotation).toBe(90)
+  })
+})
+
+describe('drawPlan devices', () => {
+  it('draws a case with a seam, corner caps, latches and a handle, rounded', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 4, 5)], products })
+    const plan = drawPlan(scene)
+    expect(parts(plan, 'case-body')).toHaveLength(1)
+    expect(parts(plan, 'case-body')[0].rounded).toBeGreaterThan(0)
+    expect(parts(plan, 'case-seam')).toHaveLength(1)
+    expect(parts(plan, 'case-cap')).toHaveLength(8)
+    expect(parts(plan, 'case-latch')).toHaveLength(2)
+    expect(parts(plan, 'case-handle')).toHaveLength(1)
+  })
+
+  it('shows a count badge on a closed case with devices, and the contents when opened', () => {
+    const devices = [device(1, 4, 5), device(2, 1, null, { case_device_id: 1 }), device(3, 2, null, { case_device_id: 1 }), device(4, 2, null, { case_device_id: 1 })]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    const closed = drawPlan(scene)
+    expect(closed.parts.filter(p => p.kind === 'badge').map(p => p.text)).toEqual(['3'])
+    expect(parts(closed, 'case-content')).toHaveLength(0)
+    const open = drawPlan(scene, { openCaseIds: [1], devices, products })
+    expect(parts(open, 'case-content')).toHaveLength(2)
+    expect(parts(open, 'case-cap')).toHaveLength(0)
+    expect(parts(open, 'case-body')[0].role).toBe('shell')
+  })
+
+  it('outlines blocks with guessed sizes and badges groups with a count', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 3), device(2, 2, 3), device(3, 1, 3)], products })
+    const plan = drawPlan(scene)
+    const group = parts(plan, 'group')[0]
+    expect(group).toMatchObject({ dashed: true, count: 2 })
+    expect(parts(plan, 'device')[0].dashed).toBe(false)
+    expect(plan.parts.filter(p => p.kind === 'badge').map(p => p.text)).toEqual(['2'])
+  })
+
+  it('draws bin contents as one fill that stays inside the bin', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 4), device(2, 2, 4)], products })
+    const fill = parts(drawPlan(scene), 'fill')[0]
+    expect(fill.cz + fill.sz / 2).toBeLessThanOrEqual(30)
+  })
+})
+
+describe('drawPlan highlight', () => {
+  const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 3)], products })
+
+  it('colours the target, makes its parents see-through and dims the rest', () => {
+    const plan = drawPlan(scene, { highlightZoneIds: [3] })
+    const roleOf = id => new Set(plan.parts.filter(p => p.zoneId === id && !p.itemId).map(p => p.role))
+    expect(roleOf(3)).toEqual(new Set(['highlight']))
+    expect(plan.parts.find(p => p.zoneId === 3).color).toBe(HIGHLIGHT_COLOR)
+    expect(roleOf(2)).toEqual(new Set(['shell']))
+    expect(roleOf(1)).toEqual(new Set(['shell']))
+    expect(roleOf(4)).toEqual(new Set(['dim']))
+    expect(roleOf(5)).toEqual(new Set(['dim']))
+  })
+
+  it('leaves everything solid when nothing is highlighted', () => {
+    const plan = drawPlan(scene)
+    expect(new Set(plan.parts.filter(p => p.kind === 'box').map(p => p.role))).toEqual(new Set(['solid']))
+  })
+
+  it('keeps the contents of a highlighted location solid and marks selected devices', () => {
+    const plan = drawPlan(scene, { highlightZoneIds: [2], selectedDeviceIds: [1] })
+    expect(plan.parts.find(p => p.part === 'group').role).toBe('highlight')
+    expect(new Set(plan.parts.filter(p => p.zoneId === 3 && !p.itemId).map(p => p.role))).toEqual(new Set(['solid']))
+  })
+
+  it('frames the highlighted location with the camera it is drawn for', () => {
+    const framing = framingFor(scene, [3])
+    expect(framing.target.x).toBe(160)
+    expect(framing.position.y).toBeGreaterThan(framing.target.y) // from the bottom of the 2D map
+  })
+})
+
+describe('drawPlan item cap', () => {
+  const many = Array.from({ length: 30 }, (_, i) => device(i + 1, 1, 5))
+  const manyProducts = [product(1, { width_cm: 40, depth_cm: 40, height_cm: 40 })]
+  const scene = buildWarehouseScene({ zones, devices: many, products: manyProducts })
+
+  it('draws everything under the cap', () => {
+    const plan = drawPlan(scene)
+    expect(plan.shown).toBe(plan.total)
+  })
+  it('keeps the highlighted location first and reports how many are shown', () => {
+    const plan = drawPlan(scene, { maxItems: 5, highlightZoneIds: [5] })
+    expect(plan.total).toBe(30)
+    expect(plan.shown).toBe(5)
+    expect(plan.parts.filter(p => p.part === 'device')).toHaveLength(5)
+  })
+  it('keeps selected devices even far from the focus', () => {
+    const plan = drawPlan(scene, { maxItems: 3, selectedDeviceIds: [30] })
+    expect(plan.parts.some(p => p.part === 'device' && p.deviceIds.includes(30))).toBe(true)
+  })
+})
