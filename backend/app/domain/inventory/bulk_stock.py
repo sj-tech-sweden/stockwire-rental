@@ -130,15 +130,18 @@ def _has_devices(db: Session, product: Product | None) -> bool:
 # --- Reading stock --------------------------------------------------------------
 
 
-def total_on_hand(db: Session, product_ids: list[int]) -> dict[int, int]:
-    """Units on the shelf per product, over all zones."""
+def total_on_hand(db: Session, product_ids: list[int], *, zone_ids: set[int] | None = None) -> dict[int, int]:
+    """Units on the shelf per product, over all zones (or only ``zone_ids``)."""
     if not product_ids:
         return {}
-    rows = db.execute(
+    query = (
         select(StockLevel.product_id, func.coalesce(func.sum(StockLevel.on_hand), 0))
         .where(StockLevel.product_id.in_(product_ids))
         .group_by(StockLevel.product_id)
-    ).all()
+    )
+    if zone_ids is not None:
+        query = query.where(StockLevel.zone_id.in_(zone_ids))
+    rows = db.execute(query).all()
     return {int(product_id): int(quantity) for product_id, quantity in rows}
 
 
@@ -210,7 +213,9 @@ def out_by_job(db: Session, product_id: int) -> dict[int, int]:
     }
 
 
-def out_totals(db: Session, product_ids: list[int], *, active_jobs_only: bool = False) -> dict[int, int]:
+def out_totals(
+    db: Session, product_ids: list[int], *, active_jobs_only: bool = False, job_ids: set[int] | None = None
+) -> dict[int, int]:
     """Units of each bulk product out on jobs. With ``active_jobs_only``, units
     still out on a completed or cancelled job are left out (they are not coming
     back to be rented again on their own)."""
@@ -225,6 +230,8 @@ def out_totals(db: Session, product_ids: list[int], *, active_jobs_only: bool = 
         )
     totals: dict[int, int] = defaultdict(int)
     for product_id, job_id, out, _consumed in rows:
+        if job_ids is not None and int(job_id) not in job_ids:
+            continue
         if int(out) > 0 and int(job_id) not in closed:
             totals[int(product_id)] += int(out)
     return dict(totals)

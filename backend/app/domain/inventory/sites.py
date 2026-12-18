@@ -5,7 +5,9 @@ ancestor, so moving a shelf under another site's room moves its stock with it an
 never stored twice. A zone with no site anywhere up its chain counts as the default site.
 """
 
-from sqlalchemy import select
+from dataclasses import dataclass
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.inventory.models import Site, Zone
@@ -99,3 +101,40 @@ def ensure_same_site(db: Session, from_zone_id: int | None, to_zone_id: int | No
             "That location is at another site; move gear between sites with a transfer order",
             "transfer_required",
         )
+
+
+@dataclass(frozen=True)
+class SiteScope:
+    """What counts as one site's stock when availability is worked out per site."""
+
+    site_id: int
+    zone_ids: frozenset[int]
+    is_default: bool
+
+
+def is_multi_site(db: Session) -> bool:
+    """More than one active site. With one site every figure stays global, as before sites existed."""
+    return int(db.scalar(select(func.count()).select_from(Site).where(Site.is_active.is_(True))) or 0) > 1
+
+
+def site_scope(db: Session, site_id: int | None) -> SiteScope | None:
+    """The scope to count one site's stock in, or None to count everything (no site asked for, or one site)."""
+    if site_id is None or not is_multi_site(db):
+        return None
+    site = db.get(Site, site_id)
+    if site is None:
+        raise SiteError("Site not found", 404)
+    fallback = default_site(db)
+    return SiteScope(
+        site_id=site.id,
+        zone_ids=frozenset(zone_ids_of_site(db, site.id)),
+        is_default=fallback is not None and fallback.id == site.id,
+    )
+
+
+def job_site_id(db: Session, job) -> int | None:
+    """The site whose stock supplies a job: its own, else the default site."""
+    if job.site_id is not None:
+        return job.site_id
+    fallback = default_site(db)
+    return fallback.id if fallback is not None else None

@@ -14,6 +14,7 @@ from app.domain.cases.schemas import (
     ReclaimableExcess,
 )
 from app.domain.inventory.availability import calculate_product_availability
+from app.domain.inventory.sites import job_site_id
 from app.domain.inventory.models import (
     Device,
     Product,
@@ -393,7 +394,8 @@ def reclaimable_excess(
             # Exclude the overlapping job's own demand: the shortfall is what it
             # cannot get from units held by other jobs, not from itself.
             availability = calculate_product_availability(
-                db, [product_id], other.start_date, other.end_date, buffers=buffers, exclude_job_id=other.id
+                db, [product_id], other.start_date, other.end_date, buffers=buffers, exclude_job_id=other.id,
+                site_id=job_site_id(db, other),
             )
             available = int(availability[0]["available_quantity"]) if availability else 0
             for requirement in other_lines:

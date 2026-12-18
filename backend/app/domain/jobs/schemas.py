@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 class JobBase(BaseModel):
     job_code: str
+    site_id: int | None = None
     project_id: int | None = None
     location_in_venue: str | None = None
     company_name: str | None = None
@@ -64,6 +65,7 @@ class JobCreate(JobExternalLinkFields, JobBase):
 
 class JobUpdate(JobExternalLinkFields):
     job_code: str | None = None
+    site_id: int | None = None
     project_id: int | None = None
     location_in_venue: str | None = None
     company_name: str | None = None
