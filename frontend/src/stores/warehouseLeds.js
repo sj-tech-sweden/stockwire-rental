@@ -54,8 +54,9 @@ export const useWarehouseLedsStore = defineStore('warehouseLeds', () => {
           mappings.value = mappingData
           await persistFetchAllSnapshot()
         } catch {
-          await restoreFetchAllSnapshot()
+          // No connection and no usable saved copy: stay empty (buttons hidden) and try again next time.
           loadPromise = null
+          await restoreFetchAllSnapshot().catch(() => false)
         }
       })()
     }
