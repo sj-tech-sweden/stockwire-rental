@@ -185,9 +185,10 @@ export const useReportsStore = defineStore('reports', () => {
     return data
   }
 
-  async function previewTemplate(templateId, entityType = 'job', entityId = 1, language = 'en') {
+  // `extra` carries a warehouse report's period (date_from, date_to, idle_months).
+  async function previewTemplate(templateId, entityType = 'job', entityId = 1, language = 'en', extra = null) {
     const { data } = await api.get(`/api/v1/reports/templates/${templateId}/preview`, {
-      params: { entity_type: entityType, entity_id: entityId, language },
+      params: { entity_type: entityType, entity_id: entityId, language, ...(extra || {}) },
     })
     return data
   }

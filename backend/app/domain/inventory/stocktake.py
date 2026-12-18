@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -954,57 +954,9 @@ def cycle_count_suggestions(db: Session, *, limit: int = 10) -> list[dict]:
 def shrinkage_report(db: Session, date_from: date | None, date_to: date | None) -> dict:
     """What stocktakes found missing and found again, per month and per product.
 
-    Moves between zones are not shrinkage and are left out.
+    The warehouse shrinkage report (reports/warehouse.py) also counts losses on
+    return check-in and by hand; this view keeps only what stocktakes found.
     """
-    query = select(StockMovement).where(StockMovement.reason == "stocktake")
-    if date_from is not None:
-        query = query.where(StockMovement.created_at >= datetime.combine(date_from, time.min, tzinfo=UTC))
-    if date_to is not None:
-        query = query.where(StockMovement.created_at <= datetime.combine(date_to, time.max, tzinfo=UTC))
-    movements = list(db.scalars(query.order_by(StockMovement.created_at, StockMovement.id)).all())
-    products = _names(db, Product, {m.product_id for m in movements if m.product_id is not None})
+    from app.domain.reports.warehouse import shrinkage_report as warehouse_shrinkage
 
-    def blank() -> dict:
-        return {"lost": 0, "found": 0, "lost_value": Decimal(0), "found_value": Decimal(0)}
-
-    by_period: dict[str, dict] = defaultdict(blank)
-    by_product: dict[int, dict] = defaultdict(blank)
-    for movement in movements:
-        if movement.device_id is not None:
-            lost = movement.to_status == DeviceStatus.MISSING and movement.from_status != DeviceStatus.MISSING
-            found = movement.from_status == DeviceStatus.MISSING and movement.to_status != DeviceStatus.MISSING
-        else:
-            lost = movement.from_zone_id is not None and movement.to_zone_id is None
-            found = movement.to_zone_id is not None and movement.from_zone_id is None
-        if not (lost or found) or movement.product_id is None:
-            continue
-        quantity = int(movement.quantity or 0)
-        value = _unit_value(products.get(movement.product_id)) * quantity
-        period = movement.created_at.strftime("%Y-%m") if movement.created_at else "unknown"
-        for bucket in (by_period[period], by_product[movement.product_id]):
-            if lost:
-                bucket["lost"] += quantity
-                bucket["lost_value"] += value
-            else:
-                bucket["found"] += quantity
-                bucket["found_value"] += value
-
-    product_rows = []
-    for product_id, info in by_product.items():
-        product = products.get(product_id)
-        product_rows.append(
-            {
-                "product_id": product_id,
-                "product_name": product.name if product is not None else None,
-                "sku": product.sku if product is not None else None,
-                **info,
-                "net": info["found"] - info["lost"],
-                "net_value": info["found_value"] - info["lost_value"],
-            }
-        )
-    product_rows.sort(key=lambda row: (row["net_value"], row["net"], (row["product_name"] or "").lower()))
-    periods = [
-        {"period": period, **info, "net": info["found"] - info["lost"], "net_value": info["found_value"] - info["lost_value"]}
-        for period, info in sorted(by_period.items())
-    ]
-    return {"periods": periods, "products": product_rows}
+    return warehouse_shrinkage(db, date_from, date_to, sources=("stocktake",))

@@ -160,6 +160,9 @@ import ReturnsDueWidget from '../components/warehouse/ReturnsDueWidget.vue'
 import ShortagesWidget from '../components/warehouse/ShortagesWidget.vue'
 import SystemHealthWidget from '../components/warehouse/SystemHealthWidget.vue'
 import ThisWeekWidget from '../components/warehouse/ThisWeekWidget.vue'
+import IdleStockWidget from '../components/warehouse/IdleStockWidget.vue'
+import ShrinkageWidget from '../components/warehouse/ShrinkageWidget.vue'
+import UtilisationWidget from '../components/warehouse/UtilisationWidget.vue'
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import WarehouseLayoutDialog from '../components/warehouse/WarehouseLayoutDialog.vue'
 import { api } from '../boot/axios'
@@ -170,6 +173,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { useWarehouseStore } from '../stores/warehouse'
+import { useWarehouseReportsStore } from '../stores/warehouseReports'
 import {
   inventoryCounts,
   jobCounts,
@@ -184,6 +188,7 @@ import {
   layoutFromPreset,
   newFilterId,
   presetFromLayout,
+  REPORT_WIDGET_IDS,
   SPAN_CLASSES,
   toYmd,
   visibleLayout,
@@ -204,6 +209,9 @@ const WIDGETS = {
   led_snapshot: LedSnapshotWidget,
   crew_availability: CrewAvailabilityWidget,
   offline_queue: OfflineQueueWidget,
+  utilisation: UtilisationWidget,
+  idle_stock: IdleStockWidget,
+  shrinkage: ShrinkageWidget,
 }
 
 const SEARCH_DEBOUNCE_MS = 350
@@ -215,6 +223,7 @@ const inventory = useInventoryStore()
 const jobsStore = useJobsStore()
 const crewStore = useCrewStore()
 const ledsStore = useWarehouseLedsStore()
+const reportsStore = useWarehouseReportsStore()
 const backendStatus = ref('unknown')
 
 const search = ref('')
@@ -277,6 +286,9 @@ function widgetProps(id) {
     case 'led_snapshot': return { highlights: legacy.value.highlights, onlineControllers: legacy.value.onlineControllers }
     case 'crew_availability': return { members: legacy.value.activeCrew.slice(0, 5), total: legacy.value.activeCrew.length }
     case 'offline_queue': return { online: onlineStatus.value, pendingCount: pendingCount.value }
+    case 'utilisation': return { data: reportsStore.summary?.utilisation || null }
+    case 'idle_stock': return { data: reportsStore.summary?.idle || null }
+    case 'shrinkage': return { data: reportsStore.summary?.shrinkage || null }
     default: return {}
   }
 }
@@ -315,8 +327,24 @@ async function reload() {
   }
 }
 
+// The report widgets read the whole movements ledger: load them only when shown.
+const showsReportWidgets = computed(() => visibleWidgets.value.some(item => REPORT_WIDGET_IDS.includes(item.id)))
+
+async function loadReportSummary() {
+  if (!showsReportWidgets.value) return
+  try {
+    await reportsStore.fetchSummary()
+  } catch (error) {
+    console.error('Failed to load warehouse report summary:', error)
+  }
+}
+
+watch(showsReportWidgets, (shown) => {
+  if (shown && !reportsStore.summary) loadReportSummary()
+})
+
 async function refreshAll() {
-  await Promise.allSettled([reload(), loadLegacyData()])
+  await Promise.allSettled([reload(), loadLegacyData(), loadReportSummary()])
 }
 
 function scheduleReload() {

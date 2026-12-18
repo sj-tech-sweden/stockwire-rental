@@ -12,7 +12,13 @@ export const WIDGET_IDS = [
   'led_snapshot',
   'crew_availability',
   'offline_queue',
+  'utilisation',
+  'idle_stock',
+  'shrinkage',
 ]
+
+// Widgets that read the warehouse reports summary (stores/warehouseReports.js).
+export const REPORT_WIDGET_IDS = ['utilisation', 'idle_stock', 'shrinkage']
 
 export const DEFAULT_LAYOUT = [
   { id: 'packing_today', visible: true, span: 'full' },
@@ -28,6 +34,10 @@ export const DEFAULT_LAYOUT = [
   { id: 'led_snapshot', visible: true, span: 'compact' },
   { id: 'crew_availability', visible: true, span: 'compact' },
   { id: 'offline_queue', visible: true, span: 'compact' },
+  // Warehouse reports start hidden: they read the whole movements ledger.
+  { id: 'utilisation', visible: false, span: 'compact' },
+  { id: 'idle_stock', visible: false, span: 'compact' },
+  { id: 'shrinkage', visible: false, span: 'compact' },
 ]
 
 // Widgets a preset can show. Offline queue is per browser, so it is never part of a preset.

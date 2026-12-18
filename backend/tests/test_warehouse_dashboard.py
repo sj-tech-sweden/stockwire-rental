@@ -159,7 +159,13 @@ def test_preferences_default_layout_and_round_trip(client):
         "led_snapshot",
         "crew_availability",
         "offline_queue",
+        "utilisation",
+        "idle_stock",
+        "shrinkage",
     ]
+    # The warehouse report widgets start hidden.
+    hidden = {item["id"] for item in default.json()["layout"] if not item["visible"]}
+    assert hidden == {"utilisation", "idle_stock", "shrinkage"}
 
     payload = {
         "layout": [

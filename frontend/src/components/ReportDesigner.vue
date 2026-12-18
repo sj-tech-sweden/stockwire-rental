@@ -365,6 +365,7 @@ const dataSourceOptions = computed(() => [
   { label: t('reports.dataSources.product'), value: 'product' },
   { label: t('reports.dataSources.inventory'), value: 'inventory' },
   { label: t('reports.dataSources.purchase_order'), value: 'purchase_order' },
+  { label: t('reports.dataSources.warehouse_report'), value: 'warehouse_report' },
 ])
 
 const letterheadOptions = computed(() => [
@@ -376,9 +377,14 @@ const previewEntityTypeOptions = computed(() => [
   { label: t('reports.dataSources.job'), value: 'job' },
   { label: t('reports.dataSources.product'), value: 'product' },
   { label: t('reports.dataSources.device'), value: 'device' },
+  { label: t('reports.dataSources.warehouse_report'), value: 'warehouse_report' },
 ])
 
 const previewEntityOptions = computed(() => {
+  if (previewEntityType.value === 'warehouse_report') {
+    // Not one entity: the server reports on the last 365 days.
+    return [{ label: t('warehouseReports.lastYear'), value: 1 }]
+  }
   if (previewEntityType.value === 'job') {
     return (jobsStore.jobs || []).map(j => ({ label: `${j.job_code || ''} - ${j.description || j.id}`, value: j.id }))
   }

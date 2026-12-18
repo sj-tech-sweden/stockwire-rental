@@ -2556,6 +2556,8 @@ def complete_maintenance(
     record.completed_date = payload.completed_date or date.today()
     if payload.notes is not None:
         record.notes = payload.notes
+    if payload.cost is not None:
+        record.cost = payload.cost
 
     db.commit()
     db.refresh(record)
@@ -5001,6 +5003,7 @@ def _to_maintenance_read(db: Session, record: DeviceMaintenance) -> DeviceMainte
             "scheduled_date": record.scheduled_date,
             "completed_date": record.completed_date,
             "notes": record.notes,
+            "cost": record.cost,
             "created_at": record.created_at,
             "updated_at": record.updated_at,
             "product_id": product.id if product else None,

@@ -51,6 +51,7 @@ vi.mock('../../src/stores/caseSuggestions', () => ({ useCaseSuggestionsStore: ()
 vi.mock('../../src/stores/storage', () => ({ useStorageStore: () => fakeStore('storage') }))
 vi.mock('../../src/stores/persons', () => ({ usePersonsStore: () => fakeStore('persons') }))
 vi.mock('../../src/stores/stocktake', () => ({ useStocktakeStore: () => fakeStore('stocktake') }))
+vi.mock('../../src/stores/warehouseReports', () => ({ useWarehouseReportsStore: () => fakeStore('warehouseReports') }))
 vi.mock('../../src/stores/projects', () => ({ useProjectsStore: () => fakeStore('projects') }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))
@@ -76,6 +77,14 @@ describe('realtime subscribers (#956)', () => {
     store('persons').lastParams = { q: 'ada' }
     await emit('persons.updated', { entity: 'person', action: 'update', id: 1 })
     expect(store('persons').fetchAll).toHaveBeenCalledWith({ q: 'ada' })
+  })
+
+  it('reloads the warehouse reports once after a burst of stock events', async () => {
+    await emit('inventory.scan', { action: 'scan_out', device_ids: [1] })
+    await emit('jobs.updated', { entity: 'job', action: 'update', id: 2 })
+    expect(store('warehouseReports').refreshLoaded).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(store('warehouseReports').refreshLoaded).toHaveBeenCalledTimes(1)
   })
 
   it('refreshes projects and custom field definitions', async () => {

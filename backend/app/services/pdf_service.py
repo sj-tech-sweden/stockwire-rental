@@ -327,6 +327,7 @@ class PDFService:
         entity_id: int,
         language: str | None = None,
         letterhead_id: int | None = None,
+        params: dict | None = None,
     ) -> bytes:
         """Generate a PDF report."""
         from app.domain.reports.models import ReportTemplate, Letterhead
@@ -339,7 +340,7 @@ class PDFService:
         logger.info("generate_report template=%d body_json_keys=%s body_json_len=%d language=%s",
                      template_id, list(body_json.keys()), len(template.body_json or ""), language)
 
-        context = self.resolve_context(entity_type, entity_id)
+        context = self.resolve_context(entity_type, entity_id, params)
         _ = self._translator(language)
         context["now"] = date.today().isoformat()
         context["generated_at"] = f"{_('generated')}: {date.today().isoformat()}"
@@ -393,11 +394,20 @@ class PDFService:
 
         return content_pdf
 
-    def resolve_context(self, entity_type: str, entity_id: int) -> dict:
-        """Build template context from the entity. Public API for preview endpoints."""
+    def resolve_context(self, entity_type: str, entity_id: int, params: dict | None = None) -> dict:
+        """Build template context from the entity. Public API for preview endpoints.
+
+        ``params`` carries report options that are not an entity, such as the
+        period of a ``warehouse_report``.
+        """
         context: dict[str, Any] = {}
 
-        if entity_type == "job":
+        if entity_type == "warehouse_report":
+            from app.domain.reports.warehouse import report_context
+
+            context.update(report_context(self.db, params))
+
+        elif entity_type == "job":
             from app.domain.jobs.models import Job
             from app.domain.customers.models import Company
             from app.domain.venues.models import Venue
@@ -1170,6 +1180,7 @@ class PDFService:
         entity_type: str,
         entity_id: int,
         language: str | None = None,
+        params: dict | None = None,
     ) -> tuple[bytes, str, str]:
         """Generate a CSV report. Returns (content_bytes, content_type, file_extension)."""
         import csv
@@ -1180,7 +1191,7 @@ class PDFService:
             raise ValueError(f"Template {template_id} not found")
 
         body_json = self._resolve_body(template, language)
-        context = self.resolve_context(entity_type, entity_id)
+        context = self.resolve_context(entity_type, entity_id, params)
         _ = self._translator(language)
         context["now"] = date.today().isoformat()
         context["generated_at"] = f"{_('generated')}: {date.today().isoformat()}"
@@ -1221,6 +1232,7 @@ class PDFService:
         entity_id: int,
         language: str | None = None,
         letterhead_id: int | None = None,
+        params: dict | None = None,
     ) -> tuple[bytes, str, str]:
         """Generate an HTML report. Returns (content_bytes, content_type, file_extension)."""
         from app.domain.reports.models import ReportTemplate
@@ -1230,7 +1242,7 @@ class PDFService:
             raise ValueError(f"Template {template_id} not found")
 
         body_json = self._resolve_body(template, language)
-        context = self.resolve_context(entity_type, entity_id)
+        context = self.resolve_context(entity_type, entity_id, params)
         _ = self._translator(language)
         context["now"] = date.today().isoformat()
         context["generated_at"] = f"{_('generated')}: {date.today().isoformat()}"

@@ -96,6 +96,7 @@
             <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><q-input v-model.number="form.interval_value" v-on="autoForm.typed('interval_value')" type="number" min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
             <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-input v-model="form.completed_date" v-on="autoForm.typed('completed_date')" type="date" :label="t('inventory.completedDate')" outlined dense /></div>
+            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-input v-model="form.cost" v-on="autoForm.typed('cost')" type="number" min="0" step="0.01" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
             <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
@@ -161,6 +162,7 @@ const emptyForm = () => ({
   interval_value: null,
   scheduled_date: new Date().toISOString().slice(0, 10),
   completed_date: '',
+  cost: null,
   notes: '',
 })
 
@@ -182,6 +184,7 @@ const autoForm = useAutoSaveForm({
     const patch = Object.fromEntries(Object.entries(collection).map(([field, entry]) => [field, entry.value]))
     if ('scheduled_date' in patch) patch.scheduled_date = normalizeOptionalDate(patch.scheduled_date)
     if ('completed_date' in patch) patch.completed_date = normalizeOptionalDate(patch.completed_date)
+    if ('cost' in patch) patch.cost = normalizeCost(patch.cost)
     return patch
   },
   summary: (patch) => changeSummary(t, patch),
@@ -292,6 +295,13 @@ function filterDeviceOptions(val, update) {
   })
 }
 
+// A cost left empty is unknown (null), not zero.
+function normalizeCost(value) {
+  if (value === null || value === undefined || value === '') return null
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount >= 0 ? amount : null
+}
+
 function normalizeOptionalDate(value) {
   return value || null
 }
@@ -311,6 +321,7 @@ watch(() => props.modelValue, (open) => {
       interval_value: props.task.interval_value ?? null,
       scheduled_date: props.task.scheduled_date || '',
       completed_date: props.task.completed_date || '',
+      cost: props.task.cost ?? null,
       notes: props.task.notes || '',
     }
     autoBaseline.value = { ...form.value }
@@ -356,6 +367,7 @@ async function save() {
       completed_date: normalizeOptionalDate(form.value.completed_date),
       notes: form.value.notes || null,
     }
+    if (props.task || props.mode === 'task') payload.cost = normalizeCost(form.value.cost)
 
     if (props.task || props.mode === 'schedule') {
       payload.interval_mode = form.value.interval_mode || 'calendar'

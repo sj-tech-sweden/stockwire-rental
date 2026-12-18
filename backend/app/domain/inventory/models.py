@@ -352,6 +352,8 @@ class DeviceMaintenance(Base):
     scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     completed_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What the work cost (parts, labour, an outside repair), for the maintenance cost report.
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

@@ -367,15 +367,23 @@ def preview_template(
     entity_type: str = "job",
     entity_id: int | None = None,
     language: str = "en",
+    date_from: str | None = None,
+    date_to: str | None = None,
+    idle_months: int | None = None,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Render template preview (returns the flowable JSON with resolved context)."""
+    """Render template preview (returns the flowable JSON with resolved context).
+
+    ``date_from``, ``date_to`` and ``idle_months`` are a warehouse_report's period,
+    as ``params`` carries them on /generate.
+    """
     template = db.get(ReportTemplate, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
     pdf_service = PDFService(db)
-    context = pdf_service.resolve_context(entity_type, entity_id or 1)
+    params = {"date_from": date_from, "date_to": date_to, "idle_months": idle_months}
+    context = pdf_service.resolve_context(entity_type, entity_id or 1, params)
     context["now"] = date.today().isoformat()
 
     body_json = pdf_service._resolve_body(template, language)
@@ -409,6 +417,7 @@ def generate_report(
                 entity_type=payload.entity_type,
                 entity_id=payload.entity_id,
                 language=payload.language,
+                params=payload.params,
             )
         elif fmt == "html":
             content_bytes, content_type, ext = pdf_service.generate_html(
@@ -416,6 +425,7 @@ def generate_report(
                 entity_type=payload.entity_type,
                 entity_id=payload.entity_id,
                 language=payload.language,
+                params=payload.params,
                 letterhead_id=payload.letterhead_id,
             )
         else:
@@ -424,6 +434,7 @@ def generate_report(
                 entity_type=payload.entity_type,
                 entity_id=payload.entity_id,
                 language=payload.language,
+                params=payload.params,
                 letterhead_id=payload.letterhead_id,
             )
             content_type = "application/pdf"
@@ -503,6 +514,7 @@ def preview_report(
                 entity_type=payload.entity_type,
                 entity_id=payload.entity_id,
                 language=payload.language,
+                params=payload.params,
                 letterhead_id=payload.letterhead_id,
             )
         else:
@@ -511,6 +523,7 @@ def preview_report(
                 entity_type=payload.entity_type,
                 entity_id=payload.entity_id,
                 language=payload.language,
+                params=payload.params,
                 letterhead_id=payload.letterhead_id,
             )
             content_type = "application/pdf"
@@ -636,6 +649,53 @@ _DATA_SOURCE_SCHEMAS: dict[str, list[DataSourceField]] = {
         DataSourceField(key="devices[0].serial_number", label="Device Serial Number"),
         DataSourceField(key="devices[0].status", label="Device Status"),
         DataSourceField(key="devices[0].condition", label="Device Condition"),
+    ],
+    "warehouse_report": [
+        DataSourceField(key="period.date_from", label="Period From"),
+        DataSourceField(key="period.date_to", label="Period To"),
+        DataSourceField(key="period.idle_months", label="Idle After (months)", type="number"),
+        DataSourceField(key="utilisation.overall_pct", label="Overall Utilization"),
+        DataSourceField(key="utilisation.products", label="Utilization per Product (list)", type="array"),
+        DataSourceField(key="utilisation.products[0].product_name", label="Product"),
+        DataSourceField(key="utilisation.products[0].units", label="Units", type="number"),
+        DataSourceField(key="utilisation.products[0].days_out", label="Days Out", type="number"),
+        DataSourceField(key="utilisation.products[0].days_owned", label="Days Owned", type="number"),
+        DataSourceField(key="utilisation.products[0].trips", label="Trips", type="number"),
+        DataSourceField(key="utilisation.products[0].utilisation_pct", label="Utilization"),
+        DataSourceField(key="utilisation.devices", label="Utilization per Device (list)", type="array"),
+        DataSourceField(key="utilisation.devices[0].asset_tag", label="Asset Tag"),
+        DataSourceField(key="payback.revenue", label="Revenue (lifetime)", type="number"),
+        DataSourceField(key="payback.period_revenue", label="Revenue in Period", type="number"),
+        DataSourceField(key="payback.purchase_price", label="Purchase Price", type="number"),
+        DataSourceField(key="payback.products", label="Payback per Product (list)", type="array"),
+        DataSourceField(key="payback.devices", label="Payback per Device (list)", type="array"),
+        DataSourceField(key="payback.devices[0].asset_tag", label="Asset Tag"),
+        DataSourceField(key="payback.devices[0].purchase_price", label="Purchase Price", type="number"),
+        DataSourceField(key="payback.devices[0].revenue", label="Revenue", type="number"),
+        DataSourceField(key="payback.devices[0].remaining", label="Remaining", type="number"),
+        DataSourceField(key="payback.devices[0].payback_pct", label="Payback"),
+        DataSourceField(key="idle.cutoff", label="Idle Since"),
+        DataSourceField(key="idle.device_count", label="Idle Devices", type="number"),
+        DataSourceField(key="idle.value", label="Idle Value", type="number"),
+        DataSourceField(key="idle.devices", label="Idle Devices (list)", type="array"),
+        DataSourceField(key="idle.devices[0].asset_tag", label="Asset Tag"),
+        DataSourceField(key="idle.devices[0].last_out", label="Last Out"),
+        DataSourceField(key="idle.devices[0].idle_days", label="Idle Days", type="number"),
+        DataSourceField(key="idle.devices[0].value", label="Value", type="number"),
+        DataSourceField(key="idle.products", label="Idle Bulk Stock (list)", type="array"),
+        DataSourceField(key="shrinkage.totals.lost", label="Lost", type="number"),
+        DataSourceField(key="shrinkage.totals.lost_value", label="Lost Value", type="number"),
+        DataSourceField(key="shrinkage.totals.net_value", label="Net Value", type="number"),
+        DataSourceField(key="shrinkage.periods", label="Shrinkage per Month (list)", type="array"),
+        DataSourceField(key="shrinkage.periods[0].period", label="Month"),
+        DataSourceField(key="shrinkage.sources", label="Shrinkage per Source (list)", type="array"),
+        DataSourceField(key="shrinkage.products", label="Shrinkage per Product (list)", type="array"),
+        DataSourceField(key="maintenance.cost", label="Maintenance Cost", type="number"),
+        DataSourceField(key="maintenance.defects", label="Defects", type="number"),
+        DataSourceField(key="maintenance.products", label="Maintenance per Product (list)", type="array"),
+        DataSourceField(key="maintenance.products[0].maintenance_cost", label="Cost", type="number"),
+        DataSourceField(key="maintenance.products[0].defect_rate_pct", label="Defect Rate"),
+        DataSourceField(key="now", label="Today's Date"),
     ],
 }
 

@@ -48,6 +48,11 @@ DEFAULT_LAYOUT: list[dict] = [
     {"id": "led_snapshot", "visible": True, "span": "compact"},
     {"id": "crew_availability", "visible": True, "span": "compact"},
     {"id": "offline_queue", "visible": True, "span": "compact"},
+    # Warehouse reports (reports/warehouse.py): hidden until turned on, since they
+    # read the whole movements ledger.
+    {"id": "utilisation", "visible": False, "span": "compact"},
+    {"id": "idle_stock", "visible": False, "span": "compact"},
+    {"id": "shrinkage", "visible": False, "span": "compact"},
 ]
 
 
