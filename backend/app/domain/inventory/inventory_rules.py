@@ -26,7 +26,7 @@ from app.domain.inventory.movements import (
     set_device_status,
 )
 from app.domain.inventory.scan_errors import ScanError
-from app.domain.inventory.scan_service import _current_job_by_device, _device_label
+from app.domain.inventory.scan_support import _current_job_by_device, _device_label
 from app.domain.inventory.schemas import (
     DEFECT_SEVERITIES,
     DEFECT_STATUSES,
