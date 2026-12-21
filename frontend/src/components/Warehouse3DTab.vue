@@ -37,7 +37,7 @@
             v-else
             :zones="viewZones" :devices="store.devices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :drawing="drawing"
             @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -98,7 +98,9 @@
           <LayoutEditorPanel
             v-else-if="side === 'layout'"
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
+            :drawing="drawing" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
+            @draw="startDraw" @cancel-draw="drawing = false" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
@@ -155,7 +157,10 @@ import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
 import LayoutEditorPanel from './LayoutEditorPanel.vue'
-import { applyLayout, changesFrom, createHistory, dragResult, handlesFor, layoutOf, mergeDraft } from '../utils/layout-editor'
+import {
+  GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
+  handlesFor, isNew, layoutOf, mergeDraft, removeNewZone, snap,
+} from '../utils/layout-editor'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -187,7 +192,9 @@ const historyTick = ref(0)
 const saving = ref(false)
 const leaveOpen = ref(false)
 const viewZones = computed(() => (editing.value ? mergeDraft(store.zones, draft.value) : store.zones))
-const changeCount = computed(() => changesFrom(store.zones, draft.value).length)
+const drawing = ref(false)
+const drawType = ref('rack')
+const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length)
 const canUndo = computed(() => historyTick.value >= 0 && history.canUndo)
 const canRedo = computed(() => historyTick.value >= 0 && history.canRedo)
 const editZone = computed(() => (editing.value && selectedZoneId.value != null ? viewZones.value.find(z => z.id === selectedZoneId.value) || null : null))
@@ -198,6 +205,23 @@ const editLayout = computed(() => {
 const editHandles = computed(() => (editLayout.value ? handlesFor(editLayout.value) : []))
 const editBaseZ = computed(() => editLayout.value?.pos_z ?? 0)
 const editFindings = computed(() => scene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
+const newSiteId = computed(() => activeSiteId.value ?? sitesStore.defaultSite?.id ?? null)
+const problemsByZone = computed(() => new Map(codeProblems(store.zones, draft.value).map(p => [p.id, p.problem])))
+const editCodeProblem = computed(() => problemsByZone.value.get(selectedZoneId.value) || null)
+// A location can sit in any other location of the site, except itself and what is in it; a bin holds things.
+const parentOptions = computed(() => {
+  const id = selectedZoneId.value
+  if (id == null || !isNew(id)) return []
+  const below = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const z of viewZones.value) if (!below.has(z.id) && below.has(z.parent_id)) { below.add(z.id); grew = true }
+  }
+  return viewZones.value
+    .filter(z => !below.has(z.id) && z.zone_type !== 'bin')
+    .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id }))
+})
 const sameDraft = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b])
 
 function setDraft(next) {
@@ -213,7 +237,82 @@ function onPatch(patch) {
   setDraft(next)
 }
 let drag = null
+// Drawing: dragging on the floor stretches a new location between the two points (snapped to the
+// grid); a click without a drag makes one of the type's usual size. One history step either way.
+let drawDrag = null
+function onDrawDrag(event) {
+  if (event.phase === 'start') {
+    drawDrag = event.point ? { baseDraft: new Map(draft.value), start: event.point, result: null } : null
+    return
+  }
+  if (!drawDrag) return
+  const point = event.point
+  const rect = point && Math.abs(point.x - drawDrag.start.x) >= MIN_SIZE_CM && Math.abs(point.y - drawDrag.start.y) >= MIN_SIZE_CM
+    ? {
+      x: snap(Math.min(drawDrag.start.x, point.x), GRID_CM), y: snap(Math.min(drawDrag.start.y, point.y), GRID_CM),
+      w: Math.max(MIN_SIZE_CM, snap(Math.abs(point.x - drawDrag.start.x), GRID_CM)), d: Math.max(MIN_SIZE_CM, snap(Math.abs(point.y - drawDrag.start.y), GRID_CM)),
+    }
+    : null
+  if (event.phase === 'end') {
+    const made = createZone(store.zones, drawDrag.baseDraft, {
+      type: drawType.value, siteId: newSiteId.value,
+      rect: rect || { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) },
+    })
+    history.push(drawDrag.baseDraft)
+    setDraft(made.draft)
+    drawDrag = null
+    drawing.value = false
+    selectZone(made.id)
+    side.value = 'layout'
+    return
+  }
+  // Moving: show the rectangle so far.
+  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, rect }).draft)
+}
+function startDraw(type) {
+  if (type) drawType.value = type
+  drawing.value = true
+}
+// Name, code, type and parent of a location that has not been saved yet.
+function onUpdateNew(patch) {
+  const id = selectedZoneId.value
+  if (id == null || !draft.value.has(id)) return
+  const next = new Map(draft.value)
+  next.set(id, { ...draft.value.get(id), ...patch })
+  if (sameDraft(next, draft.value)) return
+  history.push(draft.value)
+  setDraft(next)
+}
+function onAddLevels(count) {
+  const id = selectedZoneId.value
+  if (id == null) return
+  const made = addLevels(store.zones, draft.value, id, count)
+  if (!made.ids.length) return
+  history.push(draft.value)
+  setDraft(made.draft)
+}
+function onDuplicate(options) {
+  const id = selectedZoneId.value
+  if (id == null) return
+  const made = duplicateZone(store.zones, draft.value, id, { ...options, siteId: newSiteId.value })
+  if (!made.ids.length) return
+  history.push(draft.value)
+  setDraft(made.draft)
+  selectZone(made.ids[made.ids.length - 1])
+}
+function onRemoveNew() {
+  const id = selectedZoneId.value
+  if (id == null || !isNew(id)) return
+  const next = removeNewZone(store.zones, draft.value, id)
+  history.push(draft.value)
+  setDraft(next)
+  selectZone(null)
+}
 function onEditDrag(event) {
+  if (event.id === 'draw') {
+    if (editing.value && drawing.value) onDrawDrag(event)
+    return
+  }
   const id = selectedZoneId.value
   if (!editing.value || id == null) return
   if (event.phase === 'start') {
@@ -244,21 +343,42 @@ function redo() {
   if (next) setDraft(next)
 }
 function resetEditing() {
+  drawing.value = false
+  drawDrag = null
   draft.value = new Map()
   history.clear()
   historyTick.value += 1
 }
 async function saveLayout() {
-  const items = changesFrom(store.zones, draft.value)
-  if (!items.length) return true
+  const update = changesFrom(store.zones, draft.value)
+  const create = createsFrom(draft.value, newSiteId.value)
+  if (!update.length && !create.length) return true
+  if (problemsByZone.value.size) {
+    $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.codeProblems') })
+    const first = [...problemsByZone.value.keys()][0]
+    selectZone(first)
+    side.value = 'layout'
+    return false
+  }
   saving.value = true
   try {
-    await store.bulkUpdateZoneLayout(items)
+    if (create.length) {
+      const result = await store.saveZoneLayoutBatch({ create, update })
+      const made = new Map((result?.created || []).map(item => [item.temp_id, item.id]))
+      if (isNew(selectedZoneId.value)) selectZone(made.get(selectedZoneId.value) ?? null)
+    } else {
+      await store.bulkUpdateZoneLayout(update)
+    }
     resetEditing()
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.editor.saved') })
     return true
   } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
+    const data = error?.response?.data
+    const taken = data?.detail?.conflicts || data?.conflicts
+    const message = taken?.length
+      ? t('inventory.warehouse3d.editor.codesTaken', { codes: taken.join(', ') })
+      : (typeof data?.detail === 'string' ? data.detail : t('inventory.warehouse3d.editor.saveFailed'))
+    $q.notify({ type: 'negative', message })
     return false
   } finally {
     saving.value = false
@@ -287,6 +407,10 @@ async function leaveWith(save) {
 }
 // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Y) while editing, unless typing in a field.
 function onKey(event) {
+  if (editing.value && drawing.value && event.key === 'Escape') {
+    drawing.value = false
+    return
+  }
   if (!editing.value || !(event.ctrlKey || event.metaKey)) return
   if (['INPUT', 'TEXTAREA'].includes(event.target?.tagName) || event.target?.isContentEditable) return
   const key = String(event.key).toLowerCase()
@@ -297,6 +421,9 @@ function onKey(event) {
   } else if (key === 'y') {
     event.preventDefault()
     redo()
+  } else if (key === 'd' && selectedZoneId.value != null) {
+    event.preventDefault()
+    onDuplicate({ count: 1 })
   }
 }
 watch(editing, (on) => {
@@ -313,11 +440,11 @@ const scene = computed(() => buildWarehouseScene({
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
 const warningCount = computed(() => scene.value.findings.filter(f => f.severity === 'warning').length)
 
-const siteZones = computed(() => store.zones.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
+const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
 const zoneOptions = computed(() => {
   const needle = zoneFilter.value.trim().toLowerCase()
   return siteZones.value
-    .map(z => ({ label: zonePath(store.zones, z.id).map(p => p.name).join(' / '), value: z.id }))
+    .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id }))
     .filter(o => !needle || o.label.toLowerCase().includes(needle))
     .slice(0, 50)
 })
@@ -325,14 +452,14 @@ const zoneOptions = computed(() => {
 const zoneSelectOptions = computed(() => {
   const id = selectedZoneId.value
   if (id == null || zoneOptions.value.some(o => o.value === id)) return zoneOptions.value
-  return [{ label: zonePath(store.zones, id).map(p => p.name).join(' / '), value: id }, ...zoneOptions.value]
+  return [{ label: zonePath(viewZones.value, id).map(p => p.name).join(' / '), value: id }, ...zoneOptions.value]
 })
 function filterZones(value, update) {
   update(() => { zoneFilter.value = value })
 }
 
 const highlightIds = computed(() => (selectedZoneId.value == null ? [] : [selectedZoneId.value]))
-const path = computed(() => (selectedZoneId.value == null ? [] : zonePath(store.zones, selectedZoneId.value)))
+const path = computed(() => (selectedZoneId.value == null ? [] : zonePath(viewZones.value, selectedZoneId.value)))
 const children = computed(() => (selectedZoneId.value == null ? [] : siteZones.value.filter(z => z.parent_id === selectedZoneId.value).slice(0, 12).map(z => ({ id: z.id, name: z.name || z.code }))))
 // One selection for everything: the rows ticked or clicked in the list and what was picked in the
 // view. The highlight, Move to… and the position editor all act on it.

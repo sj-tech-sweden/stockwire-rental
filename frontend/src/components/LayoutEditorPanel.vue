@@ -8,10 +8,46 @@
       <q-btn dense unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.save', { count: changeCount }, changeCount)" :disable="!changeCount" :loading="saving" data-test="save-layout" @click="emit('save')" />
     </div>
 
+    <div class="row items-center q-gutter-xs q-mb-sm" data-test="draw-row">
+      <q-select
+        v-model="type" :options="typeOptions" emit-value map-options dense outlined class="layout-panel__type"
+        :label="t('inventory.zoneType')" data-test="draw-type"
+      />
+      <q-btn
+        dense unelevated no-caps :color="drawing ? 'orange' : 'primary'" :icon="drawing ? 'close' : 'add_box'"
+        :label="drawing ? t('common.cancel') : t('inventory.warehouse3d.editor.draw')" data-test="draw-toggle"
+        @click="drawing ? emit('cancel-draw') : emit('draw', type)"
+      />
+    </div>
+    <div v-if="drawing" class="text-caption text-orange-9 q-mb-sm" data-test="draw-hint">{{ t('inventory.warehouse3d.editor.drawHint') }}</div>
+
     <div v-if="!zone" class="text-caption text-grey-7" data-test="editor-pick-hint">{{ t('inventory.warehouse3d.editor.pickHint') }}</div>
     <template v-else>
-      <div class="text-subtitle2">{{ zone.name || zone.code }}</div>
+      <div class="text-subtitle2">{{ zone.name || zone.code }}<q-badge v-if="isNew" color="primary" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.newBadge') }}</q-badge></div>
       <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.warehouse3d.editor.hint') }}</div>
+      <div v-if="isNew" class="row q-col-gutter-sm q-mb-sm" data-test="new-fields">
+        <div class="col-12 col-sm-6 col-md-12 col-lg-6">
+          <q-input :model-value="zone.name" dense outlined :label="t('users.name')" data-test="field-name" @update:model-value="value => emit('update-new', { name: value })" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-12 col-lg-6">
+          <q-input
+            :model-value="zone.code" dense outlined :label="t('inventory.code')" :error="Boolean(codeProblem)" :error-message="codeProblem ? t(`inventory.warehouse3d.editor.code_${codeProblem}`) : ''"
+            data-test="field-code" @update:model-value="value => emit('update-new', { code: value })"
+          />
+        </div>
+        <div class="col-12 col-sm-6 col-md-12 col-lg-6">
+          <q-select
+            :model-value="zone.zone_type" :options="typeOptions" emit-value map-options dense outlined :label="t('inventory.zoneType')"
+            data-test="field-type" @update:model-value="value => emit('update-new', { zone_type: value })"
+          />
+        </div>
+        <div class="col-12 col-sm-6 col-md-12 col-lg-6">
+          <q-select
+            :model-value="zone.parent_id" :options="parentOptions" emit-value map-options dense outlined clearable :label="t('inventory.parentLocation')"
+            data-test="field-parent" @update:model-value="value => emit('update-new', { parent_id: value ?? null })"
+          />
+        </div>
+      </div>
       <div class="row q-col-gutter-sm">
         <div v-for="field in fields" :key="field.key" class="col-6 col-sm-4 col-md-6 col-lg-4">
           <q-input
@@ -29,6 +65,20 @@
         <q-input v-model.number="step" type="number" min="1" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
         <q-btn dense flat round color="primary" icon="rotate_right" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="turn" @click="emit('patch', { rotation: ((Number(zone.rotation) || 0) + 90) % 360 })" />
       </div>
+      <div class="row items-center q-gutter-xs q-mt-sm" data-test="copy-row">
+        <q-input v-model.number="copies" type="number" min="1" max="100" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copies')" data-test="copies" />
+        <q-input v-model.number="copyDx" type="number" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyX')" suffix="cm" data-test="copy-dx" />
+        <q-input v-model.number="copyDy" type="number" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyY')" suffix="cm" data-test="copy-dy" />
+        <q-btn dense flat no-caps color="primary" icon="content_copy" :label="t('inventory.warehouse3d.editor.duplicate')" data-test="duplicate" @click="duplicate" />
+      </div>
+      <div v-if="isNew" class="row items-center q-gutter-xs q-mt-xs" data-test="new-actions">
+        <template v-if="zone.zone_type === 'rack'">
+          <q-input v-model.number="levels" type="number" min="1" max="20" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.levels')" data-test="levels" />
+          <q-btn dense flat no-caps color="primary" icon="view_agenda" :label="t('inventory.warehouse3d.editor.addLevels')" data-test="add-levels" @click="emit('add-levels', levels)" />
+        </template>
+        <q-space />
+        <q-btn dense flat no-caps color="negative" icon="delete" :label="t('common.delete')" data-test="remove-new" @click="emit('remove')" />
+      </div>
       <div v-if="problems.length" class="q-mt-sm" data-test="editor-problems">
         <div v-for="problem in problems" :key="problem.key" class="text-caption text-orange-8 row items-center no-wrap">
           <q-icon name="warning" size="xs" class="q-mr-xs" />{{ problem.text }}
@@ -42,6 +92,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { NEW_ZONE_TYPES } from '../utils/layout-editor'
 
 // The numbers of the location being edited, with the arrows for moving it, undo and redo, and
 // what the live check says about it. Drag handles in the 3D view do the same edits; this is the
@@ -53,8 +104,12 @@ const props = defineProps({
   canUndo: Boolean,
   canRedo: Boolean,
   saving: Boolean,
+  drawing: Boolean,
+  drawType: { type: String, default: 'rack' },
+  parentOptions: { type: Array, default: () => [] }, // where a new location can be put
+  codeProblem: { type: String, default: null }, // empty | long | taken, for a new location
 })
-const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard'])
+const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove'])
 const { t } = useI18n()
 
 const fields = [
@@ -66,6 +121,22 @@ const fields = [
   { key: 'map_height', label: 'height', suffix: 'cm', step: 10 },
   { key: 'rotation', label: 'rotation', suffix: '°', step: 90 },
 ]
+const typeOptions = NEW_ZONE_TYPES.map(value => ({ value, label: t(`inventory.zoneTypes.${value}`) }))
+const type = ref(props.drawType)
+watch(() => props.drawType, value => { type.value = value })
+const isNew = computed(() => props.zone != null && props.zone.id < 0)
+const levels = ref(3)
+const copies = ref(1)
+const copyDx = ref(0)
+const copyDy = ref(0)
+// A copy goes beside the original by default.
+watch(() => props.zone?.id, () => {
+  copyDx.value = (Number(props.zone?.map_width) || 0) + 20
+  copyDy.value = 0
+}, { immediate: true })
+function duplicate() {
+  emit('duplicate', { count: Math.max(1, Math.min(100, Math.floor(Number(copies.value)) || 1)), dx: Number(copyDx.value) || 0, dy: Number(copyDy.value) || 0 })
+}
 const values = reactive({})
 const step = ref(10)
 const stepCm = computed(() => (Number.isInteger(step.value) && step.value > 0 ? step.value : 10))
@@ -103,4 +174,5 @@ const problems = computed(() => props.findings
 
 <style scoped>
 .layout-panel__step { width: 96px; }
+.layout-panel__type { min-width: 140px; }
 </style>

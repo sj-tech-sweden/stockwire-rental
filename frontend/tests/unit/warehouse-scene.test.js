@@ -255,6 +255,14 @@ describe('framingFor', () => {
     expect(framing.distance).toBeGreaterThan(framing.radius)
   })
 
+  it('looks at a selected device rather than the whole location it is in', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    const item = { deviceIds: [42], x: 10, y: 20, z: 0, w: 30, d: 20, h: 10 }
+    const framing = framingFor({ ...scene, items: [...scene.items, item] }, [1], [42])
+    expect(framing.target).toEqual({ x: 25, y: 30, z: 5 })
+    expect(framingFor(scene, [1], [42]).target).toEqual(framingFor(scene, [1]).target) // not drawn: the location
+  })
+
   it('stays further away for a bigger selection', () => {
     const scene = buildWarehouseScene({ zones: warehouse() })
     expect(framingFor(scene, [2, 5]).distance).toBeGreaterThan(framingFor(scene, [5]).distance)

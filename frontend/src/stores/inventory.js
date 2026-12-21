@@ -1176,6 +1176,32 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
+  // New locations and layout edits in one all-or-nothing request: `create` items carry a negative
+  // temp_id (and parent_ref, a real id or another temp_id), `update` items are layout changes.
+  // Resolves with { created: [{ temp_id, id }], zones }; offline, the request is queued and the new
+  // locations show up in the list at once under ids of their own, until the real ones arrive.
+  let offlineZoneSeq = 0
+  async function saveZoneLayoutBatch({ create = [], update = [] }) {
+    if (!create.length) return { created: [], zones: await bulkUpdateZoneLayout(update) }
+    await ensureHydrated()
+    if (!isOnline()) {
+      const ids = new Map(create.map(item => [item.temp_id, -(1e9 + (offlineZoneSeq += 1))]))
+      const made = create.map(({ temp_id: tempId, parent_ref: parentRef, ...rest }) => ({
+        ...rest, id: ids.get(tempId), parent_id: parentRef == null ? null : (ids.get(parentRef) ?? parentRef), _offline_queued: true,
+      }))
+      for (const item of update) {
+        zones.value = zones.value.map(z => (z.id === item.id ? { ...z, ...item, _offline_queued: true } : z))
+      }
+      zones.value = [...zones.value, ...made]
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/zones/layout/batch', data: { create, update } })
+      await persistFetchAllSnapshot()
+      return { created: create.map(item => ({ temp_id: item.temp_id, id: ids.get(item.temp_id) })), zones: made }
+    }
+    const { data } = await api.post('/api/v1/inventory/zones/layout/batch', { create, update })
+    await fetchZones()
+    return data
+  }
+
   function updateLayoutInTree(nodes, zoneId, layout) {
     return nodes.map(node => {
       if (node.id === zoneId) {
@@ -1398,6 +1424,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     moveZone,
     updateZoneLayout,
     bulkUpdateZoneLayout,
+    saveZoneLayoutBatch,
     bulkUpdateZones,
     generateShelves,
     generateProductSku,

@@ -123,6 +123,94 @@ describe('Warehouse3DTab layout editing', () => {
     expect(el.querySelector('[data-test="layout-panel"]')).toBeNull()
   })
 
+  describe('drawing new locations', () => {
+    const batch = async () => {
+      const { useInventoryStore } = await import('../../src/stores/inventory')
+      const store = useInventoryStore()
+      store.saveZoneLayoutBatch = vi.fn(async ({ create }) => ({ created: create.map((c, i) => ({ temp_id: c.temp_id, id: 100 + i })), zones: [] }))
+      return store
+    }
+    it('draws a rectangle on the floor as one undo step and selects it', async () => {
+      const { state, el } = await open()
+      state.startDraw('rack')
+      await flush()
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 560, y: 430, z: 0 } })
+      state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 620, y: 470, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 620, y: 470, z: 0 } })
+      await flush()
+      const [[id, made]] = [...state.draft].filter(([key]) => key < 0)
+      expect(made).toMatchObject({ zone_type: 'rack', parent_id: 1, pos_x: 500, pos_y: 400, map_width: 120, map_depth: 70 })
+      expect(state.selectedZoneId).toBe(id)
+      expect(state.drawing).toBe(false)
+      expect(el.querySelector('[data-test="new-fields"]')).not.toBeNull()
+      expect(el.querySelector('[data-test="save-layout"]').textContent).toContain('Save 1 change')
+      state.undo()
+      await flush()
+      expect(state.draft.size).toBe(0)
+    })
+
+    it('makes one of the usual size from a click', async () => {
+      const { state } = await open()
+      state.startDraw('pallet')
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 400, y: 300, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 400, y: 300, z: 0 } })
+      const [[, made]] = [...state.draft]
+      expect(made).toMatchObject({ zone_type: 'pallet', map_width: 120, map_depth: 80, pos_x: 340, pos_y: 260 })
+    })
+
+    it('saves new locations with the changes in one batch and selects the saved one', async () => {
+      const { state } = await open()
+      const store = await batch()
+      state.onPatch({ pos_y: 120 })
+      state.startDraw('rack')
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      expect(await state.saveLayout()).toBe(true)
+      const call = store.saveZoneLayoutBatch.mock.calls[0][0]
+      expect(call.create).toHaveLength(1)
+      expect(call.create[0]).toMatchObject({ temp_id: -1, parent_ref: 1, zone_type: 'rack', code: 'RACK-1' })
+      expect(call.update.map(item => item.id).sort()).toEqual([2, 3])
+      expect(state.draft.size).toBe(0)
+      expect(state.selectedZoneId).toBe(100)
+    })
+
+    it('does not save while a code is missing or used twice, and says which', async () => {
+      const { state } = await open()
+      const store = await batch()
+      state.startDraw('rack')
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onUpdateNew({ code: '  ' })
+      await flush()
+      expect(state.editCodeProblem).toBe('empty')
+      expect(await state.saveLayout()).toBe(false)
+      expect(store.saveZoneLayoutBatch).not.toHaveBeenCalled()
+    })
+
+    it('adds shelves, duplicates and removes a new location', async () => {
+      const { state } = await open()
+      state.startDraw('rack')
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onAddLevels(3)
+      expect([...state.draft.keys()].filter(k => k < 0)).toHaveLength(4)
+      state.onDuplicate({ count: 1, dx: 200, dy: 0 })
+      expect([...state.draft.keys()].filter(k => k < 0)).toHaveLength(8)
+      state.selectZone([...state.draft.keys()].find(k => k < 0))
+      state.onRemoveNew()
+      expect(state.draft.size).toBeLessThan(8)
+      expect(state.selectedZoneId).toBeNull()
+    })
+
+    it('ignores drawing when not in draw mode', async () => {
+      const { state } = await open()
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+      expect(state.draft.size).toBe(0)
+    })
+  })
+
   it('shows what is wrong with the draft, live', async () => {
     const { state } = await open()
     state.onPatch({ pos_x: 5000 }) // far outside the room
