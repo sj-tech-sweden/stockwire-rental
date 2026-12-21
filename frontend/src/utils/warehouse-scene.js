@@ -71,7 +71,7 @@ function zoneBox(zone, parent, depth) {
     parentId: zone.parent_id ?? null,
     kind,
     // A room that is not a rectangle: its outline (and holes), cm from the box corner.
-    shape: kind === 'floor' ? shapeOfZone(zone) : null,
+    shape: kind === 'floor' || kind === 'platform' ? shapeOfZone(zone) : null,
     type,
     depth,
     label: zone.name || zone.code || '',

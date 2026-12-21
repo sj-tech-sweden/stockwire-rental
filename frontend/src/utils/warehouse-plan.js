@@ -48,6 +48,15 @@ function shapedFloor(box, extra) {
   return [floor, ...walls]
 }
 
+// A stage, truck or workshop with an outline: one solid block of that shape.
+function shapedBlock(box, extra) {
+  const centred = ring => ring.map(([x, y]) => [x - box.w / 2, y - box.d / 2])
+  return part({
+    kind: 'poly', cx: box.x + box.w / 2, cy: box.y + box.d / 2, cz: box.z + box.h / 2, sz: box.h, rotation: box.rotation,
+    outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'block',
+  })
+}
+
 function zonePrimitives(box, extra) {
   const { w, d, h } = box
   const post = Math.min(POST_CM, w / 2, d / 2)
@@ -88,6 +97,7 @@ function zonePrimitives(box, extra) {
     case 'board':
       return [local(box, 0, 0, 0, w, d, Math.min(Math.max(h, 2), BOARD_THICKNESS_CM), { ...extra, part: 'board' })]
     default:
+      if (box.shape) return [shapedBlock(box, extra)]
       return [local(box, 0, 0, 0, w, d, h, { ...extra, part: 'block' })]
   }
 }
