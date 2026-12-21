@@ -109,9 +109,8 @@
           />
           <div class="row items-center q-gutter-sm">
             <q-toggle v-model="form.enabled" :label="t('vendorCatalog.enabled')" />
-            <q-input
-              v-model.number="form.auto_sync_interval"
-              type="number"
+            <CalcInput live integer nullable
+              v-model="form.auto_sync_interval"
               :label="t('vendorCatalog.autoSyncInterval')"
               outlined
               dense
@@ -272,6 +271,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar, Dialog } from 'quasar'

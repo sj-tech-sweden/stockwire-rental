@@ -84,4 +84,28 @@ describe('number fields in dialogs take a sum', () => {
     await typeInto(inputs[0], '10+5')
     expect(state().margins.top).toBe(15)
   })
+
+  it('CategoryDialog: sort order', async () => {
+    const state = await mountDialog('../../src/components/CategoryDialog.vue', { category: null })
+    const input = document.querySelector('input[inputmode="decimal"]')
+    expect(input).toBeTruthy()
+    await typeInto(input, '5*2')
+    expect(state().form.sort_order).toBe(10)
+  })
+
+  it('QuickCreateDialog: quantity', async () => {
+    const state = await mountDialog('../../src/components/QuickCreateDialog.vue', { product: { id: 1, name: 'Cable' } })
+    const input = document.querySelector('input[inputmode="decimal"]')
+    expect(input).toBeTruthy()
+    await typeInto(input, '2+3')
+    expect(state().form.quantity).toBe(5)
+  })
+
+  it('CrewRequirementDialog: quantity and rate', async () => {
+    const state = await mountDialog('../../src/components/CrewRequirementDialog.vue', { jobId: 1 })
+    const inputs = document.querySelectorAll('input[inputmode="decimal"]')
+    expect(inputs.length).toBeGreaterThan(0)
+    await typeInto(inputs[0], '1+1')
+    expect(state().form.quantity).toBe(2)
+  })
 })

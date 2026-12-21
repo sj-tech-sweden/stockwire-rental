@@ -133,9 +133,8 @@
             <td v-if="anyLost" class="text-right">{{ line.lost_quantity || 0 }}</td>
             <td v-if="canEdit">
               <div v-if="isBulk(line.product_id) && (canChange || inTransit) && transfer.id > 0" class="row items-center q-gutter-xs no-wrap">
-                <q-input
-                  v-model.number="bulkQuantity[line.product_id]"
-                  type="number"
+                <CalcInput live integer
+                  v-model="bulkQuantity[line.product_id]"
                   dense
                   outlined
                   :min="1"
@@ -221,6 +220,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

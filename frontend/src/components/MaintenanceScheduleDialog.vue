@@ -14,7 +14,7 @@
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-6"><q-input v-model.number="form.interval_value" v-on="autoForm.typed('interval_value')" type="number" min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
+            <div class="col-12 col-md-6"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
             <div class="col-12 col-md-6"><q-input v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
             <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
           </div>
@@ -36,6 +36,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

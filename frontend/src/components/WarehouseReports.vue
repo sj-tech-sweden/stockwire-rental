@@ -8,7 +8,7 @@
         <q-input v-model="period.date_to" type="date" dense outlined :label="t('warehouseReports.to')" :disable="report === 'idle'" />
       </div>
       <div class="col-6 col-md-2">
-        <q-input v-model.number="idleMonths" type="number" min="1" max="120" dense outlined :label="t('warehouseReports.idleMonths')" />
+        <CalcInput live integer v-model="idleMonths" :min="1" :max="120" dense outlined :label="t('warehouseReports.idleMonths')" />
       </div>
       <div class="col-auto row q-gutter-sm">
         <q-btn unelevated color="primary" icon="refresh" :label="t('warehouseReports.run')" :loading="Boolean(store.loading[report])" @click="load" />
@@ -64,6 +64,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

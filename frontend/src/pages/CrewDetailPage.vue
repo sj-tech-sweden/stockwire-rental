@@ -64,10 +64,10 @@
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-6 col-md-3">
-                <q-input v-model.number="form.hourly_rate" v-on="autoForm.typed('hourly_rate')" type="number" min="0" step="0.01" :label="t('crew.hourlyRate')" outlined dense :disable="!authStore.canEdit" />
+                <CalcInput live nullable v-model="form.hourly_rate" v-on="autoForm.typed('hourly_rate')" :min="0" :label="t('crew.hourlyRate')" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
-                <q-input v-model.number="form.daily_rate" v-on="autoForm.typed('daily_rate')" type="number" min="0" step="0.01" :label="t('crew.dailyRate')" outlined dense :disable="!authStore.canEdit" />
+                <CalcInput live nullable v-model="form.daily_rate" v-on="autoForm.typed('daily_rate')" :min="0" :label="t('crew.dailyRate')" outlined dense :disable="!authStore.canEdit" />
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
@@ -211,6 +211,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'

@@ -798,11 +798,11 @@
           <div class="text-subtitle2 q-mb-sm">{{ t('cases.buffersTitle') }}</div>
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-md-3">
-              <q-input v-model.number="caseSettingsDraft.dateBuffers.pre_days" type="number" min="0" max="30"
+              <CalcInput live integer v-model="caseSettingsDraft.dateBuffers.pre_days" :min="0" :max="30"
                        :label="t('cases.preDays')" outlined dense />
             </div>
             <div class="col-12 col-md-3">
-              <q-input v-model.number="caseSettingsDraft.dateBuffers.post_days" type="number" min="0" max="30"
+              <CalcInput live integer v-model="caseSettingsDraft.dateBuffers.post_days" :min="0" :max="30"
                        :label="t('cases.postDays')" outlined dense />
             </div>
           </div>
@@ -893,7 +893,7 @@
                 <q-input v-model="instance.token_endpoint" :label="t('settings.integrations.tokenEndpoint')" outlined dense :placeholder="t('settings.integrations.tokenEndpointPlaceholder')" />
               </div>
               <div class="col-12 col-md-3">
-                <q-input v-model.number="instance.price_margin_percent" type="number" min="0" step="0.01" :label="t('settings.integrations.priceMarginPercent')" outlined dense />
+                <CalcInput live nullable v-model="instance.price_margin_percent" :min="0" :label="t('settings.integrations.priceMarginPercent')" outlined dense />
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mb-sm">
@@ -1548,15 +1548,14 @@
                 />
               </div>
               <div class="col-12 col-md-3">
-                <q-input
-                  v-model.number="smtpDraft.port"
+                <CalcInput live integer
+                  v-model="smtpDraft.port"
                   :label="t('settings.email.port')"
-                  type="number"
                   outlined
                   dense
                   :disable="settingsStore.smtpSettings.env_managed"
-                  min="1"
-                  max="65535"
+                  :min="1"
+                  :max="65535"
                 />
               </div>
               <div class="col-12 col-md-3" style="padding-top: 18px">
@@ -1998,6 +1997,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { subscribeRealtime } from '../services/realtime/client'

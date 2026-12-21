@@ -21,17 +21,16 @@
           <div class="text-caption text-grey-7">{{ t('returns.reminderHint') }}</div>
         </div>
         <div class="col-auto">
-          <q-input
-            v-model.number="followUpDays"
-            type="number"
+          <CalcInput live integer
+            v-model="followUpDays"
             dense
             outlined
-            min="0"
-            max="365"
+            :min="0"
+            :max="365"
             :suffix="t('inventory.unitDays')"
             :label="t('returns.reminderDays')"
             style="width: 160px"
-            @change="saveDays"
+            @commit="saveDays"
           />
         </div>
       </div>
@@ -84,6 +83,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

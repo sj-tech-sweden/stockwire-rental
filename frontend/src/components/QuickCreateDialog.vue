@@ -8,7 +8,7 @@
       <q-card-section class="q-pt-none">
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-md-4">
-            <q-input v-model.number="form.quantity" type="number" min="1" :label="t('inventory.quantity')" outlined dense />
+            <CalcInput live integer v-model="form.quantity" :min="1" :label="t('inventory.quantity')" outlined dense />
           </div>
           <div class="col-12 col-md-8">
             <q-toggle v-model="form.auto_generate" :label="t('inventory.autoGenerateAssetTags')" color="primary" />
@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
