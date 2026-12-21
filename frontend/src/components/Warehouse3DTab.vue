@@ -121,7 +121,7 @@
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @import-dxf="dxfOpen = true" @shape="onShape"
-            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
+            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :view-axes="viewAxes" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           </template>
           <WarehouseDataCheck
@@ -227,7 +227,7 @@ import FloorPlanPanel from './FloorPlanPanel.vue'
 import DxfImportDialog from './DxfImportDialog.vue'
 import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
-  GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
+  GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, isPending, duplicateZone,
   handlesFor, isNew, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
@@ -368,7 +368,7 @@ const stackOptions = computed(() => {
 })
 const editHandles = computed(() => {
   if (editDeviceItem.value) return deviceHandles(editDeviceItem.value)
-  if (!editLayout.value) return []
+  if (!editLayout.value || isPending(selectedZoneId.value)) return []
   if (!editHasShape.value) return handlesFor(editLayout.value)
   return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value), ...openingHandles(editZone.value)]
 })
@@ -402,6 +402,11 @@ function setDraft(next) {
 function onPatch(patch) {
   if (saving.value) return // the draft is being saved: nothing may change under it
   if (selectedZoneId.value == null) return
+  if (isPending(selectedZoneId.value)) {
+    // Saved while offline: the real location does not exist yet, so there is nothing to change.
+    $q.notify({ type: 'warning', message: t('inventory.warehouse3d.editor.pendingZone') })
+    return
+  }
   const next = applyLayout(store.zones, draft.value, selectedZoneId.value, patch)
   if (sameDraft(next, draft.value)) return
   history.push(draft.value)
@@ -442,6 +447,7 @@ function onDrawDrag(event) {
 }
 function startDraw(type, kind = 'rect') {
   if (saving.value) return // the draft is being saved: nothing may change under it
+  stopModes()
   drawKind.value = kind
   drawType.value = kind === 'poly' ? 'warehouse' : (type || drawType.value)
   sketch.value = { points: [], hover: null }
@@ -558,7 +564,7 @@ const scaleShown = computed(() => {
 })
 function startScale() {
   if (!planSaved.value || planSaved.value.locked) return
-  scalePoints.value = []
+  stopModes()
   drawKind.value = 'points'
   sketch.value = { points: [], hover: null }
   drawing.value = true
@@ -597,27 +603,37 @@ const movingPlan = ref(false)
 let planDragFrom = null
 function startMovePlan() {
   if (!planSaved.value || planSaved.value.locked) return
-  stopScale()
+  stopModes()
   drawKind.value = 'rect'
   sketch.value = { points: [], hover: null }
   movingPlan.value = true
   drawing.value = true
 }
 function onPlanDrag(event) {
-  if (!planSaved.value || !event.point) return
+  // A locked or removed picture cannot be moved, also if it got locked in the middle of a drag.
+  if (!planSaved.value || planSaved.value.locked) {
+    planDragFrom = null
+    planPreview.value = null
+    return
+  }
   if (event.phase === 'start') {
-    planDragFrom = { point: event.point, x: planSaved.value.x, y: planSaved.value.y }
+    if (event.point) planDragFrom = { point: event.point, x: planSaved.value.x, y: planSaved.value.y }
     return
   }
   if (!planDragFrom) return
-  const moved = { x: Math.round(planDragFrom.x + event.point.x - planDragFrom.point.x), y: Math.round(planDragFrom.y + event.point.y - planDragFrom.point.y) }
+  const moved = event.point
+    ? { x: Math.round(planDragFrom.x + event.point.x - planDragFrom.point.x), y: Math.round(planDragFrom.y + event.point.y - planDragFrom.point.y) }
+    : null
   if (event.phase === 'move') {
-    planPreview.value = moved
+    if (moved) planPreview.value = moved
     return
   }
   if (event.phase === 'end') {
+    // Let go off the floor (no point): keep where it was last shown.
+    const final = moved || (planPreview.value && { x: planPreview.value.x, y: planPreview.value.y })
     planDragFrom = null
-    savePlan(sanitizeFloorPlan({ ...planSaved.value, ...moved }))
+    if (final) savePlan(sanitizeFloorPlan({ ...planSaved.value, ...final }))
+    else planPreview.value = null
   }
 }
 watch(drawing, (on) => { if (!on) { movingPlan.value = false; planDragFrom = null } })
@@ -711,6 +727,7 @@ const placingKind = ref(null)
 function startOpening(kind) {
   if (saving.value) return // the draft is being saved: nothing may change under it
   if (!editCanOpenings.value) return
+  stopModes()
   drawKind.value = 'points'
   sketch.value = { points: [], hover: null }
   placingKind.value = kind
@@ -842,7 +859,7 @@ function onEditDrag(event) {
     const zone = viewZones.value.find(z => z.id === id)
     drag = zone && event.point ? { baseDraft: new Map(draft.value), base: layoutOf(zone), baseZone: zone, start: event.point, handle: event.id, moved: false } : null
     const picked = parseHandle(event.id)
-    if (picked) vertexPicked.value = { key: picked.key, index: picked.index }
+    vertexPicked.value = picked ? { key: picked.key, index: picked.index } : null // grabbing anything else lets go of the corner
     return
   }
   if (!drag) return
@@ -976,7 +993,7 @@ function onKey(event) {
       return
     }
   }
-  if (editing.value && !drawing.value && (event.key === 'Delete' || event.key === 'Backspace') && vertexPicked.value && !['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) {
+  if (editing.value && !drawing.value && side.value === 'layout' && (event.key === 'Delete' || event.key === 'Backspace') && vertexPicked.value && !['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) {
     event.preventDefault()
     onShape('corner')
     return
@@ -1202,6 +1219,23 @@ function onPick(picked) {
   if ((picked.deviceIds || []).length) side.value = 'devices'
 }
 
+// Every mode that takes clicks on the floor (draw, outline, scale, move image, place an opening), ended
+// in one go, so starting one never leaves another half on.
+function stopModes() {
+  drawing.value = false
+  sketch.value = { points: [], hover: null }
+  placingKind.value = null
+  scalePoints.value = []
+  scaleOpen.value = false
+  movingPlan.value = false
+  planDragFrom = null
+  planPreview.value = null
+}
+// Leaving the Layout tab ends them too (the next click would otherwise be swallowed), and lets go of a picked corner.
+watch(side, (now) => {
+  if (now !== 'layout') { stopModes(); vertexPicked.value = null }
+})
+watch(selectedZoneId, () => { vertexPicked.value = null })
 let revertingSite = false
 watch(siteId, (next, previous) => {
   if (revertingSite) { revertingSite = false; return }

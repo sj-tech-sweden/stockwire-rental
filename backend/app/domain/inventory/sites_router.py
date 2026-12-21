@@ -200,8 +200,16 @@ def delete_site(site_id: int, db: Session = Depends(get_db)) -> None:
     if db.scalar(select(func.count()).select_from(Zone).where(Zone.site_id == site.id)):
         raise HTTPException(status_code=409, detail="Move the site's locations to another site first")
     db.execute(update(User).where(User.default_site_id == site.id).values(default_site_id=None))
+    # The site's floor-plan pictures go with it.
+    files = list(db.scalars(select(AssetFile).where(AssetFile.entity_type == "site", AssetFile.entity_id == site.id, AssetFile.is_deleted.is_(False))).all())
+    keys = [file.storage_key for file in files]
+    for file in files:
+        file.is_deleted = True
     db.delete(site)
     db.commit()
+    storage = StorageService()
+    for key in keys:
+        storage.delete(storage_key=key)
     emit_realtime_event("inventory.updated", {"entity": "site", "action": "delete", "id": site_id})
 
 

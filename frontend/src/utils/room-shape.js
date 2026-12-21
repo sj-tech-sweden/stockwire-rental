@@ -153,6 +153,7 @@ const round = value => Math.round(value)
 // fitted round the outline, the zone keeps standing where it was on the plan, the points become
 // relative to the new corner.
 export function shapePatch(zone, outline, holes = [], openings = []) {
+  openings = snapOpenings(openings, outline, holes)
   const xs = outline.map(p => p[0])
   const ys = outline.map(p => p[1])
   const minX = Math.min(...xs)
@@ -306,6 +307,18 @@ export function wallSegments(shape) {
 }
 
 // --- Doors, windows and openings --------------------------------------------------------------
+
+// After the walls moved (a corner dragged, one added or removed), each opening goes to the nearest
+// point of the walls as they are now, so it stays on its wall instead of being left in mid-air.
+function snapOpenings(openings, outline, holes) {
+  if (!openings.length) return openings
+  const segments = wallSegments({ outline, holes })
+  if (!segments.length) return openings
+  return openings.map((o) => {
+    const hit = nearestWall(segments, { x: o.x, y: o.y })
+    return hit ? { ...o, x: hit.x, y: hit.y, width: Math.max(1, Math.min(o.width, Math.round(hit.length))) } : o
+  })
+}
 
 // The point of a wall nearest to `point` (both from the box corner): { x, y, distance, t, length, index },
 // where t is the distance along that wall from its start.

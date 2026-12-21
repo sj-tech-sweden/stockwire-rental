@@ -307,7 +307,11 @@ const nextTempId = (draft) => {
   return used.length ? Math.min(...used) - 1 : -1
 }
 
-export const isNew = id => id < 0
+// A location drawn in this draft has a small negative id; one saved while offline sits in the list
+// under an id of its own (at or below -1e9) until the queued save has been sent.
+export const PENDING_ID = -1e9
+export const isNew = id => id < 0 && id > PENDING_ID
+export const isPending = id => typeof id === 'number' && id <= PENDING_ID
 
 // A code that is not taken (compared without regard to case): PREFIX-1, PREFIX-2, ...
 export function uniqueCode(prefix, taken) {

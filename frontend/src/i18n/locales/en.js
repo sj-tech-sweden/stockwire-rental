@@ -3248,6 +3248,7 @@ export default {
         shape_crossing: 'The outline crosses itself',
         shape_too_many: 'The outline has too many corners (200 at most)',
         shape_range: 'The outline reaches too far from the origin',
+        pendingZone: 'This location is waiting to be saved from offline mode, so it can be changed once it has synced',
         siteSwitchBlocked: 'Save or discard your layout changes before switching site',
         shape_hole_crossing: 'A hole crosses itself',
         shape_hole_outside: 'A hole is not inside the outline',
