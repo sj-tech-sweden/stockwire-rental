@@ -14,6 +14,14 @@
           data-test="zone-select" @filter="filterZones" @update:model-value="selectZone"
         />
       </div>
+      <div v-if="!unsupported" class="col-auto">
+        <q-btn
+          dense flat round icon="straighten" :color="showMeasures ? 'primary' : undefined" data-test="measure-toggle"
+          :aria-label="showMeasures ? t('inventory.warehouse3d.editor.hideDistances') : t('inventory.warehouse3d.editor.showDistances')" @click="showMeasures = !showMeasures"
+        >
+          <q-tooltip>{{ showMeasures ? t('inventory.warehouse3d.editor.hideDistances') : t('inventory.warehouse3d.editor.showDistances') }}</q-tooltip>
+        </q-btn>
+      </div>
       <div v-if="auth.canEdit && !unsupported" class="col-auto">
         <q-btn
           :unelevated="editing" :outline="!editing" no-caps :color="editing ? 'primary' : undefined" :icon="editing ? 'done' : 'edit'"
@@ -37,7 +45,7 @@
             v-else
             :zones="viewZones" :devices="store.devices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :drawing="drawing"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures"
             @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -98,9 +106,10 @@
           <LayoutEditorPanel
             v-else-if="side === 'layout'"
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
-            :drawing="drawing" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
+            :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
-            @draw="startDraw" @cancel-draw="drawing = false" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
+            @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @shape="onShape"
+            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
@@ -161,6 +170,10 @@ import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
   handlesFor, isNew, layoutOf, mergeDraft, removeNewZone, snap,
 } from '../utils/layout-editor'
+import {
+  addHole, clearShape, dragVertex, parseHandle, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
+} from '../utils/room-shape'
+import { containerWalls, measureRect } from '../utils/layout-measure'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -194,6 +207,11 @@ const leaveOpen = ref(false)
 const viewZones = computed(() => (editing.value ? mergeDraft(store.zones, draft.value) : store.zones))
 const drawing = ref(false)
 const drawType = ref('rack')
+const drawKind = ref('rect') // 'rect': drag a rectangle; 'poly': click the corners of a room outline
+const sketch = ref({ points: [], hover: null })
+const showMeasures = ref(true)
+// The outline being drawn, in the scene's coordinates for the view.
+const sketchView = computed(() => (drawing.value && drawKind.value === 'poly' ? sketch.value : null))
 const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length)
 const canUndo = computed(() => historyTick.value >= 0 && history.canUndo)
 const canRedo = computed(() => historyTick.value >= 0 && history.canRedo)
@@ -202,7 +220,19 @@ const editLayout = computed(() => {
   const layout = editZone.value ? layoutOf(editZone.value) : null
   return layout && layout.pos_x != null && layout.pos_y != null && layout.map_width > 0 && layout.map_depth > 0 ? layout : null
 })
-const editHandles = computed(() => (editLayout.value ? handlesFor(editLayout.value) : []))
+const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
+const editCanShape = computed(() => editZone.value != null && editZone.value.zone_type === 'warehouse')
+const editHoleCount = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).holes.length : 0))
+const editShapeProblems = computed(() => (editHasShape.value ? shapeProblems(shapeOfZone(editZone.value)) : []))
+// What is wrong with the outline of any room in the draft, so it is not saved like that.
+const shapeIssues = computed(() => viewZones.value.filter(z => draft.value.has(z.id) && shapeOfZone(z) && shapeProblems(shapeOfZone(z)).length).map(z => z.id))
+// A room with an outline is edited by its corners (and the height and turn handles), not by its edges.
+const editHandles = computed(() => {
+  if (!editLayout.value) return []
+  if (!editHasShape.value) return handlesFor(editLayout.value)
+  return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value)]
+})
+const vertexPicked = ref(null) // the corner last grabbed: { key, index }
 const editBaseZ = computed(() => editLayout.value?.pos_z ?? 0)
 const editFindings = computed(() => scene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
 const newSiteId = computed(() => activeSiteId.value ?? sitesStore.defaultSite?.id ?? null)
@@ -269,9 +299,71 @@ function onDrawDrag(event) {
   // Moving: show the rectangle so far.
   if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, rect }).draft)
 }
-function startDraw(type) {
-  if (type) drawType.value = type
+function startDraw(type, kind = 'rect') {
+  drawKind.value = kind
+  drawType.value = kind === 'poly' ? 'warehouse' : (type || drawType.value)
+  sketch.value = { points: [], hover: null }
   drawing.value = true
+}
+function stopDraw() {
+  drawing.value = false
+  sketch.value = { points: [], hover: null }
+}
+watch(drawing, (on) => { if (!on) sketch.value = { points: [], hover: null } })
+
+// Clicking the corners of a room: a click near the first corner (or Enter / the Finish button)
+// closes the outline.
+const CLOSE_CM = 30
+function onSketch(event) {
+  if (event.phase === 'hover') {
+    if (sketch.value.points.length && event.point) sketch.value = { ...sketch.value, hover: { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM) } }
+    return
+  }
+  if (event.phase !== 'end' || !event.point) return
+  const point = { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM) }
+  const first = sketch.value.points[0]
+  if (first && sketch.value.points.length >= 3 && Math.hypot(point.x - first.x, point.y - first.y) <= CLOSE_CM) {
+    finishSketch()
+    return
+  }
+  const last = sketch.value.points[sketch.value.points.length - 1]
+  if (last && last.x === point.x && last.y === point.y) return
+  sketch.value = { points: [...sketch.value.points, point], hover: null }
+}
+function finishSketch() {
+  const points = sketch.value.points
+  if (points.length < 3) return
+  const patch = shapeFromPlan(points)
+  if (shapeProblems(patch.map_shape).length) {
+    $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.shape_crossing') })
+    return
+  }
+  const made = createZone(store.zones, draft.value, {
+    type: 'warehouse', siteId: newSiteId.value, parentId: null,
+    rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
+  })
+  const next = new Map(made.draft)
+  next.set(made.id, { ...next.get(made.id), ...patch })
+  history.push(draft.value)
+  setDraft(next)
+  stopDraw()
+  selectZone(made.id)
+  side.value = 'layout'
+}
+
+// The buttons for a room's outline.
+function onShape(action) {
+  const zone = editZone.value
+  if (!zone) return
+  let patch = null
+  if (action === 'start') patch = startShape(zone)
+  else if (action === 'clear') patch = clearShape()
+  else if (action === 'hole') patch = addHole(zone)
+  else if (action === 'corner' && vertexPicked.value) patch = removeVertex(zone, vertexPicked.value.key, vertexPicked.value.index)
+  else if (String(action).startsWith('hole:')) patch = removeHole(zone, action.slice(5))
+  if (!patch) return
+  if (action === 'corner') vertexPicked.value = null
+  onPatch(patch)
 }
 // Name, code, type and parent of a location that has not been saved yet.
 function onUpdateNew(patch) {
@@ -313,11 +405,17 @@ function onEditDrag(event) {
     if (editing.value && drawing.value) onDrawDrag(event)
     return
   }
+  if (event.id === 'sketch') {
+    if (editing.value && drawing.value && drawKind.value === 'poly') onSketch(event)
+    return
+  }
   const id = selectedZoneId.value
   if (!editing.value || id == null) return
   if (event.phase === 'start') {
     const zone = viewZones.value.find(z => z.id === id)
-    drag = zone && event.point ? { baseDraft: new Map(draft.value), base: layoutOf(zone), start: event.point, handle: event.id, moved: false } : null
+    drag = zone && event.point ? { baseDraft: new Map(draft.value), base: layoutOf(zone), baseZone: zone, start: event.point, handle: event.id, moved: false } : null
+    const picked = parseHandle(event.id)
+    if (picked) vertexPicked.value = { key: picked.key, index: picked.index }
     return
   }
   if (!drag) return
@@ -326,7 +424,12 @@ function onEditDrag(event) {
     return
   }
   if (!event.point) return
-  const next = applyLayout(store.zones, drag.baseDraft, id, dragResult(drag.base, drag.handle, drag.start, event.point))
+  const corner = parseHandle(drag.handle)
+  const result = corner
+    ? dragVertex(drag.baseZone, corner, { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM) })
+    : dragResult(drag.base, drag.handle, drag.start, event.point)
+  if (!result) return
+  const next = applyLayout(store.zones, drag.baseDraft, id, result)
   if (!drag.moved && sameDraft(next, drag.baseDraft)) return
   if (!drag.moved) {
     history.push(drag.baseDraft)
@@ -353,6 +456,12 @@ async function saveLayout() {
   const update = changesFrom(store.zones, draft.value)
   const create = createsFrom(draft.value, newSiteId.value)
   if (!update.length && !create.length) return true
+  if (shapeIssues.value.length) {
+    $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.shapeProblems') })
+    selectZone(shapeIssues.value[0])
+    side.value = 'layout'
+    return false
+  }
   if (problemsByZone.value.size) {
     $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.codeProblems') })
     const first = [...problemsByZone.value.keys()][0]
@@ -407,8 +516,18 @@ async function leaveWith(save) {
 }
 // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Y) while editing, unless typing in a field.
 function onKey(event) {
-  if (editing.value && drawing.value && event.key === 'Escape') {
-    drawing.value = false
+  if (editing.value && drawing.value && !['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) {
+    if (event.key === 'Escape') { stopDraw(); return }
+    if (drawKind.value === 'poly' && event.key === 'Enter') { event.preventDefault(); finishSketch(); return }
+    if (drawKind.value === 'poly' && event.key === 'Backspace') {
+      event.preventDefault()
+      sketch.value = { points: sketch.value.points.slice(0, -1), hover: null }
+      return
+    }
+  }
+  if (editing.value && !drawing.value && (event.key === 'Delete' || event.key === 'Backspace') && vertexPicked.value && !['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) {
+    event.preventDefault()
+    onShape('corner')
     return
   }
   if (!editing.value || !(event.ctrlKey || event.metaKey)) return
@@ -458,6 +577,43 @@ function filterZones(value, update) {
   update(() => { zoneFilter.value = value })
 }
 
+// The distances from what is being placed to what is nearby (shown in the view as lines).
+const measures = computed(() => {
+  if (!showMeasures.value) return []
+  const boxes = scene.value.boxes
+  let rect = null
+  let obstacles = []
+  let container = null
+  let z = 0
+  let height = 0
+  if (editing.value && !drawing.value && selectedZoneId.value != null) {
+    const box = boxes.find(b => b.zoneId === selectedZoneId.value)
+    if (!box) return []
+    const parent = boxes.find(b => b.zoneId === box.parentId)
+    rect = box.footprint
+    z = box.z
+    height = box.h
+    obstacles = boxes.filter(b => b.parentId === box.parentId && b.zoneId !== box.zoneId && b.kind !== 'board').map(b => ({ ...b.footprint, label: b.label }))
+    container = parent ? (parent.shape ? { shape: parent.shape, x: parent.x, y: parent.y, w: parent.w, d: parent.d, rotation: parent.rotation } : { rect: parent.footprint }) : null
+  } else if (selectedDevices.value.length === 1) {
+    const device = selectedDevices.value[0]
+    const item = scene.value.items.find(i => i.deviceIds[0] === device.id)
+    const box = item && boxes.find(b => b.zoneId === item.zoneId)
+    if (!item || !box) return []
+    rect = { x0: item.x, y0: item.y, x1: item.x + item.w, y1: item.y + item.d }
+    z = item.z
+    height = item.h
+    obstacles = scene.value.items.filter(i => i.zoneId === item.zoneId && i.id !== item.id && i.kind !== 'fill')
+      .map(i => ({ x0: i.x, y0: i.y, x1: i.x + i.w, y1: i.y + i.d, label: '' }))
+    container = box.shape ? { shape: box.shape, x: box.x, y: box.y, w: box.w, d: box.d, rotation: box.rotation } : { rect: box.footprint }
+  }
+  if (!rect) return []
+  const level = z + Math.min(Math.max(height, 4) / 2, 60)
+  return measureRect(rect, obstacles, container).map(m => ({
+    ...m, label: `${m.gap} cm`, from: { ...m.from, z: level }, to: { ...m.to, z: level },
+  }))
+})
+
 const highlightIds = computed(() => (selectedZoneId.value == null ? [] : [selectedZoneId.value]))
 const path = computed(() => (selectedZoneId.value == null ? [] : zonePath(viewZones.value, selectedZoneId.value)))
 const children = computed(() => (selectedZoneId.value == null ? [] : siteZones.value.filter(z => z.parent_id === selectedZoneId.value).slice(0, 12).map(z => ({ id: z.id, name: z.name || z.code }))))
@@ -498,6 +654,7 @@ const openCaseIds = computed(() => {
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
 
 function selectZone(id) {
+  vertexPicked.value = null
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
   anchorId.value = null

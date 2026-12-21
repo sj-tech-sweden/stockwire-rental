@@ -7,6 +7,8 @@
 // off the floor), map_width, map_depth, map_height and rotation (degrees, about its own centre).
 // All in centimetres, the same fields the rest of the app already edits.
 
+import { scaleShape, shapeOfZone } from './room-shape'
+
 export const LAYOUT_FIELDS = ['pos_x', 'pos_y', 'pos_z', 'map_width', 'map_depth', 'map_height', 'rotation']
 export const MIN_SIZE_CM = 5
 export const GRID_CM = 10
@@ -70,6 +72,15 @@ export function applyLayout(zones, draft, id, next) {
   const out = new Map(draft)
   const changed = {}
   for (const field of LAYOUT_FIELDS) if (target[field] !== current[field]) changed[field] = target[field]
+  // A room that is not a rectangle: an outline given in the patch is taken as it is, and one that
+  // is only resized is stretched with its box.
+  const currentShape = byId.get(id)?.map_shape ?? null
+  let nextShape = currentShape
+  if ('map_shape' in next) nextShape = next.map_shape
+  else if (currentShape && (target.map_width !== current.map_width || target.map_depth !== current.map_depth) && shapeOfZone(byId.get(id))) {
+    nextShape = scaleShape(shapeOfZone(byId.get(id)), current.map_width, current.map_depth, target.map_width, target.map_depth)
+  }
+  if (JSON.stringify(nextShape) !== JSON.stringify(currentShape)) changed.map_shape = nextShape
   if (!Object.keys(changed).length) return out
   out.set(id, { ...(out.get(id) || {}), ...changed })
 
@@ -185,9 +196,12 @@ export function changesFrom(zones, draft) {
   const items = []
   for (const [id, patch] of draft) {
     if (id < 0) continue // a new location is sent whole, see createsFrom
-    const saved = layoutOf(byId.get(id))
+    const saved = { ...layoutOf(byId.get(id)), map_shape: byId.get(id)?.map_shape ?? null }
     const item = { id }
-    for (const [field, value] of Object.entries(patch)) if (value !== saved[field]) item[field] = value
+    for (const [field, value] of Object.entries(patch)) {
+      const same = field === 'map_shape' ? JSON.stringify(value ?? null) === JSON.stringify(saved.map_shape) : value === saved[field]
+      if (!same) item[field] = value
+    }
     if (Object.keys(item).length > 1) items.push(item)
   }
   return items
@@ -419,6 +433,7 @@ export function createsFrom(draft, siteId = null) {
       map_width: zone.map_width, map_depth: zone.map_depth, map_height: zone.map_height,
       color: zone.color || null,
       rotation: normalDegrees(zone.rotation),
+      ...(zone.map_shape ? { map_shape: zone.map_shape } : {}),
       ...(top && siteId != null ? { site_id: siteId } : {}),
     })
   }

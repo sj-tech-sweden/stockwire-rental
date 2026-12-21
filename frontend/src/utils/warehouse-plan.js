@@ -4,6 +4,7 @@
 // the floor, z up); the renderer maps them to its own axes.
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
+import { wallSegments } from './room-shape'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 const POST_CM = 4
@@ -26,11 +27,33 @@ function local(box, ox, oy, oz, sx, sy, sz, extra) {
   return part({ cx: mx, cy: my, cz: box.z + oz + sz / 2, sx, sy, sz, rotation: box.rotation, ...extra })
 }
 
+// A room that is not a rectangle: the floor as one polygon and a wall along each edge of the
+// outline and of the holes. Points are given from the box centre so the mesh turns with the room.
+function shapedFloor(box, extra) {
+  const { w, d, h } = box
+  const centred = ring => ring.map(([x, y]) => [x - w / 2, y - d / 2])
+  const floor = part({
+    kind: 'poly', cx: box.x + w / 2, cy: box.y + d / 2, cz: box.z + 0.5, sz: 1, rotation: box.rotation,
+    outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'floor', opacity: 0.6,
+  })
+  const a = (box.rotation * Math.PI) / 180
+  const walls = wallSegments(box.shape).map((segment) => {
+    const mx = (segment.x1 + segment.x2) / 2 - w / 2
+    const my = (segment.y1 + segment.y2) / 2 - d / 2
+    return part({
+      cx: box.x + w / 2 + mx * Math.cos(a) - my * Math.sin(a), cy: box.y + d / 2 + mx * Math.sin(a) + my * Math.cos(a), cz: box.z + h / 2,
+      sx: segment.length, sy: WALL_CM, sz: h, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: 0.12,
+    })
+  })
+  return [floor, ...walls]
+}
+
 function zonePrimitives(box, extra) {
   const { w, d, h } = box
   const post = Math.min(POST_CM, w / 2, d / 2)
   switch (box.kind) {
     case 'floor':
+      if (box.shape) return shapedFloor(box, extra)
       return [
         local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
         local(box, 0, 0, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),

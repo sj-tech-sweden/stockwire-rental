@@ -492,6 +492,10 @@ class Zone(Base):
     map_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     color: Mapped[str | None] = mapped_column(String(20), nullable=True)
     rotation: Mapped[int] = mapped_column(Integer, default=0)
+    # A room that is not a rectangle: {"outline": [[x, y], ...], "holes": [[[x, y], ...], ...]} in cm
+    # from the top-left corner (pos_x, pos_y) of the box. pos_x/pos_y/map_width/map_depth stay the
+    # bounding box of the outline, so everything that works on boxes still works.
+    map_shape: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # Geolocation for routing: where equipment in this zone is picked up from.
     # When empty, the effective coordinates are inherited from the parent zone
