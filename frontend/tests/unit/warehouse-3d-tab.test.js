@@ -211,6 +211,81 @@ describe('Warehouse3DTab layout editing', () => {
     })
   })
 
+  describe('rooms of any shape', () => {
+    const L = { outline: [[0, 0], [600, 0], [600, 300], [300, 300], [300, 700], [0, 700]], holes: [] }
+    const click = (state, x, y) => { state.onEditDrag({ phase: 'end', id: 'sketch', point: { x, y, z: 0 } }) }
+
+    it('draws a room by clicking its corners and closes it on the first corner', async () => {
+      const { state } = await open()
+      state.startDraw(null, 'poly')
+      for (const [x, y] of [[2000, 1000], [2600, 1000], [2600, 1300], [2300, 1300], [2300, 1700], [2000, 1700]]) click(state, x, y)
+      expect(state.sketch.points).toHaveLength(6)
+      click(state, 2010, 1010) // on the first corner
+      await flush()
+      const [[id, room]] = [...state.draft].filter(([key]) => key < 0)
+      expect(room).toMatchObject({ zone_type: 'warehouse', parent_id: null, pos_x: 2000, pos_y: 1000, map_width: 600, map_depth: 700 })
+      expect(room.map_shape.outline).toHaveLength(6)
+      expect(state.selectedZoneId).toBe(id)
+      expect(state.drawing).toBe(false)
+    })
+
+    it('does not make a room whose outline crosses itself', async () => {
+      const { state } = await open()
+      state.startDraw(null, 'poly')
+      for (const [x, y] of [[2000, 1000], [2200, 1200], [2200, 1000], [2000, 1200]]) click(state, x, y)
+      state.finishSketch()
+      expect([...state.draft].filter(([key]) => key < 0)).toHaveLength(0)
+    })
+
+    it('edits the outline of a room: corners, holes, and back to a rectangle', async () => {
+      const { state } = await open()
+      state.selectZone(1)
+      await flush()
+      expect(state.editCanShape).toBe(true)
+      state.onShape('start')
+      expect(state.draft.get(1).map_shape.outline).toEqual([[0, 0], [1000, 0], [1000, 800], [0, 800]])
+      state.onEditDrag({ phase: 'start', id: 'v:o:2', point: { x: 1000, y: 800, z: 0 } })
+      state.onEditDrag({ phase: 'move', id: 'v:o:2', point: { x: 1200, y: 800, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'v:o:2', point: { x: 1200, y: 800, z: 0 } })
+      await flush()
+      expect(state.draft.get(1)).toMatchObject({ map_width: 1200 })
+      expect(state.draft.get(1).map_shape.outline[2]).toEqual([1200, 800])
+      state.onShape('hole')
+      expect(state.draft.get(1).map_shape.holes).toHaveLength(1)
+      state.onShape('hole:h0')
+      expect(state.draft.get(1).map_shape.holes).toHaveLength(0)
+      state.onShape('corner') // nothing grabbed yet… the corner dragged above is
+      await flush()
+      state.onShape('clear')
+      expect(state.draft.get(1).map_shape).toBeNull()
+    })
+
+    it('stretches the outline when the room is resized by its numbers and sends the outline on save', async () => {
+      const { state } = await open()
+      const { useInventoryStore } = await import('../../src/stores/inventory')
+      const store = useInventoryStore()
+      store.zones = store.zones.map(z => (z.id === 1 ? { ...z, pos_x: 0, pos_y: 0, map_width: 600, map_depth: 700, map_shape: L } : z))
+      state.selectZone(1)
+      state.onPatch({ map_width: 1200 })
+      expect(state.draft.get(1).map_shape.outline[1]).toEqual([1200, 0])
+      await state.saveLayout()
+      expect(store.bulkUpdateZoneLayout.mock.calls[0][0][0]).toMatchObject({ id: 1, map_width: 1200 })
+      expect(store.bulkUpdateZoneLayout.mock.calls[0][0][0].map_shape.outline[1]).toEqual([1200, 0])
+    })
+
+    it('shows the distances from the selected location to the wall and to its neighbours', async () => {
+      const { state } = await open()
+      await flush()
+      const dirs = Object.fromEntries(state.measures.map(m => [m.dir, m]))
+      expect(dirs.left.gap).toBe(100)
+      expect(dirs.left.wall).toBe(true)
+      expect(dirs.left.label).toBe('100 cm')
+      state.showMeasures = false
+      await flush()
+      expect(state.measures).toEqual([])
+    })
+  })
+
   it('shows what is wrong with the draft, live', async () => {
     const { state } = await open()
     state.onPatch({ pos_x: 5000 }) // far outside the room

@@ -68,3 +68,33 @@ def test_refuses_a_missing_parent_and_a_parent_that_is_not_in_the_request(client
     assert client.post(URL, json={"create": [_new(1, "LB3-E", room.id)]}).status_code == 422  # temp ids are negative
     assert client.post(URL, json={"create": [_new(-1, " ", room.id)]}).status_code == 422
 
+
+
+L_SHAPE = {"outline": [[0, 0], [600, 0], [600, 300], [300, 300], [300, 700], [0, 700]], "holes": []}
+
+
+def test_a_room_can_have_an_outline_with_a_hole_that_can_be_changed_and_cleared(client, db_session):
+    db = db_session
+    shape = {**L_SHAPE, "holes": [[[50, 50], [150, 50], [150, 150], [50, 150]]]}
+    made = client.post(URL, json={"create": [_new(-1, "SH-ROOM", zone_type="warehouse", pos_x=0, pos_y=0, map_width=600, map_depth=700, map_shape=shape)]})
+    assert made.status_code == 200, made.text
+    zone_id = made.json()["created"][0]["id"]
+    assert made.json()["zones"][0]["map_shape"] == shape
+    assert db.get(Zone, zone_id).map_shape == shape
+
+    changed = client.post(URL, json={"update": [{"id": zone_id, "map_shape": L_SHAPE}]})
+    assert changed.status_code == 200, changed.text
+    db.expire_all()
+    assert db.get(Zone, zone_id).map_shape == L_SHAPE
+
+    cleared = client.put("/api/v1/inventory/zones/layout/bulk", json={"items": [{"id": zone_id, "map_shape": None}]})
+    assert cleared.status_code == 200, cleared.text
+    db.expire_all()
+    assert db.get(Zone, zone_id).map_shape is None
+
+
+def test_an_outline_with_too_few_points_or_odd_values_is_refused(client):
+    for bad in ({"outline": [[0, 0], [10, 0]]}, {"outline": [[0, 0], [10, 0], [10]]}, {"outline": [[0, 0], [10, 0], [9_999_999, 5]]},
+                {"outline": L_SHAPE["outline"], "holes": [[[1, 1], [2, 2]]]}):
+        response = client.post(URL, json={"create": [_new(-1, "SH-BAD", map_shape=bad)]})
+        assert response.status_code == 422, bad

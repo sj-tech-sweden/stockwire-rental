@@ -194,6 +194,17 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     cam.updateProjectionMatrix()
   }
 
+  // A floor of any outline: the shape in the plan's x, y extruded up by the part's thickness.
+  function polyGeometry(p) {
+    const ring = points => points.map(([x, y]) => new THREE.Vector2(x, -y))
+    const shape = new THREE.Shape(ring(p.outline))
+    for (const hole of p.holes || []) shape.holes.push(new THREE.Path(ring(hole)))
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: p.sz, bevelEnabled: false })
+    geometry.rotateX(-Math.PI / 2)
+    geometry.translate(0, -p.sz / 2, 0)
+    return geometry
+  }
+
   function buildPart(p, x, y, z) {
     if (p.kind === 'badge') {
       const sprite = badge(p.text)
@@ -201,11 +212,13 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
       sprite.userData = { itemId: p.itemId }
       return { objects: [sprite], geo: `badge|${p.text}` }
     }
-    const geometry = p.rounded > 0 && Math.min(p.sx, p.sy, p.sz) > p.rounded * 2
+    const geometry = p.kind === 'poly'
+      ? polyGeometry(p)
+      : p.rounded > 0 && Math.min(p.sx, p.sy, p.sz) > p.rounded * 2
       ? new RoundedBoxGeometry(p.sx, p.sz, p.sy, 3, p.rounded)
       : new THREE.BoxGeometry(p.sx, p.sz, p.sy)
     const rounded = p.rounded > 0 && geometry instanceof RoundedBoxGeometry
-    const textureKind = rounded ? null : p.texture
+    const textureKind = rounded || p.kind === 'poly' ? null : p.texture
     if (textureKind) scaleBoxUVs(geometry.attributes.uv, p.sx, p.sz, p.sy, TEXTURE_TILE_CM[textureKind])
     const mesh = new THREE.Mesh(geometry, material(p.color, p.role, p.opacity ?? 1, textureKind))
     const solid = (ROLE_OPACITY[p.role] ?? 1) * (p.opacity ?? 1) >= 0.99
@@ -224,7 +237,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   }
 
   // What the shape of a part depends on; a part whose signature is unchanged keeps its geometry.
-  const geoSignature = p => `${p.sx}|${p.sy}|${p.sz}|${p.rounded || 0}|${p.texture || ''}|${p.dashed ? 1 : 0}|${p.part === 'floor' ? 1 : 0}`
+  const geoSignature = p => `${p.kind === 'poly' ? JSON.stringify([p.outline, p.holes]) : ''}|${p.sx}|${p.sy}|${p.sz}|${p.rounded || 0}|${p.texture || ''}|${p.dashed ? 1 : 0}|${p.part === 'floor' ? 1 : 0}`
   const keyOf = (p, seen) => {
     const base = `${p.kind === 'badge' ? 'b' : 'm'}|${p.zoneId ?? ''}|${p.itemId ?? ''}|${p.part ?? ''}`
     const n = seen.get(base) || 0
@@ -257,7 +270,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
         if (entry) { release(entry); shown.delete(key) }
         entry = buildPart(p, x, y, z)
         for (const object of entry.objects) content.add(object)
-        entry.rounded = p.rounded > 0 && entry.objects[0].geometry instanceof RoundedBoxGeometry
+        entry.rounded = p.kind === 'poly' || (p.rounded > 0 && entry.objects[0].geometry instanceof RoundedBoxGeometry)
       }
       place(entry, p, x, y, z)
       next.set(key, entry)
@@ -322,10 +335,73 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   // coordinates, and reports it; layout-editor.js decides what that does to the location.
   const editGroup = new THREE.Group()
   scene.add(editGroup)
+  // Drawing aids on top of the scene: the outline being drawn and the distances to what is nearby.
+  const overlayGroup = new THREE.Group()
+  scene.add(overlayGroup)
+  function textSprite(text) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 192
+    canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = 'rgba(17, 24, 29, 0.85)'
+    ctx.beginPath()
+    ctx.roundRect(2, 8, 188, 48, 14)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = 'bold 30px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text, 96, 33)
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false }))
+    sprite.scale.set(0.12, 0.04, 1)
+    sprite.renderOrder = 12
+    return sprite
+  }
+  function setOverlay(overlay) {
+    for (const child of [...overlayGroup.children]) {
+      overlayGroup.remove(child)
+      child.geometry?.dispose?.()
+      if (child.material) { child.material.map?.dispose?.(); child.material.dispose() }
+    }
+    const dot = (point, color, size = 1) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }))
+      mesh.position.set(...toThree(point.x, point.y, point.z ?? 0.5))
+      mesh.renderOrder = 11
+      mesh.userData = { dot: size }
+      overlayGroup.add(mesh)
+    }
+    const line = (points, color, dashed = false) => {
+      if (points.length < 2) return
+      const material = dashed
+        ? new THREE.LineDashedMaterial({ color, dashSize: 8, gapSize: 6, depthTest: false })
+        : new THREE.LineBasicMaterial({ color, depthTest: false })
+      const mesh = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(...toThree(p.x, p.y, p.z ?? 0.5)))), material)
+      if (dashed) mesh.computeLineDistances()
+      mesh.renderOrder = 11
+      overlayGroup.add(mesh)
+    }
+    const sketch = overlay?.sketch
+    if (sketch?.points?.length) {
+      line(sketch.points, 0x8e24aa)
+      if (sketch.hover) line([sketch.points[sketch.points.length - 1], sketch.hover], 0x8e24aa, true)
+      sketch.points.forEach((point, i) => dot(point, i === 0 ? 0xf9a825 : 0x8e24aa, i === 0 ? 1.4 : 1))
+    }
+    for (const measure of overlay?.measures || []) {
+      line([measure.from, measure.to], 0xff6d00)
+      dot(measure.from, 0xff6d00, 0.5)
+      dot(measure.to, 0xff6d00, 0.5)
+      const tag = textSprite(measure.label)
+      tag.position.set(...toThree((measure.from.x + measure.to.x) / 2, (measure.from.y + measure.to.y) / 2, (measure.from.z ?? 0.5) + 4))
+      overlayGroup.add(tag)
+    }
+    requestRender()
+  }
+  const sketchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   let edit = null // { zoneId, handles }
-  let drawing = false // dragging out a new location on the floor
+  let drawing = false // drawing a new location on the floor
+  let drawKind = 'rect' // 'rect': drag out a rectangle; 'poly': click the corners of an outline
   let drag = null // { id, plane, normal }
-  const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825 }
+  const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825, vertex: 0x8e24aa, midpoint: 0xce93d8 }
 
   function setEdit(next) {
     for (const child of [...editGroup.children]) {
@@ -351,14 +427,16 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     requestRender()
   }
   // Draw mode: a drag anywhere on the floor reports the corner points of a new location.
-  function setDraw(on) {
+  function setDraw(on, kind = 'rect') {
     drawing = Boolean(on)
+    drawKind = kind === 'poly' ? 'poly' : 'rect'
     renderer.domElement.style.cursor = edit || drawing ? 'crosshair' : ''
   }
 
   // The handles keep about the same size on screen however far the camera is (see scaleHandles).
   function scaleHandles() {
-    for (const mesh of editGroup.children) mesh.scale.setScalar(Math.max(camera.position.distanceTo(mesh.position) / 70, 1.5))
+    for (const mesh of overlayGroup.children) if (mesh.userData.dot) mesh.scale.setScalar(Math.max(camera.position.distanceTo(mesh.position) / 110, 1) * mesh.userData.dot)
+    for (const mesh of editGroup.children) mesh.scale.setScalar(Math.max(camera.position.distanceTo(mesh.position) / 70, 1.5) * (mesh.userData.kind === 'midpoint' ? 0.65 : 1))
   }
 
   const toScene = v => ({ x: v.x, y: v.z, z: v.y })
@@ -386,6 +464,12 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     let id = null
     let anchor = null
     const handleHit = drawing ? null : raycaster.intersectObjects(editGroup.children, false)[0]
+    if (drawing && drawKind === 'poly') {
+      // Clicking corners: the camera keeps orbiting on a drag, a click that did not move adds a point.
+      down = null
+      drag = { id: 'sketch', plane: planeFor('sketch', { x: 0, y: 0, z: 0 }), pointerId: event.pointerId, passive: true, from: { x: event.clientX, y: event.clientY } }
+      return
+    }
     if (drawing) {
       id = 'draw'
       anchor = { x: 0, y: 0, z: 0 }
@@ -412,12 +496,25 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     if (point) onEditDrag?.({ phase: 'start', id, point })
   }
   function editMove(event) {
-    if (!drag) return
+    if (!drag && drawing && drawKind === 'poly') {
+      drag = null
+      const hit = new THREE.Vector3()
+      if (pointerRay(event).intersectPlane(sketchPlane, hit)) onEditDrag?.({ phase: 'hover', id: 'sketch', point: toScene(hit) })
+      return
+    }
+    if (!drag || drag.passive) return
     const point = editPoint(event)
     if (point) onEditDrag?.({ phase: 'move', id: drag.id, point })
   }
   function editUp(event) {
     if (!drag) return
+    if (drag.passive) {
+      const moved = Math.hypot(event.clientX - drag.from.x, event.clientY - drag.from.y)
+      const point = editPoint(event)
+      drag = null
+      if (moved < 6 && point) onEditDrag?.({ phase: 'end', id: 'sketch', point })
+      return
+    }
     const point = editPoint(event)
     const id = drag.id
     drag = null
@@ -564,5 +661,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, isWalking: () => walk != null }
 }

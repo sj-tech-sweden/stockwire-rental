@@ -66,6 +66,9 @@ const props = defineProps({
   editHandles: { type: Array, default: () => [] },
   editBaseZ: { type: Number, default: 0 },
   drawing: Boolean,
+  drawKind: { type: String, default: 'rect' },
+  sketch: { type: Object, default: null }, // the outline being drawn: { points, hover }
+  measures: { type: Array, default: () => [] }, // lines with a label to draw: { from, to, label }
 })
 const emit = defineEmits(['unsupported', 'pick', 'edit-drag'])
 
@@ -171,7 +174,8 @@ onMounted(async () => {
     }
     view.value = created
     pushEdit()
-    view.value.setDraw(props.drawing)
+    view.value.setDraw(props.drawing, props.drawKind)
+    pushOverlay()
     draw()
     frame(false)
   } catch {
@@ -187,7 +191,11 @@ function pushEdit() {
   view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, handles: props.editHandles, baseZ: props.editBaseZ })
 }
 watch(() => [props.editZoneId, props.editHandles, props.editBaseZ], pushEdit)
-watch(() => props.drawing, on => view.value?.setDraw(on))
+watch(() => [props.drawing, props.drawKind], ([on, kind]) => view.value?.setDraw(on, kind))
+function pushOverlay() {
+  view.value?.setOverlay({ sketch: props.sketch, measures: props.measures })
+}
+watch(() => [props.sketch, props.measures], pushOverlay)
 // Several things can change in one go (the zones, the selection) and a drag changes them many times
 // a second: draw once per frame, with the latest.
 let drawQueued = false

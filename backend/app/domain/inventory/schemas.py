@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.crew.schemas import CrewSummary
 from app.domain.inventory.device_status import DeviceStatus
@@ -769,6 +769,38 @@ class InventoryDeviceCheckoutRead(BaseModel):
     last_action: str | None = None
 
 
+_SHAPE_LIMIT_CM = 1_000_000
+_SHAPE_MAX_POINTS = 200
+
+
+def _check_ring(ring: list[list[int]]) -> list[list[int]]:
+    if not 3 <= len(ring) <= _SHAPE_MAX_POINTS:
+        raise ValueError(f"A shape needs 3 to {_SHAPE_MAX_POINTS} points")
+    for point in ring:
+        if len(point) != 2 or any(abs(value) > _SHAPE_LIMIT_CM for value in point):
+            raise ValueError("A point is two whole numbers of centimetres")
+    return ring
+
+
+class MapShape(BaseModel):
+    """The outline of a room that is not a rectangle, and the holes in it, in cm from the box corner."""
+
+    outline: list[list[int]]
+    holes: list[list[list[int]]] = Field(default_factory=list, max_length=20)
+
+    @field_validator("outline")
+    @classmethod
+    def _outline(cls, value: list[list[int]]) -> list[list[int]]:
+        return _check_ring(value)
+
+    @field_validator("holes")
+    @classmethod
+    def _holes(cls, value: list[list[list[int]]]) -> list[list[list[int]]]:
+        for ring in value:
+            _check_ring(ring)
+        return value
+
+
 class ZoneBase(BaseModel):
     code: str
     name: str
@@ -788,6 +820,7 @@ class ZoneBase(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int = 0
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -820,6 +853,7 @@ class ZoneUpdate(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int | None = None
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -869,6 +903,7 @@ class ZoneTreeRead(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int = 0
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -899,6 +934,7 @@ class ZoneLayoutUpdate(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int | None = None
+    map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkItem(BaseModel):
@@ -911,6 +947,7 @@ class ZoneLayoutBulkItem(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int | None = None
+    map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkUpdate(BaseModel):
@@ -936,6 +973,7 @@ class ZoneLayoutCreateItem(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int = 0
+    map_shape: MapShape | None = None
     sort_order: int = 0
 
 

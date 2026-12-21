@@ -6,6 +6,8 @@
 // floor, z up. A location's `pos_*` is its corner at the lowest x, y and z; `rotation` turns it
 // about its own centre. Children are stored in the same absolute coordinates as their parents.
 
+import { rectInZone, shapeOfZone } from './room-shape'
+
 export const LARGE_ITEM_CM = 30 // an item whose longest known side is at least this is drawn alone
 export const WALL_CM = 2
 export const BIN_CAPACITY = 20 // items a bin holds before it is drawn full
@@ -62,11 +64,14 @@ function zoneBox(zone, parent, depth) {
   const cy = y + d / 2
   const fw = swapped ? d : w
   const fd = swapped ? w : d
+  const kind = shapeOf(zone, parent)
   return {
     id: zone.id,
     zoneId: zone.id,
     parentId: zone.parent_id ?? null,
-    kind: shapeOf(zone, parent),
+    kind,
+    // A room that is not a rectangle: its outline (and holes), cm from the box corner.
+    shape: kind === 'floor' ? shapeOfZone(zone) : null,
     type,
     depth,
     label: zone.name || zone.code || '',
@@ -97,7 +102,7 @@ function checkLocations(zones, boxById, findings) {
     if (box.rotation % 90 !== 0) findings.push({ code: 'zone_rotation_not_right_angle', severity: 'warning', ...base, rotation: box.rotation })
     const parent = box.parentId != null ? boxById.get(box.parentId) : null
     if (parent) {
-      if (!inside(box.footprint, parent.footprint)) {
+      if (!inside(box.footprint, parent.footprint) || (parent.shape && !rectInZone({ pos_x: parent.x, pos_y: parent.y, map_width: parent.w, map_depth: parent.d, rotation: parent.rotation, map_shape: parent.shape }, box.footprint, TOLERANCE_CM))) {
         findings.push({ code: 'zone_outside_parent', severity: 'warning', ...base, parentId: parent.zoneId })
       } else if (box.z < parent.z - TOLERANCE_CM || (parent.kind !== 'board' && box.z + box.h > parent.z + parent.h + TOLERANCE_CM)) {
         // A board is a surface things stand on, so what stands on it may be taller than the board.

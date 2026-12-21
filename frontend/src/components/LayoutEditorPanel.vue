@@ -16,10 +16,18 @@
       <q-btn
         dense unelevated no-caps :color="drawing ? 'orange' : 'primary'" :icon="drawing ? 'close' : 'add_box'"
         :label="drawing ? t('common.cancel') : t('inventory.warehouse3d.editor.draw')" data-test="draw-toggle"
-        @click="drawing ? emit('cancel-draw') : emit('draw', type)"
+        @click="drawing ? emit('cancel-draw') : emit('draw', type, 'rect')"
+      />
+      <q-btn
+        v-if="!drawing" dense flat no-caps color="primary" icon="polyline" :label="t('inventory.warehouse3d.editor.drawRoom')" data-test="draw-room"
+        @click="emit('draw', 'warehouse', 'poly')"
+      />
+      <q-btn
+        v-else-if="drawKind === 'poly'" dense unelevated no-caps color="primary" icon="check" :disable="sketchCount < 3"
+        :label="t('inventory.warehouse3d.editor.finishOutline')" data-test="finish-outline" @click="emit('finish-outline')"
       />
     </div>
-    <div v-if="drawing" class="text-caption text-orange-9 q-mb-sm" data-test="draw-hint">{{ t('inventory.warehouse3d.editor.drawHint') }}</div>
+    <div v-if="drawing" class="text-caption text-orange-9 q-mb-sm" data-test="draw-hint">{{ drawKind === 'poly' ? t('inventory.warehouse3d.editor.outlineHint') : t('inventory.warehouse3d.editor.drawHint') }}</div>
 
     <div v-if="!zone" class="text-caption text-grey-7" data-test="editor-pick-hint">{{ t('inventory.warehouse3d.editor.pickHint') }}</div>
     <template v-else>
@@ -50,10 +58,9 @@
       </div>
       <div class="row q-col-gutter-sm">
         <div v-for="field in fields" :key="field.key" class="col-6 col-sm-4 col-md-6 col-lg-4">
-          <q-input
-            :model-value="values[field.key]" type="number" dense outlined :label="t(`inventory.warehouse3d.editor.${field.label}`)"
-            :suffix="field.suffix" :step="field.step" :data-test="`field-${field.key}`"
-            @update:model-value="value => values[field.key] = value" @blur="commit(field.key)" @keyup.enter="commit(field.key)"
+          <CalcInput
+            :model-value="zone[field.key]" integer :label="t(`inventory.warehouse3d.editor.${field.label}`)" :suffix="field.suffix"
+            :data-test="`field-${field.key}`" @update:model-value="value => commitValue(field.key, value)"
           />
         </div>
       </div>
@@ -62,18 +69,35 @@
         <q-btn dense flat round color="primary" icon="arrow_upward" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="move-up" @click="nudge(0, -stepCm)" />
         <q-btn dense flat round color="primary" icon="arrow_downward" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="move-down" @click="nudge(0, stepCm)" />
         <q-btn dense flat round color="primary" icon="arrow_forward" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="move-right" @click="nudge(stepCm, 0)" />
-        <q-input v-model.number="step" type="number" min="1" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
+        <CalcInput v-model="step" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
         <q-btn dense flat round color="primary" icon="rotate_right" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="turn" @click="emit('patch', { rotation: ((Number(zone.rotation) || 0) + 90) % 360 })" />
       </div>
+      <div v-if="canShape" class="q-mt-sm" data-test="shape-tools">
+        <div class="row items-center q-gutter-xs">
+          <q-btn v-if="!hasShape" dense flat no-caps color="primary" icon="polyline" :label="t('inventory.warehouse3d.editor.editOutline')" data-test="shape-start" @click="emit('shape', 'start')" />
+          <template v-else>
+            <q-btn dense flat no-caps color="primary" icon="rectangle" :label="t('inventory.warehouse3d.editor.makeRectangle')" data-test="shape-clear" @click="emit('shape', 'clear')" />
+            <q-btn dense flat no-caps color="primary" icon="crop_free" :label="t('inventory.warehouse3d.editor.addHole')" data-test="shape-hole" @click="emit('shape', 'hole')" />
+            <q-btn dense flat no-caps color="negative" icon="remove_circle_outline" :disable="!cornerPicked" :label="t('inventory.warehouse3d.editor.removeCorner')" data-test="shape-corner" @click="emit('shape', 'corner')" />
+          </template>
+        </div>
+        <div v-if="hasShape" class="row items-center q-gutter-xs q-mt-xs">
+          <q-chip v-for="k in holeCount" :key="k" dense removable :label="t('inventory.warehouse3d.editor.holeN', { n: k })" :data-test="`hole-${k - 1}`" @remove="emit('shape', `hole:h${k - 1}`)" />
+        </div>
+        <div v-if="hasShape" class="text-caption text-grey-7 q-mt-xs">{{ t('inventory.warehouse3d.editor.cornerHint') }}</div>
+        <div v-for="problem in shapeProblems" :key="problem" class="text-caption text-orange-8 row items-center no-wrap" data-test="shape-problem">
+          <q-icon name="warning" size="xs" class="q-mr-xs" />{{ t(`inventory.warehouse3d.editor.shape_${problem}`) }}
+        </div>
+      </div>
       <div class="row items-center q-gutter-xs q-mt-sm" data-test="copy-row">
-        <q-input v-model.number="copies" type="number" min="1" max="100" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copies')" data-test="copies" />
-        <q-input v-model.number="copyDx" type="number" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyX')" suffix="cm" data-test="copy-dx" />
-        <q-input v-model.number="copyDy" type="number" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyY')" suffix="cm" data-test="copy-dy" />
+        <CalcInput v-model="copies" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copies')" data-test="copies" />
+        <CalcInput v-model="copyDx" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyX')" suffix="cm" data-test="copy-dx" />
+        <CalcInput v-model="copyDy" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copyY')" suffix="cm" data-test="copy-dy" />
         <q-btn dense flat no-caps color="primary" icon="content_copy" :label="t('inventory.warehouse3d.editor.duplicate')" data-test="duplicate" @click="duplicate" />
       </div>
       <div v-if="isNew" class="row items-center q-gutter-xs q-mt-xs" data-test="new-actions">
         <template v-if="zone.zone_type === 'rack'">
-          <q-input v-model.number="levels" type="number" min="1" max="20" dense outlined class="layout-panel__step" :label="t('inventory.warehouse3d.editor.levels')" data-test="levels" />
+          <CalcInput v-model="levels" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.editor.levels')" data-test="levels" />
           <q-btn dense flat no-caps color="primary" icon="view_agenda" :label="t('inventory.warehouse3d.editor.addLevels')" data-test="add-levels" @click="emit('add-levels', levels)" />
         </template>
         <q-space />
@@ -90,8 +114,9 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CalcInput from './CalcInput.vue'
 import { NEW_ZONE_TYPES } from '../utils/layout-editor'
 
 // The numbers of the location being edited, with the arrows for moving it, undo and redo, and
@@ -108,8 +133,15 @@ const props = defineProps({
   drawType: { type: String, default: 'rack' },
   parentOptions: { type: Array, default: () => [] }, // where a new location can be put
   codeProblem: { type: String, default: null }, // empty | long | taken, for a new location
+  drawKind: { type: String, default: 'rect' }, // rect | poly (the outline of a room)
+  sketchCount: { type: Number, default: 0 }, // corners clicked so far
+  canShape: Boolean, // the location is a room, which can have an outline
+  hasShape: Boolean,
+  holeCount: { type: Number, default: 0 },
+  cornerPicked: Boolean, // a corner is grabbed and can be removed
+  shapeProblems: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove'])
+const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape'])
 const { t } = useI18n()
 
 const fields = [
@@ -137,29 +169,13 @@ watch(() => props.zone?.id, () => {
 function duplicate() {
   emit('duplicate', { count: Math.max(1, Math.min(100, Math.floor(Number(copies.value)) || 1)), dx: Number(copyDx.value) || 0, dy: Number(copyDy.value) || 0 })
 }
-const values = reactive({})
 const step = ref(10)
 const stepCm = computed(() => (Number.isInteger(step.value) && step.value > 0 ? step.value : 10))
 
-watch(() => props.zone, (zone) => {
-  for (const field of fields) values[field.key] = zone?.[field.key] ?? ''
-}, { immediate: true, deep: true })
-
-// Committed when a field is left or Enter is pressed. Something that is not a whole number goes
-// back to what it was.
-function commit(key) {
-  const raw = values[key]
-  const next = Number(raw)
-  const current = props.zone?.[key]
-  if (raw === '' || raw == null || !Number.isFinite(next)) {
-    values[key] = current ?? ''
-    return
-  }
-  const whole = Math.round(next)
-  if (whole === Number(current)) {
-    values[key] = current
-    return
-  }
+// A number entered (or worked out) in a field. The same as before counts as no change.
+function commitValue(key, value) {
+  const whole = Math.round(Number(value))
+  if (!Number.isFinite(whole) || whole === Number(props.zone?.[key])) return
   emit('patch', { [key]: whole })
 }
 

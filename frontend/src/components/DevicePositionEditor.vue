@@ -10,13 +10,13 @@
       </div>
       <div v-if="single" class="row q-col-gutter-sm q-mt-none items-center">
         <div class="col-4">
-          <q-input v-model.number="x" type="number" step="10" dense outlined :label="t('inventory.warehouse3d.positionX')" suffix="cm" :disable="!canEdit" data-test="position-x" @blur="save" @keyup.enter="save" />
+          <CalcInput v-model="x" integer :label="t('inventory.warehouse3d.positionX')" suffix="cm" :disable="!canEdit" data-test="position-x" @commit="save" />
         </div>
         <div class="col-4">
-          <q-input v-model.number="y" type="number" step="10" dense outlined :label="t('inventory.warehouse3d.positionY')" suffix="cm" :disable="!canEdit" data-test="position-y" @blur="save" @keyup.enter="save" />
+          <CalcInput v-model="y" integer :label="t('inventory.warehouse3d.positionY')" suffix="cm" :disable="!canEdit" data-test="position-y" @commit="save" />
         </div>
         <div class="col-4">
-          <q-input v-model.number="rotation" type="number" step="15" min="0" max="359" dense outlined :label="t('inventory.warehouse3d.positionRotation')" suffix="°" :disable="!canEdit" data-test="position-rotation" @blur="save" @keyup.enter="save" />
+          <CalcInput v-model="rotation" integer :label="t('inventory.warehouse3d.positionRotation')" suffix="°" :disable="!canEdit" data-test="position-rotation" @commit="save" />
         </div>
       </div>
       <div class="row items-center q-gutter-xs q-mt-xs">
@@ -24,7 +24,7 @@
         <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudge(0, -stepCm)" />
         <q-btn dense flat round color="primary" icon="arrow_downward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="nudge-down" @click="nudge(0, stepCm)" />
         <q-btn dense flat round color="primary" icon="arrow_forward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="nudge-right" @click="nudge(stepCm, 0)" />
-        <q-input v-model.number="step" type="number" min="1" dense outlined class="position-editor__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="position-step" />
+        <CalcInput v-model="step" integer live class="position-editor__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="position-step" />
         <q-separator vertical class="q-mx-xs" />
         <q-btn dense flat round color="primary" icon="rotate_left" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.rotateLeft')" data-test="rotate-left" @click="turn(-ROTATE_STEP)" />
         <q-btn dense flat round color="primary" icon="rotate_right" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="rotate-right" @click="turn(ROTATE_STEP)" />
@@ -38,6 +38,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CalcInput from './CalcInput.vue'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
