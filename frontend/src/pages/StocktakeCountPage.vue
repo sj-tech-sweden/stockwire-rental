@@ -111,15 +111,13 @@
                 </q-item-label>
               </q-item-section>
               <q-item-section side style="width: 110px">
-                <q-input
+                <CalcInput live integer
                   :placeholder="t('stocktake.countPlaceholder')"
-                  :model-value="drafts[row.key] ?? row.counted"
-                  type="number" min="0" dense outlined
+                  :model-value="drafts[row.key] ?? row.counted" :min="0" dense outlined
                   :disable="!canEdit"
                   :aria-label="t('stocktake.counted')"
                   @update:model-value="value => (drafts[row.key] = value)"
-                  @change="saveQuantity(row)"
-                  @keyup.enter="saveQuantity(row)"
+                  @commit="saveQuantity(row)"
                 />
               </q-item-section>
             </q-item>
@@ -192,6 +190,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

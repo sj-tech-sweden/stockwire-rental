@@ -71,4 +71,36 @@ describe('CalcInput', () => {
     await type(input, '45+5')
     expect(value.value).toBe(45) // a sum waits for the field to be left
   })
+
+  it('does not rewrite what is typed while live (1.05 stays 1.05)', async () => {
+    const { input, value } = await mount(2, { live: true })
+    for (const text of ['1', '1.', '1.0', '1.05']) await type(input, text)
+    expect(input.value).toBe('1.05')
+    expect(value.value).toBe(1.05)
+  })
+  it('puts null in the model when a nullable field is emptied, and the old value back otherwise', async () => {
+    const empty = await mount(5, { nullable: true })
+    await type(empty.input, '')
+    empty.input.focus()
+    empty.input.blur()
+    await wait()
+    expect(empty.value.value).toBeNull()
+    expect(empty.commits).toEqual([null])
+    app.unmount()
+    document.body.innerHTML = ''
+    const plain = await mount(5)
+    await type(plain.input, '')
+    plain.input.focus()
+    plain.input.blur()
+    await wait()
+    expect(plain.value.value).toBe(5)
+    expect(plain.input.value).toBe('5')
+  })
+  it('shows its own hint, and what a sum comes to while one is typed', async () => {
+    const { el, input } = await mount(5, { hint: 'On hand: 5' })
+    expect(el.textContent).toContain('On hand: 5')
+    await type(input, '2+3')
+    expect(el.textContent).toContain('= 5')
+    expect(el.textContent).not.toContain('On hand: 5')
+  })
 })

@@ -1,7 +1,7 @@
 <template>
   <q-input
     :model-value="text" dense outlined inputmode="decimal" :label="label" :suffix="suffix" :error="Boolean(problem)" :error-message="problem"
-    :hint="preview" hide-bottom-space="" v-bind="$attrs" @update:model-value="onInput" @blur="commit" @keyup.enter="commit"
+    :hint="preview || hint" hide-bottom-space="" v-bind="$attrs" @update:model-value="onInput" @blur="commit" @keyup.enter="commit"
   >
     <template #append>
       <q-icon name="calculate" size="xs" color="grey-6" class="calc-input__icon" data-test="calc-icon">
@@ -28,6 +28,8 @@ const props = defineProps({
   min: { type: Number, default: null }, // the lowest value accepted
   max: { type: Number, default: null }, // the highest value accepted
   integer: Boolean, // round the result to a whole number
+  hint: { type: String, default: '' }, // shown under the field, until a sum is typed (then what it comes to)
+  nullable: Boolean, // leaving the field empty is a value (null), not a leftover to put back
   live: Boolean, // a plain number is passed on as it is typed (settings that are not saved by leaving the field)
 })
 const emit = defineEmits(['update:modelValue', 'commit'])
@@ -42,6 +44,8 @@ const problem = computed(() => {
   return ''
 })
 watch(() => props.modelValue, (value) => {
+  // What is being typed already stands for this value (1.0 for 1): leave it, or typing 1.05 would turn into 15.
+  if (value != null && !isExpression(text.value) && calculate(text.value) === value) return
   text.value = value == null ? '' : String(value)
   bad.value = false
   outOfRange.value = false
@@ -66,6 +70,11 @@ function onInput(value) {
 function commit() {
   const raw = String(text.value ?? '').trim()
   if (raw === '') {
+    if (props.nullable && props.modelValue != null) {
+      emit('update:modelValue', null)
+      emit('commit', null)
+      return
+    }
     text.value = props.modelValue == null ? '' : String(props.modelValue)
     return
   }

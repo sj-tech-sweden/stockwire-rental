@@ -4987,6 +4987,12 @@ export default {
         parent: 'gettingStarted',
         sections: [
           {
+            heading: 'Typing sums in number fields',
+            body: [
+              'Price, quantity and amount fields take a sum as well as a number: type 120+30 or 3*450 and leave the field, and the result is used. Start with + or * to work on the current value. Whole-number fields such as quantities round to the nearest whole number, and an empty field keeps its old value.',
+            ],
+          },
+          {
             heading: 'Product fields',
             body: [
               'SKU is the product’s unique stock code; Name and Type (Equipment, Accessory, Consumable, Case, Rental) say what it is.',

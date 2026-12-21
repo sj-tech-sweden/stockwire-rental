@@ -32,8 +32,8 @@
             </template>
             <template v-else>{{ t('stocktake.systemHasNowhere') }}</template>
           </div>
-          <q-input
-            v-model.number="quantity" type="number" min="0" outlined dense class="q-mt-sm"
+          <CalcInput live integer
+            v-model="quantity" :min="0" outlined dense class="q-mt-sm"
             :label="t('stocktake.howManyHere', { product: product.name })"
             data-test="add-quantity"
             @keyup.enter="saveQuantity"
@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
