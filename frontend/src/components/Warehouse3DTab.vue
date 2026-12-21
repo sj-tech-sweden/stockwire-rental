@@ -121,7 +121,7 @@
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @shape="onShape"
-            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
+            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           </template>
           <WarehouseDataCheck
@@ -145,7 +145,7 @@
           <CalcInput v-model="scaleReal" :min="1" suffix="cm" autofocus :label="t('inventory.warehouse3d.plan.distance')" data-test="scale-real" @commit="v => { scaleReal = v }" @keyup.enter="applyScale" />
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
+          <q-btn flat no-caps :label="t('common.cancel')" @click="scaleOpen = false" />
           <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.plan.apply')" :disable="!(Number(scaleReal) > 0)" data-test="scale-apply" @click="applyScale" />
         </q-card-actions>
       </q-card>
@@ -228,7 +228,7 @@ import {
   handlesFor, isNew, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
-  addHole, clearShape, dragVertex, parseHandle, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
+  addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
 } from '../utils/room-shape'
 import { containerWalls, measureRect } from '../utils/layout-measure'
 import {
@@ -325,6 +325,9 @@ function onPlace() {
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
 // Racks, shelves, bins and pallets stay rectangles; rooms, stages, trucks and workshops can have an outline.
 const editCanShape = computed(() => editZone.value != null && ['warehouse', 'workshop', 'stage', 'truck'].includes(editZone.value.zone_type))
+// Doors, windows and openings are cut into the walls of a room (a warehouse), not into a stage or truck.
+const editCanOpenings = computed(() => editZone.value != null && editZone.value.zone_type === 'warehouse')
+const editOpenings = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).openings : []))
 const editHoleCount = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).holes.length : 0))
 const editShapeProblems = computed(() => (editHasShape.value ? shapeProblems(shapeOfZone(editZone.value)) : []))
 // What is wrong with the outline of any room in the draft, so it is not saved like that.
@@ -356,7 +359,7 @@ const editHandles = computed(() => {
   if (editDeviceItem.value) return deviceHandles(editDeviceItem.value)
   if (!editLayout.value) return []
   if (!editHasShape.value) return handlesFor(editLayout.value)
-  return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value)]
+  return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value), ...openingHandles(editZone.value)]
 })
 const vertexPicked = ref(null) // the corner last grabbed: { key, index }
 const editBaseZ = computed(() => (editDeviceItem.value ? editDeviceItem.value.z : (editLayout.value?.pos_z ?? 0)))
@@ -532,7 +535,7 @@ function planCentreOfRooms() {
 }
 
 // Setting the scale: two points on the picture, then what they are apart in reality.
-const calibrating = computed(() => drawing.value && drawKind.value === 'points')
+const calibrating = computed(() => drawing.value && drawKind.value === 'points' && !placingKind.value)
 const scalePoints = ref([])
 const scaleOpen = ref(false)
 const scaleReal = ref(null)
@@ -630,6 +633,34 @@ function onShape(action) {
   if (action === 'corner') vertexPicked.value = null
   onPatch(patch)
 }
+// Doors, windows and openings: pick the kind, click the wall; the list in the panel edits them.
+const placingKind = ref(null)
+function startOpening(kind) {
+  if (!editCanOpenings.value) return
+  drawKind.value = 'points'
+  sketch.value = { points: [], hover: null }
+  placingKind.value = kind
+  drawing.value = true
+}
+function onPlaceOpening(event) {
+  if (event.phase !== 'end' || !event.point || !editZone.value) return
+  const patch = addOpening(editZone.value, event.point, placingKind.value)
+  if (!patch) {
+    $q.notify({ type: 'warning', message: t('inventory.warehouse3d.editor.clickWall') })
+    return
+  }
+  stopDraw()
+  onPatch(patch)
+}
+function onOpening({ action, index, change }) {
+  const zone = editZone.value
+  if (!zone) return
+  if (action === 'place') { startOpening(change); return }
+  const patch = action === 'remove' ? removeOpening(zone, index) : updateOpening(zone, index, change)
+  if (patch) onPatch(patch)
+}
+watch(drawing, (on) => { if (!on) placingKind.value = null })
+
 // Name, code, type and parent of a location that has not been saved yet.
 function onUpdateNew(patch) {
   const id = selectedZoneId.value
@@ -716,7 +747,7 @@ function onEditDrag(event) {
   }
   if (event.id === 'sketch') {
     if (editing.value && drawing.value && drawKind.value === 'poly') onSketch(event)
-    else if (drawing.value && drawKind.value === 'points') onScalePoint(event)
+    else if (drawing.value && drawKind.value === 'points') (placingKind.value ? onPlaceOpening(event) : onScalePoint(event))
     return
   }
   if (editing.value && editDeviceItem.value) {
@@ -739,7 +770,10 @@ function onEditDrag(event) {
   }
   if (!event.point) return
   const corner = parseHandle(drag.handle)
-  const result = corner
+  const opening = parseOpeningHandle(drag.handle)
+  const result = opening != null
+    ? moveOpening(drag.baseZone, opening, event.point)
+    : corner
     ? dragVertex(drag.baseZone, corner, { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM) })
     : dragResult(drag.base, drag.handle, drag.start, event.point)
   if (!result) return

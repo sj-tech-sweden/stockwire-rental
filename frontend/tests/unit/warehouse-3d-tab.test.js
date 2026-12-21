@@ -664,3 +664,53 @@ describe('Warehouse3DTab reference image', () => {
     expect(Object.keys(sv.inventory.warehouse3d.plan).sort()).toEqual(Object.keys(en.inventory.warehouse3d.plan).sort())
   })
 })
+
+describe('Warehouse3DTab doors and openings', () => {
+  const extra = (store) => {
+    store.zones = [
+      zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800 }),
+      zone(2, { name: 'Rack', parent_id: 1, pos_x: 100, pos_y: 100, map_width: 120, map_depth: 60 }),
+    ]
+    store.devices = []
+  }
+  async function open(id = 1) {
+    const el = await mountTab({}, { role: 'admin', extra })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(id)
+    await flush()
+    return { el, state }
+  }
+
+  it('offers the tools on a room and not on a rack', async () => {
+    const room = await open(1)
+    expect(room.el.querySelector('[data-test="opening-tools"]')).not.toBeNull()
+    app.unmount(); document.body.innerHTML = ''
+    const rack = await open(2)
+    expect(rack.el.querySelector('[data-test="opening-tools"]')).toBeNull()
+  })
+
+  it('places a door where a wall is clicked, then lists it and edits it', async () => {
+    const { el, state } = await open(1)
+    el.querySelector('[data-test="opening-add-door"]').click()
+    await flush()
+    expect(state.placingKind).toBe('door')
+    state.onEditDrag({ phase: 'end', id: 'sketch', point: { x: 500, y: 100 } }) // too far from any wall
+    expect(state.draft.has(1)).toBe(false)
+    expect(state.placingKind).toBe('door')
+    state.onEditDrag({ phase: 'end', id: 'sketch', point: { x: 500, y: 3 } })
+    await flush()
+    expect(state.draft.get(1).map_shape.openings).toEqual([{ kind: 'door', x: 500, y: 0, width: 90, height: 210, sill: 0 }])
+    expect(state.placingKind).toBeNull()
+    expect(el.querySelector('[data-test="opening-0"]')).not.toBeNull()
+    state.onOpening({ action: 'update', index: 0, change: { width: 120 } })
+    expect(state.draft.get(1).map_shape.openings[0].width).toBe(120)
+    el.querySelector('[data-test="opening-remove-0"]').click()
+    await flush()
+    expect(state.draft.get(1).map_shape.openings).toEqual([])
+  })
+
+  it('has the same opening keys in English and Swedish', () => {
+    expect(Object.keys(sv.inventory.warehouse3d.editor).sort()).toEqual(Object.keys(en.inventory.warehouse3d.editor).sort())
+  })
+})

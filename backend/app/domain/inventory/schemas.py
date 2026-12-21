@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -786,11 +787,23 @@ def _check_ring(ring: list[list[int]]) -> list[list[int]]:
     return ring
 
 
+class MapOpening(BaseModel):
+    """A door, window or opening in a wall: its middle on the wall, in cm from the box corner."""
+
+    kind: Literal["door", "window", "opening"] = "door"
+    x: int = Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)
+    y: int = Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)
+    width: int = Field(ge=1, le=_SHAPE_LIMIT_CM)
+    height: int = Field(default=210, ge=1, le=_SHAPE_LIMIT_CM)
+    sill: int = Field(default=0, ge=0, le=_SHAPE_LIMIT_CM)
+
+
 class MapShape(BaseModel):
-    """The outline of a room that is not a rectangle, and the holes in it, in cm from the box corner."""
+    """The outline of a room that is not a rectangle, the holes in it and the openings in its walls, in cm from the box corner."""
 
     outline: list[list[int]]
     holes: list[list[list[int]]] = Field(default_factory=list, max_length=20)
+    openings: list[MapOpening] = Field(default_factory=list, max_length=60)
 
     @field_validator("outline")
     @classmethod

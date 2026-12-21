@@ -450,7 +450,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   let drawing = false // drawing a new location on the floor
   let drawKind = 'rect' // 'rect': drag out a rectangle; 'poly': click the corners of an outline
   let drag = null // { id, plane, normal }
-  const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825, vertex: 0x8e24aa, midpoint: 0xce93d8 }
+  const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825, vertex: 0x8e24aa, midpoint: 0xce93d8, opening: 0x00acc1 }
 
   function setEdit(next) {
     for (const child of [...editGroup.children]) {

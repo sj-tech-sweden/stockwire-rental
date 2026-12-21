@@ -17,6 +17,19 @@ export const MIN_EDGE_CM = 5
 
 const validRing = ring => Array.isArray(ring) && ring.length >= 3 && ring.length <= MAX_POINTS
   && ring.every(p => Array.isArray(p) && p.length === 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+export const OPENING_KINDS = ['door', 'window', 'opening']
+export const MAX_OPENINGS = 60
+const OPENING_DEFAULTS = {
+  door: { width: 90, height: 210, sill: 0 },
+  window: { width: 120, height: 120, sill: 90 },
+  opening: { width: 200, height: 250, sill: 0 },
+}
+export const openingDefaults = kind => ({ kind: OPENING_KINDS.includes(kind) ? kind : 'door', ...OPENING_DEFAULTS[kind] || OPENING_DEFAULTS.door })
+// A door, window or opening in a wall: its middle (x, y) in cm from the box corner, on the wall;
+// the wall it belongs to is whichever is nearest, so it follows the room when corners are edited.
+const cleanOpenings = list => (Array.isArray(list) ? list : []).filter(o => o && Number.isFinite(Number(o.x)) && Number.isFinite(Number(o.y)) && Number(o.width) > 0)
+  .slice(0, MAX_OPENINGS)
+  .map(o => ({ kind: OPENING_KINDS.includes(o.kind) ? o.kind : 'door', x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Math.max(Number(o.height) || 210, 1), sill: Math.max(Number(o.sill) || 0, 0) }))
 const cleanRing = ring => ring.map(p => [Number(p[0]), Number(p[1])])
 
 // The shape of a zone as { outline, holes } (cm from the box corner), or null for a rectangle or
@@ -27,8 +40,13 @@ export function shapeOfZone(zone) {
   return {
     outline: cleanRing(shape.outline),
     holes: (Array.isArray(shape.holes) ? shape.holes : []).filter(validRing).slice(0, MAX_HOLES).map(cleanRing),
+    openings: cleanOpenings(shape.openings),
   }
 }
+
+// A saved shape as one comparable string: a shape with no openings and one that never had the
+// field are the same.
+export const shapeKey = shape => JSON.stringify(shape ? { outline: shape.outline, holes: shape.holes || [], openings: shape.openings || [] } : null)
 
 export const rectangleRing = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]
 
@@ -36,9 +54,9 @@ export const rectangleRing = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]]
 export function centredShape(zone) {
   const w = n(zone.map_width)
   const d = n(zone.map_depth)
-  const shape = shapeOfZone(zone) || { outline: rectangleRing(w, d), holes: [] }
+  const shape = shapeOfZone(zone) || { outline: rectangleRing(w, d), holes: [], openings: [] }
   const shift = ring => ring.map(([x, y]) => [x - w / 2, y - d / 2])
-  return { outline: shift(shape.outline), holes: shape.holes.map(shift) }
+  return { outline: shift(shape.outline), holes: shape.holes.map(shift), openings: shape.openings.map(o => ({ ...o, x: o.x - w / 2, y: o.y - d / 2 })) }
 }
 
 // --- Frames ----------------------------------------------------------------------------------
@@ -129,7 +147,7 @@ const round = value => Math.round(value)
 // The layout patch for an outline and holes in centred local coordinates of `zone`: the box is
 // fitted round the outline, the zone keeps standing where it was on the plan, the points become
 // relative to the new corner.
-export function shapePatch(zone, outline, holes = []) {
+export function shapePatch(zone, outline, holes = [], openings = []) {
   const xs = outline.map(p => p[0])
   const ys = outline.map(p => p[1])
   const minX = Math.min(...xs)
@@ -143,7 +161,7 @@ export function shapePatch(zone, outline, holes = []) {
   const posY = round(centre.y - depth / 2)
   const relative = ring => ring.map(([x, y]) => [round(x - minX), round(y - minY)])
   // Rounding the corner can leave the outline one centimetre off the box: keep it inside.
-  const shape = { outline: relative(outline).map(([x, y]) => [Math.min(x, width), Math.min(y, depth)]), holes: holes.map(relative) }
+  const shape = { outline: relative(outline).map(([x, y]) => [Math.min(x, width), Math.min(y, depth)]), holes: holes.map(relative), openings: openings.map(o => ({ ...o, x: round(o.x - minX), y: round(o.y - minY) })) }
   return { pos_x: posX, pos_y: posY, map_width: width, map_depth: depth, map_shape: shape }
 }
 
@@ -152,8 +170,8 @@ export function ringsOf(shape) {
   return [['o', shape.outline], ...shape.holes.map((hole, i) => [`h${i}`, hole])]
 }
 const withRing = (shape, key, ring) => (key === 'o'
-  ? { outline: ring, holes: shape.holes }
-  : { outline: shape.outline, holes: shape.holes.map((hole, i) => (`h${i}` === key ? ring : hole)) })
+  ? { ...shape, outline: ring }
+  : { ...shape, holes: shape.holes.map((hole, i) => (`h${i}` === key ? ring : hole)) })
 const ringOf = (shape, key) => (key === 'o' ? shape.outline : shape.holes[Number(key.slice(1))])
 
 // Handles on the points of a zone's shape (plan coordinates): a 'vertex' on each point and a
@@ -192,7 +210,7 @@ export function dragVertex(zone, handle, planPoint) {
     next = ring.map((point, i) => (i === handle.index ? [p.x, p.y] : point))
   }
   const changed = withRing(shape, handle.key, next)
-  return shapePatch(zone, changed.outline, changed.holes)
+  return shapePatch(zone, changed.outline, changed.holes, changed.openings)
 }
 
 // Takes a point out of a ring (a ring keeps at least three).
@@ -201,7 +219,7 @@ export function removeVertex(zone, key, index) {
   const ring = ringOf(shape, key)
   if (!ring || ring.length <= 3) return null
   const changed = withRing(shape, key, ring.filter((_, i) => i !== index))
-  return shapePatch(zone, changed.outline, changed.holes)
+  return shapePatch(zone, changed.outline, changed.holes, changed.openings)
 }
 
 // A rectangular hole (an eighth of the smaller side each way) in the open spot nearest the middle
@@ -223,14 +241,14 @@ export function addHole(zone) {
       if (!best || distance < best.distance) best = { hole, distance }
     }
   }
-  return best ? shapePatch(zone, shape.outline, [...shape.holes, best.hole]) : null
+  return best ? shapePatch(zone, shape.outline, [...shape.holes, best.hole], shape.openings) : null
 }
 
 export function removeHole(zone, key) {
   const shape = centredShape(zone)
   const index = Number(String(key).slice(1))
   if (!(index >= 0) || index >= shape.holes.length) return null
-  return shapePatch(zone, shape.outline, shape.holes.filter((_, i) => i !== index))
+  return shapePatch(zone, shape.outline, shape.holes.filter((_, i) => i !== index), shape.openings)
 }
 
 // Turns a rectangle into a shape that can be edited (the same four corners), or a shape back into
@@ -249,7 +267,7 @@ export function scaleShape(shape, fromW, fromD, toW, toD) {
   const fx = fromW > 0 ? toW / fromW : 1
   const fy = fromD > 0 ? toD / fromD : 1
   const scale = ring => ring.map(([x, y]) => [round(x * fx), round(y * fy)])
-  return { outline: scale(shape.outline), holes: shape.holes.map(scale) }
+  return { outline: scale(shape.outline), holes: shape.holes.map(scale), openings: (shape.openings || []).map(o => ({ ...o, x: round(o.x * fx), y: round(o.y * fy) })) }
 }
 
 // --- Using a shape ---------------------------------------------------------------------------
@@ -280,4 +298,116 @@ export function wallSegments(shape) {
     })
   }
   return out.filter(segment => segment.length > 0)
+}
+
+// --- Doors, windows and openings --------------------------------------------------------------
+
+// The point of a wall nearest to `point` (both from the box corner): { x, y, distance, t, length, index },
+// where t is the distance along that wall from its start.
+function nearestWall(segments, point) {
+  let best = null
+  segments.forEach((seg, index) => {
+    const dx = seg.x2 - seg.x1
+    const dy = seg.y2 - seg.y1
+    const t = Math.min(Math.max(((point.x - seg.x1) * dx + (point.y - seg.y1) * dy) / (seg.length * seg.length), 0), 1) * seg.length
+    const x = seg.x1 + (dx / seg.length) * t
+    const y = seg.y1 + (dy / seg.length) * t
+    const distance = Math.hypot(point.x - x, point.y - y)
+    if (!best || distance < best.distance) best = { x, y, distance, t, length: seg.length, index }
+  })
+  return best
+}
+
+// Cm from the box corner of a point on the plan, for a zone.
+const toBoxLocal = (zone, planPoint) => {
+  const p = toLocal(zone, planPoint)
+  return { x: p.x + n(zone.map_width) / 2, y: p.y + n(zone.map_depth) / 2 }
+}
+export const WALL_REACH_CM = 60 // a click this near a wall counts as on it
+// The shape of a zone for the opening tools: its own, or its four corners.
+const shapeForOpenings = zone => shapeOfZone(zone) || { outline: rectangleRing(n(zone.map_width), n(zone.map_depth)), holes: [], openings: [] }
+
+// Puts a door, window or opening on the wall nearest to a place on the plan. Returns a layout
+// patch (a rectangular room becomes a four-cornered shape), or null when no wall is near enough.
+export function addOpening(zone, planPoint, kind = 'door') {
+  const shape = shapeForOpenings(zone)
+  if (shape.openings.length >= MAX_OPENINGS) return null
+  const hit = nearestWall(wallSegments(shape), toBoxLocal(zone, planPoint))
+  if (!hit || hit.distance > WALL_REACH_CM) return null
+  const opening = { ...openingDefaults(kind), x: round(hit.x), y: round(hit.y) }
+  opening.width = Math.min(opening.width, round(hit.length))
+  return { map_shape: { ...shape, openings: [...shape.openings, opening] } }
+}
+
+// Slides an opening along the walls to the wall nearest a plan point (while dragging, any distance).
+export function moveOpening(zone, index, planPoint) {
+  const shape = shapeForOpenings(zone)
+  if (!shape.openings[index]) return null
+  const hit = nearestWall(wallSegments(shape), toBoxLocal(zone, planPoint))
+  if (!hit) return null
+  const openings = shape.openings.map((o, i) => (i === index ? { ...o, x: round(hit.x), y: round(hit.y) } : o))
+  return { map_shape: { ...shape, openings } }
+}
+
+export function updateOpening(zone, index, change) {
+  const shape = shapeForOpenings(zone)
+  if (!shape.openings[index]) return null
+  const openings = shape.openings.map((o, i) => (i === index ? { ...o, ...change } : o))
+  return { map_shape: { ...shape, openings } }
+}
+
+export function removeOpening(zone, index) {
+  const shape = shapeForOpenings(zone)
+  if (!shape.openings[index]) return null
+  return { map_shape: { ...shape, openings: shape.openings.filter((_, i) => i !== index) } }
+}
+
+// A small handle on the middle of each opening, to drag it along the wall (plan coordinates).
+export function openingHandles(zone) {
+  const shape = shapeOfZone(zone)
+  if (!shape) return []
+  const z = n(zone.pos_z)
+  return shape.openings.map((o, i) => ({
+    id: `d:${i}`, kind: 'opening', ...toPlan(zone, { x: o.x - n(zone.map_width) / 2, y: o.y - n(zone.map_depth) / 2 }), z: z + Math.min(o.sill + o.height / 2, 120),
+  }))
+}
+export const parseOpeningHandle = id => {
+  const match = /^d:(\d+)$/.exec(String(id))
+  return match ? Number(match[1]) : null
+}
+
+// The walls of a shape, cut where an opening is: pieces { x1, y1, x2, y2, length, angle, z0, z1 }
+// that stand from z0 to z1 (a full wall is one piece from 0 to `height`). An opening leaves the
+// wall above it (and below it, for a window); an opening that is no longer by a wall is ignored.
+export function wallPieces(shape, height) {
+  const segments = wallSegments(shape)
+  const perWall = segments.map(() => [])
+  for (const o of shape.openings || []) {
+    const hit = nearestWall(segments, { x: o.x, y: o.y })
+    if (!hit || hit.distance > WALL_REACH_CM) continue
+    const width = Math.min(o.width, hit.length)
+    const from = Math.min(Math.max(hit.t - width / 2, 0), hit.length - width)
+    perWall[hit.index].push({ from, to: from + width, z0: Math.min(o.sill, height), z1: Math.min(o.sill + o.height, height) })
+  }
+  const out = []
+  segments.forEach((seg, i) => {
+    const part = (a, b, z0, z1) => {
+      if (b - a < 0.5 || z1 - z0 < 0.5) return
+      const ux = (seg.x2 - seg.x1) / seg.length
+      const uy = (seg.y2 - seg.y1) / seg.length
+      out.push({ x1: seg.x1 + ux * a, y1: seg.y1 + uy * a, x2: seg.x1 + ux * b, y2: seg.y1 + uy * b, length: b - a, angle: seg.angle, z0, z1 })
+    }
+    let cursor = 0
+    for (const gap of perWall[i].sort((p, q) => p.from - q.from)) {
+      const from = Math.max(gap.from, cursor) // overlapping openings share the wall between them
+      part(cursor, from, 0, height)
+      if (gap.to > from) {
+        part(from, gap.to, 0, gap.z0) // under a window
+        part(from, gap.to, gap.z1, height) // over a door or window
+      }
+      cursor = Math.max(cursor, gap.to)
+    }
+    part(cursor, seg.length, 0, height)
+  })
+  return out
 }
