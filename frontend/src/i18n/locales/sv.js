@@ -81,6 +81,9 @@ export default {
     },
   },
   common: {
+    calculatorHint: 'Du kan skriva en uträkning här, till exempel 120+30 eller (300-45)/2. Börja med + eller * för att räkna på det nuvarande värdet.',
+    numberBetween: 'Ange ett tal mellan {min} och {max}',
+    notANumber: 'Inte ett tal',
     all: 'Alla',
     true: 'Sant',
     false: 'Falskt',
@@ -3165,7 +3168,6 @@ export default {
         shape_hole_outside: 'Ett hål ligger inte inom konturen',
         shape_holes_overlap: 'Hål överlappar varandra',
         shapeProblems: 'Rätta rummets kontur innan du sparar',
-        notANumber: 'Inte ett tal',
         showDistances: 'Visa avstånd',
         hideDistances: 'Dölj avstånd',
       },
