@@ -36,11 +36,9 @@
 
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12 col-md-6">
-              <q-input
-                v-model.number="form.amount"
-                type="number"
-                step="0.01"
-                min="0"
+              <CalcInput live
+                v-model="form.amount"
+                :min="0"
                 outlined
                 dense
                 :label="t('finance.amount')"
@@ -100,6 +98,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

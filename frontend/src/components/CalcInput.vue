@@ -1,7 +1,7 @@
 <template>
   <q-input
     :model-value="text" dense outlined inputmode="decimal" :label="label" :suffix="suffix" :error="Boolean(problem)" :error-message="problem"
-    :hint="preview || hint" hide-bottom-space="" v-bind="$attrs" @update:model-value="onInput" @blur="commit" @keyup.enter="commit"
+    :hint="preview || hint" hide-bottom-space="" v-bind="$attrs" @update:model-value="onInput" @blur="commit" @keydown.enter="commit"
   >
     <template #append>
       <q-icon name="calculate" size="xs" color="grey-6" class="calc-input__icon" data-test="calc-icon">
@@ -63,8 +63,15 @@ function onInput(value) {
   bad.value = false
   outOfRange.value = false
   if (props.live && !isExpression(text.value)) {
+    // Emptied (also the clear button) is a value for a nullable field.
+    if (String(text.value).trim() === '') {
+      if (props.nullable && props.modelValue != null) emit('update:modelValue', null)
+      return
+    }
     const plain = calculate(text.value)
-    if (plain != null) emit('update:modelValue', props.integer ? Math.round(plain) : plain)
+    const value = plain != null && props.integer ? Math.round(plain) : plain
+    // Out-of-range stays in the field (flagged on commit) but never reaches the model.
+    if (value != null && (props.min == null || value >= props.min) && (props.max == null || value <= props.max)) emit('update:modelValue', value)
   }
 }
 function commit() {

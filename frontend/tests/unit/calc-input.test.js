@@ -40,7 +40,7 @@ describe('CalcInput', () => {
   it('adds to the current value with a leading operator, and rounds when asked', async () => {
     const { input, value } = await mount(100, { integer: true })
     await type(input, '+25/2')
-    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await wait()
     expect(value.value).toBe(113) // 100 + 25 / 2 = 112.5
   })
@@ -102,5 +102,22 @@ describe('CalcInput', () => {
     await type(input, '2+3')
     expect(el.textContent).toContain('= 5')
     expect(el.textContent).not.toContain('On hand: 5')
+  })
+  it('live typing does not pass a value outside min and max to the model', async () => {
+    const { input, value } = await mount(5, { live: true, min: 1, max: 20 })
+    await type(input, '50')
+    expect(value.value).toBe(5)
+    await type(input, '12')
+    expect(value.value).toBe(12)
+  })
+  it('live: emptying a nullable field clears the model at once', async () => {
+    const { input, value } = await mount(5, { live: true, nullable: true })
+    await type(input, '')
+    expect(value.value).toBeNull()
+  })
+  it('live: emptying a plain field keeps the model', async () => {
+    const { input, value } = await mount(5, { live: true })
+    await type(input, '')
+    expect(value.value).toBe(5)
   })
 })

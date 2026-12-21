@@ -37,12 +37,11 @@
     >
       <template #body-cell-rate="props">
         <q-td :props="props">
-          <q-input
-            v-model.number="props.row.rate"
-            type="number"
+          <CalcInput live
+            v-model="props.row.rate"
             dense
             borderless
-            :step="0.0001"
+            :outlined="false"
           />
         </q-td>
       </template>
@@ -76,6 +75,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

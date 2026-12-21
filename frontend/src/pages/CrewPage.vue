@@ -308,10 +308,10 @@
           <q-input v-model="roleForm.description" v-on="roleAutoForm.textarea('description')" :label="t('crew.description')" outlined dense class="q-mb-sm" type="textarea" />
           <div class="row q-col-gutter-sm">
             <div class="col-6">
-              <q-input v-model.number="roleForm.default_hourly_rate" v-on="roleAutoForm.typed('default_hourly_rate')" type="number" min="0" step="0.01" :label="t('crew.defaultHourlyRate')" outlined dense />
+              <CalcInput live nullable v-model="roleForm.default_hourly_rate" v-on="roleAutoForm.typed('default_hourly_rate')" :min="0" :label="t('crew.defaultHourlyRate')" outlined dense />
             </div>
             <div class="col-6">
-              <q-input v-model.number="roleForm.default_daily_rate" v-on="roleAutoForm.typed('default_daily_rate')" type="number" min="0" step="0.01" :label="t('crew.defaultDailyRate')" outlined dense />
+              <CalcInput live nullable v-model="roleForm.default_daily_rate" v-on="roleAutoForm.typed('default_daily_rate')" :min="0" :label="t('crew.defaultDailyRate')" outlined dense />
             </div>
           </div>
           <q-toggle v-model="roleForm.is_default" v-on="roleAutoForm.discrete('is_default')" :label="t('crew.default')" color="primary" />
@@ -360,6 +360,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'

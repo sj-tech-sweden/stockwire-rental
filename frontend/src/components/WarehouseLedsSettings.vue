@@ -157,7 +157,7 @@
           <q-input v-model="controllerForm.controller_id" :label="t('warehouseLeds.form.controllerId')" outlined :disable="!!editingController" class="q-mb-sm" />
           <q-input v-model="controllerForm.display_name" :label="t('warehouseLeds.form.displayName')" outlined class="q-mb-sm" />
           <q-input v-model="controllerForm.mac_address" :label="t('warehouseLeds.form.macAddress')" outlined class="q-mb-sm" />
-          <q-input v-model.number="controllerForm.led_count" :label="t('warehouseLeds.form.ledCount')" outlined type="number" class="q-mb-sm" />
+          <CalcInput live integer v-model="controllerForm.led_count" :label="t('warehouseLeds.form.ledCount')" outlined class="q-mb-sm" />
           <q-input v-model="controllerForm.topic_suffix" :label="t('warehouseLeds.form.topicSuffix')" outlined class="q-mb-sm" />
           <q-input v-model="controllerForm.notes" :label="t('warehouseLeds.form.notes')" outlined type="textarea" />
         </q-card-section>
@@ -180,8 +180,8 @@
           <q-select v-model="mappingForm.controller_id" :options="controllers" option-label="controller_id" option-value="id" :label="t('warehouseLeds.form.controller')" outlined emit-value map-options class="q-mb-sm" />
           <q-input v-model="mappingForm.bin_label" :label="t('warehouseLeds.form.binLabel')" outlined class="q-mb-sm" />
           <q-input v-model="mappingForm.shelf_label" :label="t('warehouseLeds.form.shelfLabel')" outlined class="q-mb-sm" />
-          <q-input v-model.number="mappingForm.pixel_start" :label="t('warehouseLeds.form.pixelStart')" outlined type="number" class="q-mb-sm" />
-          <q-input v-model.number="mappingForm.pixel_end" :label="t('warehouseLeds.form.pixelEnd')" outlined type="number" class="q-mb-sm" />
+          <CalcInput live integer v-model="mappingForm.pixel_start" :label="t('warehouseLeds.form.pixelStart')" outlined class="q-mb-sm" />
+          <CalcInput live integer v-model="mappingForm.pixel_end" :label="t('warehouseLeds.form.pixelEnd')" outlined class="q-mb-sm" />
           <ColorField v-model="mappingForm.default_color" :label="t('warehouseLeds.form.defaultColor')" :dense="false" class="q-mb-sm" />
         </q-card-section>
         <q-card-actions align="right">
@@ -213,6 +213,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, onMounted, ref, reactive } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
