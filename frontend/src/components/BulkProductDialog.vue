@@ -47,7 +47,7 @@
               </template>
             </q-select>
           </div>
-          <div class="col-12 col-md-6"><CalcInput live integer v-model="form.maintenance_interval_days" :min="1" label="Maintenance interval (days)" outlined dense clearable /></div>
+          <div class="col-12 col-md-6"><CalcInput live integer nullable v-model="form.maintenance_interval_days" :min="1" label="Maintenance interval (days)" outlined dense clearable /></div>
           <div class="col-12 col-md-6">
             <CalcInput live nullable
               v-model="form.daily_rate"
