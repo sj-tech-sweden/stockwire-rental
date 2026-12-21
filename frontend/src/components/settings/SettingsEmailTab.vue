@@ -152,19 +152,14 @@ import { useI18n } from 'vue-i18n'
 import { DEFAULT_SMTP_SETTINGS, useSettingsStore } from '../../stores/settings'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const settingsStore = useSettingsStore()
 
 const smtpDraft = ref({ ...DEFAULT_SMTP_SETTINGS })
-
 const smtpSaving = ref(false)
-
 const smtpError = ref('')
-
 const smtpTestEmail = ref('')
-
 const smtpTesting = ref(false)
 
 function applySmtpDraft(settings) {

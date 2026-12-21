@@ -126,9 +126,7 @@ import SettingsAboutTab from '../components/settings/SettingsAboutTab.vue'
 const route = useRoute()
 
 const knownTabs = new Set(['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'llm', 'about'])
-
 const requestedTab = String(route.query.tab || '')
-
 const tab = ref(knownTabs.has(requestedTab) ? requestedTab : 'auth')
 
 const { t } = useI18n()

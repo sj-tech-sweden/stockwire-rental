@@ -96,23 +96,16 @@ import {
 } from '../../services/offline/orbitSync'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const offlineQueueRows = ref([])
-
 const offlineQueueFlushing = ref(false)
-
 const offlineQueueRetryingFailed = ref(false)
-
 const offlineQueueLastResult = ref(null)
-
 const offlineQueueFailedIds = ref([])
-
 const offlineQueueDeferredIds = ref([])
 
 const offlineQueueFailedIdSet = computed(() => new Set(offlineQueueFailedIds.value))
-
 const offlineQueueDeferredIdSet = computed(() => new Set(offlineQueueDeferredIds.value))
 
 const offlineQueueColumns = [

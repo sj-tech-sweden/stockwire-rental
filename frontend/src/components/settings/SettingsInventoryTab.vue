@@ -331,9 +331,7 @@ import { useCompactGrid } from '../../composables/useCompactGrid'
 import { translatePrefillCategoryLine } from '../../i18n/prefillContent'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
-
 const compactGrid = useCompactGrid(1024)
 
 const inventoryStore = useInventoryStore()
@@ -341,27 +339,16 @@ const inventoryStore = useInventoryStore()
 const settingsStore = useSettingsStore()
 
 const locationTypeInput = ref('')
-
 const locationTypeDraft = ref([...DEFAULT_LOCATION_TYPES])
-
 const brandOptionInput = ref('')
-
 const manufacturerOptionInput = ref('')
-
 const brandOptionsDraft = ref([...DEFAULT_BRAND_OPTIONS])
-
 const manufacturerOptionsDraft = ref([...DEFAULT_MANUFACTURER_OPTIONS])
-
 const defaultBrandDraft = ref(DEFAULT_BRAND_OPTIONS[0])
-
 const defaultManufacturerDraft = ref(DEFAULT_MANUFACTURER_OPTIONS[0])
-
 const brandManufacturerMapDraft = ref({ ...DEFAULT_BRAND_MANUFACTURER_MAP })
-
 const brandLinksDraft = ref({ ...DEFAULT_BRAND_LINKS })
-
 const manufacturerLinksDraft = ref({ ...DEFAULT_MANUFACTURER_LINKS })
-
 const categoryPrefillDraftText = ref('')
 
 const productDefaultsValidationErrors = computed(() => {
@@ -396,7 +383,6 @@ const productDefaultsValidationErrors = computed(() => {
 const canSaveProductDefaults = computed(() => productDefaultsValidationErrors.value.length === 0)
 
 const brandRows = computed(() => brandOptionsDraft.value.map(brand => ({ brand })))
-
 const manufacturerRows = computed(() => manufacturerOptionsDraft.value.map(manufacturer => ({ manufacturer })))
 
 const brandLinkColumns = [

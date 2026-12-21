@@ -142,7 +142,6 @@ import { getApiBaseUrl } from '../../utils/runtime-config'
 const apiBaseUrl = getApiBaseUrl()
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const settingsStore = useSettingsStore()
@@ -174,15 +173,10 @@ const companyProfileDraft = ref({
 })
 
 const profileBaseline = ref({})
-
 const companyHistoryOpen = ref(false)
-
 const profileUndoDialogOpen = ref(false)
-
 const profileRedoDialogOpen = ref(false)
-
 const pendingProfileUndo = ref(null)
-
 const pendingProfileRedo = ref(null)
 
 const companyProfileAuto = useAutoSaveForm({
@@ -281,10 +275,8 @@ const companyLogoSlots = computed(() => [
     category: 'logo-dark-small',
   },
 ])
-
 const companyLogoSlotByKey = computed(() => Object.fromEntries(companyLogoSlots.value.map(slot => [slot.key, slot]))
 )
-
 const companyLogoFiles = ref({
   default: null,
   lightWide: null,
@@ -292,7 +284,6 @@ const companyLogoFiles = ref({
   darkWide: null,
   darkSmall: null,
 })
-
 const companyLogoUploading = ref({
   default: false,
   lightWide: false,
@@ -300,12 +291,10 @@ const companyLogoUploading = ref({
   darkWide: false,
   darkSmall: false,
 })
-
 const languageOptions = computed(() => [
   { label: t('app.language.english'), value: 'en' },
   { label: t('app.language.swedish'), value: 'sv' },
 ])
-
 const companyCurrencyOptions = ref([...CURRENCY_OPTIONS])
 
 function ensureCompanyCurrencyOption(value) {

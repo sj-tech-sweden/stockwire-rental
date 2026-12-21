@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { toJobRequirementPayload } from '../../src/utils/job-requirements'
 import { describe, expect, it } from 'vitest'
+import { scanPageSource } from './helpers/scan-page-source'
 
 const settingsPage = readFileSync(
   resolve(process.cwd(), 'src/components/settings/SettingsCasesTab.vue'),
@@ -36,7 +37,7 @@ describe('job page case UI', () => {
 })
 
 describe('scan page case suggestions', () => {
-  const scanPage = readFileSync(resolve(process.cwd(), 'src/pages/ScanPage.vue'), 'utf8')
+  const scanPage = scanPageSource()
 
   it('renders the suggestion chip on workflow cards', () => {
     expect(scanPage).toContain('<CaseSuggestionChip')

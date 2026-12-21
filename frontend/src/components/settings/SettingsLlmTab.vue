@@ -103,7 +103,6 @@ import { api } from '../../boot/axios'
 import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const settingsStore = useSettingsStore()
@@ -115,21 +114,13 @@ const DEFAULT_LLM_SETTINGS = {
 }
 
 const llmDraft = ref({ ...DEFAULT_LLM_SETTINGS })
-
 const llmSaving = ref(false)
-
 const showLlmApiKey = ref(false)
-
 const llmTesting = ref(false)
-
 const llmFetchingModels = ref(false)
-
 const llmTestResult = ref(null)
-
 const llmModels = ref([])
-
 const testingModel = ref(false)
-
 const modelTestResult = ref(null)
 
 function applyLlmPreset(preset) {

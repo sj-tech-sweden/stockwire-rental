@@ -283,17 +283,12 @@ import SettingsDeleteUserDialog from '../SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../ApiKeyDialog.vue'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
-
 const compactGrid = useCompactGrid(1024)
 
 const authStore = useAuthStore()
-
 const authLoading = ref(false)
-
 const authFilter = ref('')
-
 const roleOptions = [
   { label: t('settings.auth.roleAdmin'), value: 'admin' },
   { label: t('settings.auth.roleManager'), value: 'manager' },
@@ -316,13 +311,9 @@ const apiKeyColumns = [
 ]
 
 const userDialogOpen = ref(false)
-
 const userDialogEditing = ref(null)
-
 const deleteUserDialogOpen = ref(false)
-
 const deleteUserTarget = ref(null)
-
 const apiKeyDialogOpen = ref(false)
 
 function roleColor(role) {
@@ -374,9 +365,7 @@ async function deleteApiKey(row) {
 const settingsStore = useSettingsStore()
 
 const authSsoDraft = ref({ ...DEFAULT_AUTH_SSO_SETTINGS })
-
 const authSsoValidationError = ref('')
-
 const authSsoSaving = ref(false)
 
 function nextSsoDraftKey(prefix) {

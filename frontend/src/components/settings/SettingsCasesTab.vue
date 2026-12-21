@@ -34,9 +34,7 @@ import CaseRulesEditor from '../CaseRulesEditor.vue'
 import { useCaseSuggestionsStore } from '../../stores/caseSuggestions'
 
 const caseSuggestionsStore = useCaseSuggestionsStore()
-
 const caseSettingsDraft = ref({ dateBuffers: { pre_days: 1, post_days: 1 }, rules: [] })
-
 const caseSettingsSaving = ref(false)
 
 // Reload each time the tab is opened (the tab panels are kept alive).
@@ -77,7 +75,6 @@ async function saveCaseSettings() {
 }
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const inventoryStore = useInventoryStore()

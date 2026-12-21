@@ -94,9 +94,7 @@ import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomField
 import FieldDialog from '../FieldDialog.vue'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
-
 const compactGrid = useCompactGrid(1024)
 
 const customFieldsStore = useCustomFieldsStore()
@@ -134,9 +132,7 @@ function formatCustomFieldOptions(options) {
 }
 
 const fieldDialogOpen = ref(false)
-
 const fieldDialogEditing = ref(null)
-
 const fieldDialogEntityType = ref(null)
 
 function openCreateField() {

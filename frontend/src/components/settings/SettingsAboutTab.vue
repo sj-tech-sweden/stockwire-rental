@@ -110,13 +110,9 @@ import { api } from '../../boot/axios'
 const { t } = useI18n()
 
 const versionCheckLoading = ref(false)
-
 const versionCheckResult = ref(null)
-
 const versionCheckError = ref(false)
-
 const clearCacheLoading = ref(false)
-
 const safeLatestReleaseUrl = computed(() => {
   const rawUrl = versionCheckResult.value?.latest_release_url
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null
@@ -130,7 +126,6 @@ const safeLatestReleaseUrl = computed(() => {
     return null
   }
 })
-
 const versionInfo = reactive({
   backend_version: null,
   image_tag: null,

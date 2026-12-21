@@ -720,17 +720,12 @@ import PartnerPairingDialog from '../PartnerPairingDialog.vue'
 import PartnerProductMappingDialog from '../PartnerProductMappingDialog.vue'
 
 const $q = useQuasar()
-
 const { t } = useI18n()
 
 const inventoryStore = useInventoryStore()
-
 const jobsStore = useJobsStore()
-
 const settingsStore = useSettingsStore()
-
 const companiesStore = useCompaniesStore()
-
 const hasIncompleteStockwireMappings = computed(() => (
   (integrationsDraft.value.stockwire_instances || []).some(instance => (
     (instance.product_mappings || []).some(mapping => (
@@ -747,27 +742,19 @@ const integrationsDraft = ref({
 })
 
 const integrationsSaving = ref(false)
-
 const integrationTesting = ref({
   eventoryInstances: {},
   productionplanner: false,
 })
-
 const integrationTestResults = ref({
   eventoryInstances: {},
   productionplanner: null,
 })
-
 const eventoryPreviewLoading = ref({})
-
 const eventoryPreviewResults = ref({})
-
 const eventorySyncLoading = ref({})
-
 const eventorySyncResults = ref({})
-
 const eventorySyncPollTimers = ref({})
-
 const eventoryDraftCounter = ref(0)
 
 const twentyDraft = ref({
@@ -783,29 +770,17 @@ const twentyDraft = ref({
   default_webhook_base_url: '',
   schema_provisioned: false,
 })
-
 const twentySchemaProvisioning = ref(false)
-
 const twentySchemaJob = ref(null)
-
 const twentySchemaPollInterval = ref(null)
-
 const twentySchemaUnsubscribe = ref(null)
-
 const twentyTesting = ref(false)
-
 const twentyTestResult = ref(null)
-
 const twentySyncing = ref(false)
-
 const twentySyncJob = ref(null)
-
 const twentySyncPollInterval = ref(null)
-
 const twentySyncUnsubscribe = ref(null)
-
 const twentySyncStatus = ref(null)
-
 const twentyLogColumns = [
   { name: 'direction', label: t('settings.integrations.twenty.logDirection'), field: 'direction', align: 'left', sortable: true },
   { name: 'entity_type', label: t('settings.integrations.twenty.logEntity'), field: 'entity_type', align: 'left', sortable: true },
@@ -1016,7 +991,6 @@ function stockwireMappingProductOptions(instance, currentMapping) {
 }
 
 const partnerSyncing = ref({})
-
 const partnerSyncIntervalOptions = computed(() => [
   { label: t('settings.integrations.stockwire.catalogSync.off'), value: 0 },
   { label: t('settings.integrations.stockwire.catalogSync.every', { n: 15, unit: t('settings.integrations.stockwire.catalogSync.minutes') }), value: 15 },
@@ -1024,7 +998,6 @@ const partnerSyncIntervalOptions = computed(() => [
   { label: t('settings.integrations.stockwire.catalogSync.every', { n: 6, unit: t('settings.integrations.stockwire.catalogSync.hours') }), value: 360 },
   { label: t('settings.integrations.stockwire.catalogSync.every', { n: 24, unit: t('settings.integrations.stockwire.catalogSync.hours') }), value: 1440 },
 ])
-
 const partnerSyncTimers = {}
 
 function stopPartnerSyncPolling(instanceId) {
@@ -1083,11 +1056,8 @@ onBeforeUnmount(() => {
 })
 
 const partnerPairingOpen = ref(false)
-
 const partnerPairingMode = ref('invite')
-
 const partnerMappingOpen = ref(false)
-
 const partnerMappingInstance = ref(null)
 
 function openPairing(mode) {
@@ -1322,9 +1292,7 @@ function isStockwireTesting(instanceId) {
 }
 
 const stockwireSearchQuery = ref({})
-
 const stockwireSearchResults = ref({})
-
 const stockwireSearchLoading = ref({})
 
 async function searchStockwireCustomers(instanceId, query) {
