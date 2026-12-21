@@ -3153,6 +3153,8 @@ export default {
         code_taken: 'This code is already used',
         codeProblems: 'Fix the codes of the new locations before saving',
         codesTaken: 'These codes are already taken: {codes}',
+        unplacedHint: 'This location has no position or size yet, so it cannot be drawn or dragged. Place it round what is inside it, then adjust.',
+        place: 'Place round its contents',
         drawRoom: 'Draw room outline',
         finishOutline: 'Finish outline',
         outlineHint: 'Click the corners of the room. Click the first corner again or press Enter to finish, Backspace removes the last corner, Esc cancels.',

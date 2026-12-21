@@ -3153,6 +3153,8 @@ export default {
         code_taken: 'Koden används redan',
         codeProblems: 'Rätta koderna på de nya platserna innan du sparar',
         codesTaken: 'Dessa koder är redan upptagna: {codes}',
+        unplacedHint: 'Den här platsen har ingen position eller storlek än, så den kan inte ritas eller dras. Placera den runt det som finns i den och justera sedan.',
+        place: 'Placera runt innehållet',
         drawRoom: 'Rita rummets kontur',
         finishOutline: 'Slutför kontur',
         outlineHint: 'Klicka på rummets hörn. Klicka på första hörnet igen eller tryck Enter för att slutföra, Backsteg tar bort sista hörnet, Esc avbryter.',

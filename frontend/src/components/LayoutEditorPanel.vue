@@ -33,6 +33,10 @@
     <template v-else>
       <div class="text-subtitle2">{{ zone.name || zone.code }}<q-badge v-if="isNew" color="primary" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.newBadge') }}</q-badge></div>
       <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.warehouse3d.editor.hint') }}</div>
+      <div v-if="unplaced" class="q-mb-sm" data-test="unplaced">
+        <div class="text-caption text-orange-8 q-mb-xs"><q-icon name="info" size="xs" class="q-mr-xs" />{{ t('inventory.warehouse3d.editor.unplacedHint') }}</div>
+        <q-btn dense unelevated no-caps color="primary" icon="crop_free" :label="t('inventory.warehouse3d.editor.place')" data-test="place" @click="emit('place')" />
+      </div>
       <div v-if="isNew" class="row q-col-gutter-sm q-mb-sm" data-test="new-fields">
         <div class="col-12 col-sm-6 col-md-12 col-lg-6">
           <q-input :model-value="zone.name" dense outlined :label="t('users.name')" data-test="field-name" @update:model-value="value => emit('update-new', { name: value })" />
@@ -133,6 +137,7 @@ const props = defineProps({
   drawType: { type: String, default: 'rack' },
   parentOptions: { type: Array, default: () => [] }, // where a new location can be put
   codeProblem: { type: String, default: null }, // empty | long | taken, for a new location
+  unplaced: Boolean, // the location has no position or size yet
   drawKind: { type: String, default: 'rect' }, // rect | poly (the outline of a room)
   sketchCount: { type: Number, default: 0 }, // corners clicked so far
   canShape: Boolean, // the location is a room, which can have an outline
@@ -141,7 +146,7 @@ const props = defineProps({
   cornerPicked: Boolean, // a corner is grabbed and can be removed
   shapeProblems: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape'])
+const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape', 'place'])
 const { t } = useI18n()
 
 const fields = [
