@@ -120,7 +120,7 @@
               :unplaced="editUnplaced" @place="onPlace"
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
-            @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @shape="onShape"
+            @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @import-dxf="dxfOpen = true" @shape="onShape"
             :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           </template>
@@ -136,6 +136,8 @@
         </div>
       </div>
     </div>
+
+    <DxfImportDialog v-model="dxfOpen" @import="onDxfImport" />
 
     <q-dialog v-model="scaleOpen" @hide="stopScale">
       <q-card style="min-width: 320px" data-test="scale-dialog">
@@ -222,6 +224,7 @@ import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
 import LayoutEditorPanel from './LayoutEditorPanel.vue'
 import FloorPlanPanel from './FloorPlanPanel.vue'
+import DxfImportDialog from './DxfImportDialog.vue'
 import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
@@ -617,6 +620,33 @@ function finishSketch() {
   stopDraw()
   selectZone(made.id)
   side.value = 'layout'
+}
+
+// Rooms from a CAD drawing: each chosen closed outline becomes a new room in the draft, all as one undo step.
+const dxfOpen = ref(false)
+function onDxfImport(imported) {
+  let next = draft.value
+  let last = null
+  let skipped = 0
+  for (const room of imported) {
+    const patch = shapeFromPlan(room.points)
+    if (shapeProblems(patch.map_shape).length) { skipped += 1; continue }
+    const made = createZone(store.zones, next, {
+      type: 'warehouse', siteId: newSiteId.value, parentId: null,
+      rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
+    })
+    next = new Map(made.draft)
+    next.set(made.id, { ...next.get(made.id), ...patch })
+    last = made.id
+  }
+  if (last != null) {
+    history.push(draft.value)
+    setDraft(next)
+    selectZone(last)
+    side.value = 'layout'
+  }
+  const count = imported.length - skipped
+  $q.notify({ type: count ? 'positive' : 'warning', message: t('inventory.warehouse3d.dxf.imported', { count }) + (skipped ? ` ${t('inventory.warehouse3d.dxf.crossing', { count: skipped })}` : '') })
 }
 
 // The buttons for a room's outline.

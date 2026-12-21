@@ -23,6 +23,10 @@
         @click="emit('draw', 'warehouse', 'poly')"
       />
       <q-btn
+        v-if="!drawing" dense flat no-caps color="primary" icon="upload_file" :label="t('inventory.warehouse3d.dxf.open')" data-test="dxf-open"
+        @click="emit('import-dxf')"
+      />
+      <q-btn
         v-else-if="drawKind === 'poly'" dense unelevated no-caps color="primary" icon="check" :disable="sketchCount < 3"
         :label="t('inventory.warehouse3d.editor.finishOutline')" data-test="finish-outline" @click="emit('finish-outline')"
       />
@@ -167,7 +171,7 @@ const props = defineProps({
   openings: { type: Array, default: () => [] }, // its doors, windows and openings
   placingKind: { type: String, default: null }, // the kind being placed, until a wall is clicked
 })
-const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape', 'place', 'opening'])
+const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape', 'place', 'opening', 'import-dxf'])
 const kinds = ['door', 'window', 'opening']
 const kindIcon = { door: 'door_front', window: 'window', opening: 'meeting_room' }
 const { t } = useI18n()
