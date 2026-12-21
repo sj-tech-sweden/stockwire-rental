@@ -1,8 +1,9 @@
 from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, func, true
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm.attributes import NO_VALUE
 
 from app.db.base import Base
 from app.db.clock import utcnow
@@ -194,6 +195,8 @@ class Device(Base):
     # floor. Empty (both): the middle. Cleared when the device moves to another location.
     map_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
     map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Turn of the device about its centre in the 3D view, degrees; empty is 0.
+    map_rotation: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
     # The job the device is scanned out to. Set and cleared only by scanning, in the
@@ -256,6 +259,16 @@ class Device(Base):
     defect_reports: Mapped[list["DefectReport"]] = relationship(
         "DefectReport", back_populates="device", cascade="all, delete-orphan"
     )
+
+
+@event.listens_for(Device.location_zone_id, "set", active_history=True)
+def _reset_map_position_on_move(target: Device, value, oldvalue, initiator) -> None:
+    """A spot in the old location means nothing in the new one: back to the middle, whichever
+    code path (a move, a transfer, a return, a scan, a stocktake) changed the location."""
+    if oldvalue is not NO_VALUE and oldvalue != value:
+        target.map_x = None
+        target.map_y = None
+        target.map_rotation = None
 
 
 class ProductAccessory(Base):

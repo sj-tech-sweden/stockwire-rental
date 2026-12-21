@@ -136,6 +136,23 @@ describe('buildWarehouseScene devices', () => {
     expect(other.x + other.w / 2).toBeCloseTo(650) // centred on its own, not beside the other
   })
 
+  it('turns a device in place and keeps the turned shape inside the location', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_rotation: 90 })], products })
+    const item = scene.items.find(i => i.deviceId === 1)
+    expect(item.rotation).toBe(90)
+    expect(item.x + item.w / 2).toBeCloseTo(500) // still in the middle: only turned
+    const edge = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_x: 9999, map_y: 0, map_rotation: 90 })], products })
+    const turned = edge.items.find(i => i.deviceId === 1)
+    expect(turned.x + turned.w / 2 + turned.d / 2).toBeLessThanOrEqual(1000) // a quarter turn swaps width and depth
+  })
+
+  it('does not centre a block that is bigger than the floor', () => {
+    // zone 5 is 100 x 40; three 60 x 40 things overflow it and stay where the flow put them
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 1, 5), device(2, 1, 5), device(3, 1, 5)], products })
+    const xs = scene.items.map(i => i.x)
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(600)
+  })
+
   it('ignores a position in a bin, where contents are one fill', () => {
     const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 4, { map_x: 5, map_y: 5 })], products })
     expect(scene.items.map(i => i.kind)).toEqual(['fill'])

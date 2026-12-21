@@ -126,6 +126,22 @@ function caseContents(item, devices, products) {
   return out
 }
 
+// Turn what was drawn for an item about the item's centre, for a device that was rotated by hand.
+function turn(parts, from, item) {
+  if (!item.rotation) return
+  const a = (item.rotation * Math.PI) / 180
+  const ox = item.x + item.w / 2
+  const oy = item.y + item.d / 2
+  for (let i = from; i < parts.length; i += 1) {
+    const p = parts[i]
+    const dx = p.cx - ox
+    const dy = p.cy - oy
+    p.cx = ox + dx * Math.cos(a) - dy * Math.sin(a)
+    p.cy = oy + dx * Math.sin(a) + dy * Math.cos(a)
+    if (p.kind === 'box') p.rotation = (p.rotation || 0) + item.rotation
+  }
+}
+
 function ancestorSet(ids, boxById) {
   const result = new Set()
   for (const id of ids) {
@@ -192,6 +208,7 @@ export function drawPlan(scene, {
     const zoneRole = focusing && !inside.has(item.zoneId) && !shells.has(item.zoneId) ? 'dim' : 'solid'
     const role = isSelected ? 'highlight' : zoneRole
     const fields = { zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id, role }
+    const from = parts.length
     if (item.kind === 'case') {
       const open = item.deviceIds.some(id => openCaseIds.includes(id)) && item.contents > 0
       if (open) {
@@ -201,6 +218,7 @@ export function drawPlan(scene, {
         parts.push(...casePrimitives(item, { role }))
         if (item.contents > 0) parts.push({ kind: 'badge', text: String(item.contents), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
       }
+      turn(parts, from, item)
       continue
     }
     parts.push(boxOf(item, {
@@ -211,6 +229,7 @@ export function drawPlan(scene, {
     if (item.count > 1 && item.kind !== 'fill') {
       parts.push({ kind: 'badge', text: String(item.count), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
     }
+    turn(parts, from, item)
   }
   for (const p of parts) if (p.kind === 'box' && p.texture == null && TEXTURE_OF[p.part]) p.texture = TEXTURE_OF[p.part]
   return { parts, shown: items.length, total, opacityOf: role => ROLE_OPACITY[role] ?? 1 }
