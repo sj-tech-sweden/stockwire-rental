@@ -22,7 +22,7 @@ export function webglSupported() {
 // z means the view from above matches the 2D map.
 const toThree = (x, y, z) => [x, z, y]
 
-export async function createWarehouseRenderer(host, { onPick, onContextLost } = {}) {
+export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag } = {}) {
   const THREE = await import('three')
   const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
   const { RoundedBoxGeometry } = await import('three/examples/jsm/geometries/RoundedBoxGeometry.js')
@@ -63,7 +63,9 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
 
   function render() {
     frame = 0
-    if (!disposed) renderer.render(scene, camera)
+    if (disposed) return
+    scaleHandles()
+    renderer.render(scene, camera)
   }
   function requestRender() {
     if (!frame && !disposed) frame = requestAnimationFrame(render)
@@ -258,6 +260,111 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
   const lost = (event) => { event.preventDefault(); onContextLost?.() }
   renderer.domElement.addEventListener('webglcontextlost', lost)
 
+  // --- Editing ---------------------------------------------------------------------------
+  // In edit mode the selected location shows drag handles (edge, height, turn) and can itself be
+  // dragged along the floor. The renderer only works out where the pointer is, in scene
+  // coordinates, and reports it; layout-editor.js decides what that does to the location.
+  const editGroup = new THREE.Group()
+  scene.add(editGroup)
+  let edit = null // { zoneId, handles }
+  let drag = null // { id, plane, normal }
+  const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825 }
+
+  function setEdit(next) {
+    for (const child of [...editGroup.children]) {
+      editGroup.remove(child)
+      child.geometry?.dispose()
+      child.material?.dispose()
+    }
+    edit = next && next.zoneId != null ? next : null
+    if (edit) {
+      for (const handle of edit.handles || []) {
+        const mesh = new THREE.Mesh(
+          // Solid shapes so they are easy to hit: a ball for an edge, a taller one for the height, a diamond to turn.
+          handle.kind === 'rotate' ? new THREE.OctahedronGeometry(1.3) : new THREE.SphereGeometry(1, 16, 12),
+          new THREE.MeshBasicMaterial({ color: HANDLE_COLOR[handle.kind] || 0x1976d2, depthTest: false, transparent: true, opacity: 0.95 }),
+        )
+        mesh.position.set(...toThree(handle.x, handle.y, handle.z))
+        mesh.renderOrder = 10
+        mesh.userData = { handleId: handle.id, kind: handle.kind }
+        editGroup.add(mesh)
+      }
+    }
+    renderer.domElement.style.cursor = edit ? 'crosshair' : ''
+    requestRender()
+  }
+
+  // The handles keep about the same size on screen however far the camera is (see scaleHandles).
+  function scaleHandles() {
+    for (const mesh of editGroup.children) mesh.scale.setScalar(Math.max(camera.position.distanceTo(mesh.position) / 70, 1.5))
+  }
+
+  const toScene = v => ({ x: v.x, y: v.z, z: v.y })
+  function pointerRay(event) {
+    const rect = renderer.domElement.getBoundingClientRect()
+    raycaster.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1)), camera)
+    return raycaster.ray
+  }
+  function editPoint(event) {
+    const hit = new THREE.Vector3()
+    return pointerRay(event).intersectPlane(drag.plane, hit) ? toScene(hit) : null
+  }
+  function planeFor(id, anchor) {
+    if (id === 'top') {
+      // Height is dragged on a plane standing up through the handle, facing the camera.
+      const toward = new THREE.Vector3(camera.position.x - anchor.x, 0, camera.position.z - anchor.z)
+      if (toward.lengthSq() < 1e-6) toward.set(0, 0, 1)
+      return new THREE.Plane().setFromNormalAndCoplanarPoint(toward.normalize(), new THREE.Vector3(...toThree(anchor.x, anchor.y, anchor.z)))
+    }
+    return new THREE.Plane(new THREE.Vector3(0, 1, 0), -anchor.z)
+  }
+  function editDown(event) {
+    if (!edit || event.button !== 0 || walk) return
+    pointerRay(event)
+    let id = null
+    let anchor = null
+    const handleHit = raycaster.intersectObjects(editGroup.children, false)[0]
+    if (handleHit) {
+      id = handleHit.object.userData.handleId
+      const handle = edit.handles.find(item => item.id === id)
+      anchor = { x: handle.x, y: handle.y, z: handle.z }
+    } else {
+      const body = raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+      if (body && body.object.userData.zoneId === edit.zoneId) {
+        id = 'body'
+        anchor = { x: toScene(body.point).x, y: toScene(body.point).y, z: edit.baseZ ?? 0 }
+      }
+    }
+    if (id == null) return
+    down = null
+    // Ours: no orbiting, no pick, until the pointer is let go.
+    event.stopImmediatePropagation()
+    event.preventDefault()
+    drag = { id, plane: planeFor(id, anchor), pointerId: event.pointerId }
+    controls.enabled = false
+    try { renderer.domElement.setPointerCapture(event.pointerId) } catch { /* no capture: the window still gets the moves */ }
+    const point = editPoint(event)
+    if (point) onEditDrag?.({ phase: 'start', id, point })
+  }
+  function editMove(event) {
+    if (!drag) return
+    const point = editPoint(event)
+    if (point) onEditDrag?.({ phase: 'move', id: drag.id, point })
+  }
+  function editUp(event) {
+    if (!drag) return
+    const point = editPoint(event)
+    const id = drag.id
+    drag = null
+    controls.enabled = !walk
+    try { renderer.domElement.releasePointerCapture(event.pointerId) } catch { /* already released */ }
+    onEditDrag?.({ phase: 'end', id, point })
+  }
+  renderer.domElement.addEventListener('pointerdown', editDown, true)
+  renderer.domElement.addEventListener('pointermove', editMove)
+  renderer.domElement.addEventListener('pointerup', editUp)
+  renderer.domElement.addEventListener('pointercancel', editUp)
+
   // --- Walking ---------------------------------------------------------------------------
   // First person: the camera stands at eye height on the floor, you drag to look and move with
   // the keys (or the on-screen buttons on a phone). Orbiting is off while walking.
@@ -378,6 +485,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     observer?.disconnect()
     renderer.domElement.removeEventListener('pointerdown', onDown)
     renderer.domElement.removeEventListener('pointerup', onUp)
+    renderer.domElement.removeEventListener('pointerdown', editDown, true)
+    renderer.domElement.removeEventListener('pointermove', editMove)
+    renderer.domElement.removeEventListener('pointerup', editUp)
+    renderer.domElement.removeEventListener('pointercancel', editUp)
     renderer.domElement.removeEventListener('webglcontextlost', lost)
     controls.dispose()
     clear()
@@ -388,5 +499,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost } = 
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, isWalking: () => walk != null }
 }

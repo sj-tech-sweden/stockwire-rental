@@ -50,6 +50,92 @@ async function mountTab(handlers = {}, { role = null, extra = () => {} } = {}) {
   return el
 }
 
+describe('Warehouse3DTab layout editing', () => {
+  const extra = (store) => {
+    store.zones = [
+      zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800 }),
+      zone(2, { name: 'Rack', parent_id: 1, pos_x: 100, pos_y: 100, map_width: 120, map_depth: 60 }),
+      zone(3, { name: 'Shelf', parent_id: 2, zone_type: 'shelf', pos_x: 100, pos_y: 100, pos_z: 40, map_width: 120, map_depth: 60, map_height: 3 }),
+    ]
+    store.devices = []
+    store.bulkUpdateZoneLayout = vi.fn(async () => [])
+  }
+  const open = async (role = 'admin') => {
+    const el = await mountTab({}, { role, extra })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(2)
+    await flush()
+    return { el, state }
+  }
+
+  it('edits as a draft, moves what is inside, and shows the numbers and save count', async () => {
+    const { el, state } = await open()
+    expect(el.querySelector('[data-test="layout-panel"]')).not.toBeNull()
+    state.onPatch({ pos_x: 150 })
+    await flush()
+    expect(state.draft.get(2)).toEqual({ pos_x: 150 })
+    expect(state.draft.get(3)).toEqual({ pos_x: 150 }) // the shelf in the rack comes along
+    expect(el.querySelector('[data-test="save-layout"]').textContent).toContain('Save 2 changes')
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(useInventoryStore().zones.find(z => z.id === 2).pos_x).toBe(100) // nothing saved yet
+  })
+
+  it('undoes, redoes and saves only the changes', async () => {
+    const { state } = await open()
+    state.onPatch({ map_height: 250 })
+    state.onPatch({ pos_y: 120 })
+    state.undo()
+    await flush()
+    expect(state.draft.get(2)).toEqual({ map_height: 250 })
+    state.redo()
+    await flush()
+    expect(state.draft.get(2)).toEqual({ map_height: 250, pos_y: 120 })
+    await state.saveLayout()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(useInventoryStore().bulkUpdateZoneLayout).toHaveBeenCalledWith([{ id: 2, map_height: 250, pos_y: 120 }, { id: 3, pos_y: 120 }])
+    expect(state.draft.size).toBe(0)
+  })
+
+  it('applies a drag from where it began and makes it one undo step', async () => {
+    const { state } = await open()
+    state.onEditDrag({ phase: 'start', id: 'body', point: { x: 160, y: 130, z: 0 } })
+    state.onEditDrag({ phase: 'move', id: 'body', point: { x: 190, y: 130, z: 0 } })
+    state.onEditDrag({ phase: 'move', id: 'body', point: { x: 220, y: 150, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'body', point: { x: 220, y: 150, z: 0 } })
+    await flush()
+    expect(state.draft.get(2)).toEqual({ pos_x: 160, pos_y: 120 })
+    state.undo()
+    await flush()
+    expect(state.draft.size).toBe(0)
+  })
+
+  it('asks before leaving with unsaved changes and discards on request', async () => {
+    const { el, state } = await open()
+    state.onPatch({ pos_x: 150 })
+    state.toggleEdit()
+    await flush()
+    expect(document.body.querySelector('[data-test="leave-dialog"]')).not.toBeNull()
+    await state.leaveWith(false)
+    await flush()
+    expect(state.editing).toBe(false)
+    expect(state.draft.size).toBe(0)
+    expect(el.querySelector('[data-test="layout-panel"]')).toBeNull()
+  })
+
+  it('shows what is wrong with the draft, live', async () => {
+    const { state } = await open()
+    state.onPatch({ pos_x: 5000 }) // far outside the room
+    await flush()
+    expect(state.editFindings.some(f => f.code === 'zone_outside_parent')).toBe(true)
+  })
+
+  it('has no edit button for a viewer', async () => {
+    const el = await mountTab({}, { role: 'viewer', extra })
+    expect(el.querySelector('[data-test="edit-toggle"]')).toBeNull()
+  })
+})
+
 describe('Warehouse3DTab device list', () => {
   const extra = (store) => {
     store.zones = [zone(1, { name: 'Rack', map_height: 200 }), zone(2, { name: 'Shelf 1', parent_id: 1 }), zone(3, { name: 'Shelf 2', parent_id: 1 })]

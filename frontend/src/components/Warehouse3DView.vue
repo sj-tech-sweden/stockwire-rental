@@ -15,7 +15,7 @@
       <q-btn
         dense :flat="!walking" round :color="walking ? 'primary' : undefined" icon="directions_walk"
         :aria-label="walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk')"
-        data-test="walk-toggle" @click="toggleWalk"
+        data-test="walk-toggle" :disable="editing" @click="toggleWalk"
       >
         <q-tooltip>{{ walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk') }}</q-tooltip>
       </q-btn>
@@ -54,8 +54,13 @@ const props = defineProps({
   selectedDeviceIds: { type: Array, default: () => [] },
   openCaseIds: { type: Array, default: () => [] },
   siteId: { type: Number, default: null },
+  // Editing the layout: the location being edited and where its drag handles stand.
+  editing: Boolean,
+  editZoneId: { type: Number, default: null },
+  editHandles: { type: Array, default: () => [] },
+  editBaseZ: { type: Number, default: 0 },
 })
-const emit = defineEmits(['unsupported', 'pick'])
+const emit = defineEmits(['unsupported', 'pick', 'edit-drag'])
 
 const { t } = useI18n()
 const sitesStore = useSitesStore()
@@ -142,6 +147,7 @@ onMounted(async () => {
     const { createWarehouseRenderer } = await import('../utils/warehouse-renderer')
     const created = await createWarehouseRenderer(host.value, {
       onPick: picked => emit('pick', picked),
+      onEditDrag: event => emit('edit-drag', event),
       onContextLost: () => emit('unsupported'),
     })
     if (unmounted) {
@@ -150,6 +156,7 @@ onMounted(async () => {
       return
     }
     view.value = created
+    pushEdit()
     draw()
     frame(false)
   } catch {
@@ -161,6 +168,10 @@ onMounted(async () => {
   }
 })
 
+function pushEdit() {
+  view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, handles: props.editHandles, baseZ: props.editBaseZ })
+}
+watch(() => [props.editZoneId, props.editHandles, props.editBaseZ], pushEdit)
 watch(scene, () => { draw() })
 watch(() => [props.selectedDeviceIds, props.openCaseIds], draw)
 // Compared by content: callers often pass a fresh array with the same ids on every render, and
