@@ -306,6 +306,92 @@ describe('Warehouse3DTab layout editing', () => {
     expect(el.querySelector('[data-test="place"]')).toBeNull()
   })
 
+  describe('placing devices', () => {
+    const withDevices = async () => {
+      const ctx = await open()
+      const { useInventoryStore } = await import('../../src/stores/inventory')
+      const store = useInventoryStore()
+      store.products = [{ id: 1, name: 'Amp', width_cm: 60, depth_cm: 40, height_cm: 30 }]
+      store.devices = [
+        { id: 11, product_id: 1, location_zone_id: 2, status: 'available', asset_tag: 'A-11', map_x: 0, map_y: 0 },
+        { id: 12, product_id: 1, location_zone_id: 2, status: 'available', asset_tag: 'A-12', map_x: 200, map_y: 0 },
+      ]
+      store.updateDevice = vi.fn(async () => ({}))
+      ctx.state.selectZone(2)
+      ctx.state.onPick({ zoneId: 2, deviceIds: [12] })
+      await flush()
+      return { ...ctx, store }
+    }
+    const drag = (state, id, from, to) => {
+      state.onEditDrag({ phase: 'start', id, point: { z: 0, ...from } })
+      state.onEditDrag({ phase: 'move', id, point: { z: 0, ...to } })
+      state.onEditDrag({ phase: 'end', id, point: { z: 0, ...to } })
+    }
+
+    it('edits a selected device by its own handles instead of its location', async () => {
+      const { state } = await withDevices()
+      expect(state.editDeviceItem.deviceIds[0]).toBe(12)
+      expect(state.editHandles.map(h => h.id).sort()).toEqual(['rot', 'top'])
+      expect(state.editBaseZ).toBe(state.editDeviceItem.z)
+    })
+
+    it('drags it along the floor as one undo step, and saves with the other changes', async () => {
+      const { state, store } = await withDevices()
+      const item = state.editDeviceItem
+      const from = { x: item.x + item.w / 2, y: item.y + item.d / 2 }
+      drag(state, 'body', from, { x: from.x - 100, y: from.y + 40 })
+      await flush()
+      expect(state.draft.get('device:12')).toMatchObject({ map_x: -70, map_y: 40 }) // from where it was drawn (30), not from the 200 it was saved with: it was kept inside the rack
+      expect(state.changeCount).toBe(1)
+      state.undo()
+      await flush()
+      expect(state.draft.size).toBe(0)
+      drag(state, 'body', from, { x: from.x - 100, y: from.y + 40 })
+      await state.saveLayout()
+      expect(store.updateDevice).toHaveBeenCalledWith(12, { map_x: -70, map_y: 40 })
+      expect(state.draft.size).toBe(0)
+    })
+
+    it('turns it by the turn handle and lifts it by the top handle', async () => {
+      const { state } = await withDevices()
+      const item = state.editDeviceItem
+      const c = { x: item.x + item.w / 2, y: item.y + item.d / 2 }
+      drag(state, 'rot', { x: c.x, y: c.y - 60 }, { x: c.x + 100, y: c.y })
+      expect(state.draft.get('device:12').map_rotation).toBe(90)
+      drag(state, 'top', { x: c.x, y: c.y, z: 30 }, { x: c.x, y: c.y, z: 80 })
+      await flush()
+      expect(state.draft.get('device:12').map_z).toBe(50) // the top follows the pointer: 80 - 30
+    })
+
+    it('stacks on the device it is dropped on, centred, and lets go when dragged off', async () => {
+      const { state } = await withDevices()
+      const item = state.editDeviceItem
+      const base = state.scene.items.find(i => i.deviceIds[0] === 11)
+      const from = { x: item.x + item.w / 2, y: item.y + item.d / 2 }
+      drag(state, 'body', from, { x: base.x + base.w / 2, y: base.y + base.d / 2 })
+      await flush()
+      expect(state.draft.get('device:12')).toMatchObject({ map_on_device_id: 11, map_z: 0 })
+      const stacked = state.scene.items.find(i => i.deviceIds[0] === 12)
+      expect(stacked.z).toBe(base.z + base.h)
+      state.onPick({ zoneId: 2, deviceIds: [12] })
+      await flush()
+      const now = state.editDeviceItem
+      drag(state, 'body', { x: now.x + now.w / 2, y: now.y + now.d / 2 }, { x: now.x + now.w / 2 + 300, y: now.y + now.d / 2 })
+      await flush()
+      expect(state.draft.get('device:12').map_on_device_id ?? null).toBeNull()
+      expect(state.scene.items.find(i => i.deviceIds[0] === 12).z).toBe(base.z)
+    })
+
+    it('takes device edits from the position editor into the draft and lists what it can stand on', async () => {
+      const { state, el } = await withDevices()
+      expect(state.stackOptions.map(o => o.value)).toEqual([11])
+      expect(el.querySelector('[data-test="position-support"]')).not.toBeNull()
+      state.onDeviceChange([{ id: 12, payload: { map_x: 150, map_y: 0, map_rotation: 0 } }])
+      await flush()
+      expect(state.draft.get('device:12')).toEqual({ map_x: 150, map_rotation: 0 })
+    })
+  })
+
   describe('someone else editing the same room', () => {
     const theyMove = async (id, patch) => {
       const { useInventoryStore } = await import('../../src/stores/inventory')
