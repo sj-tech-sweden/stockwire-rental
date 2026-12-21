@@ -228,7 +228,8 @@ function onPlace() {
   onPatch(placeZone(store.zones, draft.value, selectedZoneId.value))
 }
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
-const editCanShape = computed(() => editZone.value != null && editZone.value.zone_type === 'warehouse')
+// Racks, shelves, bins and pallets stay rectangles; rooms, stages, trucks and workshops can have an outline.
+const editCanShape = computed(() => editZone.value != null && ['warehouse', 'workshop', 'stage', 'truck'].includes(editZone.value.zone_type))
 const editHoleCount = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).holes.length : 0))
 const editShapeProblems = computed(() => (editHasShape.value ? shapeProblems(shapeOfZone(editZone.value)) : []))
 // What is wrong with the outline of any room in the draft, so it is not saved like that.

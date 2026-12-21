@@ -247,4 +247,11 @@ describe('rooms that are not rectangles', () => {
     const findings = buildWarehouseScene({ zones: [zone, rack, inRoom] }).findings.filter(f => f.code === 'zone_outside_parent')
     expect(findings.map(f => f.zoneId)).toEqual([2])
   })
+
+  it('draws a stage with an outline as one solid block of that shape', () => {
+    const stage = { id: 5, zone_type: 'stage', name: 'Stage', pos_x: 0, pos_y: 0, pos_z: 0, map_width: 400, map_depth: 300, map_height: 100, rotation: 0, map_shape: { outline: [[0, 0], [400, 0], [400, 100], [100, 100], [100, 300], [0, 300]], holes: [] } }
+    const parts = drawPlan(buildWarehouseScene({ zones: [stage] })).parts
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toMatchObject({ kind: 'poly', part: 'block', sz: 100, cz: 50 })
+  })
 })

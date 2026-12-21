@@ -60,23 +60,7 @@
           />
         </div>
       </div>
-      <div class="row q-col-gutter-sm">
-        <div v-for="field in fields" :key="field.key" class="col-6 col-sm-4 col-md-6 col-lg-4">
-          <CalcInput
-            :model-value="zone[field.key]" integer :label="t(`inventory.warehouse3d.editor.${field.label}`)" :suffix="field.suffix"
-            :data-test="`field-${field.key}`" @update:model-value="value => commitValue(field.key, value)"
-          />
-        </div>
-      </div>
-      <div class="row items-center q-gutter-xs q-mt-xs">
-        <q-btn dense flat round color="primary" icon="arrow_back" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="move-left" @click="nudge(-stepCm, 0)" />
-        <q-btn dense flat round color="primary" icon="arrow_upward" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="move-up" @click="nudge(0, -stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_downward" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="move-down" @click="nudge(0, stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_forward" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="move-right" @click="nudge(stepCm, 0)" />
-        <CalcInput v-model="step" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
-        <q-btn dense flat round color="primary" icon="rotate_right" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="turn" @click="emit('patch', { rotation: ((Number(zone.rotation) || 0) + 90) % 360 })" />
-      </div>
-      <div v-if="canShape" class="q-mt-sm" data-test="shape-tools">
+      <div v-if="canShape" class="q-mb-sm" data-test="shape-tools">
         <div class="row items-center q-gutter-xs">
           <q-btn v-if="!hasShape" dense flat no-caps color="primary" icon="polyline" :label="t('inventory.warehouse3d.editor.editOutline')" data-test="shape-start" @click="emit('shape', 'start')" />
           <template v-else>
@@ -92,6 +76,22 @@
         <div v-for="problem in shapeProblems" :key="problem" class="text-caption text-orange-8 row items-center no-wrap" data-test="shape-problem">
           <q-icon name="warning" size="xs" class="q-mr-xs" />{{ t(`inventory.warehouse3d.editor.shape_${problem}`) }}
         </div>
+      </div>
+      <div class="row q-col-gutter-sm">
+        <div v-for="field in fields" :key="field.key" class="col-6 col-sm-4 col-md-6 col-lg-4">
+          <CalcInput
+            :model-value="zone[field.key]" integer :label="t(`inventory.warehouse3d.editor.${field.label}`)" :suffix="field.suffix"
+            :data-test="`field-${field.key}`" @update:model-value="value => commitValue(field.key, value)"
+          />
+        </div>
+      </div>
+      <div class="row items-center q-gutter-xs q-mt-xs">
+        <q-btn dense flat round color="primary" icon="arrow_back" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="move-left" @click="nudge(-stepCm, 0)" />
+        <q-btn dense flat round color="primary" icon="arrow_upward" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="move-up" @click="nudge(0, -stepCm)" />
+        <q-btn dense flat round color="primary" icon="arrow_downward" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="move-down" @click="nudge(0, stepCm)" />
+        <q-btn dense flat round color="primary" icon="arrow_forward" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="move-right" @click="nudge(stepCm, 0)" />
+        <CalcInput v-model="step" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
+        <q-btn dense flat round color="primary" icon="rotate_right" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="turn" @click="emit('patch', { rotation: ((Number(zone.rotation) || 0) + 90) % 360 })" />
       </div>
       <div class="row items-center q-gutter-xs q-mt-sm" data-test="copy-row">
         <CalcInput v-model="copies" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.editor.copies')" data-test="copies" />
