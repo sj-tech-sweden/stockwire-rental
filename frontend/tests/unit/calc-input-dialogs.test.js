@@ -76,4 +76,12 @@ describe('number fields in dialogs take a sum', () => {
     await typeInto(inputs[0], '1000+500')
     expect(state().form.max_weight_kg).toBe(1500)
   })
+
+  it('LetterheadCalibrator: margins', async () => {
+    const state = await mountDialog('../../src/components/LetterheadCalibrator.vue', { letterhead: { id: 1, margin_top_mm: 0, margin_bottom_mm: 0, margin_left_mm: 0, margin_right_mm: 0 } })
+    const inputs = document.querySelectorAll('input[inputmode="decimal"]')
+    expect(inputs.length).toBe(4)
+    await typeInto(inputs[0], '10+5')
+    expect(state().margins.top).toBe(15)
+  })
 })

@@ -49,16 +49,16 @@
           <div class="text-caption text-grey-7 q-mt-sm">{{ t('reports.marginHint') }}</div>
           <div class="row q-col-gutter-sm q-mt-xs">
             <div class="col-3">
-              <q-input v-model.number="uploadForm.margin_top_mm" type="number" :label="t('reports.topMm')" outlined dense />
+              <CalcInput live v-model="uploadForm.margin_top_mm" :label="t('reports.topMm')" outlined dense />
             </div>
             <div class="col-3">
-              <q-input v-model.number="uploadForm.margin_bottom_mm" type="number" :label="t('reports.bottomMm')" outlined dense />
+              <CalcInput live v-model="uploadForm.margin_bottom_mm" :label="t('reports.bottomMm')" outlined dense />
             </div>
             <div class="col-3">
-              <q-input v-model.number="uploadForm.margin_left_mm" type="number" :label="t('reports.leftMm')" outlined dense />
+              <CalcInput live v-model="uploadForm.margin_left_mm" :label="t('reports.leftMm')" outlined dense />
             </div>
             <div class="col-3">
-              <q-input v-model.number="uploadForm.margin_right_mm" type="number" :label="t('reports.rightMm')" outlined dense />
+              <CalcInput live v-model="uploadForm.margin_right_mm" :label="t('reports.rightMm')" outlined dense />
             </div>
           </div>
         </q-card-section>
@@ -91,6 +91,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
