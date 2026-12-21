@@ -45,7 +45,7 @@
             v-else
             :zones="viewZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView"
             @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -110,8 +110,12 @@
               </q-list>
             </template>
           </template>
+          <template v-else-if="side === 'layout'">
+          <FloorPlanPanel
+            v-if="auth.canEdit" v-model:visible="planVisible" :plan="planShown" :can-edit="auth.canEdit" :uploading="planUploading" :calibrating="calibrating" :picked="scalePoints.length"
+            @file="onPlanFile" @change="onPlanChange" @preview="onPlanPreview" @remove="onPlanRemove" @scale="startScale" @cancel-scale="stopScale"
+          />
           <LayoutEditorPanel
-            v-else-if="side === 'layout'"
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
               :unplaced="editUnplaced" @place="onPlace"
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
@@ -119,6 +123,7 @@
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @shape="onShape"
             :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
+          </template>
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
@@ -131,6 +136,20 @@
         </div>
       </div>
     </div>
+
+    <q-dialog v-model="scaleOpen" @hide="stopScale">
+      <q-card style="min-width: 320px" data-test="scale-dialog">
+        <q-card-section>
+          <div class="text-subtitle1">{{ t('inventory.warehouse3d.plan.setScale') }}</div>
+          <div class="text-body2 q-mb-sm">{{ t('inventory.warehouse3d.plan.scaleAsk', { shown: scaleShown }) }}</div>
+          <CalcInput v-model="scaleReal" :min="1" suffix="cm" autofocus :label="t('inventory.warehouse3d.plan.distance')" data-test="scale-real" @commit="v => { scaleReal = v }" @keyup.enter="applyScale" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
+          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.plan.apply')" :disable="!(Number(scaleReal) > 0)" data-test="scale-apply" @click="applyScale" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="conflictOpen">
       <q-card class="ec-card" style="width: 460px; max-width: 95vw" data-test="conflict-dialog">
@@ -193,6 +212,8 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
+import { isOnline } from '../services/offline/orbitSync'
+import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
 import { useAuthStore } from '../stores/auth'
@@ -200,6 +221,8 @@ import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
 import LayoutEditorPanel from './LayoutEditorPanel.vue'
+import FloorPlanPanel from './FloorPlanPanel.vue'
+import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
   handlesFor, isNew, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
@@ -278,11 +301,11 @@ function discardForConflict() {
 }
 const drawing = ref(false)
 const drawType = ref('rack')
-const drawKind = ref('rect') // 'rect': drag a rectangle; 'poly': click the corners of a room outline
+const drawKind = ref('rect') // 'rect': drag a rectangle; 'poly': click the corners of a room outline; 'points': pick points to set the scale of the reference image
 const sketch = ref({ points: [], hover: null })
 const showMeasures = ref(true)
 // The outline being drawn, in the scene's coordinates for the view.
-const sketchView = computed(() => (drawing.value && drawKind.value === 'poly' ? sketch.value : null))
+const sketchView = computed(() => (drawing.value && drawKind.value !== 'rect' ? sketch.value : null))
 const viewDevices = computed(() => (editing.value ? mergeDevices(store.devices, draft.value) : store.devices))
 const deviceChanges = computed(() => deviceChangesFrom(store.devices, draft.value))
 const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length + deviceChanges.value.length)
@@ -413,6 +436,145 @@ function stopDraw() {
   sketch.value = { points: [], hover: null }
 }
 watch(drawing, (on) => { if (!on) sketch.value = { points: [], hover: null } })
+
+// --- The reference image to trace over ---------------------------------------------------------
+// It belongs to the site, not to the layout draft: each change is saved on its own, last save wins.
+const MAX_PLAN_BYTES = 15 * 1024 * 1024
+const planSite = computed(() => sitesStore.sites.find(item => item.id === newSiteId.value) || null)
+const planSaved = computed(() => planSite.value?.floor_plan || null)
+const planVisible = ref(true)
+const planPreview = ref(null) // a change in flight (the opacity slider), shown before it is saved
+const planUploading = ref(false)
+const planUrl = ref('')
+const planAspect = ref(1)
+const planShown = computed(() => (planSaved.value ? { ...planSaved.value, ...(planPreview.value || {}) } : null))
+const referenceView = computed(() => (side.value === 'layout' && planVisible.value && planShown.value && planUrl.value ? { ...planShown.value, url: planUrl.value } : null))
+let planLoad = 0
+function revokePlanUrl() {
+  if (planUrl.value) URL.revokeObjectURL(planUrl.value)
+  planUrl.value = ''
+}
+function measureImage(url) {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image.naturalWidth / image.naturalHeight || 1)
+    image.onerror = () => resolve(1)
+    image.src = url
+  })
+}
+watch(() => planSaved.value?.file_id, async (fileId) => {
+  const load = ++planLoad
+  if (!fileId) { revokePlanUrl(); return }
+  try {
+    const blob = await sitesStore.loadFloorPlanImage(fileId)
+    if (load !== planLoad) return
+    const url = URL.createObjectURL(blob)
+    planAspect.value = await measureImage(url)
+    if (load !== planLoad) { URL.revokeObjectURL(url); return }
+    revokePlanUrl()
+    planUrl.value = url
+  } catch {
+    if (load === planLoad) { revokePlanUrl(); if (isOnline()) $q.notify({ type: 'negative', message: t('inventory.warehouse3d.plan.loadFailed') }) }
+  }
+}, { immediate: true })
+onBeforeUnmount(revokePlanUrl)
+
+async function savePlan(plan) {
+  if (!planSite.value) return
+  try {
+    await sitesStore.setFloorPlan(planSite.value.id, plan)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
+  } finally {
+    planPreview.value = null
+  }
+}
+function onPlanPreview(patch) { planPreview.value = patch }
+function onPlanChange(patch) {
+  if (!planSaved.value) return
+  savePlan(sanitizeFloorPlan({ ...planSaved.value, ...patch }))
+}
+async function onPlanFile(file) {
+  if (!planSite.value) return
+  if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.notImage') }); return }
+  if (file.size > MAX_PLAN_BYTES) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.tooLarge') }); return }
+  if (!isOnline()) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.needsConnection') }); return }
+  planUploading.value = true
+  try {
+    const uploaded = await sitesStore.uploadFloorPlanImage(planSite.value.id, file)
+    const url = URL.createObjectURL(file)
+    const aspect = await measureImage(url)
+    URL.revokeObjectURL(url)
+    // A replacement keeps the place and scale it had; a first image starts around the rooms.
+    const old = planSaved.value
+    const centre = planCentreOfRooms()
+    const next = old ? { ...old, file_id: uploaded.id, width: old.width } : newFloorPlan(uploaded.id, aspect, { centre })
+    planAspect.value = aspect
+    await savePlan(next)
+    $q.notify({ type: 'positive', message: t('inventory.warehouse3d.plan.saved') })
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.plan.loadFailed') })
+  } finally {
+    planUploading.value = false
+  }
+}
+async function onPlanRemove() {
+  stopScale()
+  await savePlan(null)
+  $q.notify({ type: 'info', message: t('inventory.warehouse3d.plan.removed') })
+}
+function planCentreOfRooms() {
+  const rooms = siteZones.value.filter(z => z.parent_id == null && z.map_width && z.map_depth && z.pos_x != null && z.pos_y != null)
+  if (!rooms.length) return { x: 0, y: 0 }
+  const x0 = Math.min(...rooms.map(z => z.pos_x)), x1 = Math.max(...rooms.map(z => z.pos_x + z.map_width))
+  const y0 = Math.min(...rooms.map(z => z.pos_y)), y1 = Math.max(...rooms.map(z => z.pos_y + z.map_depth))
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+}
+
+// Setting the scale: two points on the picture, then what they are apart in reality.
+const calibrating = computed(() => drawing.value && drawKind.value === 'points')
+const scalePoints = ref([])
+const scaleOpen = ref(false)
+const scaleReal = ref(null)
+const scaleShown = computed(() => {
+  const [a, b] = scalePoints.value
+  return a && b ? `${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} cm` : ''
+})
+function startScale() {
+  if (!planSaved.value || planSaved.value.locked) return
+  scalePoints.value = []
+  drawKind.value = 'points'
+  sketch.value = { points: [], hover: null }
+  drawing.value = true
+}
+function stopScale() {
+  if (drawKind.value === 'points') stopDraw()
+  scalePoints.value = []
+  scaleOpen.value = false
+}
+function onScalePoint(event) {
+  if (event.phase === 'hover') {
+    if (scalePoints.value.length === 1 && event.point) sketch.value = { ...sketch.value, hover: { x: event.point.x, y: event.point.y } }
+    return
+  }
+  if (event.phase !== 'end' || !event.point) return
+  const point = { x: Math.round(event.point.x), y: Math.round(event.point.y) }
+  scalePoints.value = [...scalePoints.value, point].slice(0, 2)
+  sketch.value = { points: scalePoints.value, hover: null }
+  if (scalePoints.value.length === 2) {
+    scaleReal.value = null
+    scaleOpen.value = true
+  }
+}
+function applyScale() {
+  const [a, b] = scalePoints.value
+  const real = Number(scaleReal.value)
+  if (!planSaved.value || !a || !b || !(real > 0)) return
+  const next = calibrate(planSaved.value, planAspect.value, a, b, real)
+  stopScale()
+  savePlan(next)
+}
+watch(drawing, (on) => { if (!on) scalePoints.value = [] })
 
 // Clicking the corners of a room: a click near the first corner (or Enter / the Finish button)
 // closes the outline.
@@ -554,6 +716,7 @@ function onEditDrag(event) {
   }
   if (event.id === 'sketch') {
     if (editing.value && drawing.value && drawKind.value === 'poly') onSketch(event)
+    else if (drawing.value && drawKind.value === 'points') onScalePoint(event)
     return
   }
   if (editing.value && editDeviceItem.value) {

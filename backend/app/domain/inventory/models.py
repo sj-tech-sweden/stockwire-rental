@@ -471,6 +471,9 @@ class Site(Base):
     # The warehouse id in this site's LED/MQTT topics (warehouse_leds/topics.py). Empty: the
     # controllers' topics have no warehouse level.
     mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # The floor-plan image to trace over in the 3D layout editor: {file_id, x, y, width, rotation,
+    # opacity, locked} (cm in plan coordinates). One per site.
+    floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

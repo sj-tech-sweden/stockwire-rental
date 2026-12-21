@@ -69,6 +69,7 @@ const props = defineProps({
   drawing: Boolean,
   drawKind: { type: String, default: 'rect' },
   sketch: { type: Object, default: null }, // the outline being drawn: { points, hover }
+  reference: { type: Object, default: null }, // the picture to trace over: { url, x, y, width, rotation, opacity }
   measures: { type: Array, default: () => [] }, // lines with a label to draw: { from, to, label }
 })
 const emit = defineEmits(['unsupported', 'pick', 'edit-drag'])
@@ -177,6 +178,7 @@ onMounted(async () => {
     pushEdit()
     view.value.setDraw(props.drawing, props.drawKind)
     pushOverlay()
+    view.value.setReference(props.reference)
     draw()
     frame(false)
   } catch {
@@ -197,6 +199,7 @@ function pushOverlay() {
   view.value?.setOverlay({ sketch: props.sketch, measures: props.measures })
 }
 watch(() => [props.sketch, props.measures], pushOverlay)
+watch(() => props.reference, value => view.value?.setReference(value))
 // Several things can change in one go (the zones, the selection) and a drag changes them many times
 // a second: draw once per frame, with the latest.
 let drawQueued = false

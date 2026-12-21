@@ -396,6 +396,55 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     }
     requestRender()
   }
+  // The picture to trace over: a flat, see-through plane just above the floor, under everything else.
+  let referenceMesh = null
+  let referenceUrl = null
+  let referenceLoad = 0
+  function clearReference() {
+    if (!referenceMesh) return
+    scene.remove(referenceMesh)
+    referenceMesh.geometry.dispose()
+    referenceMesh.material.map?.dispose()
+    referenceMesh.material.dispose()
+    referenceMesh = null
+  }
+  function placeReference(ref) {
+    const aspect = referenceMesh.userData.aspect
+    const depth = ref.width / aspect
+    referenceMesh.geometry.dispose()
+    referenceMesh.geometry = new THREE.PlaneGeometry(ref.width, depth).rotateX(-Math.PI / 2)
+    referenceMesh.position.set(...toThree(ref.x + ref.width / 2, ref.y + depth / 2, 0.2))
+    referenceMesh.rotation.y = -((ref.rotation || 0) * Math.PI) / 180
+    referenceMesh.material.opacity = ref.opacity ?? 0.6
+    requestRender()
+  }
+  // ref: { url, x, y, width, rotation, opacity } or null. The url is loaded once; moving or fading the picture reuses it.
+  function setReference(ref) {
+    if (!ref || !ref.url) {
+      referenceLoad++
+      referenceUrl = null
+      clearReference()
+      requestRender()
+      return
+    }
+    if (referenceMesh && referenceUrl === ref.url) {
+      placeReference(ref)
+      return
+    }
+    referenceUrl = ref.url
+    const load = ++referenceLoad
+    new THREE.TextureLoader().load(ref.url, (texture) => {
+      if (load !== referenceLoad) { texture.dispose(); return }
+      clearReference()
+      texture.colorSpace = THREE.SRGBColorSpace
+      const aspect = texture.image.width / texture.image.height || 1
+      referenceMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+      referenceMesh.userData = { aspect, reference: true }
+      referenceMesh.renderOrder = -1
+      scene.add(referenceMesh)
+      placeReference(ref)
+    }, undefined, () => { if (load === referenceLoad) referenceUrl = null })
+  }
   const sketchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   let edit = null // { zoneId, handles }
   let drawing = false // drawing a new location on the floor
@@ -429,7 +478,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   // Draw mode: a drag anywhere on the floor reports the corner points of a new location.
   function setDraw(on, kind = 'rect') {
     drawing = Boolean(on)
-    drawKind = kind === 'poly' ? 'poly' : 'rect'
+    drawKind = kind === 'poly' || kind === 'points' ? kind : 'rect'
     renderer.domElement.style.cursor = edit || drawing ? 'crosshair' : ''
   }
 
@@ -464,7 +513,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     let id = null
     let anchor = null
     const handleHit = drawing ? null : raycaster.intersectObjects(editGroup.children, false)[0]
-    if (drawing && drawKind === 'poly') {
+    if (drawing && drawKind !== 'rect') {
       // Clicking corners: the camera keeps orbiting on a drag, a click that did not move adds a point.
       down = null
       drag = { id: 'sketch', plane: planeFor('sketch', { x: 0, y: 0, z: 0 }), pointerId: event.pointerId, passive: true, from: { x: event.clientX, y: event.clientY } }
@@ -498,7 +547,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     if (point) onEditDrag?.({ phase: 'start', id, point })
   }
   function editMove(event) {
-    if (!drag && drawing && drawKind === 'poly') {
+    if (!drag && drawing && drawKind !== 'rect') {
       drag = null
       const hit = new THREE.Vector3()
       if (pointerRay(event).intersectPlane(sketchPlane, hit)) onEditDrag?.({ phase: 'hover', id: 'sketch', point: toScene(hit) })
@@ -654,6 +703,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.removeEventListener('pointerup', editUp)
     renderer.domElement.removeEventListener('pointercancel', editUp)
     renderer.domElement.removeEventListener('webglcontextlost', lost)
+    clearReference()
     controls.dispose()
     clear()
     stopWalk()
@@ -663,5 +713,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, setReference, isWalking: () => walk != null }
 }
