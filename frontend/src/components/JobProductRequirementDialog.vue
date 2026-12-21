@@ -58,10 +58,9 @@
                     </div>
                   </template>
                   <div class="col-12 col-md-2">
-                    <q-input
+                    <CalcInput live integer
                       :model-value="item.row.quantity_required"
-                      type="number"
-                      min="0"
+                      :min="0"
                       :label="t('jobs.requiredQty')"
                       outlined
                       dense
@@ -127,10 +126,9 @@
                     <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
                   </div>
                   <div class="col-12 col-md-2">
-                    <q-input
+                    <CalcInput live integer
                       :model-value="productRequirementQty(product.id)"
-                      type="number"
-                      min="0"
+                      :min="0"
                       :label="t('jobs.requiredQty')"
                       outlined
                       dense
@@ -196,6 +194,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

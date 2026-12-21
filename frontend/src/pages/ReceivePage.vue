@@ -136,14 +136,13 @@
           </div>
 
           <div class="row items-end q-gutter-sm q-mt-xs">
-            <q-input
-              v-model.number="receiveQtyInput"
-              type="number"
+            <CalcInput live integer
+              v-model="receiveQtyInput"
               :label="t('receiving.qtyToReceive')"
               dense
               outlined
               style="width: 150px"
-              :min="0"
+              ::min="0"
               :max="activeLine.remaining"
               :disable="activeLine.creates_device && createdDevices.length > 0"
             />
@@ -251,6 +250,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

@@ -79,6 +79,22 @@ describe('StocktakeAddDialog', () => {
     expect(open.value).toBe(false)
   })
 
+  it('takes a sum as the quantity', async () => {
+    const { events, state } = await mountDialog()
+    state().productId = 1
+    await flush()
+    const input = document.querySelector('input[inputmode="decimal"]')
+    input.value = '2x6+3'
+    input.dispatchEvent(new Event('input'))
+    input.focus()
+    input.blur()
+    await new Promise(resolve => setTimeout(resolve, 60))
+    await flush()
+    document.querySelector('[data-test="save-quantity"]').click()
+    await flush()
+    expect(events.quantity[0]).toMatchObject({ quantity: 15 })
+  })
+
   it('will not save a quantity before one is entered', async () => {
     const { state } = await mountDialog()
     state().productId = 1

@@ -19,10 +19,10 @@
         </div>
         <div class="row q-col-gutter-sm">
           <div class="col-4">
-            <q-input v-model.number="form.qty" v-on="autoForm.discrete('qty')" type="number" min="1" :label="t('purchasing.qty')" dense outlined />
+            <CalcInput live integer v-model="form.qty" v-on="autoForm.discrete('qty')" :min="1" :label="t('purchasing.qty')" dense outlined />
           </div>
           <div class="col-4">
-            <q-input v-model.number="form.unit_cost" v-on="autoForm.typed('unit_cost')" type="number" step="0.01" :label="t('purchasing.unitCost')" dense outlined />
+            <CalcInput live nullable v-model="form.unit_cost" v-on="autoForm.typed('unit_cost')" :label="t('purchasing.unitCost')" dense outlined />
           </div>
           <div class="col-4">
             <q-select
@@ -56,6 +56,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

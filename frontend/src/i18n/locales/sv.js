@@ -4986,6 +4986,12 @@ export default {
         parent: 'gettingStarted',
         sections: [
           {
+            heading: 'Skriva uträkningar i sifferfält',
+            body: [
+              'Fält för pris, antal och belopp tar en uträkning såväl som ett tal: skriv 120+30 eller 3*450 och lämna fältet, så används resultatet. Börja med + eller * för att räkna på det nuvarande värdet. Heltalsfält som antal avrundas till närmaste heltal, och ett tomt fält behåller sitt gamla värde.',
+            ],
+          },
+          {
             heading: 'Produktfält',
             body: [
               'Artikelnummer är produktens unika lagerkod; Namn och Typ (Utrustning, Tillbehör, Förbrukningsvara, Väska, Hyra) säger vad den är.',

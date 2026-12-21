@@ -44,16 +44,14 @@
           <div v-for="row in returnRows" :key="row.product_id" class="row q-col-gutter-sm items-start">
             <div class="col-12 text-subtitle2">{{ row.product_name }} · {{ t('bulkStock.stillOut', { count: row.out_quantity }) }}</div>
             <div class="col-5">
-              <q-input
-                v-model.number="row.returned_quantity"
-                type="number"
-                min="0"
+              <CalcInput live integer
+                v-model="row.returned_quantity"
+                :min="0"
                 :max="row.out_quantity"
                 outlined
                 dense
                 :label="t('bulkStock.returnedQuantity')"
                 :hint="t('bulkStock.usedPreview', { count: usedFor(row) })"
-                :error="!validRow(row)"
               />
             </div>
             <div class="col-7">
@@ -80,6 +78,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

@@ -63,9 +63,8 @@
             input-debounce="0"
             @filter="filterZones"
           />
-          <q-input
-            v-model.number="form.quantity"
-            type="number"
+          <CalcInput live integer
+            v-model="form.quantity"
             :min="action === 'count' ? 0 : 1"
             outlined
             dense
@@ -83,6 +82,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

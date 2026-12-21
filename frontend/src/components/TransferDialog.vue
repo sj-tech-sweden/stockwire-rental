@@ -42,9 +42,8 @@
             <q-badge v-if="devicesFor(line.product_id)" color="blue-grey" class="q-ml-xs" :label="t('transfers.pick.devicesPicked', { count: devicesFor(line.product_id) })" />
           </div>
           <div class="col-4 col-sm-3">
-            <q-input
-              v-model.number="line.quantity"
-              type="number"
+            <CalcInput live integer
+              v-model="line.quantity"
               :min="Math.max(1, line.packed || 0, devicesFor(line.product_id))"
               :label="t('transfers.quantity')"
               outlined
@@ -95,6 +94,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

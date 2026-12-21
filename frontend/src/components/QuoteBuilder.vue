@@ -82,10 +82,9 @@
                   <CaseSuggestionChip :job-id="props.jobId" :product-id="row.product_id" />
                 </div>
                 <div class="col-6 col-md-2">
-                  <q-input
+                  <CalcInput live integer
                     :model-value="row.quantity"
-                    type="number"
-                    min="0"
+                    :min="0"
                     :label="t('quotes.quantity')"
                     outlined
                     dense
@@ -95,11 +94,9 @@
                   />
                 </div>
                 <div class="col-6 col-md-2">
-                  <q-input
+                  <CalcInput live nullable
                     :model-value="row.unitPrice"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    :min="0"
                     :label="row.source === 'rental' ? t('quotes.pricePerDay') : t('quotes.unitPrice')"
                     outlined
                     dense
@@ -136,10 +133,9 @@
                   <div class="text-subtitle2">{{ row.role }}</div>
                 </div>
                 <div class="col-6 col-md-2">
-                  <q-input
+                  <CalcInput live integer
                     :model-value="row.quantity"
-                    type="number"
-                    min="0"
+                    :min="0"
                     :label="t('quotes.quantity')"
                     outlined
                     dense
@@ -164,11 +160,9 @@
                 </div>
                 <template v-if="row.rate_basis === 'daily'">
                   <div class="col-6 col-md-2">
-                    <q-input
+                    <CalcInput live nullable
                       :model-value="row.days"
-                      type="number"
-                      min="0"
-                      step="0.5"
+                      :min="0"
                       :label="t('crew.days')"
                       outlined
                       dense
@@ -178,11 +172,9 @@
                     />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input
+                    <CalcInput live nullable
                       :model-value="row.daily_rate"
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      :min="0"
                       :label="t('crew.dailyRate')"
                       outlined
                       dense
@@ -194,11 +186,9 @@
                 </template>
                 <template v-else>
                   <div class="col-6 col-md-2">
-                    <q-input
+                    <CalcInput live nullable
                       :model-value="row.hours"
-                      type="number"
-                      min="0"
-                      step="0.5"
+                      :min="0"
                       :label="t('quotes.hours')"
                       outlined
                       dense
@@ -208,11 +198,9 @@
                     />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input
+                    <CalcInput live nullable
                       :model-value="row.hourly_rate"
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      :min="0"
                       :label="t('quotes.rate')"
                       outlined
                       dense
@@ -287,7 +275,7 @@
               {{ addSelection.label || addSelection.name }}
             </div>
           </template>
-          <q-input v-model.number="addQty" type="number" min="1" :label="t('quotes.quantity')" outlined dense />
+          <CalcInput live integer v-model="addQty" :min="1" :label="t('quotes.quantity')" outlined dense />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('app.actions.cancel')" @click="addDialogOpen = false" />
@@ -305,6 +293,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
