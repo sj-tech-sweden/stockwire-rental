@@ -1,12 +1,13 @@
 <template>
   <div class="position-editor q-pa-sm rounded-borders q-mt-sm" data-test="position-editor">
-    <div class="text-subtitle2">{{ t('inventory.warehouse3d.positionTitle', { device: label }) }}</div>
-    <div v-if="inCase" class="text-caption text-grey-7" data-test="position-in-case">{{ t('inventory.warehouse3d.positionInCase') }}</div>
+    <div class="text-subtitle2">{{ title }}</div>
+    <div v-if="!targets.length" class="text-caption text-grey-7" data-test="position-in-case">{{ t('inventory.warehouse3d.positionInCase') }}</div>
     <template v-else>
       <div class="text-caption text-grey-7">
-        {{ centred ? t('inventory.warehouse3d.positionCentred') : t('inventory.warehouse3d.positionHint') }}
+        <template v-if="!single">{{ t('inventory.warehouse3d.positionMany') }}</template>
+        <template v-else>{{ centred ? t('inventory.warehouse3d.positionCentred') : t('inventory.warehouse3d.positionHint') }}</template>
       </div>
-      <div class="row q-col-gutter-sm q-mt-none items-center">
+      <div v-if="single" class="row q-col-gutter-sm q-mt-none items-center">
         <div class="col-4">
           <q-input v-model.number="x" type="number" step="10" dense outlined :label="t('inventory.warehouse3d.positionX')" suffix="cm" :disable="!canEdit" data-test="position-x" @blur="save" @keyup.enter="save" />
         </div>
@@ -18,10 +19,11 @@
         </div>
       </div>
       <div class="row items-center q-gutter-xs q-mt-xs">
-        <q-btn dense flat round color="primary" icon="arrow_back" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="nudge-left" @click="nudge(-STEP, 0)" />
-        <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudge(0, -STEP)" />
-        <q-btn dense flat round color="primary" icon="arrow_downward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="nudge-down" @click="nudge(0, STEP)" />
-        <q-btn dense flat round color="primary" icon="arrow_forward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="nudge-right" @click="nudge(STEP, 0)" />
+        <q-btn dense flat round color="primary" icon="arrow_back" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="nudge-left" @click="nudge(-stepCm, 0)" />
+        <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudge(0, -stepCm)" />
+        <q-btn dense flat round color="primary" icon="arrow_downward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="nudge-down" @click="nudge(0, stepCm)" />
+        <q-btn dense flat round color="primary" icon="arrow_forward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="nudge-right" @click="nudge(stepCm, 0)" />
+        <q-input v-model.number="step" type="number" min="1" dense outlined class="position-editor__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="position-step" />
         <q-separator vertical class="q-mx-xs" />
         <q-btn dense flat round color="primary" icon="rotate_left" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.rotateLeft')" data-test="rotate-left" @click="turn(-ROTATE_STEP)" />
         <q-btn dense flat round color="primary" icon="rotate_right" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="rotate-right" @click="turn(ROTATE_STEP)" />
@@ -41,12 +43,12 @@ import { useInventoryStore } from '../stores/inventory'
 import { hasMapPosition } from '../utils/warehouse-scene'
 import { deviceLabel } from '../utils/warehouse-devices'
 
-// Where one device stands in its location: centimetres from the middle of the location's floor.
-// No position means the middle, which is where things stand unless you move them (a case or
-// something on the warehouse floor, say).
-const STEP = 10
+// Where the selected devices stand in their locations: centimetres from the middle of the
+// location's floor, and a turn. No position means the middle, which is where things stand unless
+// you move them (a case or something on the warehouse floor, say). With one device the values can
+// be typed; with several, the buttons move and turn all of them together, each from where it is.
 const ROTATE_STEP = 15
-const props = defineProps({ device: { type: Object, required: true } })
+const props = defineProps({ devices: { type: Array, required: true } })
 const { t } = useI18n()
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -55,11 +57,20 @@ const store = useInventoryStore()
 const x = ref(0)
 const y = ref(0)
 const rotation = ref(0)
+const step = ref(10)
 const canEdit = computed(() => auth.canEdit)
-const label = computed(() => deviceLabel(props.device))
-const inCase = computed(() => props.device.case_device_id != null)
-const centred = computed(() => !hasMapPosition(props.device))
-const stored = computed(() => ({ x: props.device.map_x ?? 0, y: props.device.map_y ?? 0, rotation: props.device.map_rotation ?? 0 }))
+// A device packed in a case has no spot of its own: it stands where its case does.
+const targets = computed(() => props.devices.filter(device => device.case_device_id == null))
+const single = computed(() => targets.value.length === 1)
+const title = computed(() => (single.value
+  ? t('inventory.warehouse3d.positionTitle', { device: deviceLabel(targets.value[0]) })
+  : t('inventory.warehouse3d.positionTitleMany', { count: targets.value.length || props.devices.length }, targets.value.length || props.devices.length)))
+const centred = computed(() => targets.value.every(device => !hasMapPosition(device)))
+const stepCm = computed(() => (Number.isInteger(step.value) && step.value > 0 ? step.value : 10))
+const stored = computed(() => {
+  const device = targets.value[0] || {}
+  return { x: device.map_x ?? 0, y: device.map_y ?? 0, rotation: device.map_rotation ?? 0 }
+})
 const valid = computed(() => Number.isInteger(x.value) && Number.isInteger(y.value) && Number.isInteger(rotation.value)
   && Math.abs(x.value) <= 100000 && Math.abs(y.value) <= 100000)
 const dirty = computed(() => x.value !== stored.value.x || y.value !== stored.value.y || normalRotation(rotation.value) !== stored.value.rotation)
@@ -68,16 +79,17 @@ const dirty = computed(() => x.value !== stored.value.x || y.value !== stored.va
 function normalRotation(value) {
   return Number.isInteger(value) ? ((value % 360) + 360) % 360 : 0
 }
+const clampCm = value => Math.max(-100000, Math.min(100000, value))
 
-watch(() => [props.device.id, props.device.map_x, props.device.map_y, props.device.map_rotation], () => {
+watch(() => targets.value.map(d => [d.id, d.map_x, d.map_y, d.map_rotation]), () => {
   x.value = stored.value.x
   y.value = stored.value.y
   rotation.value = stored.value.rotation
-}, { immediate: true })
+}, { immediate: true, deep: true })
 
-async function persist(payload) {
+async function persist(changes) {
   try {
-    await store.updateDevice(props.device.id, payload)
+    await Promise.all(changes.map(({ id, payload }) => store.updateDevice(id, payload)))
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
   }
@@ -85,18 +97,34 @@ async function persist(payload) {
 
 // Saved when a value is committed (Enter, or leaving the field), so there is no Save button to forget.
 function save() {
-  if (!canEdit.value || !valid.value || !dirty.value) return
+  if (!canEdit.value || !single.value || !valid.value || !dirty.value) return
   rotation.value = normalRotation(rotation.value)
-  return persist({ map_x: x.value, map_y: y.value, map_rotation: rotation.value })
+  return persist([{ id: targets.value[0].id, payload: { map_x: x.value, map_y: y.value, map_rotation: rotation.value } }])
+}
+
+// Several devices: each moves by the same amount from wherever it is now.
+function shift(dx, dy, dr) {
+  return persist(targets.value.map(device => ({
+    id: device.id,
+    payload: {
+      map_x: clampCm((device.map_x ?? 0) + dx),
+      map_y: clampCm((device.map_y ?? 0) + dy),
+      map_rotation: normalRotation((device.map_rotation ?? 0) + dr),
+    },
+  })))
 }
 
 function nudge(dx, dy) {
+  if (!canEdit.value) return
+  if (!single.value) return shift(dx, dy, 0)
   x.value = (Number.isInteger(x.value) ? x.value : 0) + dx
   y.value = (Number.isInteger(y.value) ? y.value : 0) + dy
   return save()
 }
 
 function turn(delta) {
+  if (!canEdit.value) return
+  if (!single.value) return shift(0, 0, delta)
   rotation.value = normalRotation((Number.isInteger(rotation.value) ? rotation.value : 0) + delta)
   return save()
 }
@@ -105,11 +133,12 @@ function centre() {
   x.value = 0
   y.value = 0
   rotation.value = 0
-  return persist({ map_x: null, map_y: null, map_rotation: null })
+  return persist(targets.value.map(device => ({ id: device.id, payload: { map_x: null, map_y: null, map_rotation: null } })))
 }
 </script>
 
 <style scoped>
 /* A tint over whatever is behind, so it follows light and dark mode. */
+.position-editor__step { width: 96px; }
 .position-editor { background: rgba(128, 128, 128, 0.12); border: 1px solid rgba(128, 128, 128, 0.3); }
 </style>

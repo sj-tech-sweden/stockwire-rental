@@ -85,6 +85,22 @@ describe('Warehouse3DTab device list', () => {
     expect(useInventoryStore().bulkUpdateDevices).toHaveBeenCalledWith([1, 2], { location_zone_id: 3 })
   })
 
+  it('has one selection: a clicked row and ticked rows are the same set, and the editor acts on all of it', async () => {
+    const el = await mountTab({}, { role: 'admin', extra })
+    tabRef.value.$.setupState.selectZone(1)
+    await flush()
+    el.querySelector('[data-test="device-1"]').click()
+    await flush()
+    expect(el.querySelector('[data-test="position-editor"]').textContent).toContain('Position of A')
+    el.querySelector('[data-test="check-2"]').click()
+    await flush()
+    expect(el.querySelector('[data-test="bulk-bar"]').textContent).toContain('2 selected')
+    expect(el.querySelector('[data-test="position-editor"]').textContent).toContain('Position of 2 devices')
+    el.querySelector('[data-test="device-2"]').click() // a plain click replaces the selection
+    await flush()
+    expect(el.querySelector('[data-test="bulk-bar"]').textContent).toContain('1 selected')
+  })
+
   it('has no tick boxes for a viewer', async () => {
     const el = await mountTab({}, { role: 'viewer', extra })
     tabRef.value.$.setupState.selectZone(1)

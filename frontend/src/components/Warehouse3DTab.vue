@@ -30,7 +30,7 @@
           <Warehouse3DView
             v-else
             :zones="store.zones" :devices="store.devices" :products="store.products"
-            :highlight-zone-ids="highlightIds" :selected-device-ids="viewSelectedIds" :open-case-ids="openCaseIds"
+            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
             :site-id="activeSiteId"
             @pick="onPick" @unsupported="unsupported = true"
           />
@@ -50,10 +50,10 @@
             <div v-if="selectedZoneId == null" class="text-caption text-grey-6" data-test="pick-hint">{{ t('inventory.warehouse3d.pickHint') }}</div>
             <div v-else-if="!rows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.noDevices') }}</div>
             <template v-else>
-              <div v-if="checkedIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
-                <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: checkedIds.length }, checkedIds.length) }}</div>
-                <q-btn v-if="auth.canEdit" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
-                <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="checkedIds = []" />
+              <div v-if="selectedDeviceIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
+                <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: selectedDeviceIds.length }, selectedDeviceIds.length) }}</div>
+                <q-btn v-if="auth.canEdit && selectedLoose.length" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
+                <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="selectedDeviceIds = []" />
               </div>
               <q-list dense separator>
                 <template v-for="group in groups" :key="`zone-${group.zoneId}`">
@@ -70,10 +70,10 @@
                   </q-item-label>
                   <q-item
                     v-for="row in group.rows" :key="row.id" clickable :active="selectedDeviceIds.includes(row.id)" active-class="warehouse-3d-tab__active"
-                    :data-test="`device-${row.id}`" @click="selectDevice(row)"
+                    :data-test="`device-${row.id}`" @click="selectDevice(row, $event)"
                   >
                     <q-item-section v-if="auth.canEdit" side @click.stop>
-                      <q-checkbox v-if="!row.inCaseId" dense :model-value="checkedIds.includes(row.id)" :data-test="`check-${row.id}`" @update:model-value="toggleChecked(row.id)" />
+                      <q-checkbox v-if="!row.inCaseId" dense :model-value="selectedDeviceIds.includes(row.id)" :data-test="`check-${row.id}`" @update:model-value="toggleChecked(row.id)" />
                     </q-item-section>
                     <q-item-section avatar><q-icon :name="row.isCase ? 'luggage' : 'memory'" size="xs" /></q-item-section>
                     <q-item-section>
@@ -93,14 +93,14 @@
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
-        <DevicePositionEditor v-if="side === 'devices' && selectedDevice" :key="selectedDevice.id" :device="selectedDevice" class="warehouse-3d-tab__editor" />
+        <DevicePositionEditor v-if="side === 'devices' && selectedDevices.length" :devices="selectedDevices" class="warehouse-3d-tab__editor" />
         </div>
       </div>
     </div>
 
     <q-dialog v-model="moveOpen">
       <q-card class="ec-card" style="width: 440px; max-width: 95vw" data-test="move-dialog">
-        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.moveTitle', { count: checkedIds.length }, checkedIds.length) }}</q-card-section>
+        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length) }}</q-card-section>
         <q-card-section class="q-pt-none">
           <q-select
             v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
@@ -143,9 +143,7 @@ const unsupported = ref(false)
 const siteId = ref(sitesStore.currentSiteId)
 const selectedZoneId = ref(null)
 const selectedDeviceIds = ref([])
-const openCaseIds = ref([])
 const zoneFilter = ref('')
-const checkedIds = ref([])
 const moveOpen = ref(false)
 const moveTarget = ref(null)
 const moving = ref(false)
@@ -182,37 +180,46 @@ function filterZones(value, update) {
 const highlightIds = computed(() => (selectedZoneId.value == null ? [] : [selectedZoneId.value]))
 const path = computed(() => (selectedZoneId.value == null ? [] : zonePath(store.zones, selectedZoneId.value)))
 const children = computed(() => (selectedZoneId.value == null ? [] : siteZones.value.filter(z => z.parent_id === selectedZoneId.value).slice(0, 12).map(z => ({ id: z.id, name: z.name || z.code }))))
-const selectedDevice = computed(() => (selectedDeviceIds.value.length === 1 ? store.devices.find(d => d.id === selectedDeviceIds.value[0]) || null : null))
+// One selection for everything: the rows ticked or clicked in the list and what was picked in the
+// view. The highlight, Move to… and the position editor all act on it.
+const selectedDevices = computed(() => {
+  const byId = new Map(store.devices.map(d => [d.id, d]))
+  return selectedDeviceIds.value.map(id => byId.get(id)).filter(Boolean)
+})
+// Opening a case shows what is in it; so does selecting a device that is packed in one.
+const openCaseIds = computed(() => {
+  if (selectedDevices.value.length !== 1) return []
+  const [device] = selectedDevices.value
+  if (device.case_device_id != null) return [device.case_device_id]
+  return store.products.find(p => p.id === device.product_id)?.product_type === 'case' ? [device.id] : []
+})
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
 
 function selectZone(id) {
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
-  checkedIds.value = []
-  openCaseIds.value = []
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))
 // Group headers only when the list spans more than one location (a whole warehouse or a rack).
 const showGroups = computed(() => groups.value.length > 1)
-const viewSelectedIds = computed(() => [...new Set([...selectedDeviceIds.value, ...checkedIds.value])])
 const zoneNameOf = row => (row.zoneId === selectedZoneId.value ? '' : relativeZoneName(store.zones, row.zoneId, selectedZoneId.value))
 
 function toggleChecked(id) {
-  checkedIds.value = checkedIds.value.includes(id) ? checkedIds.value.filter(x => x !== id) : [...checkedIds.value, id]
+  selectedDeviceIds.value = selectedDeviceIds.value.includes(id) ? selectedDeviceIds.value.filter(x => x !== id) : [...selectedDeviceIds.value, id]
 }
-// A device in a case follows its case, so only the loose ones can be ticked.
+// A device in a case follows its case, so only the loose ones are ticked by a group.
 const movable = group => group.rows.filter(row => !row.inCaseId).map(row => row.id)
 function groupState(group) {
   const ids = movable(group)
-  const n = ids.filter(id => checkedIds.value.includes(id)).length
+  const n = ids.filter(id => selectedDeviceIds.value.includes(id)).length
   return n === 0 ? false : (n === ids.length ? true : null)
 }
 function toggleGroup(group) {
   const ids = movable(group)
-  const all = ids.every(id => checkedIds.value.includes(id))
-  const rest = checkedIds.value.filter(id => !ids.includes(id))
-  checkedIds.value = all ? rest : [...rest, ...ids]
+  const all = ids.every(id => selectedDeviceIds.value.includes(id))
+  const rest = selectedDeviceIds.value.filter(id => !ids.includes(id))
+  selectedDeviceIds.value = all ? rest : [...rest, ...ids]
 }
 
 // Where the ticked devices can go: any location of the site being shown.
@@ -221,14 +228,16 @@ function openMove() {
   moveTarget.value = null
   moveOpen.value = true
 }
+// Devices packed in a case move with the case, so they are left out of a move.
+const selectedLoose = computed(() => selectedDevices.value.filter(d => d.case_device_id == null))
 async function confirmMove() {
-  if (moveTarget.value == null || !checkedIds.value.length) return
+  const ids = selectedLoose.value.map(d => d.id)
+  if (moveTarget.value == null || !ids.length) return
   moving.value = true
   try {
-    const result = await store.bulkUpdateDevices(checkedIds.value, { location_zone_id: moveTarget.value })
-    $q.notify({ type: 'positive', message: t('inventory.warehouse3d.moved', { count: checkedIds.value.length }, checkedIds.value.length) })
-    void result
-    checkedIds.value = []
+    await store.bulkUpdateDevices(ids, { location_zone_id: moveTarget.value })
+    $q.notify({ type: 'positive', message: t('inventory.warehouse3d.moved', { count: ids.length }, ids.length) })
+    selectedDeviceIds.value = []
     moveOpen.value = false
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
@@ -237,12 +246,14 @@ async function confirmMove() {
   }
 }
 
-function selectDevice(row) {
+// Click selects just that device (click it again to clear); Ctrl/Cmd/Shift-click adds or removes it.
+function selectDevice(row, event) {
+  if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+    toggleChecked(row.id)
+    return
+  }
   const already = selectedDeviceIds.value.length === 1 && selectedDeviceIds.value[0] === row.id
   selectedDeviceIds.value = already ? [] : [row.id]
-  // Opening a case shows what is in it; a device inside a case opens its case.
-  const caseId = row.isCase ? row.id : row.inCaseId
-  openCaseIds.value = already || caseId == null ? [] : [caseId]
 }
 
 // A click in the 3D view: a location selects it, a device or group selects those devices.
@@ -253,10 +264,11 @@ function onPick(picked) {
   }
   // A part with no location of its own keeps the current one instead of clearing it.
   if (picked.zoneId != null && picked.zoneId !== selectedZoneId.value) selectZone(picked.zoneId)
-  selectedDeviceIds.value = picked.deviceIds || []
-  const first = (picked.deviceIds || []).map(id => store.devices.find(d => d.id === id)).find(Boolean)
-  const isCase = first && store.products.find(p => p.id === first.product_id)?.product_type === 'case'
-  openCaseIds.value = isCase ? [first.id] : []
+  // A case comes with what is packed in it; select the case itself, which carries them.
+  const ids = picked.deviceIds || []
+  const byId = new Map(store.devices.map(d => [d.id, d]))
+  const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
+  selectedDeviceIds.value = loose.length ? loose : ids
   if ((picked.deviceIds || []).length) side.value = 'devices'
 }
 

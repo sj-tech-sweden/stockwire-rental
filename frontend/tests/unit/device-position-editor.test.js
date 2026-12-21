@@ -29,7 +29,7 @@ async function mountEditor(device, role = 'admin') {
   const { default: Editor } = await import('../../src/components/DevicePositionEditor.vue')
   const el = document.createElement('div')
   document.body.appendChild(el)
-  app = createApp({ render: () => h(Editor, { device }) })
+  app = createApp({ render: () => h(Editor, { devices: Array.isArray(device) ? device : [device] }) })
   app.use(pinia)
   app.use(QuasarClient.Quasar, { plugins: { Notify: QuasarClient.Notify } })
   app.use(createI18n({ legacy: false, locale: 'en', messages: { en, sv } }))
@@ -38,6 +38,37 @@ async function mountEditor(device, role = 'admin') {
   await flush()
   return { el, update }
 }
+
+describe('DevicePositionEditor with several devices', () => {
+  it('moves and turns every selected device from where it stands, leaving out one packed in a case', async () => {
+    const { el, update } = await mountEditor([
+      { id: 1, asset_tag: 'A', location_zone_id: 1, map_x: 10, map_y: 0, map_rotation: 350 },
+      { id: 2, asset_tag: 'B', location_zone_id: 1 },
+      { id: 3, asset_tag: 'C', location_zone_id: 1, case_device_id: 1 },
+    ])
+    expect(el.querySelector('[data-test="position-x"]')).toBeNull() // typed values are for one device
+    expect(el.textContent).toContain('Position of 2 devices')
+    el.querySelector('[data-test="nudge-right"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledWith(1, { map_x: 20, map_y: 0, map_rotation: 350 })
+    expect(update).toHaveBeenCalledWith(2, { map_x: 10, map_y: 0, map_rotation: 0 })
+    expect(update).not.toHaveBeenCalledWith(3, expect.anything())
+    el.querySelector('[data-test="rotate-right"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledWith(1, { map_x: 10, map_y: 0, map_rotation: 5 })
+  })
+
+  it('uses the step that was typed', async () => {
+    const { el, update } = await mountEditor([{ id: 1, asset_tag: 'A', location_zone_id: 1 }, { id: 2, asset_tag: 'B', location_zone_id: 1 }])
+    const step = el.querySelector('input[data-test="position-step"]')
+    step.value = '50'
+    step.dispatchEvent(new Event('input'))
+    await flush()
+    el.querySelector('[data-test="nudge-down"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledWith(1, { map_x: 0, map_y: 50, map_rotation: 0 })
+  })
+})
 
 describe('DevicePositionEditor', () => {
   it('nudges a centred device and saves the offset', async () => {
