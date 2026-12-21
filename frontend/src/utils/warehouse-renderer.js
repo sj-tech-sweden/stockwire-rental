@@ -22,7 +22,7 @@ export function webglSupported() {
 // z means the view from above matches the 2D map.
 const toThree = (x, y, z) => [x, z, y]
 
-export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag } = {}) {
+export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag, onAxes } = {}) {
   const THREE = await import('three')
   const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
   const { RoundedBoxGeometry } = await import('three/examples/jsm/geometries/RoundedBoxGeometry.js')
@@ -66,6 +66,21 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     if (disposed) return
     scaleHandles()
     renderer.render(scene, camera)
+    reportAxes()
+  }
+  // Where the plan's X and Y run on the screen now (unit steps right and down), for the compass.
+  let axesKey = ''
+  const axisDir = new THREE.Vector3()
+  function reportAxes() {
+    if (!onAxes) return
+    camera.updateMatrixWorld()
+    const out = {}
+    for (const [name, x, z] of [['x', 1, 0], ['y', 0, 1]]) {
+      axisDir.set(x, 0, z).transformDirection(camera.matrixWorldInverse)
+      out[name] = [Number(axisDir.x.toFixed(2)), Number((-axisDir.y).toFixed(2))]
+    }
+    const key = JSON.stringify(out)
+    if (key !== axesKey) { axesKey = key; onAxes(out) }
   }
   function requestRender() {
     if (!frame && !disposed) frame = requestAnimationFrame(render)
