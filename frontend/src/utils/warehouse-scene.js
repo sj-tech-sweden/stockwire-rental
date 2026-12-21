@@ -500,12 +500,16 @@ const ancestorsOf = (box, boxById) => {
 // Where to put the camera so the highlighted locations are in view: looking at their centre from
 // a distance that fits them, from the side with the least in the way. The parents of a
 // highlighted location do not count as in the way (the view draws them as a see-through shell).
-export function framingFor(scene, highlightZoneIds, { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
+export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const targets = (highlightZoneIds || []).map(id => boxById.get(id)).filter(Boolean)
   const items = (scene.items || []).filter(item => (highlightZoneIds || []).includes(item.zoneId))
   if (!targets.length) return null
-  const rects = [
+  // Selected devices that are drawn: frame those, not the whole location they stand in (a room would
+  // put the camera in the middle of the room, far from the device).
+  const wanted = new Set(focusDeviceIds || [])
+  const focused = wanted.size ? (scene.items || []).filter(item => item.deviceIds?.some(id => wanted.has(id))) : []
+  const rects = focused.length ? focused.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })) : [
     ...targets.map(box => ({ x0: box.footprint.x0, y0: box.footprint.y0, z0: box.z, x1: box.footprint.x1, y1: box.footprint.y1, z1: box.z + box.h })),
     ...items.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })),
   ]

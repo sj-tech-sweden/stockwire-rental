@@ -136,7 +136,7 @@ function draw() {
 // Orbit to what is highlighted, or to the whole site when nothing is.
 function frame(animate) {
   const ids = props.highlightZoneIds.length ? props.highlightZoneIds : scene.value.boxes.filter(b => b.depth === 0).map(b => b.zoneId)
-  view.value?.flyTo(framingFor(scene.value, ids), animate)
+  view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds), animate)
 }
 
 onMounted(async () => {
@@ -190,6 +190,16 @@ function scheduleDraw() {
 }
 watch(scene, scheduleDraw)
 watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
+// Selecting devices: orbit to them, not to the (maybe much larger) location they are in.
+watch(() => props.selectedDeviceIds.join(','), (ids) => {
+  if (!ids) return
+  if (walking.value) beginWalk()
+  else frame(true)
+})
+// Editing needs the orbit view: walking stops when the editor opens.
+watch(() => props.editing, (on) => {
+  if (on && walking.value) toggleWalk()
+})
 // Compared by content: callers often pass a fresh array with the same ids on every render, and
 // that must not throw the camera back to the default view.
 watch(() => props.highlightZoneIds.join(','), () => {
