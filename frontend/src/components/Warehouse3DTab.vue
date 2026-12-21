@@ -14,6 +14,12 @@
           data-test="zone-select" @filter="filterZones" @update:model-value="selectZone"
         />
       </div>
+      <div v-if="auth.canEdit && !unsupported" class="col-auto">
+        <q-btn
+          :unelevated="editing" :outline="!editing" no-caps :color="editing ? 'primary' : undefined" :icon="editing ? 'done' : 'edit'"
+          :label="editing ? t('inventory.warehouse3d.editor.done') : t('inventory.warehouse3d.editor.edit')" data-test="edit-toggle" @click="toggleEdit"
+        />
+      </div>
     </div>
 
     <div v-if="path.length" class="row items-center q-gutter-xs q-mb-sm" data-test="breadcrumb">
@@ -29,10 +35,10 @@
           </q-banner>
           <Warehouse3DView
             v-else
-            :zones="store.zones" :devices="store.devices" :products="store.products"
+            :zones="viewZones" :devices="store.devices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId"
-            @pick="onPick" @unsupported="unsupported = true"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ"
+            @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
       </div>
@@ -40,6 +46,7 @@
         <div class="warehouse-3d-tab__panel">
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
+          <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
             <q-badge v-if="warningCount" color="orange" class="q-ml-xs">{{ warningCount }}</q-badge>
@@ -88,6 +95,11 @@
               </q-list>
             </template>
           </template>
+          <LayoutEditorPanel
+            v-else-if="side === 'layout'"
+            :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
+            @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
+          />
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
@@ -97,6 +109,18 @@
         </div>
       </div>
     </div>
+
+    <q-dialog v-model="leaveOpen">
+      <q-card class="ec-card" style="width: 420px; max-width: 95vw" data-test="leave-dialog">
+        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.editor.leaveTitle') }}</q-card-section>
+        <q-card-section class="q-pt-none">{{ t('inventory.warehouse3d.editor.leaveText', { count: changeCount }, changeCount) }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('inventory.warehouse3d.editor.leaveKeep')" data-test="leave-keep" @click="leaveOpen = false" />
+          <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.leaveDiscard')" data-test="leave-discard" @click="leaveWith(false)" />
+          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.save', { count: changeCount }, changeCount)" :loading="saving" data-test="leave-save" @click="leaveWith(true)" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="moveOpen">
       <q-card class="ec-card" style="width: 440px; max-width: 95vw" data-test="move-dialog">
@@ -119,7 +143,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
@@ -130,6 +154,8 @@ import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
+import LayoutEditorPanel from './LayoutEditorPanel.vue'
+import { applyLayout, changesFrom, createHistory, dragResult, handlesFor, layoutOf, mergeDraft } from '../utils/layout-editor'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -151,9 +177,137 @@ const moving = ref(false)
 const activeSiteId = computed(() => (sitesStore.multiSite ? siteId.value : null))
 const siteOptions = computed(() => sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })))
 
+// --- Editing the layout ---------------------------------------------------------------------
+// Edits are kept as a draft laid over the saved zones: the view and the check show the draft at
+// once, nothing is written until Save, and every step can be undone.
+const editing = ref(false)
+const draft = ref(new Map())
+const history = createHistory()
+const historyTick = ref(0)
+const saving = ref(false)
+const leaveOpen = ref(false)
+const viewZones = computed(() => (editing.value ? mergeDraft(store.zones, draft.value) : store.zones))
+const changeCount = computed(() => changesFrom(store.zones, draft.value).length)
+const canUndo = computed(() => historyTick.value >= 0 && history.canUndo)
+const canRedo = computed(() => historyTick.value >= 0 && history.canRedo)
+const editZone = computed(() => (editing.value && selectedZoneId.value != null ? viewZones.value.find(z => z.id === selectedZoneId.value) || null : null))
+const editLayout = computed(() => {
+  const layout = editZone.value ? layoutOf(editZone.value) : null
+  return layout && layout.pos_x != null && layout.pos_y != null && layout.map_width > 0 && layout.map_depth > 0 ? layout : null
+})
+const editHandles = computed(() => (editLayout.value ? handlesFor(editLayout.value) : []))
+const editBaseZ = computed(() => editLayout.value?.pos_z ?? 0)
+const editFindings = computed(() => scene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
+const sameDraft = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b])
+
+function setDraft(next) {
+  draft.value = next
+  historyTick.value += 1
+}
+// One step in the history for each change made with the numbers, one for each drag.
+function onPatch(patch) {
+  if (selectedZoneId.value == null) return
+  const next = applyLayout(store.zones, draft.value, selectedZoneId.value, patch)
+  if (sameDraft(next, draft.value)) return
+  history.push(draft.value)
+  setDraft(next)
+}
+let drag = null
+function onEditDrag(event) {
+  const id = selectedZoneId.value
+  if (!editing.value || id == null) return
+  if (event.phase === 'start') {
+    const zone = viewZones.value.find(z => z.id === id)
+    drag = zone && event.point ? { baseDraft: new Map(draft.value), base: layoutOf(zone), start: event.point, handle: event.id, moved: false } : null
+    return
+  }
+  if (!drag) return
+  if (event.phase === 'end') {
+    drag = null
+    return
+  }
+  if (!event.point) return
+  const next = applyLayout(store.zones, drag.baseDraft, id, dragResult(drag.base, drag.handle, drag.start, event.point))
+  if (!drag.moved && sameDraft(next, drag.baseDraft)) return
+  if (!drag.moved) {
+    history.push(drag.baseDraft)
+    drag.moved = true
+  }
+  setDraft(next)
+}
+function undo() {
+  const previous = history.undo(draft.value)
+  if (previous) setDraft(previous)
+}
+function redo() {
+  const next = history.redo(draft.value)
+  if (next) setDraft(next)
+}
+function resetEditing() {
+  draft.value = new Map()
+  history.clear()
+  historyTick.value += 1
+}
+async function saveLayout() {
+  const items = changesFrom(store.zones, draft.value)
+  if (!items.length) return true
+  saving.value = true
+  try {
+    await store.bulkUpdateZoneLayout(items)
+    resetEditing()
+    $q.notify({ type: 'positive', message: t('inventory.warehouse3d.editor.saved') })
+    return true
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+function discardLayout() { resetEditing() }
+function stopEditing() {
+  editing.value = false
+  resetEditing()
+  if (side.value === 'layout') side.value = 'devices'
+}
+function toggleEdit() {
+  if (!editing.value) {
+    editing.value = true
+    side.value = 'layout'
+  } else if (changeCount.value) {
+    leaveOpen.value = true
+  } else {
+    stopEditing()
+  }
+}
+async function leaveWith(save) {
+  if (save && !(await saveLayout())) return
+  leaveOpen.value = false
+  stopEditing()
+}
+// Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Y) while editing, unless typing in a field.
+function onKey(event) {
+  if (!editing.value || !(event.ctrlKey || event.metaKey)) return
+  if (['INPUT', 'TEXTAREA'].includes(event.target?.tagName) || event.target?.isContentEditable) return
+  const key = String(event.key).toLowerCase()
+  if (key === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) redo()
+    else undo()
+  } else if (key === 'y') {
+    event.preventDefault()
+    redo()
+  }
+}
+watch(editing, (on) => {
+  if (on) window.addEventListener('keydown', onKey)
+  else window.removeEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
 // The same scene the view builds, for the data check (cheap: it is memoised by the inputs).
 const scene = computed(() => buildWarehouseScene({
-  zones: store.zones, devices: store.devices, products: store.products,
+  zones: viewZones.value, devices: store.devices, products: store.products,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
