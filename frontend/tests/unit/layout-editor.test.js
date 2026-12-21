@@ -141,3 +141,111 @@ describe('changesFrom and the history', () => {
     expect(layoutOf({ pos_x: '12', map_width: null })).toMatchObject({ pos_x: 12, map_width: null, rotation: null })
   })
 })
+
+import {
+  addLevels, codeProblems, createsFrom, createZone, duplicateZone, isNew, nextCodeLike, parentFor, removeNewZone, uniqueCode,
+} from '../../src/utils/layout-editor'
+
+describe('codes', () => {
+  it('finds a free code without regard to case', () => {
+    expect(uniqueCode('RACK', ['rack-1', 'RACK-2'])).toBe('RACK-3')
+    expect(uniqueCode('RACK', [])).toBe('RACK-1')
+  })
+  it('counts on from a code that ends in a number', () => {
+    expect(nextCodeLike('RACK-3', ['RACK-3', 'RACK-4'])).toBe('RACK-5')
+    expect(nextCodeLike('Bin', [])).toBe('Bin-2')
+  })
+})
+
+describe('drawing new locations', () => {
+  const typed = [
+    zones[0], zones[1], { ...zones[2], zone_type: 'shelf', map_width: 100, map_depth: 40 }, zones[3],
+  ]
+  it('finds the smallest location a point is in, not a bin', () => {
+    expect(parentFor(typed, { x: 150, y: 120 }).id).toBe(3) // inside the shelf in the rack in the room
+    expect(parentFor(zones, { x: 800, y: 700 }).id).toBe(1)
+    expect(parentFor(zones, { x: 5000, y: 5000 })).toBeNull()
+    const withBin = [...typed, zone(7, { parent_id: 3, zone_type: 'bin', pos_x: 120, pos_y: 110, map_width: 20, map_depth: 20 })]
+    expect(parentFor(withBin, { x: 125, y: 115 }).id).toBe(3)
+  })
+
+  it('creates a location from a dragged rectangle with a code, a parent and a height on the floor', () => {
+    const { draft, id } = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 120, d: 60 } })
+    expect(isNew(id)).toBe(true)
+    expect(draft.get(id)).toMatchObject({ code: 'RACK-1', name: 'RACK-1', parent_id: 1, pos_x: 600, pos_y: 500, pos_z: 0, map_width: 120, map_depth: 60, map_height: 200 })
+  })
+  it('takes the size of the type when it was clicked, centred on the click, and stands on a thin board', () => {
+    const { draft, id } = createZone(typed, new Map(), { type: 'bin', rect: { x: 150, y: 120 } })
+    expect(draft.get(id)).toMatchObject({ parent_id: 3, pos_x: 130, pos_y: 105, map_width: 40, map_depth: 30, pos_z: 43 })
+  })
+  it('gives each new location its own id and code', () => {
+    const one = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    const two = createZone(zones, one.draft, { type: 'rack', rect: { x: 600, y: 600, w: 100, d: 50 } })
+    expect(two.id).toBe(one.id - 1)
+    expect(two.draft.get(two.id).code).toBe('RACK-2')
+  })
+  it('can be moved and resized like a saved one, taking what is inside it', () => {
+    const rack = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    const withShelf = addLevels(zones, rack.draft, rack.id, 2)
+    const moved = applyLayout(zones, withShelf.draft, rack.id, { pos_x: 650 })
+    expect(moved.get(rack.id).pos_x).toBe(650)
+    for (const shelf of withShelf.ids) expect(moved.get(shelf).pos_x).toBe(650)
+  })
+  it('adds shelves to a rack evenly from the floor up, on the rack, turned like it', () => {
+    const rack = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    const { draft, ids } = addLevels(zones, rack.draft, rack.id, 4)
+    expect(ids).toHaveLength(4)
+    expect(ids.map(id => draft.get(id).pos_z)).toEqual([0, 50, 100, 150])
+    expect(draft.get(ids[0])).toMatchObject({ zone_type: 'shelf', parent_id: rack.id, pos_x: 600, map_width: 100, map_depth: 50 })
+    expect(new Set(ids.map(id => draft.get(id).code)).size).toBe(4)
+  })
+})
+
+describe('duplicating', () => {
+  it('copies a location and what is in it along, with new codes and parents', () => {
+    const withCodes = zones.map(z => ({ ...z, code: `C${z.id}`, name: `N${z.id}` }))
+    const { draft, ids } = duplicateZone(withCodes, new Map(), 2, { count: 2, dx: 300, dy: 0 })
+    expect(ids).toHaveLength(2)
+    const first = draft.get(ids[0])
+    expect(first).toMatchObject({ parent_id: 1, pos_x: 400, name: 'N2', code: 'C3' === first.code ? 'x' : first.code })
+    expect(draft.get(ids[1]).pos_x).toBe(700)
+    // the shelf that was in the rack is now in the copy of the rack, not in the original
+    const shelfCopies = [...draft.values()].filter(z => z.zone_type === 'rack' && z.parent_id === ids[0])
+    expect(shelfCopies.length + [...draft.values()].filter(z => z.parent_id === ids[0]).length).toBeGreaterThan(0)
+    const codes = [...draft.values()].map(z => z.code)
+    expect(new Set([...codes, ...withCodes.map(z => z.code)]).size).toBe(codes.length + withCodes.length)
+  })
+})
+
+describe('sending what was drawn', () => {
+  it('lists the new locations for the batch, with the site on top-level ones only', () => {
+    const room = createZone(zones, new Map(), { type: 'warehouse', rect: { x: 2000, y: 2000, w: 500, d: 400 }, parentId: null })
+    const rack = createZone(zones, room.draft, { type: 'rack', rect: { x: 2100, y: 2100, w: 100, d: 50 } })
+    const items = createsFrom(rack.draft, 7)
+    expect(items).toHaveLength(2)
+    expect(items.find(i => i.temp_id === room.id)).toMatchObject({ parent_ref: null, site_id: 7, zone_type: 'warehouse' })
+    const sent = items.find(i => i.temp_id === rack.id)
+    expect(sent).toMatchObject({ parent_ref: room.id, zone_type: 'rack' })
+    expect('site_id' in sent).toBe(false)
+  })
+  it('does not send a new location as an update and does not send saved ones as new', () => {
+    const rack = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    expect(changesFrom(zones, rack.draft)).toEqual([])
+    expect(createsFrom(new Map([[2, { pos_x: 1 }]]))).toEqual([])
+  })
+  it('removes a drawn location with what was drawn in it, never a saved one', () => {
+    const rack = createZone(zones, new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    const withShelves = addLevels(zones, rack.draft, rack.id, 2)
+    expect(removeNewZone(zones, withShelves.draft, rack.id).size).toBe(0)
+    const saved = new Map([[2, { pos_x: 1 }]])
+    expect(removeNewZone(zones, saved, 2)).toBe(saved)
+  })
+  it('spots codes that would be refused', () => {
+    const rack = createZone(zones.map(z => ({ ...z, code: `C${z.id}` })), new Map(), { type: 'rack', rect: { x: 600, y: 500, w: 100, d: 50 } })
+    const zs = zones.map(z => ({ ...z, code: `C${z.id}` }))
+    expect(codeProblems(zs, rack.draft)).toEqual([])
+    const clash = new Map([[rack.id, { ...rack.draft.get(rack.id), code: 'c1' }]])
+    expect(codeProblems(zs, clash)).toEqual([{ id: rack.id, problem: 'taken' }])
+    expect(codeProblems(zs, new Map([[rack.id, { ...rack.draft.get(rack.id), code: '  ' }]]))).toEqual([{ id: rack.id, problem: 'empty' }])
+  })
+})

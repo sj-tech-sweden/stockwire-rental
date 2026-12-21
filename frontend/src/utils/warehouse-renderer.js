@@ -139,15 +139,24 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     return sprite
   }
 
-  function clear() {
-    for (const child of [...content.children]) {
-      content.remove(child)
-      child.traverse((node) => {
-        node.geometry?.dispose?.()
-        if (node.isSprite) { node.material.map?.dispose(); node.material.dispose() }
-        if (node.isLineSegments) node.material.dispose()
-      })
+  function disposeNode(node) {
+    node.geometry?.dispose?.()
+    if (node.isSprite) { node.material.map?.dispose(); node.material.dispose() }
+    if (node.isLineSegments) node.material.dispose()
+  }
+
+  // What is on screen, by a stable key per part, so a new plan only touches what changed (a drag
+  // moves one location; the other hundreds of meshes keep their geometry).
+  let shown = new Map() // key -> { objects: [mesh, lines?], geo }
+  function release(entry) {
+    for (const object of entry.objects) {
+      content.remove(object)
+      object.traverse(disposeNode)
     }
+  }
+  function clear() {
+    for (const entry of shown.values()) release(entry)
+    shown = new Map()
   }
 
   // Shadows are cast by solid parts only (not by the see-through shells), and the light's view is
@@ -170,44 +179,76 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     cam.updateProjectionMatrix()
   }
 
+  function buildPart(p, x, y, z) {
+    if (p.kind === 'badge') {
+      const sprite = badge(p.text)
+      sprite.position.set(x, y, z)
+      sprite.userData = { itemId: p.itemId }
+      return { objects: [sprite], geo: `badge|${p.text}` }
+    }
+    const geometry = p.rounded > 0 && Math.min(p.sx, p.sy, p.sz) > p.rounded * 2
+      ? new RoundedBoxGeometry(p.sx, p.sz, p.sy, 3, p.rounded)
+      : new THREE.BoxGeometry(p.sx, p.sz, p.sy)
+    const rounded = p.rounded > 0 && geometry instanceof RoundedBoxGeometry
+    const textureKind = rounded ? null : p.texture
+    if (textureKind) scaleBoxUVs(geometry.attributes.uv, p.sx, p.sz, p.sy, TEXTURE_TILE_CM[textureKind])
+    const mesh = new THREE.Mesh(geometry, material(p.color, p.role, p.opacity ?? 1, textureKind))
+    const solid = (ROLE_OPACITY[p.role] ?? 1) * (p.opacity ?? 1) >= 0.99
+    mesh.castShadow = solid && p.part !== 'floor'
+    mesh.receiveShadow = solid || p.part === 'floor'
+    const objects = [mesh]
+    if (p.dashed) {
+      const lines = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geometry),
+        new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 3, gapSize: 2, transparent: true, opacity: 0.7 }),
+      )
+      lines.computeLineDistances()
+      objects.push(lines)
+    }
+    return { objects, geo: geoSignature(p) }
+  }
+
+  // What the shape of a part depends on; a part whose signature is unchanged keeps its geometry.
+  const geoSignature = p => `${p.sx}|${p.sy}|${p.sz}|${p.rounded || 0}|${p.texture || ''}|${p.dashed ? 1 : 0}|${p.part === 'floor' ? 1 : 0}`
+  const keyOf = (p, seen) => {
+    const base = `${p.kind === 'badge' ? 'b' : 'm'}|${p.zoneId ?? ''}|${p.itemId ?? ''}|${p.part ?? ''}`
+    const n = seen.get(base) || 0
+    seen.set(base, n + 1)
+    return `${base}|${n}`
+  }
+
+  function place(entry, p, x, y, z) {
+    const [mesh, lines] = entry.objects
+    mesh.position.set(x, y, z)
+    if (p.kind === 'badge') { mesh.userData = { itemId: p.itemId }; return }
+    mesh.rotation.y = -((p.rotation || 0) * Math.PI) / 180
+    mesh.userData = { zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role }
+    mesh.material = material(p.color, p.role, p.opacity ?? 1, entry.rounded ? null : p.texture)
+    if (lines) { lines.position.copy(mesh.position); lines.rotation.copy(mesh.rotation) }
+  }
+
   function setPlan(plan, bounds) {
-    clear()
     fitSun(bounds)
     renderer.shadowMap.needsUpdate = true
+    const next = new Map()
+    const seen = new Map()
     for (const p of plan.parts) {
+      const key = keyOf(p, seen)
       const [x, y, z] = toThree(p.cx, p.cy, p.cz)
-      if (p.kind === 'badge') {
-        const sprite = badge(p.text)
-        sprite.position.set(x, y, z)
-        sprite.userData = { itemId: p.itemId }
-        content.add(sprite)
-        continue
+      let entry = shown.get(key)
+      if (entry && entry.geo === (p.kind === 'badge' ? `badge|${p.text}` : geoSignature(p))) {
+        shown.delete(key)
+      } else {
+        if (entry) { release(entry); shown.delete(key) }
+        entry = buildPart(p, x, y, z)
+        for (const object of entry.objects) content.add(object)
+        entry.rounded = p.rounded > 0 && entry.objects[0].geometry instanceof RoundedBoxGeometry
       }
-      const geometry = p.rounded > 0 && Math.min(p.sx, p.sy, p.sz) > p.rounded * 2
-        ? new RoundedBoxGeometry(p.sx, p.sz, p.sy, 3, p.rounded)
-        : new THREE.BoxGeometry(p.sx, p.sz, p.sy)
-      const rounded = p.rounded > 0 && geometry instanceof RoundedBoxGeometry
-      const textureKind = rounded ? null : p.texture
-      if (textureKind) scaleBoxUVs(geometry.attributes.uv, p.sx, p.sz, p.sy, TEXTURE_TILE_CM[textureKind])
-      const mesh = new THREE.Mesh(geometry, material(p.color, p.role, p.opacity ?? 1, textureKind))
-      const solid = (ROLE_OPACITY[p.role] ?? 1) * (p.opacity ?? 1) >= 0.99
-      mesh.castShadow = solid && p.part !== 'floor'
-      mesh.receiveShadow = solid || p.part === 'floor'
-      mesh.position.set(x, y, z)
-      mesh.rotation.y = -((p.rotation || 0) * Math.PI) / 180
-      mesh.userData = { zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role }
-      content.add(mesh)
-      if (p.dashed) {
-        const lines = new THREE.LineSegments(
-          new THREE.EdgesGeometry(geometry),
-          new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 3, gapSize: 2, transparent: true, opacity: 0.7 }),
-        )
-        lines.computeLineDistances()
-        lines.position.copy(mesh.position)
-        lines.rotation.copy(mesh.rotation)
-        content.add(lines)
-      }
+      place(entry, p, x, y, z)
+      next.set(key, entry)
     }
+    for (const entry of shown.values()) release(entry)
+    shown = next
     requestRender()
   }
 
@@ -267,6 +308,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   const editGroup = new THREE.Group()
   scene.add(editGroup)
   let edit = null // { zoneId, handles }
+  let drawing = false // dragging out a new location on the floor
   let drag = null // { id, plane, normal }
   const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825 }
 
@@ -290,8 +332,13 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
         editGroup.add(mesh)
       }
     }
-    renderer.domElement.style.cursor = edit ? 'crosshair' : ''
+    renderer.domElement.style.cursor = edit || drawing ? 'crosshair' : ''
     requestRender()
+  }
+  // Draw mode: a drag anywhere on the floor reports the corner points of a new location.
+  function setDraw(on) {
+    drawing = Boolean(on)
+    renderer.domElement.style.cursor = edit || drawing ? 'crosshair' : ''
   }
 
   // The handles keep about the same size on screen however far the camera is (see scaleHandles).
@@ -319,17 +366,20 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     return new THREE.Plane(new THREE.Vector3(0, 1, 0), -anchor.z)
   }
   function editDown(event) {
-    if (!edit || event.button !== 0 || walk) return
+    if (!(edit || drawing) || event.button !== 0 || walk) return
     pointerRay(event)
     let id = null
     let anchor = null
-    const handleHit = raycaster.intersectObjects(editGroup.children, false)[0]
-    if (handleHit) {
+    const handleHit = drawing ? null : raycaster.intersectObjects(editGroup.children, false)[0]
+    if (drawing) {
+      id = 'draw'
+      anchor = { x: 0, y: 0, z: 0 }
+    } else if (handleHit) {
       id = handleHit.object.userData.handleId
       const handle = edit.handles.find(item => item.id === id)
       anchor = { x: handle.x, y: handle.y, z: handle.z }
     } else {
-      const body = raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+      const body = edit && raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
       if (body && body.object.userData.zoneId === edit.zoneId) {
         id = 'body'
         anchor = { x: toScene(body.point).x, y: toScene(body.point).y, z: edit.baseZ ?? 0 }
@@ -499,5 +549,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, isWalking: () => walk != null }
 }

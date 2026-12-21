@@ -59,6 +59,7 @@ const props = defineProps({
   editZoneId: { type: Number, default: null },
   editHandles: { type: Array, default: () => [] },
   editBaseZ: { type: Number, default: 0 },
+  drawing: Boolean,
 })
 const emit = defineEmits(['unsupported', 'pick', 'edit-drag'])
 
@@ -157,6 +158,7 @@ onMounted(async () => {
     }
     view.value = created
     pushEdit()
+    view.value.setDraw(props.drawing)
     draw()
     frame(false)
   } catch {
@@ -172,8 +174,22 @@ function pushEdit() {
   view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, handles: props.editHandles, baseZ: props.editBaseZ })
 }
 watch(() => [props.editZoneId, props.editHandles, props.editBaseZ], pushEdit)
-watch(scene, () => { draw() })
-watch(() => [props.selectedDeviceIds, props.openCaseIds], draw)
+watch(() => props.drawing, on => view.value?.setDraw(on))
+// Several things can change in one go (the zones, the selection) and a drag changes them many times
+// a second: draw once per frame, with the latest.
+let drawQueued = false
+function scheduleDraw() {
+  if (drawQueued) return
+  drawQueued = true
+  const run = () => {
+    drawQueued = false
+    if (!unmounted) draw()
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else Promise.resolve().then(run)
+}
+watch(scene, scheduleDraw)
+watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
 // Compared by content: callers often pass a fresh array with the same ids on every render, and
 // that must not throw the camera back to the default view.
 watch(() => props.highlightZoneIds.join(','), () => {

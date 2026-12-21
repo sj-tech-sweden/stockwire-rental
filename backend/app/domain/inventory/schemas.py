@@ -917,6 +917,45 @@ class ZoneLayoutBulkUpdate(BaseModel):
     items: list[ZoneLayoutBulkItem] = Field(default_factory=list)
 
 
+class ZoneLayoutCreateItem(BaseModel):
+    """A location drawn in the layout editor. `temp_id` (negative) names it inside the request so
+    that a new location can be the parent of another new one; `parent_ref` is an existing
+    location id, or the `temp_id` of another new one, or empty for a top-level location."""
+
+    temp_id: int = Field(lt=0)
+    parent_ref: int | None = None
+    code: str
+    name: str
+    zone_type: str = "rack"
+    site_id: int | None = None
+    pos_x: int | None = None
+    pos_y: int | None = None
+    pos_z: int | None = None
+    map_width: int | None = None
+    map_depth: int | None = None
+    map_height: int | None = None
+    color: str | None = None
+    rotation: int = 0
+    sort_order: int = 0
+
+
+class ZoneLayoutBatch(BaseModel):
+    """New locations and layout changes to existing ones, saved together or not at all."""
+
+    create: list[ZoneLayoutCreateItem] = Field(default_factory=list, max_length=500)
+    update: list[ZoneLayoutBulkItem] = Field(default_factory=list, max_length=500)
+
+
+class ZoneLayoutCreated(BaseModel):
+    temp_id: int
+    id: int
+
+
+class ZoneLayoutBatchResult(BaseModel):
+    created: list[ZoneLayoutCreated] = Field(default_factory=list)
+    zones: list[ZoneRead] = Field(default_factory=list)
+
+
 class ZoneBulkUpdate(BaseModel):
     ids: list[int] = Field(default_factory=list)
     zone_type: str | None = None

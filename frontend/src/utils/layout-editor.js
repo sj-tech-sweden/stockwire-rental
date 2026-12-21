@@ -28,7 +28,10 @@ export function layoutOf(zone) {
 // The zones as the editor sees them: the saved ones with the unsaved edits laid over them.
 export function mergeDraft(zones, draft) {
   if (!draft || !draft.size) return zones
-  return zones.map(zone => (draft.has(zone.id) ? { ...zone, ...draft.get(zone.id) } : zone))
+  const merged = zones.map(zone => (draft.has(zone.id) ? { ...zone, ...draft.get(zone.id) } : zone))
+  // Locations drawn in the editor and not saved yet have negative ids and live in the draft whole.
+  for (const [id, zone] of draft) if (id < 0) merged.push({ ...zone })
+  return merged
 }
 
 export function descendantsOf(zones, id) {
@@ -59,7 +62,8 @@ const centreOf = layout => ({ x: n(layout.pos_x) + n(layout.map_width) / 2, y: n
 // and stays put when the zone is only resized. Returns a new draft (a Map of zone id to the
 // changed fields); the one passed in is not touched.
 export function applyLayout(zones, draft, id, next) {
-  const byId = new Map(mergeDraft(zones, draft).map(zone => [zone.id, zone]))
+  const all = mergeDraft(zones, draft)
+  const byId = new Map(all.map(zone => [zone.id, zone]))
   const current = layoutOf(byId.get(id))
   const target = { ...current, ...next }
   if (target.rotation != null) target.rotation = normalDegrees(target.rotation)
@@ -75,7 +79,7 @@ export function applyLayout(zones, draft, id, next) {
   const to = centreOf(target)
   const dz = n(target.pos_z) - n(current.pos_z)
   const turn = n(target.rotation) - n(current.rotation)
-  for (const childId of descendantsOf(zones, id)) {
+  for (const childId of descendantsOf(all, id)) {
     const child = layoutOf(byId.get(childId))
     if (child.pos_x == null || child.pos_y == null) continue
     const c = centreOf(child)
@@ -180,6 +184,7 @@ export function changesFrom(zones, draft) {
   const byId = new Map(zones.map(zone => [zone.id, zone]))
   const items = []
   for (const [id, patch] of draft) {
+    if (id < 0) continue // a new location is sent whole, see createsFrom
     const saved = layoutOf(byId.get(id))
     const item = { id }
     for (const [field, value] of Object.entries(patch)) if (value !== saved[field]) item[field] = value
@@ -217,4 +222,224 @@ export function createHistory(limit = 100) {
     get canUndo() { return undoStack.length > 0 },
     get canRedo() { return redoStack.length > 0 },
   }
+}
+
+// --- Drawing new locations ---------------------------------------------------------------------
+
+// Size (width, depth, height in cm) a location of each type starts with when it is clicked rather
+// than dragged out, and the height it is drawn at.
+export const NEW_ZONE_DEFAULTS = {
+  warehouse: { w: 500, d: 400, h: 300 },
+  rack: { w: 120, d: 60, h: 200 },
+  shelf: { w: 100, d: 40, h: 3 },
+  bin: { w: 40, d: 30, h: 30 },
+  pallet: { w: 120, d: 80, h: 15 },
+  stage: { w: 400, d: 300, h: 100 },
+  truck: { w: 240, d: 600, h: 250 },
+  workshop: { w: 400, d: 300, h: 230 },
+}
+export const NEW_ZONE_TYPES = Object.keys(NEW_ZONE_DEFAULTS)
+const CODE_PREFIX = { warehouse: 'ROOM', rack: 'RACK', shelf: 'SHELF', bin: 'BIN', pallet: 'PALLET', stage: 'STAGE', truck: 'TRUCK', workshop: 'WORKSHOP' }
+const MAX_CODE_LENGTH = 50
+
+const nextTempId = (draft) => {
+  const used = [...draft.keys()].filter(id => id < 0)
+  return used.length ? Math.min(...used) - 1 : -1
+}
+
+export const isNew = id => id < 0
+
+// A code that is not taken (compared without regard to case): PREFIX-1, PREFIX-2, ...
+export function uniqueCode(prefix, taken) {
+  const used = new Set([...taken].map(code => String(code).toLowerCase()))
+  const base = String(prefix || 'LOC').slice(0, MAX_CODE_LENGTH - 6)
+  for (let i = 1; i < 100000; i += 1) {
+    const code = `${base}-${i}`
+    if (!used.has(code.toLowerCase())) return code
+  }
+  return `${base}-${Date.now()}`
+}
+
+// The next code after one like RACK-3 or RACK-3B (the number grows, a different ending is kept off).
+export function nextCodeLike(code, taken) {
+  const match = String(code).match(/^(.*?)(\d+)$/)
+  const prefix = match ? match[1] : `${code}-`
+  const used = new Set([...taken].map(item => String(item).toLowerCase()))
+  let n = match ? Number(match[2]) + 1 : 2
+  for (let guard = 0; guard < 100000; guard += 1, n += 1) {
+    const next = `${prefix}${n}`.slice(0, MAX_CODE_LENGTH)
+    if (!used.has(next.toLowerCase())) return next
+  }
+  return uniqueCode(prefix, taken)
+}
+
+const takenCodes = zones => zones.map(zone => zone.code).filter(Boolean)
+const areaOf = zone => n(zone.map_width) * n(zone.map_depth)
+
+// The smallest location a point (and size) on the floor falls inside, to be the parent of what is
+// drawn there. A bin holds things, not locations, so it is never a parent. Null: top level.
+export function parentFor(zones, point) {
+  let best = null
+  for (const zone of zones) {
+    if (zone.zone_type === 'bin') continue
+    if (zone.pos_x == null || zone.pos_y == null || !(n(zone.map_width) > 0) || !(n(zone.map_depth) > 0)) continue
+    const w = n(zone.map_width)
+    const d = n(zone.map_depth)
+    const c = { x: n(zone.pos_x) + w / 2, y: n(zone.pos_y) + d / 2 }
+    const a = rad(n(zone.rotation))
+    const u = (point.x - c.x) * Math.cos(a) + (point.y - c.y) * Math.sin(a)
+    const v = -(point.x - c.x) * Math.sin(a) + (point.y - c.y) * Math.cos(a)
+    if (Math.abs(u) > w / 2 || Math.abs(v) > d / 2) continue
+    if (!best || areaOf(zone) < areaOf(best)) best = zone
+  }
+  return best
+}
+
+// Where on a parent a new location stands: on a thin board it is on top of it, otherwise on the floor.
+function baseHeightFor(parent) {
+  if (!parent) return 0
+  const board = parent.zone_type === 'shelf' && n(parent.map_height) > 0 && n(parent.map_height) <= 10
+  return n(parent.pos_z) + (board ? n(parent.map_height) : 0)
+}
+
+// Adds a new location of `type` covering `rect` ({ x, y, w, d }; w and d may be missing to take the
+// type's size, centred on x, y). Returns the new draft and the id of the new location.
+export function createZone(zones, draft, { type = 'rack', rect, parentId = undefined, siteId = null } = {}) {
+  const all = mergeDraft(zones, draft)
+  const sizes = NEW_ZONE_DEFAULTS[type] || NEW_ZONE_DEFAULTS.rack
+  const w = Math.max(MIN_SIZE_CM, Math.round(rect.w > 0 ? rect.w : sizes.w))
+  const d = Math.max(MIN_SIZE_CM, Math.round(rect.d > 0 ? rect.d : sizes.d))
+  const x = Math.round(rect.w > 0 ? rect.x : rect.x - w / 2)
+  const y = Math.round(rect.d > 0 ? rect.y : rect.y - d / 2)
+  const parent = parentId === undefined ? parentFor(all, { x: x + w / 2, y: y + d / 2 }) : all.find(zone => zone.id === parentId) || null
+  const id = nextTempId(draft)
+  const code = uniqueCode(CODE_PREFIX[type] || 'LOC', takenCodes(all))
+  const zone = {
+    id,
+    code,
+    name: code,
+    zone_type: type,
+    parent_id: parent ? parent.id : null,
+    pos_x: x,
+    pos_y: y,
+    pos_z: baseHeightFor(parent),
+    map_width: w,
+    map_depth: d,
+    map_height: sizes.h,
+    rotation: 0,
+    color: null,
+    ...(parent ? {} : { effective_site_id: siteId }),
+  }
+  const next = new Map(draft)
+  next.set(id, zone)
+  return { draft: next, id }
+}
+
+// Adds `count` shelves to a rack, one above the other over its height, each covering the rack.
+export function addLevels(zones, draft, rackId, count) {
+  const all = mergeDraft(zones, draft)
+  const rack = all.find(zone => zone.id === rackId)
+  if (!rack || !(count >= 1)) return { draft, ids: [] }
+  const levels = Math.min(Math.floor(count), 20)
+  const height = n(rack.map_height) > 0 ? n(rack.map_height) : NEW_ZONE_DEFAULTS.rack.h
+  let current = draft
+  const ids = []
+  for (let level = 0; level < levels; level += 1) {
+    const made = createZone(zones, current, {
+      type: 'shelf', parentId: rackId,
+      rect: { x: n(rack.pos_x), y: n(rack.pos_y), w: n(rack.map_width), d: n(rack.map_depth) },
+    })
+    // Evenly spaced from the floor up, the first one at the bottom.
+    const z = Math.round(n(rack.pos_z) + (level * height) / levels)
+    const zone = made.draft.get(made.id)
+    made.draft.set(made.id, { ...zone, pos_z: z, rotation: n(rack.rotation) })
+    current = made.draft
+    ids.push(made.id)
+  }
+  return { draft: current, ids }
+}
+
+// Copies a location and what is inside it `count` times, each copy a further (dx, dy) along.
+export function duplicateZone(zones, draft, id, { count = 1, dx = 0, dy = 0, siteId = null } = {}) {
+  const all = mergeDraft(zones, draft)
+  const source = all.find(zone => zone.id === id)
+  if (!source || !(count >= 1)) return { draft, ids: [] }
+  const tree = [source, ...descendantsOf(all, id).map(childId => all.find(zone => zone.id === childId))].filter(Boolean)
+  const next = new Map(draft)
+  const codes = takenCodes(all)
+  const roots = []
+  for (let copy = 1; copy <= Math.min(Math.floor(count), 100); copy += 1) {
+    const ids = new Map()
+    for (const zone of tree) {
+      const newId = nextTempId(next)
+      ids.set(zone.id, newId)
+      const code = nextCodeLike(zone.code || CODE_PREFIX[zone.zone_type] || 'LOC', codes)
+      codes.push(code)
+      const keep = { ...zone }
+      delete keep.effective_site_id
+      next.set(newId, {
+        ...keep,
+        id: newId,
+        code,
+        name: zone.name === zone.code ? code : zone.name,
+        parent_id: zone.id === source.id ? zone.parent_id : ids.get(zone.parent_id) ?? zone.parent_id,
+        pos_x: n(zone.pos_x) + dx * copy,
+        pos_y: n(zone.pos_y) + dy * copy,
+        ...(zone.id === source.id && zone.parent_id == null ? { effective_site_id: siteId } : {}),
+      })
+    }
+    roots.push(ids.get(source.id))
+  }
+  return { draft: next, ids: roots }
+}
+
+// Removes a location that was drawn and not saved yet, with what was drawn inside it.
+export function removeNewZone(zones, draft, id) {
+  if (!isNew(id)) return draft
+  const all = mergeDraft(zones, draft)
+  const next = new Map(draft)
+  for (const gone of [id, ...descendantsOf(all, id)]) if (isNew(gone)) next.delete(gone)
+  return next
+}
+
+// The locations the draft adds, as the items of the batch endpoint. `siteId` goes on the top-level
+// ones (a location inside another belongs to the site of that one).
+export function createsFrom(draft, siteId = null) {
+  const items = []
+  for (const [id, zone] of draft) {
+    if (!isNew(id)) continue
+    const top = zone.parent_id == null
+    items.push({
+      temp_id: id,
+      parent_ref: zone.parent_id ?? null,
+      code: String(zone.code || '').trim(),
+      name: String(zone.name || '').trim() || String(zone.code || '').trim(),
+      zone_type: zone.zone_type || 'rack',
+      pos_x: zone.pos_x, pos_y: zone.pos_y, pos_z: zone.pos_z,
+      map_width: zone.map_width, map_depth: zone.map_depth, map_height: zone.map_height,
+      color: zone.color || null,
+      rotation: normalDegrees(zone.rotation),
+      ...(top && siteId != null ? { site_id: siteId } : {}),
+    })
+  }
+  return items
+}
+
+// What is in the draft that would be refused: a code that is empty, too long or used twice.
+export function codeProblems(zones, draft) {
+  const all = mergeDraft(zones, draft)
+  const counts = new Map()
+  for (const zone of all) {
+    const key = String(zone.code || '').trim().toLowerCase()
+    counts.set(key, (counts.get(key) || 0) + 1)
+  }
+  const out = []
+  for (const [id, zone] of draft) {
+    if (!isNew(id)) continue
+    const code = String(zone.code || '').trim()
+    if (!code) out.push({ id, problem: 'empty' })
+    else if (code.length > MAX_CODE_LENGTH) out.push({ id, problem: 'long' })
+    else if (counts.get(code.toLowerCase()) > 1) out.push({ id, problem: 'taken' })
+  }
+  return out
 }
