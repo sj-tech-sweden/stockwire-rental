@@ -49,7 +49,7 @@ import { useI18n } from 'vue-i18n'
 import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
-import { walkBounds, walkColliders, walkStartFor } from '../utils/warehouse-walk'
+import { walkBounds, walkColliders, walkStartFor, walkWalls } from '../utils/warehouse-walk'
 import { webglSupported } from '../utils/warehouse-renderer'
 
 const props = defineProps({
@@ -119,7 +119,7 @@ function release(name) {
 
 function beginWalk() {
   const start = walkStartFor(scene.value, props.highlightZoneIds)
-  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start))
+  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start), walkWalls(scene.value))
 }
 function toggleWalk() {
   if (walking.value) {

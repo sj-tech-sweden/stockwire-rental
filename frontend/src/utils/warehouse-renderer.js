@@ -606,7 +606,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     const right = axis(['d', 'arrowright'], ['a', 'arrowleft'], pad.right)
     if (!forward && !right) return
     const speed = WALK_SPEED_CM_S * (keys.has('shift') || pad.run ? RUN_FACTOR : 1) * dt
-    Object.assign(walk, walkStep(walk, { forward: forward * speed, right: right * speed }, walk.yaw, walk.colliders, walk.bounds))
+    Object.assign(walk, walkStep(walk, { forward: forward * speed, right: right * speed }, walk.yaw, walk.colliders, walk.bounds, undefined, walk.walls))
     applyWalkCamera()
     render()
     walkFrame = requestAnimationFrame(walkTick)
@@ -646,10 +646,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   }
   const onLookUp = () => { lookFrom = null }
 
-  function startWalk(start, colliders, bounds) {
+  function startWalk(start, colliders, bounds, walls) {
     flight = null
     controls.enabled = false
-    walk = { x: start.x, y: start.y, yaw: start.yaw || 0, pitch: start.pitch || 0, colliders: colliders || [], bounds: bounds || null }
+    walk = { x: start.x, y: start.y, yaw: start.yaw || 0, pitch: start.pitch || 0, colliders: colliders || [], bounds: bounds || null, walls: walls || [] }
     camera.fov = 70
     camera.near = 2
     camera.updateProjectionMatrix()

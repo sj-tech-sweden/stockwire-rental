@@ -2,7 +2,8 @@
 // it meets a rack, a stage or a wall. Pure, in the scene's centimetres (x, y on the floor).
 // The angle `yaw` is the camera's own: 0 looks towards smaller y (the top of the 2D map), and a
 // positive yaw turns to the left, as in three.js.
-import { framingFor } from './warehouse-scene'
+import { framingFor, WALL_CM } from './warehouse-scene'
+import { rectangleRing, wallPieces } from './room-shape'
 
 export const EYE_HEIGHT_CM = 170
 export const RADIUS_CM = 25 // how close to a rack you can get
@@ -27,10 +28,59 @@ export function walkColliders(scene) {
     .map(box => ({ zoneId: box.zoneId, ...box.footprint }))
 }
 
-// Where you may walk: inside the room if there is one, otherwise round the whole layout.
+const DOOR_CLEARANCE_CM = 150 // a wall piece that starts higher than this (the wall over a door) can be walked under
+const OUTSIDE_PAD_CM = 1500 // how far round the buildings you can walk, when you may leave a room
+
+const roomsOf = scene => scene.boxes.filter(box => box.kind === 'floor')
+// Once any room has a door, window or opening you can leave a room through it: the walls become
+// solid, apart from the doors, and the ground round the rooms can be walked. Until then you stay
+// in the main room, as before.
+export const hasDoors = scene => roomsOf(scene).some(box => box.shape?.openings?.length)
+
+// The walls of every room as segments on the plan (walls with a gap are cut, the wall above a
+// door does not stop you): { x1, y1, x2, y2 }. Empty until a room has a door.
+export function walkWalls(scene) {
+  if (!hasDoors(scene)) return []
+  const out = []
+  for (const box of roomsOf(scene)) {
+    const shape = box.shape || { outline: rectangleRing(box.w, box.d), holes: [], openings: [] }
+    const a = (box.rotation * Math.PI) / 180
+    const place = (x, y) => {
+      const dx = x - box.w / 2
+      const dy = y - box.d / 2
+      return [box.x + box.w / 2 + dx * Math.cos(a) - dy * Math.sin(a), box.y + box.d / 2 + dx * Math.sin(a) + dy * Math.cos(a)]
+    }
+    for (const piece of wallPieces(shape, box.h)) {
+      if (piece.z0 >= DOOR_CLEARANCE_CM) continue
+      const [x1, y1] = place(piece.x1, piece.y1)
+      const [x2, y2] = place(piece.x2, piece.y2)
+      out.push({ x1, y1, x2, y2 })
+    }
+  }
+  return out
+}
+
+// Where you may walk: inside the room if there is one, otherwise round the whole layout; with
+// doors in the layout, round all of it (the walls keep you in or out).
 // `include` is a point (or points) that must be reachable even when it lies outside the room, such
 // as a rack placed outside the main room's outline.
 export function walkBounds(scene, include = []) {
+  return hasDoors(scene) ? outsideBounds(scene, include) : roomBounds(scene, include)
+}
+function outsideBounds(scene, include) {
+  const rects = scene.boxes.map(box => box.footprint)
+  if (!rects.length) return roomBounds(scene, include)
+  let bounds = {
+    x0: Math.min(...rects.map(r => r.x0)) - OUTSIDE_PAD_CM, y0: Math.min(...rects.map(r => r.y0)) - OUTSIDE_PAD_CM,
+    x1: Math.max(...rects.map(r => r.x1)) + OUTSIDE_PAD_CM, y1: Math.max(...rects.map(r => r.y1)) + OUTSIDE_PAD_CM,
+  }
+  for (const point of [].concat(include)) {
+    bounds = { x0: Math.min(bounds.x0, point.x - 2 * RADIUS_CM), y0: Math.min(bounds.y0, point.y - 2 * RADIUS_CM), x1: Math.max(bounds.x1, point.x + 2 * RADIUS_CM), y1: Math.max(bounds.y1, point.y + 2 * RADIUS_CM) }
+  }
+  return bounds
+}
+// The main room: the walking area until there are doors, and where a walk starts.
+export function roomBounds(scene, include = []) {
   let bounds = null
   const rooms = scene.boxes.filter(box => box.kind === 'floor')
   if (rooms.length) {
@@ -64,6 +114,29 @@ function canStep(from, to, colliders, radius) {
   })
 }
 
+// How far a point is from the nearest wall, and which one.
+function nearestWall(point, walls) {
+  let best = null
+  for (const wall of walls) {
+    const dx = wall.x2 - wall.x1
+    const dy = wall.y2 - wall.y1
+    const len2 = dx * dx + dy * dy || 1
+    const t = Math.min(Math.max(((point.x - wall.x1) * dx + (point.y - wall.y1) * dy) / len2, 0), 1)
+    const distance = Math.hypot(point.x - (wall.x1 + dx * t), point.y - (wall.y1 + dy * t))
+    if (!best || distance < best.distance) best = { distance, wall }
+  }
+  return best
+}
+// A wall stops you when you would get nearer to it than your own size and half its thickness.
+const wallReach = radius => radius + WALL_CM / 2
+function wallStops(from, to, walls, radius) {
+  if (!walls.length) return false
+  const near = nearestWall(to, walls)
+  if (!near || near.distance >= wallReach(radius)) return false
+  const was = nearestWall(from, walls)
+  return !was || near.distance < was.distance - 1e-9 // already against it: stepping away is fine
+}
+
 function clampTo(point, bounds, radius) {
   if (!bounds) return point
   return {
@@ -75,7 +148,7 @@ function clampTo(point, bounds, radius) {
 // Moves `forward` and `right` centimetres from where you are, sliding along whatever is in the
 // way: if a step is blocked on one axis the other still goes. Someone who is inside something can
 // only move towards the nearest way out, not deeper in or through to the other side.
-export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, bounds, radius = RADIUS_CM) {
+export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, bounds, radius = RADIUS_CM, walls = []) {
   const f = forwardOf(yaw)
   const r = rightOf(yaw)
   const dx = f.x * forward + r.x * right
@@ -84,7 +157,19 @@ export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, b
   // One axis at a time, each from where the other left off.
   for (const axis of ['x', 'y']) {
     const moved = clampTo({ ...next, [axis]: next[axis] + (axis === 'x' ? dx : dy) }, bounds, radius)
-    if (canStep(next, moved, colliders, radius)) next = moved
+    if (canStep(next, moved, colliders, radius) && !wallStops(next, moved, walls, radius)) next = moved
+  }
+  // Against a slanted wall neither axis gets anywhere: slide along the wall instead.
+  if (walls.length && next.x === position.x && next.y === position.y && (dx || dy)) {
+    const wall = nearestWall(position, walls)?.wall
+    if (wall) {
+      const tx = wall.x2 - wall.x1
+      const ty = wall.y2 - wall.y1
+      const len = Math.hypot(tx, ty) || 1
+      const along = (dx * tx + dy * ty) / len
+      const moved = clampTo({ x: position.x + (tx / len) * along, y: position.y + (ty / len) * along }, bounds, radius)
+      if (canStep(position, moved, colliders, radius) && !wallStops(position, moved, walls, radius)) next = moved
+    }
   }
   return next
 }
@@ -93,7 +178,7 @@ export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, b
 // map first), looking at it; with nothing highlighted, the front of the room looking in.
 export function walkStartFor(scene, highlightZoneIds = []) {
   const colliders = walkColliders(scene)
-  const bounds = walkBounds(scene)
+  const bounds = roomBounds(scene)
   const framing = highlightZoneIds.length ? framingFor(scene, highlightZoneIds) : null
   // Free of every rack, including the one that holds the target, and inside where you may walk.
   // A target outside the room's outline widens the area, so it can still be reached.
@@ -106,7 +191,7 @@ export function walkStartFor(scene, highlightZoneIds = []) {
     const span = START_DISTANCE_CM + reach + 600
     const t = framing.target
     const inRoom = !bounds || (t.x > bounds.x0 && t.x < bounds.x1 && t.y > bounds.y0 && t.y < bounds.y1)
-    const area = inRoom ? bounds : walkBounds(scene, [{ x: t.x - span, y: t.y - span }, { x: t.x + span, y: t.y + span }])
+    const area = inRoom ? bounds : roomBounds(scene, [{ x: t.x - span, y: t.y - span }, { x: t.x + span, y: t.y + span }])
     for (let distance = START_DISTANCE_CM + reach; distance <= span; distance += 100) {
       for (let i = 0; i < 8; i += 1) {
         const angle = (i * Math.PI) / 4

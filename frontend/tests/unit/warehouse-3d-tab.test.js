@@ -714,3 +714,61 @@ describe('Warehouse3DTab doors and openings', () => {
     expect(Object.keys(sv.inventory.warehouse3d.editor).sort()).toEqual(Object.keys(en.inventory.warehouse3d.editor).sort())
   })
 })
+
+describe('Warehouse3DTab DXF import', () => {
+  const extra = (store) => {
+    store.zones = [zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800 })]
+    store.devices = []
+  }
+  const square = (x, y, s) => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }]
+  async function open() {
+    const el = await mountTab({}, { role: 'admin', extra })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    await flush()
+    return { el, state }
+  }
+
+  it('adds each imported outline as a new room with its shape, in one undo step', async () => {
+    const { state } = await open()
+    state.onDxfImport([{ points: square(2000, 0, 500) }, { points: [{ x: 3000, y: 0 }, { x: 3600, y: 0 }, { x: 3600, y: 600 }, { x: 3300, y: 600 }, { x: 3300, y: 300 }, { x: 3000, y: 300 }] }])
+    await flush()
+    const created = [...state.draft].filter(([id]) => id < 0)
+    expect(created).toHaveLength(2)
+    expect(created[0][1]).toMatchObject({ zone_type: 'warehouse', parent_id: null, pos_x: 2000, map_width: 500 })
+    expect(created[1][1].map_shape.outline).toHaveLength(6)
+    state.undo()
+    await flush()
+    expect([...state.draft].filter(([id]) => id < 0)).toHaveLength(0)
+  })
+
+  it('skips an outline that crosses itself', async () => {
+    const { state } = await open()
+    state.onDxfImport([{ points: [{ x: 0, y: 0 }, { x: 500, y: 500 }, { x: 500, y: 0 }, { x: 0, y: 500 }] }])
+    await flush()
+    expect([...state.draft].filter(([id]) => id < 0)).toHaveLength(0)
+  })
+
+  it('reads a chosen file in the dialog and offers its rooms', async () => {
+    const { el } = await open()
+    el.querySelector('[data-test="dxf-open"]').click()
+    await flush()
+    const dxf = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LWPOLYLINE', '8', 'WALLS', '70', '1', '10', '0', '20', '0', '10', '20000', '20', '0', '10', '20000', '20', '10000', '10', '0', '20', '10000', '0', 'ENDSEC', ''].join('\n')
+    const input = document.querySelector('[data-test="dxf-file"]')
+    expect(input).not.toBeNull()
+    Object.defineProperty(input, 'files', { value: [new File([dxf], 'plan.dxf')], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await flush()
+    expect(document.querySelector('[data-test="dxf-size"]').textContent).toContain('20.0 × 10.0 m') // read as millimetres by default
+    expect(document.querySelector('[data-test="dxf-room-0"]').textContent).toContain('200.0 m²')
+    document.querySelector('[data-test="dxf-import"]').click()
+    await flush()
+    const state = tabRef.value.$.setupState
+    expect([...state.draft].filter(([id]) => id < 0)).toHaveLength(1)
+  })
+
+  it('has the same dxf keys in English and Swedish', () => {
+    expect(Object.keys(sv.inventory.warehouse3d.dxf).sort()).toEqual(Object.keys(en.inventory.warehouse3d.dxf).sort())
+  })
+})

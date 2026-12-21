@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildWarehouseScene } from '../../src/utils/warehouse-scene'
 import {
-  forwardOf, rightOf, walkBounds, walkColliders, walkStartFor, walkStep, EYE_HEIGHT_CM, RADIUS_CM,
+  forwardOf, hasDoors, rightOf, walkBounds, walkColliders, walkStartFor, walkStep, walkWalls, EYE_HEIGHT_CM, RADIUS_CM,
 } from '../../src/utils/warehouse-walk'
 
 const zone = (id, over = {}) => ({
@@ -109,5 +109,68 @@ describe('walkStartFor', () => {
     const start = walkStartFor(scene, [])
     expect(start.y).toBeGreaterThan(600)
     expect(start.yaw).toBe(0)
+  })
+})
+
+describe('walking out through doors', () => {
+  const rectShape = (w, d, openings) => ({ outline: [[0, 0], [w, 0], [w, d], [0, d]], holes: [], openings })
+  const a = zone(10, { zone_type: 'warehouse', map_width: 1000, map_depth: 800, map_height: 300, map_shape: rectShape(1000, 800, [{ kind: 'door', x: 1000, y: 400, width: 100, height: 210, sill: 0 }]) })
+  const b = zone(11, { zone_type: 'warehouse', pos_x: 1200, map_width: 600, map_depth: 800, map_height: 300, map_shape: rectShape(600, 800, [{ kind: 'door', x: 0, y: 400, width: 100, height: 210, sill: 0 }]) })
+  const doored = buildWarehouseScene({ zones: [a, b] })
+  const walls = walkWalls(doored)
+  const wide = walkBounds(doored)
+  const walkTo = (from, to, steps = 400) => {
+    let p = from
+    for (let i = 0; i < steps; i += 1) {
+      const dx = to.x - p.x
+      const dy = to.y - p.y
+      const yaw = Math.atan2(-dx, -dy)
+      p = walkStep(p, { forward: Math.min(10, Math.hypot(dx, dy)) }, yaw, [], wide, RADIUS_CM, walls)
+    }
+    return p
+  }
+
+  it('stays in the main room, as before, until a room has a door', () => {
+    const plain = buildWarehouseScene({ zones: [zone(1, { zone_type: 'warehouse', map_width: 1000, map_depth: 800 })] })
+    expect(hasDoors(plain)).toBe(false)
+    expect(walkWalls(plain)).toEqual([])
+    expect(walkBounds(plain)).toEqual({ x0: 0, y0: 0, x1: 1000, y1: 800 })
+  })
+
+  it('lets you walk out of one room through its door and into the next one through theirs', () => {
+    expect(hasDoors(doored)).toBe(true)
+    expect(wide.x1).toBeGreaterThan(1800)
+    const end = walkTo({ x: 800, y: 400 }, { x: 1500, y: 400 })
+    expect(Math.hypot(end.x - 1500, end.y - 400)).toBeLessThan(15)
+  })
+
+  it('stops you at a wall that has no door', () => {
+    const end = walkTo({ x: 800, y: 150 }, { x: 1500, y: 150 })
+    expect(end.x).toBeLessThan(1000 - RADIUS_CM + 1)
+  })
+
+  it('keeps you out of a room through its wall from outside, too', () => {
+    const end = walkTo({ x: 1100, y: 150 }, { x: 1500, y: 150 })
+    expect(end.x).toBeLessThan(1200)
+  })
+
+  it('does not stop you under the wall over a door, and a window blocks', () => {
+    const win = { kind: 'window', x: 1000, y: 400, width: 100, height: 120, sill: 90 }
+    const windowed = buildWarehouseScene({ zones: [{ ...a, map_shape: rectShape(1000, 800, [win]) }, b] })
+    const piecesAtWindow = walkWalls(windowed).filter(w => w.x1 === 1000 && w.x2 === 1000 && Math.min(w.y1, w.y2) >= 350 && Math.max(w.y1, w.y2) <= 450)
+    expect(piecesAtWindow.length).toBe(1) // the part under the window still stops you
+    expect(walls.filter(w => w.x1 === 1000 && w.x2 === 1000 && Math.min(w.y1, w.y2) >= 350 && Math.max(w.y1, w.y2) <= 450)).toEqual([])
+  })
+
+  it('slides along a slanted wall instead of sticking to it', () => {
+    const slanted = [{ x1: 0, y1: 0, x2: 1000, y2: 1000 }]
+    const next = walkStep({ x: 600, y: 500 }, { forward: 50 }, Math.PI / 2 * 1.0, [], null, RADIUS_CM, slanted) // heading -x, into the wall
+    expect(next.x).toBeLessThan(600)
+  })
+
+  it('still starts inside the main room', () => {
+    const start = walkStartFor(doored, [])
+    expect(start.x).toBeGreaterThan(0)
+    expect(start.x).toBeLessThan(1000)
   })
 })
