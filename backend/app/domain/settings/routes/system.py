@@ -50,7 +50,7 @@ def _get_image_tag() -> str | None:
             if txt and txt != "unknown":
                 return txt
     except (OSError, UnicodeDecodeError):
-        pass
+        pass  # fall through to the other version sources
 
     return None
 

@@ -385,7 +385,7 @@ def test_integration_connection(
             try:
                 body_snippet = pp_response.text[:200].strip()
             except UnicodeDecodeError:
-                pass
+                pass  # the message just goes without a body snippet
             error_detail = f"status {pp_response.status_code}"
             try:
                 body_json = pp_response.json()

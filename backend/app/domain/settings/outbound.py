@@ -125,7 +125,7 @@ def _validate_connected_outbound_socket(sock: socket.socket):
         try:
             sock.close()
         except OSError:
-            pass
+            pass  # the socket is being discarded anyway
         raise URLError("Unable to validate outbound peer address") from exc
 
     ip_obj = ipaddress.ip_address(peer_ip)
@@ -133,7 +133,7 @@ def _validate_connected_outbound_socket(sock: socket.socket):
         try:
             sock.close()
         except OSError:
-            pass
+            pass  # the socket is being discarded anyway
         raise _DisallowedOutboundPeerURLError("Outbound connection resolved to a disallowed network address")
 
 

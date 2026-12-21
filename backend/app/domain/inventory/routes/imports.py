@@ -258,7 +258,7 @@ async def import_inventory(
 
                         exists_dev.purchase_date = datetime.strptime(str(d.get('purchase_date')), '%Y-%m-%d').date()
                     except Exception:
-                        pass
+                        pass  # an unparseable date is skipped; the rest of the row still imports
                 purchase_price = _coerce_decimal(d.get('purchase_price'))
                 if purchase_price is not None:
                     exists_dev.purchase_price = purchase_price
@@ -286,7 +286,7 @@ async def import_inventory(
 
                         exists_dev.retire_date = datetime.strptime(str(d.get('retire_date')), '%Y-%m-%d').date()
                     except Exception:
-                        pass
+                        pass  # an unparseable date is skipped; the rest of the row still imports
                 depot = d.get('depot')
                 if depot:
                     zone = db.scalar(select(Zone).where(Zone.code == depot))
@@ -321,7 +321,7 @@ async def import_inventory(
 
                 device_data['purchase_date'] = datetime.strptime(str(d.get('purchase_date')), '%Y-%m-%d').date()
             except Exception:
-                pass
+                pass  # an unparseable date is skipped; the rest of the row still imports
         purchase_price = _coerce_decimal(d.get('purchase_price'))
         if purchase_price is not None:
             device_data['purchase_price'] = purchase_price
@@ -354,7 +354,7 @@ async def import_inventory(
 
                 device_data['retire_date'] = datetime.strptime(str(d.get('retire_date')), '%Y-%m-%d').date()
             except Exception:
-                pass
+                pass  # an unparseable date is skipped; the rest of the row still imports
         # attempt to resolve depot -> zone id
         depot = d.get('depot')
         if depot:
