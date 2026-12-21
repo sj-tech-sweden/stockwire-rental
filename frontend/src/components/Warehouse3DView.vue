@@ -15,7 +15,7 @@
       <q-btn
         dense :flat="!walking" round :color="walking ? 'primary' : undefined" icon="directions_walk"
         :aria-label="walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk')"
-        data-test="walk-toggle" :disable="editing" @click="toggleWalk"
+        data-test="walk-toggle" :disable="editing && !walking" @click="toggleWalk"
       >
         <q-tooltip>{{ walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk') }}</q-tooltip>
       </q-btn>
