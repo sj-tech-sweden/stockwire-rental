@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="value => emit('update:modelValue', value)">
-    <q-card class="ec-card" style="width: 520px; max-width: 95vw">
+    <q-card class="ec-card" style="width: 640px; max-width: 95vw">
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6 col">{{ t('stocktake.addDialogTitle', { zone: zoneLabel }) }}</div>
         <q-btn flat round dense icon="close" :aria-label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -8,7 +8,7 @@
 
       <q-card-section>
         <div v-if="!product" style="max-height: 55vh; overflow: auto" data-test="product-picker">
-          <ProductPicker :products="products" :empty-label="t('stocktake.noProductsMatch')">
+          <ProductPicker compact :products="products" :empty-label="t('stocktake.noProductsMatch')">
             <template #product="{ product: row }">
               <q-item clickable dense class="rounded-borders" :data-test="`add-product-${row.id}`" @click="productId = row.id">
                 <q-item-section>

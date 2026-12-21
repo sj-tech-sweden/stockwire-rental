@@ -1,7 +1,7 @@
 <template>
   <div>
         <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-3">
+          <div :class="compact ? 'col-12' : 'col-12 col-md-3'">
             <q-input
               v-model="requirementProductSearch"
               :label="t('jobs.searchProducts')"
@@ -14,7 +14,7 @@
               </template>
             </q-input>
           </div>
-          <div class="col-12 col-md-2">
+          <div :class="compact ? 'col-12 col-sm-6' : 'col-12 col-md-2'">
             <q-select
               v-model="requirementCategoryFilter"
               :options="requirementCategoryFilterOptions"
@@ -26,7 +26,7 @@
               map-options
             />
           </div>
-          <div class="col-12 col-md-2">
+          <div :class="compact ? 'col-12 col-sm-6' : 'col-12 col-md-2'">
             <q-select
               v-model="requirementBrandFilter"
               :options="requirementBrandFilterOptions"
@@ -38,7 +38,7 @@
               map-options
             />
           </div>
-          <div class="col-12 col-md-2">
+          <div :class="compact ? 'col-12 col-sm-6' : 'col-12 col-md-2'">
             <q-select
               v-model="requirementManufacturerFilter"
               :options="requirementManufacturerFilterOptions"
@@ -50,7 +50,7 @@
               map-options
             />
           </div>
-          <div class="col-12 col-md-1">
+          <div :class="compact ? 'col-12 col-sm-6' : 'col-12 col-md-1'">
             <q-select
               v-model="requirementTypeFilter"
               :options="requirementTypeFilterOptions"
@@ -62,7 +62,7 @@
               map-options
             />
           </div>
-          <div class="col-12 col-md-2">
+          <div :class="compact ? 'col-12 col-sm-6' : 'col-12 col-md-2'">
             <q-select
               v-model="requirementSort"
               :options="requirementSortOptions"
@@ -115,6 +115,8 @@ import { useProductHelpers } from '../utils/product-picker'
 const props = defineProps({
   products: { type: Array, default: () => [] },
   emptyLabel: { type: String, default: '' },
+  // Stack the filters (search on its own row, the dropdowns two per row) for a narrow dialog.
+  compact: Boolean,
 })
 
 const { t } = useI18n()
