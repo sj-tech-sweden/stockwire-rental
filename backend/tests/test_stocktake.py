@@ -363,3 +363,24 @@ def test_count_whose_location_was_deleted_cannot_be_applied(client, db_session):
     response = client.post(f"{URL}/{session['id']}/submit")
     assert response.status_code == 409
     assert response.json()["message_code"] == "stocktake_scope_lost"
+
+
+def test_device_map_position_is_kept_and_reset_when_it_moves(client, db_session):
+    db = db_session
+    shelf = _zone(db, "MAP-A")
+    other = _zone(db, "MAP-B")
+    device = _device(db, _product(db, "MAP-P"), "MAP-1", shelf)
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 40, "map_y": -25})
+    assert response.status_code == 200
+    assert (response.json()["map_x"], response.json()["map_y"]) == (40, -25)
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"notes": "x"})
+    assert (response.json()["map_x"], response.json()["map_y"]) == (40, -25)
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"location_zone_id": other.id})
+    assert response.status_code == 200
+    assert response.json()["map_x"] is None and response.json()["map_y"] is None
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 10**7})
+    assert response.status_code == 422

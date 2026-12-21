@@ -5465,6 +5465,8 @@ def _to_device_read(
             "location_zone_id": device.location_zone_id,
             "case_device_id": device.case_device_id,
             "case_asset_tag": case_asset_tag,
+            "map_x": device.map_x,
+            "map_y": device.map_y,
             "parent_component_device_id": device.parent_component_device_id,
             "parent_component_asset_tag": parent_component_asset_tag,
             "status": device.status,

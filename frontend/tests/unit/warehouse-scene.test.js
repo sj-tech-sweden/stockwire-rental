@@ -114,6 +114,33 @@ describe('buildWarehouseScene devices', () => {
     expect(LARGE_ITEM_CM).toBe(30)
   })
 
+  it('puts things in the middle of the location unless they have a position', () => {
+    // zone 1 is the warehouse floor: x 0..1000, y 0..800, centre (500, 400)
+    const one = buildWarehouseScene({ zones, devices: [device(1, 4, 1)], products })
+    const solo = one.items.find(i => i.deviceId === 1)
+    expect(solo.x + solo.w / 2).toBeCloseTo(500)
+    expect(solo.y + solo.d / 2).toBeCloseTo(400)
+
+    const placed = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_x: -20, map_y: 5 })], products })
+    const moved = placed.items.find(i => i.deviceId === 1)
+    expect(moved.x + moved.w / 2).toBeCloseTo(480)
+    expect(moved.y + moved.d / 2).toBeCloseTo(405)
+  })
+
+  it('keeps a placed device out of the flow of the rest and inside the location', () => {
+    const devices = [device(1, 4, 5, { map_x: 9999, map_y: 0 }), device(2, 5, 5)]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    const placed = scene.items.find(i => i.deviceId === 1)
+    expect(placed.x + placed.w).toBeLessThanOrEqual(700)
+    const other = scene.items.find(i => i.deviceId === 2)
+    expect(other.x + other.w / 2).toBeCloseTo(650) // centred on its own, not beside the other
+  })
+
+  it('ignores a position in a bin, where contents are one fill', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 4, { map_x: 5, map_y: 5 })], products })
+    expect(scene.items.map(i => i.kind)).toEqual(['fill'])
+  })
+
   it('puts the items on the board and keeps them deterministic', () => {
     const devices = [device(1, 1, 3), device(2, 2, 3)]
     const a = buildWarehouseScene({ zones, devices, products })

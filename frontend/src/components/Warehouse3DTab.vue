@@ -60,6 +60,7 @@
                 </q-item-section>
               </q-item>
             </q-list>
+            <DevicePositionEditor v-if="selectedDevice" :key="selectedDevice.id" :device="selectedDevice" />
           </template>
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
@@ -80,6 +81,7 @@ import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene
 import { devicesIn, zonePath } from '../utils/warehouse-devices'
 import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
+import DevicePositionEditor from './DevicePositionEditor.vue'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -126,6 +128,7 @@ function filterZones(value, update) {
 const highlightIds = computed(() => (selectedZoneId.value == null ? [] : [selectedZoneId.value]))
 const path = computed(() => (selectedZoneId.value == null ? [] : zonePath(store.zones, selectedZoneId.value)))
 const children = computed(() => (selectedZoneId.value == null ? [] : siteZones.value.filter(z => z.parent_id === selectedZoneId.value).slice(0, 12).map(z => ({ id: z.id, name: z.name || z.code }))))
+const selectedDevice = computed(() => (selectedDeviceIds.value.length === 1 ? store.devices.find(d => d.id === selectedDeviceIds.value[0]) || null : null))
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
 
 function selectZone(id) {
