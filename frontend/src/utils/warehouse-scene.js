@@ -6,6 +6,8 @@
 // floor, z up. A location's `pos_*` is its corner at the lowest x, y and z; `rotation` turns it
 // about its own centre. Children are stored in the same absolute coordinates as their parents.
 
+import { rectInZone, shapeOfZone } from './room-shape'
+
 export const LARGE_ITEM_CM = 30 // an item whose longest known side is at least this is drawn alone
 export const WALL_CM = 2
 export const BIN_CAPACITY = 20 // items a bin holds before it is drawn full
@@ -57,16 +59,21 @@ function zoneBox(zone, parent, depth) {
   const rawHeight = num(zone.map_height)
   const h = positive(rawHeight) ? rawHeight : (TYPE_HEIGHT_CM[type] ?? DEFAULT_HEIGHT_CM)
   const rotation = ((Number(zone.rotation) || 0) % 360 + 360) % 360
-  const swapped = rotation === 90 || rotation === 270
+  // The box round the turned rectangle (a quarter turn just swaps the sides).
+  const turned = (rotation * Math.PI) / 180
+  const sideOf = (a, b, sin, cos) => Math.round((Math.abs(a * cos) + Math.abs(b * sin)) * 1000) / 1000
   const cx = x + w / 2
   const cy = y + d / 2
-  const fw = swapped ? d : w
-  const fd = swapped ? w : d
+  const fw = sideOf(w, d, Math.sin(turned), Math.cos(turned))
+  const fd = sideOf(d, w, Math.sin(turned), Math.cos(turned))
+  const kind = shapeOf(zone, parent)
   return {
     id: zone.id,
     zoneId: zone.id,
     parentId: zone.parent_id ?? null,
-    kind: shapeOf(zone, parent),
+    kind,
+    // A room that is not a rectangle: its outline (and holes), cm from the box corner.
+    shape: kind === 'floor' || kind === 'platform' ? shapeOfZone(zone) : null,
     type,
     depth,
     label: zone.name || zone.code || '',
@@ -97,7 +104,7 @@ function checkLocations(zones, boxById, findings) {
     if (box.rotation % 90 !== 0) findings.push({ code: 'zone_rotation_not_right_angle', severity: 'warning', ...base, rotation: box.rotation })
     const parent = box.parentId != null ? boxById.get(box.parentId) : null
     if (parent) {
-      if (!inside(box.footprint, parent.footprint)) {
+      if (!inside(box.footprint, parent.footprint) || (parent.shape && !rectInZone({ pos_x: parent.x, pos_y: parent.y, map_width: parent.w, map_depth: parent.d, rotation: parent.rotation, map_shape: parent.shape }, box.footprint, TOLERANCE_CM))) {
         findings.push({ code: 'zone_outside_parent', severity: 'warning', ...base, parentId: parent.zoneId })
       } else if (box.z < parent.z - TOLERANCE_CM || (parent.kind !== 'board' && box.z + box.h > parent.z + parent.h + TOLERANCE_CM)) {
         // A board is a surface things stand on, so what stands on it may be taller than the board.
@@ -197,6 +204,74 @@ function layout(items, inner, floorZ) {
   return { overflow, top: z + layerHeight }
 }
 
+export const hasMapPosition = device => (device?.map_x != null && device?.map_y != null) || Boolean(device?.map_rotation) || Boolean(device?.map_z) || device?.map_on_device_id != null
+
+// Things with no position of their own stand in the middle of the location: the block they make
+// is centred on the floor area, not pushed into its corner.
+function centerBlock(items, inner) {
+  if (!items.length) return
+  const x0 = Math.min(...items.map(item => item.x))
+  const x1 = Math.max(...items.map(item => item.x + item.w))
+  const y0 = Math.min(...items.map(item => item.y))
+  const y1 = Math.max(...items.map(item => item.y + item.d))
+  // A block bigger than the floor stays where the flow put it, instead of overhanging both walls.
+  const dx = x1 - x0 > inner.x1 - inner.x0 ? 0 : (inner.x0 + inner.x1) / 2 - (x0 + x1) / 2
+  const dy = y1 - y0 > inner.y1 - inner.y0 ? 0 : (inner.y0 + inner.y1) / 2 - (y0 + y1) / 2
+  for (const item of items) {
+    item.x += dx
+    item.y += dy
+  }
+}
+
+// A position is the offset (cm) of the device's centre from the centre of the location, kept inside
+// the floor area when the device fits in it.
+function placeManual(items, box, inner, floorZ) {
+  const cx = (box.footprint.x0 + box.footprint.x1) / 2
+  const cy = (box.footprint.y0 + box.footprint.y1) / 2
+  const clamp = (value, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(value, lo), hi))
+  for (const item of items) {
+    // A turned device takes up more room along each side: keep that extent inside the floor.
+    const a = (item.rotation * Math.PI) / 180
+    const ex = Math.abs(item.w * Math.cos(a)) + Math.abs(item.d * Math.sin(a))
+    const ey = Math.abs(item.w * Math.sin(a)) + Math.abs(item.d * Math.cos(a))
+    const mx = clamp(cx + item.mapX, inner.x0 + ex / 2, inner.x1 - ex / 2)
+    const my = clamp(cy + item.mapY, inner.y0 + ey / 2, inner.y1 - ey / 2)
+    item.x = mx - item.w / 2
+    item.y = my - item.d / 2
+    item.z = floorZ
+  }
+}
+
+// Devices stacked on another (or raised) stand on top of it: z is the top of the supporting device
+// plus how far it is raised, and with no spot of its own it is centred on the one it stands on.
+// What it stands on is found among everything drawn in the same location; chains work, a loop or
+// a missing support falls back to the floor.
+function stackManual(manual, all, floorZ) {
+  const byDevice = new Map()
+  for (const item of all) {
+    const ids = item.kind === 'group' ? item.deviceIds : [item.deviceIds[0]]
+    for (const id of ids) if (!byDevice.has(id)) byDevice.set(id, item)
+  }
+  const done = new Set()
+  const resolve = (item, seen) => {
+    if (done.has(item)) return
+    const support = item.supportId != null ? byDevice.get(item.supportId) : null
+    if (support && support !== item && !seen.has(support)) {
+      seen.add(item)
+      if (manual.includes(support)) resolve(support, seen)
+      item.z = support.z + support.h + item.mapZ
+      if (!item.ownXY) {
+        item.x = support.x + support.w / 2 - item.w / 2
+        item.y = support.y + support.d / 2 - item.d / 2
+      }
+    } else {
+      item.z = floorZ + item.mapZ
+    }
+    done.add(item)
+  }
+  for (const item of manual) resolve(item, new Set())
+}
+
 function groupSize(unit, count) {
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)))
   const rows = Math.ceil(count / columns)
@@ -249,12 +324,26 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
       continue
     }
     const placed = []
+    const manual = [] // devices with a position of their own in the location
     const groups = new Map()
     for (const device of zoneDevices) {
       const product = productById.get(device.product_id)
       const known = productDims(product)
       const longest = known ? Math.max(known.w, known.d, known.h) : 0
       const isCase = product?.product_type === 'case'
+      if (box.kind !== 'bin' && hasMapPosition(device)) {
+        // Put there by hand (a case, or something standing on the floor): it keeps its own spot
+        // and is not part of the group or the flow of the rest.
+        const dims = known || defaultDims(product)
+        manual.push({
+          id: `device-${device.id}`, kind: isCase ? 'case' : 'device', zoneId, deviceId: device.id, deviceIds: [device.id, ...(inCase.get(device.id) || [])],
+          productId: device.product_id, count: 1, contents: (inCase.get(device.id) || []).length, ...dims, defaulted: !known,
+          mapX: Number(device.map_x ?? 0), mapY: Number(device.map_y ?? 0), rotation: Number(device.map_rotation || 0), positioned: true,
+          mapZ: Number(device.map_z || 0), supportId: device.map_on_device_id ?? null, ownXY: device.map_x != null && device.map_y != null,
+        })
+        if (!known) stats.defaulted += 1
+        continue
+      }
       if (box.kind !== 'bin' && known && longest >= LARGE_ITEM_CM) {
         const dims = known
         placed.push({
@@ -309,13 +398,16 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     const floorZ = box.kind === 'board' ? box.z + Math.min(box.h, BOARD_THICKNESS_CM) : box.z
     const inner = { x0: box.footprint.x0 + WALL_CM, y0: box.footprint.y0 + WALL_CM, x1: box.footprint.x1 - WALL_CM, y1: box.footprint.y1 - WALL_CM }
     const result = layout(ordered, inner, floorZ)
+    centerBlock(ordered, inner)
+    placeManual(manual, box, inner, floorZ)
+    stackManual(manual, [...ordered, ...manual], floorZ)
     if (result.overflow || result.top > box.z + box.h + (box.kind === 'board' ? 200 : TOLERANCE_CM)) {
       findings.push({ code: 'items_do_not_fit', severity: 'info', zoneId, name: box.label, count: ordered.length })
     }
-    for (const item of ordered) {
+    for (const item of [...ordered, ...manual]) {
       if (item.defaulted) findings.push({ code: 'dimensions_assumed', severity: 'info', zoneId, productId: item.productId, deviceId: item.deviceId ?? null, count: item.count })
     }
-    items.push(...ordered)
+    items.push(...ordered, ...manual)
   }
   stats.placed = items.reduce((sum, item) => sum + item.count, 0)
 
@@ -447,12 +539,16 @@ const ancestorsOf = (box, boxById) => {
 // Where to put the camera so the highlighted locations are in view: looking at their centre from
 // a distance that fits them, from the side with the least in the way. The parents of a
 // highlighted location do not count as in the way (the view draws them as a see-through shell).
-export function framingFor(scene, highlightZoneIds, { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
+export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const targets = (highlightZoneIds || []).map(id => boxById.get(id)).filter(Boolean)
   const items = (scene.items || []).filter(item => (highlightZoneIds || []).includes(item.zoneId))
   if (!targets.length) return null
-  const rects = [
+  // Selected devices that are drawn: frame those, not the whole location they stand in (a room would
+  // put the camera in the middle of the room, far from the device).
+  const wanted = new Set(focusDeviceIds || [])
+  const focused = wanted.size ? (scene.items || []).filter(item => item.deviceIds?.some(id => wanted.has(id))) : []
+  const rects = focused.length ? focused.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })) : [
     ...targets.map(box => ({ x0: box.footprint.x0, y0: box.footprint.y0, z0: box.z, x1: box.footprint.x1, y1: box.footprint.y1, z1: box.z + box.h })),
     ...items.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })),
   ]

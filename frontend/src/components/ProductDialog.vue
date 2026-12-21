@@ -170,11 +170,9 @@
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.commercialAndMaintenance') }}</div>
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-md-4">
-              <q-input
-                v-model.number="productForm.daily_rate"
+              <CalcInput live nullable
+                v-model="productForm.daily_rate"
                 v-on="autoForm.typed('daily_rate')"
-                type="number"
-                step="0.01"
                 :label="t('inventory.dailyRate')"
                 :suffix="activeCurrencyCode"
                 :hint="currencyHelperText"
@@ -183,11 +181,9 @@
               />
             </div>
             <div class="col-12 col-md-4">
-              <q-input
-                v-model.number="productForm.replace_cost"
+              <CalcInput live nullable
+                v-model="productForm.replace_cost"
                 v-on="autoForm.typed('replace_cost')"
-                type="number"
-                step="0.01"
                 :label="t('inventory.replacementCost')"
                 :suffix="activeCurrencyCode"
                 :hint="currencyHelperText"
@@ -195,8 +191,8 @@
                 dense
               />
             </div>
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.maintenance_interval_days" v-on="autoForm.typed('maintenance_interval_days')" type="number" :label="t('inventory.maintenanceInterval', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.power_consumption_watts" v-on="autoForm.typed('power_consumption_watts')" type="number" step="0.01" :label="t('inventory.power', { unit: t('inventory.unitWatts') })" :suffix="t('inventory.unitWatts')" outlined dense /></div>
+            <div class="col-12 col-md-4"><CalcInput live integer nullable v-model="productForm.maintenance_interval_days" v-on="autoForm.typed('maintenance_interval_days')" :label="t('inventory.maintenanceInterval', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense /></div>
+            <div class="col-12 col-md-4"><CalcInput live nullable v-model="productForm.power_consumption_watts" v-on="autoForm.typed('power_consumption_watts')" :label="t('inventory.power', { unit: t('inventory.unitWatts') })" :suffix="t('inventory.unitWatts')" outlined dense /></div>
           </div>
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12">
@@ -215,10 +211,10 @@
           <q-separator class="q-my-md" />
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.physicalSpecs') }}</div>
           <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-4"><q-input v-model.number="productForm.weight_kg" v-on="autoForm.typed('weight_kg')" type="number" step="0.001" :label="t('inventory.weight', { unit: t('inventory.unitKg') })" :suffix="t('inventory.unitKg')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.height_cm" v-on="autoForm.typed('height_cm')" type="number" step="0.01" :label="t('inventory.height', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.width_cm" v-on="autoForm.typed('width_cm')" type="number" step="0.01" :label="t('inventory.width', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
-            <div class="col-12 col-md-3"><q-input v-model.number="productForm.depth_cm" v-on="autoForm.typed('depth_cm')" type="number" step="0.01" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-4"><CalcInput live nullable v-model="productForm.weight_kg" v-on="autoForm.typed('weight_kg')" :label="t('inventory.weight', { unit: t('inventory.unitKg') })" :suffix="t('inventory.unitKg')" outlined dense /></div>
+            <div class="col-12 col-md-3"><CalcInput live nullable v-model="productForm.height_cm" v-on="autoForm.typed('height_cm')" :label="t('inventory.height', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-3"><CalcInput live nullable v-model="productForm.width_cm" v-on="autoForm.typed('width_cm')" :label="t('inventory.width', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
+            <div class="col-12 col-md-3"><CalcInput live nullable v-model="productForm.depth_cm" v-on="autoForm.typed('depth_cm')" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
             <div class="col-12 col-md-3" />
 
             <div class="col-12 q-mt-sm">
@@ -240,10 +236,10 @@
                     />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input v-model.number="newSupplierLeadTime" type="number" min="0" :label="t('inventory.leadTime', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense />
+                    <CalcInput live integer nullable v-model="newSupplierLeadTime" :min="0" :label="t('inventory.leadTime', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input v-model.number="newSupplierUnitCost" type="number" step="0.01" min="0" :label="t('inventory.unitCost')" outlined dense />
+                    <CalcInput live nullable v-model="newSupplierUnitCost" :min="0" :label="t('inventory.unitCost')" outlined dense />
                   </div>
                   <div class="col-6 col-md-2">
                     <q-toggle v-model="newSupplierIsPrimary" :label="t('inventory.primary')" color="primary" />
@@ -287,10 +283,10 @@
                     <q-item-section v-else>
                       <div class="row q-col-gutter-xs items-center">
                         <div class="col-auto">
-                          <q-input v-model.number="editLeadTime" type="number" min="0" :label="t('inventory.leadTime', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense style="width: 140px" />
+                          <CalcInput live integer nullable v-model="editLeadTime" :min="0" :label="t('inventory.leadTime', { unit: t('inventory.unitDays') })" :suffix="t('inventory.unitDays')" outlined dense style="width: 140px" />
                         </div>
                         <div class="col-auto">
-                          <q-input v-model.number="editUnitCost" type="number" step="0.01" min="0" :label="t('inventory.unitCost')" outlined dense style="width: 120px" />
+                          <CalcInput live nullable v-model="editUnitCost" :min="0" :label="t('inventory.unitCost')" outlined dense style="width: 120px" />
                         </div>
                         <div class="col-auto">
                           <q-btn flat dense icon="check" color="positive" @click="saveEditSupplier" />
@@ -321,10 +317,10 @@
               <div class="text-subtitle2 q-mb-sm">{{ t('inventory.reorderSettings') }}</div>
               <div class="row q-col-gutter-sm">
                 <div class="col-12 col-md-4">
-                  <q-input v-model.number="productForm.min_stock_level" type="number" min="0" :label="t('inventory.minStockLevel')" outlined dense :hint="t('inventory.minStockHint')" />
+                  <CalcInput live integer nullable v-model="productForm.min_stock_level" :min="0" :label="t('inventory.minStockLevel')" outlined dense :hint="t('inventory.minStockHint')" />
                 </div>
                 <div class="col-12 col-md-4">
-                  <q-input v-model.number="productForm.min_order_qty" type="number" min="1" :label="t('inventory.minOrderQty')" outlined dense :hint="t('inventory.minOrderHint')" />
+                  <CalcInput live integer v-model="productForm.min_order_qty" :min="1" :label="t('inventory.minOrderQty')" outlined dense :hint="t('inventory.minOrderHint')" />
                 </div>
               </div>
             </div>
@@ -359,7 +355,7 @@
                     <q-btn flat dense icon="add_circle" color="primary" :aria-label="t('inventory.newAccessory')" @click="enterAssociationMode('accessory')" />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input v-model.number="newAccessoryQty" type="number" min="1" :label="t('inventory.qty')" outlined dense />
+                    <CalcInput live integer v-model="newAccessoryQty" :min="1" :label="t('inventory.qty')" outlined dense />
                   </div>
                   <div class="col-6 col-md-1">
                     <q-toggle v-model="newAccessoryRequired" :label="t('inventory.required')" color="primary" />
@@ -421,7 +417,7 @@
                     <q-btn flat dense icon="add_circle" color="primary" :aria-label="t('inventory.newComponent')" @click="enterAssociationMode('component')" />
                   </div>
                   <div class="col-6 col-md-2">
-                    <q-input v-model.number="newComponentQty" type="number" min="1" :label="t('inventory.qty')" outlined dense />
+                    <CalcInput live integer v-model="newComponentQty" :min="1" :label="t('inventory.qty')" outlined dense />
                   </div>
                   <div class="col-6 col-md-1">
                     <q-toggle v-model="newComponentScannable" :label="t('inventory.scan')" color="secondary" />
@@ -539,11 +535,10 @@
                     outlined
                     dense
                   />
-                  <q-input
+                  <CalcInput live nullable
                     v-else-if="field.value_type === 'number'"
                     v-model="field.value"
                     :label="customFieldLabel(field.label)"
-                    type="number"
                     outlined
                     dense
                   />
@@ -608,12 +603,10 @@
                           />
                         </div>
                         <div class="col">
-                          <q-input
+                          <CalcInput live integer
                             :model-value="mode.footprint"
                             :label="t('inventory.specFixtureChannelModeFootprint')"
-                            type="number"
-                            min="1"
-                            step="1"
+                            :min="1"
                             :rules="[val => Number.isInteger(Number(val)) && Number(val) > 0 || t('inventory.specFixtureChannelModeFootprintRequired')]"
                             outlined
                             dense
@@ -675,12 +668,10 @@
                           />
                         </div>
                         <div class="col-6 col-md-2">
-                          <q-input
+                          <CalcInput live integer
                             :model-value="connector.count"
                             :label="t('inventory.specConnectorCount')"
-                            type="number"
-                            min="1"
-                            step="1"
+                            :min="1"
                             outlined
                             dense
                             @update:model-value="value => updateConnectorGroupHandler(connectorIndex, 'count', value)"
@@ -745,12 +736,10 @@
                             />
                           </div>
                           <div class="col-12 col-md-3">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).dcas"
                               :label="t('inventory.specMixerDcas')"
-                              type="number"
-                              min="0"
-                              step="1"
+                              :min="0"
                               outlined
                               dense
                               @update:model-value="val => (productForm.specs = setMixerDcas(productForm.specs, val))"
@@ -761,28 +750,25 @@
                         <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.specMixerDspInputs') }}</div>
                         <div class="row items-start q-col-gutter-sm q-mb-xs">
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).dsp_inputs?.mono"
-                              :label="t('inventory.specMixerDspMono')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerDspMono')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerDspInput(productForm.specs, 'mono', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).dsp_inputs?.stereo"
-                              :label="t('inventory.specMixerDspStereo')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerDspStereo')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerDspInput(productForm.specs, 'stereo', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).dsp_inputs?.fx_returns"
-                              :label="t('inventory.specMixerDspFxReturns')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerDspFxReturns')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerDspInput(productForm.specs, 'fx_returns', val))"
                             />
@@ -792,55 +778,49 @@
                         <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.specMixerFixedBuses') }}</div>
                         <div class="row items-start q-col-gutter-sm q-mb-xs">
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).aux_mono"
-                              :label="t('inventory.specMixerFixedAuxMono')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedAuxMono')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'aux_mono', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).aux_stereo"
-                              :label="t('inventory.specMixerFixedAuxStereo')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedAuxStereo')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'aux_stereo', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).groups"
-                              :label="t('inventory.specMixerFixedGroups')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedGroups')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'groups', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).matrix"
-                              :label="t('inventory.specMixerFixedMatrix')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedMatrix')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'matrix', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).main"
-                              :label="t('inventory.specMixerFixedMain')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedMain')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'main', val))"
                             />
                           </div>
                           <div class="col-4 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getFixedBuses(productForm.specs).fx_sends"
-                              :label="t('inventory.specMixerFixedFxSends')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerFixedFxSends')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setFixedBus(productForm.specs, 'fx_sends', val))"
                             />
@@ -850,37 +830,33 @@
                         <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.specMixerBusPool') }}</div>
                         <div class="row items-start q-col-gutter-sm q-mb-xs">
                           <div class="col-6 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).bus_pool?.total_slots"
-                              :label="t('inventory.specMixerBusTotalSlots')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerBusTotalSlots')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerBusPoolField(productForm.specs, 'total_slots', val))"
                             />
                           </div>
                           <div class="col-6 col-md-2">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).bus_pool?.max_mixes"
-                              :label="t('inventory.specMixerBusMaxMixes')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerBusMaxMixes')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerBusPoolField(productForm.specs, 'max_mixes', val))"
                             />
                           </div>
                           <div class="col-6 col-md-2">
-                            <q-input
+                            <CalcInput live integer
                               :model-value="getMixerSpec(productForm.specs).bus_pool?.stereo_slot_cost"
-                              :label="t('inventory.specMixerBusStereoCost')"
-                              type="number" min="1" step="1"
+                              :label="t('inventory.specMixerBusStereoCost')" :min="1"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerBusPoolField(productForm.specs, 'stereo_slot_cost', val))"
                             />
                           </div>
                           <div class="col-6 col-md-2">
-                            <q-input
+                            <CalcInput live integer
                               :model-value="getMixerSpec(productForm.specs).bus_pool?.lcr_slot_cost"
-                              :label="t('inventory.specMixerBusLcrCost')"
-                              type="number" min="1" step="1"
+                              :label="t('inventory.specMixerBusLcrCost')" :min="1"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerBusPoolField(productForm.specs, 'lcr_slot_cost', val))"
                             />
@@ -934,10 +910,9 @@
                                 />
                               </div>
                               <div class="col-2 col-md-2">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="bank.faders"
-                                  :label="t('inventory.specMixerBankFaders')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specMixerBankFaders')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerBank(productForm.specs, bankIndex, 'faders', val))"
                                 />
@@ -950,10 +925,9 @@
                         </div>
                         <div class="row items-start q-col-gutter-sm q-mb-xs">
                           <div class="col-6 col-md-3">
-                            <q-input
+                            <CalcInput live integer nullable
                               :model-value="getMixerSpec(productForm.specs).surface?.layers"
-                              :label="t('inventory.specMixerSurfaceLayers')"
-                              type="number" min="0" step="1"
+                              :label="t('inventory.specMixerSurfaceLayers')" :min="0"
                               outlined dense
                               @update:model-value="val => (productForm.specs = setMixerSurfaceLayers(productForm.specs, val))"
                             />
@@ -984,37 +958,33 @@
                                 />
                               </div>
                               <div class="col-6 col-md-2">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.max_channels_in"
-                                  :label="t('inventory.specMixerPortChIn')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specMixerPortChIn')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'max_channels_in', val))"
                                 />
                               </div>
                               <div class="col-6 col-md-2">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.max_channels_out"
-                                  :label="t('inventory.specMixerPortChOut')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specMixerPortChOut')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'max_channels_out', val))"
                                 />
                               </div>
                               <div class="col-6 col-md-2">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.slots"
-                                  :label="t('inventory.specMixerPortSlots')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specMixerPortSlots')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'slots', val))"
                                 />
                               </div>
                               <div class="col-6 col-md-2">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.max_channels"
-                                  :label="t('inventory.specMixerPortMaxChannels')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specMixerPortMaxChannels')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'max_channels', val))"
                                 />
@@ -1038,10 +1008,9 @@
                                 />
                               </div>
                               <div class="col-6 col-md-3">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.max_cable_m"
-                                  :label="t('inventory.specPortMaxCable')"
-                                  type="number" min="0" step="1" suffix="m"
+                                  :label="t('inventory.specPortMaxCable')" :min="0" suffix="m"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'max_cable_m', val))"
                                 />
@@ -1089,19 +1058,17 @@
                                 />
                               </div>
                               <div class="col-6 col-md-3">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.channels_in"
-                                  :label="t('inventory.specStageboxPortChIn')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specStageboxPortChIn')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'channels_in', val))"
                                 />
                               </div>
                               <div class="col-6 col-md-3">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.channels_out"
-                                  :label="t('inventory.specStageboxPortChOut')"
-                                  type="number" min="0" step="1"
+                                  :label="t('inventory.specStageboxPortChOut')" :min="0"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'channels_out', val))"
                                 />
@@ -1135,10 +1102,9 @@
                                 />
                               </div>
                               <div class="col-6 col-md-3">
-                                <q-input
+                                <CalcInput live integer nullable
                                   :model-value="port.max_cable_m"
-                                  :label="t('inventory.specPortMaxCable')"
-                                  type="number" min="0" step="1" suffix="m"
+                                  :label="t('inventory.specPortMaxCable')" :min="0" suffix="m"
                                   outlined dense
                                   @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'max_cable_m', val))"
                                 />
@@ -1291,6 +1257,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

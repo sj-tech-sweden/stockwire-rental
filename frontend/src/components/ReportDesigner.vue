@@ -161,13 +161,13 @@
                 </div>
                 <q-select :model-value="null" :options="schemaFieldOptions" :label="t('reports.addField')" outlined dense emit-value map-options class="q-mb-sm" @update:model-value="(key) => { if (key) { editedBlock.fields.push({ key, label: key.split('.').pop() }); } }" />
               </template>
-              <q-input v-if="editedBlock.type === 'spacer'" v-model.number="editedBlock.height_mm" type="number" :label="t('reports.heightMm')" outlined dense class="q-mb-sm" />
+              <CalcInput live v-if="editedBlock.type === 'spacer'" v-model="editedBlock.height_mm" :label="t('reports.heightMm')" outlined dense class="q-mb-sm" />
               <q-input v-if="editedBlock.type === 'barcode'" v-model="editedBlock.value" :label="t('reports.barcodeValue')" outlined dense class="q-mb-sm" hint="e.g. {{ device.barcode }}" />
               <q-select v-if="editedBlock.type === 'barcode'" v-model="editedBlock.barcode_type" :options="barcodeTypeOptions" :label="t('reports.barcodeType')" emit-value map-options outlined dense class="q-mb-sm" />
 
               <q-input v-if="editedBlock.type === 'summary'" v-model="editedBlock.source" :label="t('reports.dataSourcePath')" outlined dense class="q-mb-sm" hint="e.g. device.case_contents_grouped" />
               <template v-if="editedBlock.type === 'summary'">
-                <q-input v-model.number="editedBlock.columns" type="number" :label="t('reports.columnCount')" outlined dense class="q-mb-sm" />
+                <CalcInput live integer v-model="editedBlock.columns" :label="t('reports.columnCount')" outlined dense class="q-mb-sm" />
                 <div class="text-caption text-grey-7 q-mb-xs">{{ t('reports.fields') }}</div>
                 <div v-for="(field, idx) in editedBlock.fields" :key="idx" class="row q-col-gutter-sm q-mb-sm items-center">
                   <div class="col-5">
@@ -294,6 +294,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

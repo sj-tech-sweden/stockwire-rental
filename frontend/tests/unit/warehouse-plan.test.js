@@ -208,3 +208,50 @@ describe('textures', () => {
     expect([a(), a()]).toEqual([b(), b()])
   })
 })
+
+describe('drawPlan turned devices', () => {
+  it('turns every part of a case about its centre', () => {
+    const flat = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1)], products }))
+    const turned = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_rotation: 90 })], products }))
+    const body = plan => plan.parts.find(p => p.part === 'case-body')
+    const latch = plan => plan.parts.find(p => p.part === 'case-latch')
+    expect(body(turned).rotation).toBe(90)
+    expect(body(turned).cx).toBeCloseTo(body(flat).cx)
+    // the latch is on the front of the case: a quarter turn puts it beside the body instead of below it
+    expect(Math.abs(latch(turned).cx - body(turned).cx)).toBeGreaterThan(Math.abs(latch(turned).cy - body(turned).cy))
+    expect(latch(turned).rotation).toBe(90)
+  })
+})
+
+
+describe('rooms that are not rectangles', () => {
+  const L = { outline: [[0, 0], [600, 0], [600, 300], [300, 300], [300, 700], [0, 700]], holes: [[[50, 50], [150, 50], [150, 150], [50, 150]]] }
+  const zone = { id: 1, zone_type: 'warehouse', name: 'Hall', pos_x: 100, pos_y: 100, pos_z: 0, map_width: 600, map_depth: 700, map_height: 300, rotation: 0, map_shape: L }
+
+  it('draws the floor as one polygon and a wall along each edge, holes included', () => {
+    const scene = buildWarehouseScene({ zones: [zone] })
+    expect(scene.boxes[0].shape.outline).toHaveLength(6)
+    const parts = drawPlan(scene).parts
+    const floor = parts.filter(p => p.kind === 'poly')
+    expect(floor).toHaveLength(1)
+    expect(floor[0]).toMatchObject({ part: 'floor', cx: 400, cy: 450, outline: expect.any(Array) })
+    expect(floor[0].outline[0]).toEqual([-300, -350])
+    expect(parts.filter(p => p.part === 'wall')).toHaveLength(10) // 6 outside, 4 round the hole
+    const first = parts.find(p => p.part === 'wall')
+    expect(first).toMatchObject({ sx: 600, cx: 400, cy: 100, rotation: 0 })
+  })
+
+  it('flags a rack that stands in the notch of an L even though it is inside the box', () => {
+    const rack = { id: 2, parent_id: 1, zone_type: 'rack', name: 'Rack', pos_x: 500, pos_y: 500, pos_z: 0, map_width: 100, map_depth: 50, map_height: 200, rotation: 0 }
+    const inRoom = { ...rack, id: 3, pos_x: 150, pos_y: 600 }
+    const findings = buildWarehouseScene({ zones: [zone, rack, inRoom] }).findings.filter(f => f.code === 'zone_outside_parent')
+    expect(findings.map(f => f.zoneId)).toEqual([2])
+  })
+
+  it('draws a stage with an outline as one solid block of that shape', () => {
+    const stage = { id: 5, zone_type: 'stage', name: 'Stage', pos_x: 0, pos_y: 0, pos_z: 0, map_width: 400, map_depth: 300, map_height: 100, rotation: 0, map_shape: { outline: [[0, 0], [400, 0], [400, 100], [100, 100], [100, 300], [0, 300]], holes: [] } }
+    const parts = drawPlan(buildWarehouseScene({ zones: [stage] })).parts
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toMatchObject({ kind: 'poly', part: 'block', sz: 100, cz: 50 })
+  })
+})

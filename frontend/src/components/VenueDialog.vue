@@ -30,8 +30,8 @@
               <q-input v-model="form.contact_person" v-on="autoForm.typed('contact_person')" :label="t('venues.contactPerson')" outlined dense class="q-mb-sm" />
               <q-select v-model="form.country" v-on="autoForm.discrete('country')" :options="COUNTRIES" :label="t('venues.country')" outlined dense clearable emit-value map-options class="q-mb-sm" />
               <div class="row q-gutter-sm q-mb-sm">
-                <q-input v-model.number="form.latitude" v-on="autoForm.typed('latitude')" :label="t('venues.latitude')" type="number" outlined dense class="col" :decimals="6" :step="0.000001" />
-                <q-input v-model.number="form.longitude" v-on="autoForm.typed('longitude')" :label="t('venues.longitude')" type="number" outlined dense class="col" :decimals="6" :step="0.000001" />
+                <CalcInput live nullable v-model="form.latitude" v-on="autoForm.typed('latitude')" :label="t('venues.latitude')" outlined dense class="col" />
+                <CalcInput live nullable v-model="form.longitude" v-on="autoForm.typed('longitude')" :label="t('venues.longitude')" outlined dense class="col" />
               </div>
               <div v-if="venueFormMapEmbedUrl" class="q-mb-sm">
                 <q-responsive :ratio="16 / 9" class="rounded-borders" style="overflow: hidden; border: 1px solid #d6dbe2;">
@@ -135,6 +135,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

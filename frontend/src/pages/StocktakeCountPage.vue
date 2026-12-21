@@ -44,8 +44,11 @@
             />
           </div>
           <div class="col-auto">
-            <q-btn unelevated color="primary" icon="photo_camera" :label="t('warehouse.packing.camera')" :disable="!canEdit || !zoneId" @click="captureOpen = true" />
+            <q-btn unelevated color="primary" icon="qr_code_scanner" :label="t('app.nav.scan')" :disable="!canEdit || !zoneId" data-test="scan-button" @click="captureOpen = true" />
           </div>
+        </div>
+        <div v-if="zoneId && subZonesAvailable" class="q-mt-sm">
+          <q-toggle v-model="includeSub" dense :label="t('stocktake.includeSubZones', { count: activeIds.length - 1 }, activeIds.length - 1)" data-test="include-sub" />
         </div>
         <div class="row items-center q-mt-sm q-gutter-sm">
           <q-badge color="primary" :label="t('stocktake.devicesCounted', { counted: countedExpected, expected: expectedTotal })" />
@@ -66,7 +69,9 @@
               <q-item-section>
                 <q-item-label>{{ device.product_name }} · {{ device.label }}</q-item-label>
                 <q-item-label caption>
+                  <span v-if="activeIds.length > 1 && device.expectedHere && !device.countedElsewhere">{{ zoneName(device.zone_id) }} · </span>
                   <span v-if="device.countedElsewhere">{{ t('stocktake.countedIn', { zone: zoneName(device.countedZoneId) }) }}</span>
+                  <span v-else-if="!device.expectedHere && device.case_label">{{ t('stocktake.packedInCase', { case: device.case_label }) }}</span>
                   <span v-else-if="!device.expectedHere">{{ t('stocktake.notExpectedHere', { zone: device.zone_name || '-' }) }}</span>
                   <span v-if="device.is_case"> · {{ t('stocktake.caseCountsContents') }}</span>
                 </q-item-label>
@@ -91,37 +96,28 @@
         <q-card class="ec-card q-mb-md">
           <q-card-section class="q-pb-none row items-center q-col-gutter-sm">
             <div class="col-12 col-sm text-subtitle2">{{ t('stocktake.quantitiesHere') }}</div>
-            <div v-if="canEdit && addableProducts.length" class="col-12 col-sm-5">
-              <q-select
-                v-model="addProductId"
-                :options="addableProducts"
-                :label="t('stocktake.addProduct')"
-                dense outlined emit-value map-options use-input input-debounce="0"
-                @filter="filterAddable"
-                @update:model-value="addProduct"
-              />
+            <div v-if="canEdit" class="col-12 col-sm-auto">
+              <q-btn flat dense no-caps color="primary" icon="add_circle_outline" :label="t('stocktake.addHere')" data-test="add-here" @click="addOpen = true" />
             </div>
           </q-card-section>
           <q-list v-if="zoneQuantities.length" dense separator>
-            <q-item v-for="row in zoneQuantities" :key="row.product_id">
+            <q-item v-for="row in zoneQuantities" :key="row.key">
               <q-item-section>
                 <q-item-label>{{ row.product_name }}</q-item-label>
                 <q-item-label caption>
-                  {{ t('stocktake.systemHas', { count: row.on_hand }) }}
+                  <span v-if="activeIds.length > 1">{{ zoneName(row.zone_id) }} · </span>{{ t('stocktake.systemHas', { count: row.on_hand }) }}
                   <span v-if="row.counted !== null"> · {{ t('stocktake.countedQuantity', { count: row.counted }) }}</span>
                   <span v-if="row.queued"> · {{ t('stocktake.queued') }}</span>
                 </q-item-label>
               </q-item-section>
               <q-item-section side style="width: 110px">
-                <q-input
+                <CalcInput live integer
                   :placeholder="t('stocktake.countPlaceholder')"
-                  :model-value="drafts[row.product_id] ?? row.counted"
-                  type="number" min="0" dense outlined
+                  :model-value="drafts[row.key] ?? row.counted" :min="0" dense outlined
                   :disable="!canEdit"
                   :aria-label="t('stocktake.counted')"
-                  @update:model-value="value => (drafts[row.product_id] = value)"
-                  @change="saveQuantity(row)"
-                  @keyup.enter="saveQuantity(row)"
+                  @update:model-value="value => (drafts[row.key] = value)"
+                  @commit="saveQuantity(row)"
                 />
               </q-item-section>
             </q-item>
@@ -178,23 +174,37 @@
       </div>
     </template>
 
+    <StocktakeAddDialog
+      v-model="addOpen"
+      :zone-id="zoneId"
+      :zone-label="zoneName(zoneId)"
+      :products="addableProducts"
+      :devices="inventory.devices || []"
+      :zones="inventory.zones || []"
+      :counted-here-ids="countedHereIds"
+      @count-quantity="onAddQuantity"
+      @count-devices="onAddDevices"
+    />
     <FieldScanDialog v-model="captureOpen" :field-label="t('stocktake.scanLabel')" @captured="onCaptured" />
   </q-page>
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
+import StocktakeAddDialog from '../components/StocktakeAddDialog.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { matchCode, useStocktakeStore } from '../stores/stocktake'
 import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
+import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -213,8 +223,9 @@ const captureOpen = ref(false)
 const scanInput = ref(null)
 const zoneId = ref(null)
 const zoneFilter = ref('')
-const addProductId = ref(null)
-const addFilter = ref('')
+const addOpen = ref(false)
+const INCLUDE_SUB_KEY = 'stocktakeIncludeSubZones'
+const includeSub = ref(localStorage.getItem(INCLUDE_SUB_KEY) !== 'false')
 const addedProducts = ref([])
 const drafts = reactive({})
 
@@ -233,6 +244,10 @@ const zoneOptions = computed(() => {
     .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, all) || zone.name }))
     .filter(option => !needle || option.label.toLowerCase().includes(needle))
 })
+
+const activeIds = computed(() => activeZoneIds(countZones.value, zoneId.value, includeSub.value))
+const subZonesAvailable = computed(() => hasSubZones(countZones.value, zoneId.value))
+watch(includeSub, value => localStorage.setItem(INCLUDE_SUB_KEY, String(value)))
 
 function zoneName(zid) {
   const zone = countZones.value.find(row => row.id === zid) || (inventory.zones || []).find(row => row.id === zid)
@@ -254,78 +269,91 @@ const zoneDevices = computed(() => {
   if (!view.value || !zoneId.value) return []
   const rows = new Map()
   for (const device of view.value.expected_devices || []) {
-    if (device.zone_id !== zoneId.value) continue
+    if (!activeIds.value.includes(device.zone_id)) continue
     rows.set(device.device_id, { ...device, expectedHere: true })
   }
   for (const device of view.value.counted_devices || []) {
     const line = deviceLines.value.get(device.device_id)
-    if (line?.zone_id === zoneId.value && !rows.has(device.device_id)) rows.set(device.device_id, { ...device, expectedHere: false })
+    if (line && activeIds.value.includes(line.zone_id) && !rows.has(device.device_id)) rows.set(device.device_id, { ...device, expectedHere: false })
   }
   return [...rows.values()]
     .map((device) => {
       const line = deviceLines.value.get(device.device_id)
       return {
         ...device,
-        counted: Boolean(line && line.zone_id === zoneId.value),
-        countedElsewhere: Boolean(line && line.zone_id !== zoneId.value),
+        counted: Boolean(line && activeIds.value.includes(line.zone_id)),
+        countedElsewhere: Boolean(line && !activeIds.value.includes(line.zone_id)),
         countedZoneId: line?.zone_id ?? null,
       }
     })
     .sort((a, b) => Number(a.counted) - Number(b.counted) || String(a.product_name).localeCompare(String(b.product_name)))
 })
 
-// Bulk products for this zone: what the system has here, what was counted here,
-// the products of a product count, and products added by hand or by a scan.
+// Bulk products here: what the system has in each counted location, what was counted there,
+// the products of a product count, and products added by hand or by a scan. One row per product
+// and location, so counting a rack with its shelves lists each shelf's stock.
 const zoneQuantities = computed(() => {
   if (!view.value || !zoneId.value) return []
   const products = new Map((view.value.bulk_products || []).map(row => [row.product_id, row]))
   const rows = new Map()
-  const ensure = (productId) => {
-    if (!rows.has(productId)) {
+  const ensure = (productId, zid) => {
+    const key = `${productId}:${zid}`
+    if (!rows.has(key)) {
       const product = products.get(productId) || addedProducts.value.find(row => row.product_id === productId)
-      rows.set(productId, { product_id: productId, product_name: product?.product_name || `#${productId}`, on_hand: 0, counted: null, queued: false })
+      rows.set(key, { key, product_id: productId, zone_id: zid, product_name: product?.product_name || `#${productId}`, on_hand: 0, counted: null, queued: false })
     }
-    return rows.get(productId)
+    return rows.get(key)
   }
   for (const level of view.value.expected_stock || []) {
-    if (level.zone_id === zoneId.value) ensure(level.product_id).on_hand = level.on_hand
+    if (activeIds.value.includes(level.zone_id)) ensure(level.product_id, level.zone_id).on_hand = level.on_hand
   }
   if (view.value.scope_product_ids?.length) {
-    for (const product of view.value.bulk_products || []) ensure(product.product_id)
+    for (const product of view.value.bulk_products || []) ensure(product.product_id, zoneId.value)
   }
-  for (const product of addedProducts.value) ensure(product.product_id)
+  for (const product of addedProducts.value) ensure(product.product_id, zoneId.value)
   for (const line of view.value.lines || []) {
-    if (line.kind !== 'bulk' || line.zone_id !== zoneId.value || line.counted_quantity === null) continue
-    const row = ensure(line.product_id)
+    if (line.kind !== 'bulk' || !activeIds.value.includes(line.zone_id) || line.counted_quantity === null) continue
+    const row = ensure(line.product_id, line.zone_id)
     row.counted = line.counted_quantity
     row.queued = Boolean(line._queued)
   }
-  return [...rows.values()].sort((a, b) => a.product_name.localeCompare(b.product_name))
+  return [...rows.values()].sort((a, b) => a.product_name.localeCompare(b.product_name) || a.zone_id - b.zone_id)
 })
 
-// Bulk products that can be added to this zone's list: in a product count only
-// its products, otherwise any product counted by quantity.
+// What the "found something else here" dialog may add: any product that can be counted (no
+// rentals), and in a product count only its products.
 const addableProducts = computed(() => {
-  const shown = new Set(zoneQuantities.value.map(row => row.product_id))
   const scope = view.value?.scope_product_ids?.length ? new Set(view.value.scope_product_ids) : null
-  const needle = addFilter.value.toLowerCase()
-  return (inventory.products || [])
-    .filter(product => product.tracking_mode === 'bulk' && !shown.has(product.id) && (!scope || scope.has(product.id)))
-    .filter(product => !needle || `${product.name} ${product.sku}`.toLowerCase().includes(needle))
-    .slice(0, 100)
-    .map(product => ({ value: product.id, label: product.name }))
+  return countableProducts(inventory.products).filter(product => !scope || scope.has(product.id))
 })
 
-function filterAddable(value, update) {
-  update(() => { addFilter.value = value || '' })
-}
+const countedHereIds = computed(() => [...deviceLines.value.values()].filter(line => activeIds.value.includes(line.zone_id)).map(line => line.device_id))
 
-function addProduct(productId) {
-  const product = (inventory.products || []).find(row => row.id === productId)
-  if (product && !addedProducts.value.some(row => row.product_id === productId)) {
+function rememberProduct(product) {
+  if (!addedProducts.value.some(row => row.product_id === product.id)) {
     addedProducts.value = [...addedProducts.value, { product_id: product.id, product_name: product.name }]
   }
-  addProductId.value = null
+}
+
+async function onAddQuantity({ product, quantity }) {
+  rememberProduct(product)
+  try {
+    const result = await stocktake.countQuantity(id.value, product.id, zoneId.value, quantity)
+    notifyResult(result, t('stocktake.quantitySaved', { product: product.name, count: quantity }))
+  } catch (error) {
+    notifyError(error)
+  }
+}
+
+async function onAddDevices(devices) {
+  for (const device of devices) {
+    try {
+      const result = await stocktake.countDevice(id.value, device, zoneId.value)
+      notifyResult(result, t('stocktake.counted', { device: device.label }))
+    } catch (error) {
+      notifyError(error)
+    }
+  }
 }
 
 const pendingCodes = computed(() => stocktake.unresolved[id.value] || [])
@@ -344,7 +372,7 @@ function notifyError(error) {
 
 async function countDevice(device) {
   try {
-    const result = await stocktake.countDevice(id.value, device, zoneId.value)
+    const result = await stocktake.countDevice(id.value, device, countZoneForDevice(device, activeIds.value, zoneId.value))
     notifyResult(result, t('stocktake.counted', { device: device.label }))
   } catch (error) {
     notifyError(error)
@@ -360,7 +388,7 @@ async function uncount(device) {
 }
 
 async function saveQuantity(row) {
-  const raw = drafts[row.product_id]
+  const raw = drafts[row.key]
   if (raw === undefined || raw === null || raw === '') return
   const counted = Number(raw)
   if (!Number.isInteger(counted) || counted < 0) {
@@ -368,12 +396,12 @@ async function saveQuantity(row) {
     return
   }
   if (counted === row.counted && !row.queued) {
-    delete drafts[row.product_id]
+    delete drafts[row.key]
     return
   }
   try {
-    const result = await stocktake.countQuantity(id.value, row.product_id, zoneId.value, counted)
-    delete drafts[row.product_id]
+    const result = await stocktake.countQuantity(id.value, row.product_id, row.zone_id, counted)
+    delete drafts[row.key]
     notifyResult(result, t('stocktake.quantitySaved', { product: row.product_name, count: counted }))
   } catch (error) {
     notifyError(error)
@@ -381,6 +409,7 @@ async function saveQuantity(row) {
 }
 
 function askQuantity(product) {
+  const zone = countZoneForProduct(view.value?.expected_stock, product.product_id, activeIds.value, zoneId.value)
   $q.dialog({
     title: t('stocktake.howManyHere', { product: product.product_name }),
     prompt: { model: '', type: 'number', outlined: true, dense: true, isValid: value => value !== '' && Number(value) >= 0 },
@@ -388,7 +417,7 @@ function askQuantity(product) {
     persistent: true,
   }).onOk(async (value) => {
     try {
-      const result = await stocktake.countQuantity(id.value, product.product_id, zoneId.value, Number(value))
+      const result = await stocktake.countQuantity(id.value, product.product_id, zone, Number(value))
       notifyResult(result, t('stocktake.quantitySaved', { product: product.product_name, count: Number(value) }))
     } catch (error) {
       notifyError(error)

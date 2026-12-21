@@ -4,6 +4,7 @@
 // the floor, z up); the renderer maps them to its own axes.
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
+import { wallPieces } from './room-shape'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 const POST_CM = 4
@@ -26,11 +27,42 @@ function local(box, ox, oy, oz, sx, sy, sz, extra) {
   return part({ cx: mx, cy: my, cz: box.z + oz + sz / 2, sx, sy, sz, rotation: box.rotation, ...extra })
 }
 
+// A room that is not a rectangle: the floor as one polygon and a wall along each edge of the
+// outline and of the holes. Points are given from the box centre so the mesh turns with the room.
+function shapedFloor(box, extra) {
+  const { w, d, h } = box
+  const centred = ring => ring.map(([x, y]) => [x - w / 2, y - d / 2])
+  const floor = part({
+    kind: 'poly', cx: box.x + w / 2, cy: box.y + d / 2, cz: box.z + 0.5, sz: 1, rotation: box.rotation,
+    outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'floor', opacity: 0.6,
+  })
+  const a = (box.rotation * Math.PI) / 180
+  const walls = wallPieces(box.shape, h).map((segment) => {
+    const mx = (segment.x1 + segment.x2) / 2 - w / 2
+    const my = (segment.y1 + segment.y2) / 2 - d / 2
+    return part({
+      cx: box.x + w / 2 + mx * Math.cos(a) - my * Math.sin(a), cy: box.y + d / 2 + mx * Math.sin(a) + my * Math.cos(a), cz: box.z + (segment.z0 + segment.z1) / 2,
+      sx: segment.length, sy: WALL_CM, sz: segment.z1 - segment.z0, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: 0.12,
+    })
+  })
+  return [floor, ...walls]
+}
+
+// A stage, truck or workshop with an outline: one solid block of that shape.
+function shapedBlock(box, extra) {
+  const centred = ring => ring.map(([x, y]) => [x - box.w / 2, y - box.d / 2])
+  return part({
+    kind: 'poly', cx: box.x + box.w / 2, cy: box.y + box.d / 2, cz: box.z + box.h / 2, sz: box.h, rotation: box.rotation,
+    outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'block',
+  })
+}
+
 function zonePrimitives(box, extra) {
   const { w, d, h } = box
   const post = Math.min(POST_CM, w / 2, d / 2)
   switch (box.kind) {
     case 'floor':
+      if (box.shape) return shapedFloor(box, extra)
       return [
         local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
         local(box, 0, 0, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),
@@ -65,6 +97,7 @@ function zonePrimitives(box, extra) {
     case 'board':
       return [local(box, 0, 0, 0, w, d, Math.min(Math.max(h, 2), BOARD_THICKNESS_CM), { ...extra, part: 'board' })]
     default:
+      if (box.shape) return [shapedBlock(box, extra)]
       return [local(box, 0, 0, 0, w, d, h, { ...extra, part: 'block' })]
   }
 }
@@ -124,6 +157,22 @@ function caseContents(item, devices, products) {
     x += share
   }
   return out
+}
+
+// Turn what was drawn for an item about the item's centre, for a device that was rotated by hand.
+function turn(parts, from, item) {
+  if (!item.rotation) return
+  const a = (item.rotation * Math.PI) / 180
+  const ox = item.x + item.w / 2
+  const oy = item.y + item.d / 2
+  for (let i = from; i < parts.length; i += 1) {
+    const p = parts[i]
+    const dx = p.cx - ox
+    const dy = p.cy - oy
+    p.cx = ox + dx * Math.cos(a) - dy * Math.sin(a)
+    p.cy = oy + dx * Math.sin(a) + dy * Math.cos(a)
+    if (p.kind === 'box') p.rotation = (p.rotation || 0) + item.rotation
+  }
 }
 
 function ancestorSet(ids, boxById) {
@@ -192,6 +241,7 @@ export function drawPlan(scene, {
     const zoneRole = focusing && !inside.has(item.zoneId) && !shells.has(item.zoneId) ? 'dim' : 'solid'
     const role = isSelected ? 'highlight' : zoneRole
     const fields = { zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id, role }
+    const from = parts.length
     if (item.kind === 'case') {
       const open = item.deviceIds.some(id => openCaseIds.includes(id)) && item.contents > 0
       if (open) {
@@ -201,6 +251,7 @@ export function drawPlan(scene, {
         parts.push(...casePrimitives(item, { role }))
         if (item.contents > 0) parts.push({ kind: 'badge', text: String(item.contents), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
       }
+      turn(parts, from, item)
       continue
     }
     parts.push(boxOf(item, {
@@ -211,6 +262,7 @@ export function drawPlan(scene, {
     if (item.count > 1 && item.kind !== 'fill') {
       parts.push({ kind: 'badge', text: String(item.count), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
     }
+    turn(parts, from, item)
   }
   for (const p of parts) if (p.kind === 'box' && p.texture == null && TEXTURE_OF[p.part]) p.texture = TEXTURE_OF[p.part]
   return { parts, shown: items.length, total, opacityOf: role => ROLE_OPACITY[role] ?? 1 }

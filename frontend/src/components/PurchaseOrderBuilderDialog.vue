@@ -66,10 +66,9 @@
           </template>
           <template #body-cell-unit_cost="props">
             <q-td :props="props">
-              <q-input
+              <CalcInput live nullable :outlined="false"
                 v-if="props.row.is_restock"
-                v-model.number="props.row.unit_cost"
-                type="number"
+                v-model="props.row.unit_cost"
                 dense
                 borderless
                 :placeholder="t('purchasing.enterPrice')"
@@ -119,12 +118,12 @@
           </template>
           <template #body-cell-qty="props">
             <q-td :props="props">
-              <q-input v-model.number="props.row.qty" type="number" dense borderless min="1" />
+              <CalcInput live integer :outlined="false" v-model="props.row.qty" dense borderless :min="1" />
             </q-td>
           </template>
           <template #body-cell-m_cost="props">
             <q-td :props="props">
-              <q-input v-model.number="props.row.unit_cost" type="number" dense borderless />
+              <CalcInput live nullable :outlined="false" v-model="props.row.unit_cost" dense borderless />
             </q-td>
           </template>
           <template #body-cell-currency="props">
@@ -231,9 +230,8 @@
               </div>
             </q-item-section>
             <q-item-section side top>
-              <q-input
-                v-model.number="freightOverrides[g.id]"
-                type="number"
+              <CalcInput live nullable
+                v-model="freightOverrides[g.id]"
                 dense
                 outlined
                 style="width: 130px"
@@ -306,6 +304,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

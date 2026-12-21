@@ -10,7 +10,7 @@
       <q-card-section class="q-pt-none">
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-md-6"><q-input v-model="form.completed_date" type="date" :label="t('inventory.completedDate')" outlined dense /></div>
-          <div class="col-12 col-md-6"><q-input v-model="form.cost" type="number" min="0" step="0.01" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
+          <div class="col-12 col-md-6"><CalcInput live nullable v-model="form.cost" :min="0" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
           <div class="col-12"><q-input v-model="form.notes" type="textarea" autogrow :label="t('inventory.completionNotes')" outlined dense /></div>
         </div>
         <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
@@ -24,6 +24,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

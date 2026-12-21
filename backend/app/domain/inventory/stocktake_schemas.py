@@ -71,6 +71,8 @@ class StocktakeDevice(BaseModel):
     zone_name: str | None = None
     status: str | None = None
     is_case: bool = False
+    case_device_id: int | None = None
+    case_label: str | None = None
 
 
 class StocktakeExpectedStock(BaseModel):

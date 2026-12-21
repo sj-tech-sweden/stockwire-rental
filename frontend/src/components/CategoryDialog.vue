@@ -6,7 +6,7 @@
         <q-form ref="formRef" @submit.prevent="save">
           <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
           <q-select v-model="form.parent_id" :options="parentCategoryOptions" :label="t('inventory.parentCategory')" outlined dense clearable emit-value map-options class="q-mb-sm" />
-          <q-input v-model.number="form.sort_order" type="number" :label="t('inventory.sortOrder')" outlined dense class="q-mb-sm" />
+          <CalcInput live integer v-model="form.sort_order" :label="t('inventory.sortOrder')" outlined dense class="q-mb-sm" />
           <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
           <q-separator class="q-my-sm" />
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.translations') }}</div>
@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

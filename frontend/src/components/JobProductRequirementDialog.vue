@@ -58,10 +58,9 @@
                     </div>
                   </template>
                   <div class="col-12 col-md-2">
-                    <q-input
+                    <CalcInput live integer
                       :model-value="item.row.quantity_required"
-                      type="number"
-                      min="0"
+                      :min="0"
                       :label="t('jobs.requiredQty')"
                       outlined
                       dense
@@ -86,165 +85,72 @@
           <div v-else class="text-caption text-grey-7">{{ t('jobs.noRequirements') }}</div>
         </q-banner>
 
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-3">
-            <q-input
-              v-model="requirementProductSearch"
-              :label="t('jobs.searchProducts')"
-              outlined
-              dense
-              clearable
-            >
-              <template #prepend>
-                <q-icon name="search" />
-              </template>
-            </q-input>
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select
-              v-model="requirementCategoryFilter"
-              :options="requirementCategoryFilterOptions"
-              :label="t('jobs.categoryFilter')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-            />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select
-              v-model="requirementBrandFilter"
-              :options="requirementBrandFilterOptions"
-              :label="t('jobs.brandFilter')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-            />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select
-              v-model="requirementManufacturerFilter"
-              :options="requirementManufacturerFilterOptions"
-              :label="t('jobs.manufacturerFilter')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-            />
-          </div>
-          <div class="col-12 col-md-1">
-            <q-select
-              v-model="requirementTypeFilter"
-              :options="requirementTypeFilterOptions"
-              :label="t('jobs.typeFilter')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-            />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select
-              v-model="requirementSort"
-              :options="requirementSortOptions"
-              :label="t('jobs.sort')"
-              outlined
-              dense
-              emit-value
-              map-options
-            />
-          </div>
-        </div>
-
-        <div class="text-caption text-grey-7 q-mb-sm">
+        <ProductPicker :products="requirementSourceProducts" :empty-label="t('jobs.noRequirements')">
+          <template #help>
+            <div class="text-caption text-grey-7 q-mb-sm">
           {{ t('jobs.requirementsHelp') }}
         </div>
-
-        <q-list v-if="requirementCategoryGroups.length" bordered separator class="rounded-borders">
-          <q-expansion-item
-            v-for="group in requirementCategoryGroups"
-            :key="group.key"
-            :label="`${group.label} (${group.subtreeCount})`"
-            :default-opened="group.depth === 0 || !!requirementProductSearch"
-            expand-separator
-            dense
-            :header-style="{ paddingLeft: `${Math.min(group.depth * 14, 56)}px` }"
-          >
-            <div class="q-pa-sm">
-              <div v-if="!group.products.length && !group.subtreeCount" class="text-caption text-grey-6 q-mb-sm">
-                {{ t('jobs.noProductsInCategory') }}
-              </div>
+          </template>
+          <template #product="{ product }">
               <q-card
-                v-for="product in group.products"
-                :key="product.id"
-                flat
-                bordered
-                class="q-mb-sm"
-              >
-                <q-card-section class="q-pb-xs">
-                  <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
-                  <div class="text-caption text-grey-7">
-                    {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
-                    <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
-                    <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
-                  </div>
-                </q-card-section>
+              flat
+              bordered
+              class="q-mb-sm"
+            >
+              <q-card-section class="q-pb-xs">
+                <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
+                <div class="text-caption text-grey-7">
+                  {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
+                  <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
+                  <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
+                </div>
+              </q-card-section>
 
-                <q-card-section class="q-pt-none">
-                  <div class="row q-col-gutter-sm items-end">
-                    <div v-if="siteId" class="col-12 col-md-9">
-                      <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
-                    </div>
-                    <template v-else>
-                      <div class="col-6 col-md-3">
-                        <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
-                      </div>
-                      <div class="col-6 col-md-3">
-                        <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
-                      </div>
-                      <div class="col-6 col-md-3">
-                        <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
-                      </div>
-                    </template>
-                    <div class="col-6 col-md-auto">
-                      <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
-                    </div>
-                    <div class="col-12 col-md-2">
-                      <q-input
-                        :model-value="productRequirementQty(product.id)"
-                        type="number"
-                        min="0"
-                        :label="t('jobs.requiredQty')"
-                        outlined
-                        dense
-                        @update:model-value="value => setProductRequirementQty(product.id, value)"
-                      />
-                    </div>
-                    <div class="col-12 col-md-1">
-                      <q-btn
-                        flat
-                        dense
-                        no-caps
-                        color="negative"
-                        icon="delete"
-                        :label="t('scan.clear')"
-                        @click="removeRequirementRow(product.id)"
-                      />
-                    </div>
+              <q-card-section class="q-pt-none">
+                <div class="row q-col-gutter-sm items-end">
+                  <div v-if="siteId" class="col-12 col-md-9">
+                    <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
                   </div>
-                </q-card-section>
-              </q-card>
-            </div>
-          </q-expansion-item>
-        </q-list>
-        <q-banner v-else class="bg-grey-2 text-grey-8 rounded-borders">
-          {{ t('jobs.noRequirements') }}
-        </q-banner>
+                  <template v-else>
+                    <div class="col-6 col-md-3">
+                      <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
+                    </div>
+                  </template>
+                  <div class="col-6 col-md-auto">
+                    <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
+                  </div>
+                  <div class="col-12 col-md-2">
+                    <CalcInput live integer
+                      :model-value="productRequirementQty(product.id)"
+                      :min="0"
+                      :label="t('jobs.requiredQty')"
+                      outlined
+                      dense
+                      @update:model-value="value => setProductRequirementQty(product.id, value)"
+                    />
+                  </div>
+                  <div class="col-12 col-md-1">
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      color="negative"
+                      icon="delete"
+                      :label="t('scan.clear')"
+                      @click="removeRequirementRow(product.id)"
+                    />
+                  </div>
+                </div>
+              </q-card-section>
+            </q-card>
+          </template>
+        </ProductPicker>
       </q-card-section>
 
       <q-card-actions align="right" class="q-pa-md">
@@ -288,6 +194,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -295,7 +202,8 @@ import { useI18n } from 'vue-i18n'
 import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
 import { filterRequirementSourceProducts, isRentalProduct } from '../utils/job-requirements'
-import { translateCategory, translatePrefillCategoryLine } from '../utils/translate-helpers'
+import ProductPicker from './ProductPicker.vue'
+import { useProductHelpers } from '../utils/product-picker'
 import { bufferedWindow, windowsOverlap } from '../utils/date-buffers'
 import ProductLocationMapDialog from './ProductLocationMapDialog.vue'
 import { useSitesStore } from '../stores/sites'
@@ -329,12 +237,6 @@ const inventoryStore = useInventoryStore()
 
 const isPhone = computed(() => $q.screen.lt.md)
 const localRows = ref([])
-const requirementProductSearch = ref('')
-const requirementCategoryFilter = ref(null)
-const requirementBrandFilter = ref(null)
-const requirementManufacturerFilter = ref(null)
-const requirementTypeFilter = ref(null)
-const requirementSort = ref('category_name')
 const productLocationMapOpen = ref(false)
 const productLocationMapProduct = ref(null)
 
@@ -360,20 +262,6 @@ function openProductLocationMap(product) {
   productLocationMapOpen.value = true
 }
 
-const requirementSortOptions = computed(() => [
-  { label: t('jobs.sortCategoryThenName'), value: 'category_name' },
-  { label: t('jobs.sortName'), value: 'name' },
-  { label: t('jobs.sortSku'), value: 'sku' },
-  { label: t('jobs.sortInStoreFirst'), value: 'in_store' },
-  { label: t('jobs.sortByLocation'), value: 'location' },
-])
-
-const requirementTypeFilterOptions = computed(() => [
-  { label: t('jobs.typeEquipment'), value: 'equipment' },
-  { label: t('jobs.typeAccessory'), value: 'accessory' },
-  { label: t('jobs.typeConsumable'), value: 'consumable' },
-  { label: t('jobs.typeCase'), value: 'case' },
-])
 
 function cloneRequirementRows(rows = []) {
   return rows.map(item => ({
@@ -423,202 +311,13 @@ function normalizeDate(value) {
   return null
 }
 
+const { productCategoryPath, compareProducts } = useProductHelpers(inventoryStore, t)
+
 const requirementSourceProducts = computed(() => {
   const source = props.products?.length ? props.products : (inventoryStore.products || [])
   return filterRequirementSourceProducts(source, { includeRentalProducts: props.includeRentalProducts })
 })
 
-const requirementBrandFilterOptions = computed(() => {
-  const unique = Array.from(new Set(requirementSourceProducts.value.map(product => String(product.brand || '').trim()).filter(Boolean)))
-  return unique.sort((a, b) => a.localeCompare(b)).map(value => ({ label: value, value }))
-})
-
-const requirementManufacturerFilterOptions = computed(() => {
-  const unique = Array.from(new Set(requirementSourceProducts.value.map(product => String(product.manufacturer || '').trim()).filter(Boolean)))
-  return unique.sort((a, b) => a.localeCompare(b)).map(value => ({ label: value, value }))
-})
-
-const categoryById = computed(() => {
-  const map = new Map()
-  for (const category of inventoryStore.categories || []) map.set(category.id, category)
-  return map
-})
-
-function productCategoryPath(product) {
-  if (!product) return t('jobs.uncategorized')
-  const categoryId = Number(product.category_id || 0)
-  if (categoryId > 0 && categoryById.value.size) {
-    const names = []
-    let current = categoryById.value.get(categoryId)
-    let guard = 0
-    while (current && guard < 20) {
-      names.unshift(translateCategory(current.name, t))
-      current = current.parent_id ? categoryById.value.get(current.parent_id) : null
-      guard += 1
-    }
-    if (names.length) return names.join(' / ')
-  }
-  return translatePrefillCategoryLine(product.category, t) || t('jobs.uncategorized')
-}
-
-function productLocationPath(product) {
-  const devices = (inventoryStore.devices || []).filter(d => d.product_id === product.id && d.location_zone_id)
-  if (devices.length === 0) return ''
-  const zoneIds = [...new Set(devices.map(d => d.location_zone_id))]
-  const zones = (inventoryStore.zones || []).filter(z => zoneIds.includes(z.id))
-  if (zones.length === 0) return ''
-  const zonePaths = zones.map(zone => {
-    const parts = []
-    let current = zone
-    while (current) {
-      parts.unshift(current.code || current.name || '')
-      current = (inventoryStore.zones || []).find(z => z.id === current.parent_id)
-    }
-    return parts.join('/')
-  })
-  return [...new Set(zonePaths)].sort()[0] || ''
-}
-
-function compareProducts(a, b, sortMode) {
-  const categoryA = productCategoryPath(a)
-  const categoryB = productCategoryPath(b)
-  const nameA = String(a.name || '').toLowerCase()
-  const nameB = String(b.name || '').toLowerCase()
-  const skuA = String(a.sku || '').toLowerCase()
-  const skuB = String(b.sku || '').toLowerCase()
-
-  if (sortMode === 'name') return nameA.localeCompare(nameB)
-  if (sortMode === 'sku') return skuA.localeCompare(skuB)
-  if (sortMode === 'in_store') {
-    const inStoreDiff = Number(b.in_store_devices || 0) - Number(a.in_store_devices || 0)
-    if (inStoreDiff !== 0) return inStoreDiff
-    return nameA.localeCompare(nameB)
-  }
-  if (sortMode === 'location') {
-    const locA = productLocationPath(a)
-    const locB = productLocationPath(b)
-    const locCompare = locA.localeCompare(locB)
-    if (locCompare !== 0) return locCompare
-    return nameA.localeCompare(nameB)
-  }
-
-  const categoryCompare = categoryA.localeCompare(categoryB)
-  if (categoryCompare !== 0) return categoryCompare
-  return nameA.localeCompare(nameB)
-}
-
-const requirementCategoryFilterOptions = computed(() => {
-  const unique = Array.from(new Set(requirementSourceProducts.value.map(product => productCategoryPath(product))))
-  return unique.sort((a, b) => a.localeCompare(b)).map(value => ({ label: value, value }))
-})
-
-const filteredRequirementProducts = computed(() => {
-  const term = String(requirementProductSearch.value || '').trim().toLowerCase()
-  const categoryFilter = requirementCategoryFilter.value
-  const brandFilter = requirementBrandFilter.value
-  const manufacturerFilter = requirementManufacturerFilter.value
-  const typeFilter = requirementTypeFilter.value
-
-  const filtered = requirementSourceProducts.value.filter((product) => {
-    if (categoryFilter && productCategoryPath(product) !== categoryFilter) return false
-    if (brandFilter && String(product.brand || '').trim() !== brandFilter) return false
-    if (manufacturerFilter && String(product.manufacturer || '').trim() !== manufacturerFilter) return false
-    if (typeFilter && product.product_type !== typeFilter) return false
-    if (!term) return true
-    return [
-      product.sku,
-      product.name,
-      product.brand,
-      product.manufacturer,
-      productCategoryPath(product),
-      product.product_type,
-    ]
-      .filter(Boolean)
-      .some(value => String(value).toLowerCase().includes(term))
-  })
-
-  return [...filtered].sort((a, b) => compareProducts(a, b, requirementSort.value))
-})
-
-const requirementCategoryGroups = computed(() => {
-  const byCategoryId = new Map()
-  const uncategorized = []
-
-  for (const product of filteredRequirementProducts.value) {
-    const categoryId = Number(product.category_id || 0)
-    if (!categoryId) {
-      uncategorized.push(product)
-      continue
-    }
-    if (!byCategoryId.has(categoryId)) byCategoryId.set(categoryId, [])
-    byCategoryId.get(categoryId).push(product)
-  }
-
-  for (const products of byCategoryId.values()) {
-    products.sort((a, b) => compareProducts(a, b, requirementSort.value))
-  }
-  uncategorized.sort((a, b) => compareProducts(a, b, requirementSort.value))
-
-  const groups = []
-  const hasCategoryTree = Array.isArray(inventoryStore.categoryTree) && inventoryStore.categoryTree.length > 0
-
-  if (hasCategoryTree) {
-    const countDescendants = (node) => {
-      const directProducts = (byCategoryId.get(node.id) || []).length
-      const childCount = (node.children || []).reduce((sum, child) => sum + countDescendants(child), 0)
-      return directProducts + childCount
-    }
-
-    const traverse = (nodes, depth = 0, pathPrefix = '') => {
-      for (const node of nodes || []) {
-        const nodeName = String(node?.name || '').trim() || t('jobs.uncategorized')
-        const labelPath = pathPrefix ? `${pathPrefix} / ${nodeName}` : nodeName
-        const directProducts = byCategoryId.get(node.id) || []
-
-        let descendantCount = directProducts.length
-        for (const child of node.children || []) {
-          descendantCount += countDescendants(child)
-        }
-
-        if (descendantCount > 0) {
-          groups.push({
-            key: `cat-${node.id}`,
-            label: labelPath,
-            depth,
-            products: directProducts,
-            subtreeCount: descendantCount,
-          })
-        }
-
-        traverse(node.children || [], depth + 1, labelPath)
-      }
-    }
-
-    traverse(inventoryStore.categoryTree)
-  } else {
-    const fallbackGrouped = new Map()
-    for (const product of filteredRequirementProducts.value) {
-      const key = productCategoryPath(product)
-      if (!fallbackGrouped.has(key)) fallbackGrouped.set(key, [])
-      fallbackGrouped.get(key).push(product)
-    }
-    for (const [label, products] of [...fallbackGrouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-      groups.push({ key: label, label, depth: 0, products, subtreeCount: products.length })
-    }
-  }
-
-  if (uncategorized.length) {
-    groups.push({
-      key: 'cat-uncategorized',
-      label: t('jobs.uncategorized'),
-      depth: 0,
-      products: uncategorized,
-      subtreeCount: uncategorized.length,
-    })
-  }
-
-  return groups
-})
 
 function reservedByProductForStatuses(statuses) {
   const startDate = normalizeDate(props.startDate)
@@ -904,22 +603,12 @@ const addedRequirementProducts = computed(() => {
       const aParentId = parentByChildId.value.get(a.row.product_id) || 0
       const bParentId = parentByChildId.value.get(b.row.product_id) || 0
       if (aParentId !== bParentId) return aParentId - bParentId
-      return compareProducts(a.product, b.product, requirementSort.value)
+      return compareProducts(a.product, b.product, 'category_name')
     })
 })
 
-function resetFilters() {
-  requirementProductSearch.value = ''
-  requirementCategoryFilter.value = null
-  requirementBrandFilter.value = null
-  requirementManufacturerFilter.value = null
-  requirementTypeFilter.value = null
-  requirementSort.value = 'category_name'
-}
-
 watch(() => props.modelValue, (open) => {
   if (open) {
-    resetFilters()
     resetLocalRows()
     if (!inventoryStore.products?.length) {
       inventoryStore.fetchAll()

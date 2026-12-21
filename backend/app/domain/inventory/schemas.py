@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.crew.schemas import CrewSummary
 from app.domain.inventory.device_status import DeviceStatus
@@ -313,6 +314,11 @@ class DeviceBase(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
+    map_x: int | None = Field(default=None, ge=-100000, le=100000)
+    map_y: int | None = Field(default=None, ge=-100000, le=100000)
+    map_rotation: int | None = Field(default=None, ge=0, le=359)
+    map_z: int | None = Field(default=None, ge=0, le=100000)
+    map_on_device_id: int | None = None
     status: DeviceStatus = DeviceStatus.AVAILABLE
     condition: str = "good"
     purchase_date: date | None = None
@@ -356,6 +362,11 @@ class DeviceUpdate(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
+    map_x: int | None = Field(default=None, ge=-100000, le=100000)
+    map_y: int | None = Field(default=None, ge=-100000, le=100000)
+    map_rotation: int | None = Field(default=None, ge=0, le=359)
+    map_z: int | None = Field(default=None, ge=0, le=100000)
+    map_on_device_id: int | None = None
     status: DeviceStatus | None = None
     condition: str | None = None
     purchase_date: date | None = None
@@ -763,6 +774,50 @@ class InventoryDeviceCheckoutRead(BaseModel):
     last_action: str | None = None
 
 
+_SHAPE_LIMIT_CM = 1_000_000
+_SHAPE_MAX_POINTS = 200
+
+
+def _check_ring(ring: list[list[int]]) -> list[list[int]]:
+    if not 3 <= len(ring) <= _SHAPE_MAX_POINTS:
+        raise ValueError(f"A shape needs 3 to {_SHAPE_MAX_POINTS} points")
+    for point in ring:
+        if len(point) != 2 or any(abs(value) > _SHAPE_LIMIT_CM for value in point):
+            raise ValueError("A point is two whole numbers of centimetres")
+    return ring
+
+
+class MapOpening(BaseModel):
+    """A door, window or opening in a wall: its middle on the wall, in cm from the box corner."""
+
+    kind: Literal["door", "window", "opening"] = "door"
+    x: int = Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)
+    y: int = Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)
+    width: int = Field(ge=1, le=_SHAPE_LIMIT_CM)
+    height: int = Field(default=210, ge=1, le=_SHAPE_LIMIT_CM)
+    sill: int = Field(default=0, ge=0, le=_SHAPE_LIMIT_CM)
+
+
+class MapShape(BaseModel):
+    """The outline of a room that is not a rectangle, the holes in it and the openings in its walls, in cm from the box corner."""
+
+    outline: list[list[int]]
+    holes: list[list[list[int]]] = Field(default_factory=list, max_length=20)
+    openings: list[MapOpening] = Field(default_factory=list, max_length=60)
+
+    @field_validator("outline")
+    @classmethod
+    def _outline(cls, value: list[list[int]]) -> list[list[int]]:
+        return _check_ring(value)
+
+    @field_validator("holes")
+    @classmethod
+    def _holes(cls, value: list[list[list[int]]]) -> list[list[list[int]]]:
+        for ring in value:
+            _check_ring(ring)
+        return value
+
+
 class ZoneBase(BaseModel):
     code: str
     name: str
@@ -782,6 +837,7 @@ class ZoneBase(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int = 0
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -814,6 +870,7 @@ class ZoneUpdate(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int | None = None
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -863,6 +920,7 @@ class ZoneTreeRead(BaseModel):
     map_height: int | None = None
     color: str | None = None
     rotation: int = 0
+    map_shape: MapShape | None = None
     latitude: float | None = None
     longitude: float | None = None
     address_line1: str | None = None
@@ -884,31 +942,79 @@ class ZoneTreeRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+_Cm = Annotated[int, Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)]
+_SizeCm = Annotated[int, Field(ge=0, le=_SHAPE_LIMIT_CM)]
+_Degrees = Annotated[int, Field(ge=-3600, le=3600)]
+_Colour = Annotated[str, Field(max_length=20)]
+
+
 class ZoneLayoutUpdate(BaseModel):
-    pos_x: int | None = None
-    pos_y: int | None = None
-    pos_z: int | None = None
-    map_width: int | None = None
-    map_depth: int | None = None
-    map_height: int | None = None
-    color: str | None = None
-    rotation: int | None = None
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees | None = None
+    map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkItem(BaseModel):
     id: int
-    pos_x: int | None = None
-    pos_y: int | None = None
-    pos_z: int | None = None
-    map_width: int | None = None
-    map_depth: int | None = None
-    map_height: int | None = None
-    color: str | None = None
-    rotation: int | None = None
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees | None = None
+    map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkUpdate(BaseModel):
-    items: list[ZoneLayoutBulkItem] = Field(default_factory=list)
+    items: list[ZoneLayoutBulkItem] = Field(default_factory=list, max_length=500)
+
+
+class ZoneLayoutCreateItem(BaseModel):
+    """A location drawn in the layout editor. `temp_id` (negative) names it inside the request so
+    that a new location can be the parent of another new one; `parent_ref` is an existing
+    location id, or the `temp_id` of another new one, or empty for a top-level location."""
+
+    temp_id: int = Field(lt=0)
+    parent_ref: int | None = None
+    code: str = Field(max_length=50)
+    name: str = Field(max_length=255)
+    zone_type: str = Field(default="rack", max_length=50)
+    site_id: int | None = None
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees = 0
+    map_shape: MapShape | None = None
+    sort_order: int = 0
+
+
+class ZoneLayoutBatch(BaseModel):
+    """New locations and layout changes to existing ones, saved together or not at all."""
+
+    create: list[ZoneLayoutCreateItem] = Field(default_factory=list, max_length=500)
+    update: list[ZoneLayoutBulkItem] = Field(default_factory=list, max_length=500)
+
+
+class ZoneLayoutCreated(BaseModel):
+    temp_id: int
+    id: int
+
+
+class ZoneLayoutBatchResult(BaseModel):
+    created: list[ZoneLayoutCreated] = Field(default_factory=list)
+    zones: list[ZoneRead] = Field(default_factory=list)
 
 
 class ZoneBulkUpdate(BaseModel):

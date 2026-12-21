@@ -42,6 +42,26 @@ export function devicesIn(zones, devices, products, zoneId) {
     .sort((a, b) => a.product.localeCompare(b.product) || a.label.localeCompare(b.label))
 }
 
+// Name of a location relative to the one being looked at: '' for the location itself, otherwise
+// the sub-locations below it ("Rack 1 / Shelf 2"), or the full path when it is not below it.
+export function relativeZoneName(zones, zoneId, baseId) {
+  const parts = zonePath(zones, zoneId)
+  const at = parts.findIndex(part => part.id === baseId)
+  if (at >= 0) return parts.slice(at + 1).map(part => part.name).join(' / ')
+  return parts.map(part => part.name).join(' / ')
+}
+
+// The device rows grouped by the location they are in, the selected location first, so a list of a
+// whole warehouse shows which sub-location each device stands in.
+export function groupByZone(zones, rows, baseId) {
+  const groups = new Map()
+  for (const row of rows) {
+    if (!groups.has(row.zoneId)) groups.set(row.zoneId, { zoneId: row.zoneId, name: relativeZoneName(zones, row.zoneId, baseId), here: row.zoneId === baseId, rows: [] })
+    groups.get(row.zoneId).rows.push(row)
+  }
+  return [...groups.values()].sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name))
+}
+
 export function zonePath(zones, zoneId) {
   const byId = new Map(zones.map(z => [z.id, z]))
   const parts = []

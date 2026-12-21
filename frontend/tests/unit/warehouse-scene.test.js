@@ -56,6 +56,14 @@ describe('buildWarehouseScene locations', () => {
     expect(codes(scene).filter(c => c === 'zone_rotation_not_right_angle')).toHaveLength(1)
   })
 
+  it('boxes a location turned by any angle by the rectangle round it', () => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { rotation: 45, map_width: 100, map_depth: 100 })] })
+    const f = scene.boxes[0].footprint
+    expect(f.x1 - f.x0).toBeCloseTo(141.421, 2)
+    expect(f.y1 - f.y0).toBeCloseTo(141.421, 2)
+    expect((f.x0 + f.x1) / 2).toBeCloseTo(50, 2) // still centred on the same middle
+  })
+
   it('reports locations with no position or no size and leaves them out', () => {
     const scene = buildWarehouseScene({ zones: [zone(1), zone(2, { pos_x: null, pos_y: null }), zone(3, { map_width: null })] })
     expect(scene.boxes.map(b => b.id)).toEqual([1])
@@ -112,6 +120,50 @@ describe('buildWarehouseScene devices', () => {
     expect(groups.map(g => [g.productId, g.count])).toEqual([[2, 2], [3, 1]])
     expect(groups.find(g => g.productId === 3).defaulted).toBe(true)
     expect(LARGE_ITEM_CM).toBe(30)
+  })
+
+  it('puts things in the middle of the location unless they have a position', () => {
+    // zone 1 is the warehouse floor: x 0..1000, y 0..800, centre (500, 400)
+    const one = buildWarehouseScene({ zones, devices: [device(1, 4, 1)], products })
+    const solo = one.items.find(i => i.deviceId === 1)
+    expect(solo.x + solo.w / 2).toBeCloseTo(500)
+    expect(solo.y + solo.d / 2).toBeCloseTo(400)
+
+    const placed = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_x: -20, map_y: 5 })], products })
+    const moved = placed.items.find(i => i.deviceId === 1)
+    expect(moved.x + moved.w / 2).toBeCloseTo(480)
+    expect(moved.y + moved.d / 2).toBeCloseTo(405)
+  })
+
+  it('keeps a placed device out of the flow of the rest and inside the location', () => {
+    const devices = [device(1, 4, 5, { map_x: 9999, map_y: 0 }), device(2, 5, 5)]
+    const scene = buildWarehouseScene({ zones, devices, products })
+    const placed = scene.items.find(i => i.deviceId === 1)
+    expect(placed.x + placed.w).toBeLessThanOrEqual(700)
+    const other = scene.items.find(i => i.deviceId === 2)
+    expect(other.x + other.w / 2).toBeCloseTo(650) // centred on its own, not beside the other
+  })
+
+  it('turns a device in place and keeps the turned shape inside the location', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_rotation: 90 })], products })
+    const item = scene.items.find(i => i.deviceId === 1)
+    expect(item.rotation).toBe(90)
+    expect(item.x + item.w / 2).toBeCloseTo(500) // still in the middle: only turned
+    const edge = buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_x: 9999, map_y: 0, map_rotation: 90 })], products })
+    const turned = edge.items.find(i => i.deviceId === 1)
+    expect(turned.x + turned.w / 2 + turned.d / 2).toBeLessThanOrEqual(1000) // a quarter turn swaps width and depth
+  })
+
+  it('does not centre a block that is bigger than the floor', () => {
+    // zone 5 is 100 x 40; three 60 x 40 things overflow it and stay where the flow put them
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 1, 5), device(2, 1, 5), device(3, 1, 5)], products })
+    const xs = scene.items.map(i => i.x)
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(600)
+  })
+
+  it('ignores a position in a bin, where contents are one fill', () => {
+    const scene = buildWarehouseScene({ zones, devices: [device(1, 2, 4, { map_x: 5, map_y: 5 })], products })
+    expect(scene.items.map(i => i.kind)).toEqual(['fill'])
   })
 
   it('puts the items on the board and keeps them deterministic', () => {
@@ -211,6 +263,14 @@ describe('framingFor', () => {
     expect(framing.distance).toBeGreaterThan(framing.radius)
   })
 
+  it('looks at a selected device rather than the whole location it is in', () => {
+    const scene = buildWarehouseScene({ zones: warehouse() })
+    const item = { deviceIds: [42], x: 10, y: 20, z: 0, w: 30, d: 20, h: 10 }
+    const framing = framingFor({ ...scene, items: [...scene.items, item] }, [1], [42])
+    expect(framing.target).toEqual({ x: 25, y: 30, z: 5 })
+    expect(framingFor(scene, [1], [42]).target).toEqual(framingFor(scene, [1]).target) // not drawn: the location
+  })
+
   it('stays further away for a bigger selection', () => {
     const scene = buildWarehouseScene({ zones: warehouse() })
     expect(framingFor(scene, [2, 5]).distance).toBeGreaterThan(framingFor(scene, [5]).distance)
@@ -231,5 +291,35 @@ describe('framingFor', () => {
   it('does not count the room around the target as in the way', () => {
     const scene = buildWarehouseScene({ zones: warehouse() })
     expect(framingFor(scene, [3]).blocked).toBe(0)
+  })
+})
+
+describe('devices stacked on each other', () => {
+  const room = [{ id: 1, name: 'Room', zone_type: 'warehouse', pos_x: 0, pos_y: 0, pos_z: 0, map_width: 600, map_depth: 400, map_height: 300, rotation: 0 }]
+  const products = [{ id: 1, name: 'Amp', width_cm: 60, depth_cm: 40, height_cm: 30 }]
+  const dev = (id, over = {}) => ({ id, product_id: 1, location_zone_id: 1, status: 'available', asset_tag: `A${id}`, ...over })
+  const itemOf = (scene, id) => scene.items.find(i => i.deviceIds[0] === id)
+
+  it('puts a device on top of the one it is stacked on and centres it there', () => {
+    const scene = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 100, map_y: 50 }), dev(2, { map_on_device_id: 1 })], products })
+    const base = itemOf(scene, 1)
+    const top = itemOf(scene, 2)
+    expect(top.z).toBe(base.z + base.h)
+    expect(top.x + top.w / 2).toBeCloseTo(base.x + base.w / 2)
+    expect(top.y + top.d / 2).toBeCloseTo(base.y + base.d / 2)
+  })
+  it('adds the raise to what it stands on, or to the floor, and keeps a spot of its own', () => {
+    const scene = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 100, map_y: 50 }), dev(2, { map_on_device_id: 1, map_z: 10, map_x: -50, map_y: 0 }), dev(3, { map_z: 40, map_x: 200, map_y: 0 })], products })
+    expect(itemOf(scene, 2).z).toBe(itemOf(scene, 1).z + 30 + 10)
+    expect(itemOf(scene, 2).x + 30).not.toBeCloseTo(itemOf(scene, 1).x + 30)
+    expect(itemOf(scene, 3).z).toBe(itemOf(scene, 1).z + 40)
+  })
+  it('stacks chains, and a loop or a missing support falls back to the floor', () => {
+    const chain = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 0, map_y: 0 }), dev(2, { map_on_device_id: 1 }), dev(3, { map_on_device_id: 2 })], products })
+    expect(itemOf(chain, 3).z).toBe(itemOf(chain, 1).z + 60)
+    const loop = buildWarehouseScene({ zones: room, devices: [dev(1, { map_on_device_id: 2 }), dev(2, { map_on_device_id: 1 })], products })
+    expect(loop.items.map(i => i.z).every(Number.isFinite)).toBe(true)
+    const missing = buildWarehouseScene({ zones: room, devices: [dev(1, { map_on_device_id: 99 })], products })
+    expect(itemOf(missing, 1).z).toBe(0)
   })
 })

@@ -198,6 +198,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useStocktakeStore } from '../stores/stocktake'
 import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
+import { countableProducts } from '../utils/stocktake-zones'
 
 const { t, locale } = useI18n()
 const $q = useQuasar()
@@ -230,7 +231,7 @@ const zoneOptions = computed(() => {
 
 const productOptions = computed(() => {
   const needle = productFilter.value.toLowerCase()
-  return (inventory.products || [])
+  return countableProducts(inventory.products)
     .filter(product => !needle || `${product.name} ${product.sku}`.toLowerCase().includes(needle))
     .slice(0, 200)
     .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` }))

@@ -10,9 +10,9 @@
 
         <div class="text-subtitle2 q-mb-xs">Dimensions (cm)</div>
         <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-4"><q-input v-model.number="form.map_width" type="number" label="Width" outlined dense clearable /></div>
-          <div class="col-4"><q-input v-model.number="form.map_depth" type="number" label="Depth" outlined dense clearable /></div>
-          <div class="col-4"><q-input v-model.number="form.map_height" type="number" label="Height" outlined dense clearable /></div>
+          <div class="col-4"><CalcInput live nullable v-model="form.map_width" label="Width" outlined dense clearable /></div>
+          <div class="col-4"><CalcInput live nullable v-model="form.map_depth" label="Depth" outlined dense clearable /></div>
+          <div class="col-4"><CalcInput live nullable v-model="form.map_height" label="Height" outlined dense clearable /></div>
         </div>
 
         <q-expansion-item label="Quick presets" class="q-mb-sm" dense>
@@ -31,7 +31,7 @@
         <div class="text-subtitle2 q-mb-xs">Rotation (°)</div>
         <div class="row q-col-gutter-sm q-mb-sm items-center">
           <div class="col-4">
-            <q-input v-model.number="form.rotation" type="number" label="Rotation" outlined dense clearable :min="0" :max="360" />
+            <CalcInput live nullable v-model="form.rotation" label="Rotation" outlined dense clearable :min="0" :max="360" />
           </div>
           <div class="col-auto">
             <div class="row q-col-gutter-xs">
@@ -59,6 +59,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

@@ -327,14 +327,12 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-4">
-                <q-input
-                  v-model.number="form.sales_price"
+                <CalcInput live nullable
+                  v-model="form.sales_price"
                   v-on="autoForm.typed('sales_price')"
                   :label="t('jobs.salesPrice')"
                   :suffix="activeCurrencyCode"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  :min="0"
                   outlined
                   dense
                   :disable="!authStore.canEdit"
@@ -494,10 +492,10 @@
                     </div>
                   </div>
                   <div class="col-12 col-md-2">
-                    <q-input
+                    <CalcInput
+                      integer
                       :model-value="Number(row.quantity_required || 0)"
-                      type="number"
-                      min="0"
+                      :min="0"
                       :label="t('jobs.requiredQty')"
                       outlined
                       dense
@@ -854,6 +852,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import JobBulkStockCard from '../components/JobBulkStockCard.vue'
 import JobCloseDialog from '../components/JobCloseDialog.vue'

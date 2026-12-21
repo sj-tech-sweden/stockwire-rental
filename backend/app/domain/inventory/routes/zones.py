@@ -25,7 +25,10 @@ from app.domain.inventory.schemas import (
     GenerateShelvesRequest,
     ZoneBulkUpdate,
     ZoneCreate,
+    ZoneLayoutBatch,
+    ZoneLayoutBatchResult,
     ZoneLayoutBulkUpdate,
+    ZoneLayoutCreated,
     ZoneLayoutUpdate,
     ZoneMove,
     ZoneRead,
@@ -370,13 +373,16 @@ def bulk_update_zone_layout(
     _: User = Depends(require_editor),
 ) -> list[Zone]:
     ids = [item.id for item in payload.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=422, detail="A location can only be given once")
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(ids))).all())
     rows_by_id = {row.id: row for row in rows}
+    missing = sorted(set(ids) - set(rows_by_id))
+    if missing:  # not a silent partial save: the client has to know what was not changed
+        raise HTTPException(status_code=404, detail=f"Location not found: {', '.join(str(i) for i in missing)}")
 
     for item in payload.items:
-        zone = rows_by_id.get(item.id)
-        if zone is None:
-            continue
+        zone = rows_by_id[item.id]
         layout_data = item.model_dump(exclude_unset=True)
         for key, value in layout_data.items():
             if key != "id":
@@ -390,6 +396,97 @@ def bulk_update_zone_layout(
     return rows
 
 
+@router.post("/zones/layout/batch", response_model=ZoneLayoutBatchResult)
+def save_zone_layout_batch(
+    payload: ZoneLayoutBatch,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+) -> ZoneLayoutBatchResult:
+    """What the layout editor saves: new locations (a new one may be the parent of another new
+    one) and layout changes to existing ones, in one transaction with one realtime event."""
+    max_code_length = Zone.__table__.columns.code.type.length or 50
+    temp_ids = [item.temp_id for item in payload.create]
+    if len(set(temp_ids)) != len(temp_ids):
+        raise HTTPException(status_code=422, detail="Duplicate temp_id")
+
+    # Codes: required, short enough, unique inside the request and not taken.
+    by_lower: dict[str, str] = {}
+    duplicates: set[str] = set()
+    for item in payload.create:
+        code = (item.code or "").strip()
+        if not code:
+            raise HTTPException(status_code=422, detail="Zone code is required")
+        if len(code) > max_code_length:
+            raise HTTPException(status_code=422, detail=f"Zone code must be at most {max_code_length} characters")
+        if not (item.name or "").strip():
+            raise HTTPException(status_code=422, detail="Zone name is required")
+        previous = by_lower.get(code.lower())
+        if previous is not None:
+            duplicates.update({previous, code})
+        by_lower[code.lower()] = code
+    if duplicates:
+        raise HTTPException(status_code=409, detail={"message": "Code conflict", "conflicts": sorted(duplicates, key=str.lower)})
+    if by_lower:
+        taken = list(db.scalars(select(Zone.code).where(func.lower(Zone.code).in_(list(by_lower)))).all())
+        if taken:
+            raise HTTPException(status_code=409, detail={"message": "Code conflict", "conflicts": taken})
+
+    # Parents first: a new location can only be created once the one it sits in exists.
+    pending = {item.temp_id: item for item in payload.create}
+    created_ids: dict[int, int] = {}
+    created: list[Zone] = []
+    while pending:
+        ready = [item for item in pending.values() if item.parent_ref is None or item.parent_ref >= 0 or item.parent_ref in created_ids]
+        if not ready:
+            raise HTTPException(status_code=422, detail="A new location is inside one that is not part of the request")
+        for item in sorted(ready, key=lambda row: -row.temp_id):
+            parent_id = item.parent_ref
+            if parent_id is not None and parent_id < 0:
+                parent_id = created_ids[parent_id]
+            if parent_id is not None and db.get(Zone, parent_id) is None:
+                raise HTTPException(status_code=404, detail="Parent location not found")
+            if parent_id is not None and item.site_id is not None:
+                raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
+            data = item.model_dump(exclude={"temp_id", "parent_ref"})
+            data["code"] = item.code.strip()
+            data["name"] = item.name.strip()
+            data["parent_id"] = parent_id
+            zone = Zone(**data)
+            _settle_zone_site(db, zone)
+            db.add(zone)
+            db.flush()
+            created_ids[item.temp_id] = zone.id
+            created.append(zone)
+            del pending[item.temp_id]
+
+    updated: list[Zone] = []
+    update_ids = [item.id for item in payload.update]
+    if len(set(update_ids)) != len(update_ids):
+        raise HTTPException(status_code=422, detail="A location can only be given once")
+    for item in payload.update:
+        zone = db.get(Zone, item.id)
+        if zone is None:
+            raise HTTPException(status_code=404, detail=f"Location not found: {item.id}")
+        for key, value in item.model_dump(exclude_unset=True).items():
+            if key != "id":
+                setattr(zone, key, value)
+        updated.append(zone)
+
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"message": "Code conflict", "conflicts": []}) from exc
+    rows = created + updated
+    for zone in rows:
+        db.refresh(zone)
+    if rows:
+        emit_realtime_event("inventory.updated", {"entity": "zone", "action": "layout_batch", "count": len(rows)})
+    _apply_effective_zones(rows)
+    return ZoneLayoutBatchResult(
+        created=[ZoneLayoutCreated(temp_id=temp, id=real) for temp, real in created_ids.items()],
+        zones=rows,
+    )
 
 @router.post("/zones/generate-shelves", response_model=list[ZoneRead])
 def generate_shelves(

@@ -76,9 +76,12 @@ describe('job bulk stock card', () => {
     button.click()
     await flush()
 
-    const input = document.querySelector('input[type="number"]')
-    input.value = '3'
+    const input = document.querySelector('input[inputmode="decimal"]')
+    input.value = '1+2' // a sum is accepted
     input.dispatchEvent(new Event('input'))
+    input.focus()
+    input.blur()
+    await new Promise(resolve => setTimeout(resolve, 60))
     await flush()
     expect(document.body.textContent).toContain('7 will be booked as used')
 
@@ -126,7 +129,7 @@ describe('bulk quantity prompt', () => {
     )
     await flush()
     expect(document.body.textContent).toContain('How many XLR 10 m?')
-    expect(document.querySelector('input[type="number"]').value).toBe('12')
+    expect(document.querySelector('input[inputmode="decimal"]').value).toBe('12')
 
     const save = [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save'))
     save.click()

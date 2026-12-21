@@ -2,6 +2,12 @@
   <div class="warehouse-3d">
     <div ref="host" class="warehouse-3d__canvas" data-test="warehouse-3d-canvas" />
     <q-inner-loading :showing="loading" />
+    <svg v-if="!loading && !walking" class="warehouse-3d__compass" viewBox="-30 -30 60 60" data-test="axes-compass" aria-hidden="true">
+      <g v-for="axis in compass" :key="axis.name">
+        <line x1="0" y1="0" :x2="axis.x" :y2="axis.y" :stroke="axis.color" stroke-width="2.5" stroke-linecap="round" />
+        <text :x="axis.x * 1.3" :y="axis.y * 1.3" :fill="axis.color" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700">{{ axis.name.toUpperCase() }}</text>
+      </g>
+    </svg>
     <q-chip v-if="plan && plan.total > plan.shown" dense class="warehouse-3d__cap" data-test="warehouse-3d-cap">
       {{ t('inventory.warehouse3d.showingOf', { shown: plan.shown, total: plan.total }) }}
     </q-chip>
@@ -15,7 +21,7 @@
       <q-btn
         dense :flat="!walking" round :color="walking ? 'primary' : undefined" icon="directions_walk"
         :aria-label="walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk')"
-        data-test="walk-toggle" @click="toggleWalk"
+        data-test="walk-toggle" :disable="editing && !walking" @click="toggleWalk"
       >
         <q-tooltip>{{ walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk') }}</q-tooltip>
       </q-btn>
@@ -43,7 +49,7 @@ import { useI18n } from 'vue-i18n'
 import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
-import { walkBounds, walkColliders, walkStartFor } from '../utils/warehouse-walk'
+import { walkBounds, walkColliders, walkStartFor, walkWalls } from '../utils/warehouse-walk'
 import { webglSupported } from '../utils/warehouse-renderer'
 
 const props = defineProps({
@@ -54,8 +60,19 @@ const props = defineProps({
   selectedDeviceIds: { type: Array, default: () => [] },
   openCaseIds: { type: Array, default: () => [] },
   siteId: { type: Number, default: null },
+  // Editing the layout: the location being edited and where its drag handles stand.
+  editing: Boolean,
+  editZoneId: { type: Number, default: null },
+  editHandles: { type: Array, default: () => [] },
+  editBaseZ: { type: Number, default: 0 },
+  editItemId: { type: String, default: null }, // a drawn device being edited (its parts are grabbed, not the location's)
+  drawing: Boolean,
+  drawKind: { type: String, default: 'rect' },
+  sketch: { type: Object, default: null }, // the outline being drawn: { points, hover }
+  reference: { type: Object, default: null }, // the picture to trace over: { url, x, y, width, rotation, opacity }
+  measures: { type: Array, default: () => [] }, // lines with a label to draw: { from, to, label }
 })
-const emit = defineEmits(['unsupported', 'pick'])
+const emit = defineEmits(['unsupported', 'pick', 'edit-drag', 'axes'])
 
 const { t } = useI18n()
 const sitesStore = useSitesStore()
@@ -65,6 +82,12 @@ const loading = ref(true)
 const view = shallowRef(null)
 const plan = shallowRef(null)
 const walking = ref(false)
+const axes = ref({ x: [1, 0], y: [0, 1], z: [0, -1] })
+const compass = computed(() => [
+  { name: 'x', color: '#d32f2f', x: axes.value.x[0] * 20, y: axes.value.x[1] * 20 },
+  { name: 'y', color: '#2e7d32', x: axes.value.y[0] * 20, y: axes.value.y[1] * 20 },
+  { name: 'z', color: '#1976d2', x: axes.value.z[0] * 20, y: axes.value.z[1] * 20 },
+])
 const running = ref(false)
 
 const padButtons = [
@@ -96,7 +119,7 @@ function release(name) {
 
 function beginWalk() {
   const start = walkStartFor(scene.value, props.highlightZoneIds)
-  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start))
+  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start), walkWalls(scene.value))
 }
 function toggleWalk() {
   if (walking.value) {
@@ -130,7 +153,7 @@ function draw() {
 // Orbit to what is highlighted, or to the whole site when nothing is.
 function frame(animate) {
   const ids = props.highlightZoneIds.length ? props.highlightZoneIds : scene.value.boxes.filter(b => b.depth === 0).map(b => b.zoneId)
-  view.value?.flyTo(framingFor(scene.value, ids), animate)
+  view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds), animate)
 }
 
 onMounted(async () => {
@@ -142,6 +165,8 @@ onMounted(async () => {
     const { createWarehouseRenderer } = await import('../utils/warehouse-renderer')
     const created = await createWarehouseRenderer(host.value, {
       onPick: picked => emit('pick', picked),
+      onEditDrag: event => emit('edit-drag', event),
+      onAxes: value => { axes.value = value; emit('axes', value) },
       onContextLost: () => emit('unsupported'),
     })
     if (unmounted) {
@@ -150,6 +175,10 @@ onMounted(async () => {
       return
     }
     view.value = created
+    pushEdit()
+    view.value.setDraw(props.drawing, props.drawKind)
+    pushOverlay()
+    view.value.setReference(props.reference)
     draw()
     frame(false)
   } catch {
@@ -161,8 +190,41 @@ onMounted(async () => {
   }
 })
 
-watch(scene, () => { draw() })
-watch(() => [props.selectedDeviceIds, props.openCaseIds], draw)
+function pushEdit() {
+  view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, itemId: props.editItemId, handles: props.editHandles, baseZ: props.editBaseZ })
+}
+watch(() => [props.editZoneId, props.editItemId, props.editHandles, props.editBaseZ], pushEdit)
+watch(() => [props.drawing, props.drawKind], ([on, kind]) => view.value?.setDraw(on, kind))
+function pushOverlay() {
+  view.value?.setOverlay({ sketch: props.sketch, measures: props.measures })
+}
+watch(() => [props.sketch, props.measures], pushOverlay)
+watch(() => props.reference, value => view.value?.setReference(value))
+// Several things can change in one go (the zones, the selection) and a drag changes them many times
+// a second: draw once per frame, with the latest.
+let drawQueued = false
+function scheduleDraw() {
+  if (drawQueued) return
+  drawQueued = true
+  const run = () => {
+    drawQueued = false
+    if (!unmounted) draw()
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else Promise.resolve().then(run)
+}
+watch(scene, scheduleDraw)
+watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
+// Selecting devices: orbit to them, not to the (maybe much larger) location they are in.
+watch(() => props.selectedDeviceIds.join(','), (ids) => {
+  if (!ids) return
+  if (walking.value) beginWalk()
+  else frame(true)
+})
+// Editing needs the orbit view: walking stops when the editor opens.
+watch(() => props.editing, (on) => {
+  if (on && walking.value) toggleWalk()
+})
 // Compared by content: callers often pass a fresh array with the same ids on every render, and
 // that must not throw the camera back to the default view.
 watch(() => props.highlightZoneIds.join(','), () => {
@@ -186,6 +248,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .warehouse-3d { position: relative; width: 100%; height: 100%; min-height: 300px; }
 .warehouse-3d__canvas { position: absolute; inset: 0; }
+.warehouse-3d__compass { position: absolute; left: 8px; top: 8px; width: 60px; height: 60px; pointer-events: none; background: rgba(255, 255, 255, 0.55); border-radius: 50%; }
+.body--dark .warehouse-3d__compass { background: rgba(0, 0, 0, 0.35); }
 .warehouse-3d__cap { position: absolute; left: 8px; bottom: 8px; }
 .warehouse-3d__buttons { position: absolute; right: 8px; top: 8px; }
 .warehouse-3d__hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; background: rgba(17, 24, 29, 0.7); color: #fff; padding: 2px 10px; border-radius: 10px; pointer-events: none; max-width: 90%; text-align: center; }

@@ -6,11 +6,11 @@
     <div class="text-subtitle2 q-mb-sm">{{ t('cases.buffersTitle') }}</div>
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-3">
-        <q-input v-model.number="caseSettingsDraft.dateBuffers.pre_days" type="number" min="0" max="30"
+        <CalcInput live integer v-model="caseSettingsDraft.dateBuffers.pre_days" :min="0" :max="30"
                  :label="t('cases.preDays')" outlined dense />
       </div>
       <div class="col-12 col-md-3">
-        <q-input v-model.number="caseSettingsDraft.dateBuffers.post_days" type="number" min="0" max="30"
+        <CalcInput live integer v-model="caseSettingsDraft.dateBuffers.post_days" :min="0" :max="30"
                  :label="t('cases.postDays')" outlined dense />
       </div>
     </div>
@@ -26,6 +26,7 @@
 
 <script setup>
 // Settings > Cases: case suggestion rules and date buffers.
+import CalcInput from '../CalcInput.vue'
 import { onActivated, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

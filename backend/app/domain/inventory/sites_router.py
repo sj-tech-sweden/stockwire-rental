@@ -11,11 +11,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.sites import default_site
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.storage.models import AssetFile
+from app.domain.storage.service import StorageService
 from app.domain.warehouse_leds.topics import WAREHOUSE_ID_PATTERN
 
 router = APIRouter(prefix="/sites", tags=["sites"], dependencies=[Depends(get_current_user)])
@@ -32,6 +34,18 @@ class SiteCreate(SiteBase):
     is_default: bool = False
 
 
+class FloorPlan(BaseModel):
+    """The reference image: where its top-left corner sits in the plan, how wide it is in real life."""
+
+    file_id: int
+    x: float = 0
+    y: float = 0
+    width: float = Field(default=1000, gt=0, le=1_000_000)  # cm
+    rotation: float = Field(default=0, ge=-360, le=360)
+    opacity: float = Field(default=0.6, ge=0.05, le=1)
+    locked: bool = False
+
+
 class SiteUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=50)
     name: str | None = Field(default=None, min_length=1, max_length=255)
@@ -45,6 +59,7 @@ class SiteRead(SiteBase):
     is_default: bool
     created_at: datetime | None = None
     zone_count: int = 0
+    floor_plan: FloorPlan | None = None
 
     model_config = {"from_attributes": True}
 
@@ -143,6 +158,38 @@ def update_site(site_id: int, payload: SiteUpdate, db: Session = Depends(get_db)
     return _read(db, site)
 
 
+@router.put("/{site_id}/floor-plan", response_model=SiteRead)
+def set_floor_plan(
+    site_id: int,
+    payload: FloorPlan | None = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+) -> SiteRead:
+    """Set, move or (with a null body) remove the site's reference image. Managers may do it, as they edit the layout."""
+    site = db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    if payload is not None:
+        file = db.get(AssetFile, payload.file_id)
+        if file is None or file.is_deleted or file.entity_type != "site" or file.entity_id != site.id:
+            raise HTTPException(status_code=400, detail="The image has to be uploaded for this site first")
+    old_id = (site.floor_plan or {}).get("file_id")
+    site.floor_plan = payload.model_dump() if payload is not None else None
+    new_id = payload.file_id if payload is not None else None
+    retired_key = None
+    if old_id and old_id != new_id:
+        old = db.get(AssetFile, old_id)
+        if old is not None and not old.is_deleted:
+            old.is_deleted = True
+            retired_key = old.storage_key
+    db.commit()
+    if retired_key:  # the stored file goes only once the change is saved
+        StorageService().delete(storage_key=retired_key)
+    db.refresh(site)
+    emit_realtime_event("inventory.updated", {"entity": "site", "action": "floor_plan", "id": site.id})
+    return _read(db, site)
+
+
 @router.delete("/{site_id}", status_code=204, dependencies=[Depends(require_admin)])
 def delete_site(site_id: int, db: Session = Depends(get_db)) -> None:
     site = db.get(Site, site_id)
@@ -153,8 +200,16 @@ def delete_site(site_id: int, db: Session = Depends(get_db)) -> None:
     if db.scalar(select(func.count()).select_from(Zone).where(Zone.site_id == site.id)):
         raise HTTPException(status_code=409, detail="Move the site's locations to another site first")
     db.execute(update(User).where(User.default_site_id == site.id).values(default_site_id=None))
+    # The site's floor-plan pictures go with it.
+    files = list(db.scalars(select(AssetFile).where(AssetFile.entity_type == "site", AssetFile.entity_id == site.id, AssetFile.is_deleted.is_(False))).all())
+    keys = [file.storage_key for file in files]
+    for file in files:
+        file.is_deleted = True
     db.delete(site)
     db.commit()
+    storage = StorageService()
+    for key in keys:
+        storage.delete(storage_key=key)
     emit_realtime_event("inventory.updated", {"entity": "site", "action": "delete", "id": site_id})
 
 

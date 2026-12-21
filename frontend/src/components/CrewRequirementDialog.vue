@@ -17,7 +17,7 @@
             <q-input v-model="form.custom_role_name" :label="t('crew.customRoleName')" outlined dense :disable="!!form.crew_role_id" />
           </div>
           <div class="col-6 col-md-3">
-            <q-input v-model.number="form.quantity" type="number" min="1" :label="t('crew.quantity')" outlined dense />
+            <CalcInput live integer v-model="form.quantity" :min="1" :label="t('crew.quantity')" outlined dense />
           </div>
           <div class="col-6 col-md-3">
             <q-select
@@ -29,18 +29,18 @@
           </div>
           <template v-if="form.rate_basis === 'daily'">
             <div class="col-6 col-md-3">
-              <q-input v-model.number="form.daily_rate" type="number" min="0" step="0.01" :label="t('crew.dailyRate')" outlined dense />
+              <CalcInput live nullable v-model="form.daily_rate" :min="0" :label="t('crew.dailyRate')" outlined dense />
             </div>
             <div class="col-6 col-md-3">
-              <q-input v-model.number="form.days" type="number" min="0" step="0.5" :label="t('crew.days')" outlined dense />
+              <CalcInput live nullable v-model="form.days" :min="0" :label="t('crew.days')" outlined dense />
             </div>
           </template>
           <template v-else>
             <div class="col-6 col-md-3">
-              <q-input v-model.number="form.hourly_rate" type="number" min="0" step="0.01" :label="t('crew.hourlyRate')" outlined dense />
+              <CalcInput live nullable v-model="form.hourly_rate" :min="0" :label="t('crew.hourlyRate')" outlined dense />
             </div>
             <div class="col-6 col-md-3">
-              <q-input v-model.number="form.hours" type="number" min="0" step="0.5" :label="t('quotes.hours')" outlined dense />
+              <CalcInput live nullable v-model="form.hours" :min="0" :label="t('quotes.hours')" outlined dense />
             </div>
           </template>
           <div class="col-12">
@@ -61,6 +61,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

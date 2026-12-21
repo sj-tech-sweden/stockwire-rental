@@ -75,7 +75,7 @@
           <q-input v-model="instance.token_endpoint" :label="t('settings.integrations.tokenEndpoint')" outlined dense :placeholder="t('settings.integrations.tokenEndpointPlaceholder')" />
         </div>
         <div class="col-12 col-md-3">
-          <q-input v-model.number="instance.price_margin_percent" type="number" min="0" step="0.01" :label="t('settings.integrations.priceMarginPercent')" outlined dense />
+          <CalcInput live nullable v-model="instance.price_margin_percent" :min="0" :label="t('settings.integrations.priceMarginPercent')" outlined dense />
         </div>
       </div>
       <div class="row q-col-gutter-sm q-mb-sm">
@@ -699,6 +699,7 @@
 
 <script setup>
 // Settings > Integrations: Eventory, ProductionPlanner, Stockwire partners, Stagewire and Twenty.
+import CalcInput from '../CalcInput.vue'
 import {
   computed,
   onBeforeUnmount,

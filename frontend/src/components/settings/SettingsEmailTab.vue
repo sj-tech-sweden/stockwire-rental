@@ -41,15 +41,14 @@
          />
        </div>
        <div class="col-12 col-md-3">
-         <q-input
-           v-model.number="smtpDraft.port"
+         <CalcInput live integer
+           v-model="smtpDraft.port"
            :label="t('settings.email.port')"
-           type="number"
            outlined
            dense
            :disable="settingsStore.smtpSettings.env_managed"
-           min="1"
-           max="65535"
+           :min="1"
+           :max="65535"
          />
        </div>
        <div class="col-12 col-md-3" style="padding-top: 18px">
@@ -146,6 +145,7 @@
 
 <script setup>
 // Settings > Email: outgoing mail (SMTP) and the test email.
+import CalcInput from '../CalcInput.vue'
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

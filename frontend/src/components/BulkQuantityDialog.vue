@@ -6,11 +6,10 @@
         <div v-if="onHand !== null" class="text-caption text-grey-7">{{ t('bulkStock.onHandTotal', { count: onHand }) }}</div>
       </q-card-section>
       <q-card-section class="q-gutter-md">
-        <q-input
+        <CalcInput live integer
           ref="quantityRef"
-          v-model.number="quantity"
-          type="number"
-          min="1"
+          v-model="quantity"
+          :min="1"
           outlined
           dense
           autofocus
@@ -55,6 +54,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 

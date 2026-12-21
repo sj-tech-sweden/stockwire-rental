@@ -72,7 +72,7 @@
           />
         </div>
         <div class="col-auto">
-          <q-btn unelevated color="primary" icon="photo_camera" :label="t('warehouse.packing.camera')" :disable="!sessionId" @click="captureOpen = true" />
+          <q-btn unelevated color="primary" icon="qr_code_scanner" :label="t('app.nav.scan')" :disable="!sessionId" @click="captureOpen = true" />
         </div>
       </div>
     </q-card>

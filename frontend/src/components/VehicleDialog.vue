@@ -62,16 +62,16 @@
           <q-input v-model="form.license_plate" :label="t('routePlanner.licensePlate')" outlined dense />
 
           <div class="row q-gutter-md">
-            <q-input v-model.number="form.max_weight_kg" :label="t('routePlanner.maxWeight')" type="number" outlined dense class="col" />
-            <q-input v-model.number="form.max_volume_m3" :label="t('routePlanner.maxVolume')" type="number" step="0.1" outlined dense class="col"
+            <CalcInput live nullable v-model="form.max_weight_kg" :label="t('routePlanner.maxWeight')" outlined dense class="col" />
+            <CalcInput live nullable v-model="form.max_volume_m3" :label="t('routePlanner.maxVolume')" outlined dense class="col"
               :hint="volumeHint" />
           </div>
 
           <div class="text-caption text-grey q-mt-xs">{{ t('routePlanner.cargoInterior') }}</div>
           <div class="row q-gutter-md">
-            <q-input v-model.number="form.interior_length_cm" :label="t('routePlanner.cargoLength')" type="number" outlined dense class="col" @update:model-value="autoCalcVolume" />
-            <q-input v-model.number="form.interior_width_cm" :label="t('routePlanner.cargoWidth')" type="number" outlined dense class="col" @update:model-value="autoCalcVolume" />
-            <q-input v-model.number="form.interior_height_cm" :label="t('routePlanner.cargoHeight')" type="number" outlined dense class="col" @update:model-value="autoCalcVolume" />
+            <CalcInput live nullable v-model="form.interior_length_cm" :label="t('routePlanner.cargoLength')" outlined dense class="col" @update:model-value="autoCalcVolume" />
+            <CalcInput live nullable v-model="form.interior_width_cm" :label="t('routePlanner.cargoWidth')" outlined dense class="col" @update:model-value="autoCalcVolume" />
+            <CalcInput live nullable v-model="form.interior_height_cm" :label="t('routePlanner.cargoHeight')" outlined dense class="col" @update:model-value="autoCalcVolume" />
           </div>
           <div v-if="calculatedVolume" class="text-caption text-primary">
             {{ t('routePlanner.calculatedVolume') }}: {{ calculatedVolume }} m³
@@ -82,19 +82,17 @@
             <q-separator class="q-my-sm" />
             <div class="text-caption text-grey">{{ t('routePlanner.trailerWeight') }}</div>
             <div class="row q-gutter-md">
-              <q-input
-                v-model.number="form.curb_weight_kg"
+              <CalcInput live nullable
+                v-model="form.curb_weight_kg"
                 :label="t('routePlanner.curbWeight')"
-                type="number"
                 outlined
                 dense
                 class="col"
                 :hint="t('routePlanner.curbWeightHint')"
               />
-              <q-input
-                v-model.number="form.max_payload_kg"
+              <CalcInput live nullable
+                v-model="form.max_payload_kg"
                 :label="t('routePlanner.payload')"
-                type="number"
                 outlined
                 dense
                 class="col"
@@ -109,11 +107,10 @@
             <div class="row items-center q-gutter-sm">
               <q-checkbox v-model="form.can_pull_trailer" :label="t('routePlanner.canPullTrailer')" />
             </div>
-            <q-input
+            <CalcInput live nullable
               v-if="form.can_pull_trailer"
-              v-model.number="form.max_tow_weight_kg"
+              v-model="form.max_tow_weight_kg"
               :label="t('routePlanner.maxTowWeight')"
-              type="number"
               outlined
               dense
               class="q-mt-sm"
@@ -133,6 +130,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

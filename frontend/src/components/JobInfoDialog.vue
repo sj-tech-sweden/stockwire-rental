@@ -65,7 +65,7 @@
 
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-md-4">
-              <q-input v-model.number="form.sales_price" :label="t('jobs.salesPrice')" :suffix="activeCurrencyCode" type="number" min="0" step="0.01" outlined dense />
+              <CalcInput live nullable v-model="form.sales_price" :label="t('jobs.salesPrice')" :suffix="activeCurrencyCode" :min="0" outlined dense />
             </div>
             <div class="col-12 col-md-4 flex items-center">
               <q-toggle v-model="form.invoice_paid" :label="t('jobs.invoicePaid')" />
@@ -165,6 +165,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

@@ -25,10 +25,10 @@
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.coordinatesAddress') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-6">
-              <q-input v-model.number="form.latitude" type="number" :label="t('inventory.latitude')" outlined dense :min="-90" :max="90" step="0.000001" />
+              <CalcInput live nullable v-model="form.latitude" :label="t('inventory.latitude')" outlined dense :min="-90" :max="90" />
             </div>
             <div class="col-6">
-              <q-input v-model.number="form.longitude" type="number" :label="t('inventory.longitude')" outlined dense :min="-180" :max="180" step="0.000001" />
+              <CalcInput live nullable v-model="form.longitude" :label="t('inventory.longitude')" outlined dense :min="-180" :max="180" />
             </div>
           </div>
           <q-input v-model="form.address_line1" :label="t('inventory.addressLine1')" outlined dense class="q-mb-sm" />
@@ -87,39 +87,36 @@
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneDimensions') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-4">
-              <q-input v-model.number="form.map_width" type="number" :label="t('inventory.zoneWidth')" outlined dense :min="1" />
+              <CalcInput live v-model="form.map_width" :label="t('inventory.zoneWidth')" outlined dense :min="1" />
             </div>
             <div class="col-4">
-              <q-input v-model.number="form.map_depth" type="number" :label="t('inventory.zoneDepth')" outlined dense :min="1" />
+              <CalcInput live v-model="form.map_depth" :label="t('inventory.zoneDepth')" outlined dense :min="1" />
             </div>
             <div class="col-4">
-              <q-input v-model.number="form.map_height" type="number" :label="t('inventory.zoneHeight')" outlined dense :min="1" />
+              <CalcInput live v-model="form.map_height" :label="t('inventory.zoneHeight')" outlined dense :min="1" />
             </div>
           </div>
 
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.position') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-4">
-              <q-input v-model.number="form.pos_x" type="number" :label="t('inventory.posX')" outlined dense>
+              <CalcInput live nullable v-model="form.pos_x" :label="t('inventory.posX')" />
                 <q-tooltip>{{ t('inventory.tooltipPosX') }}</q-tooltip>
-              </q-input>
             </div>
             <div class="col-4">
-              <q-input v-model.number="form.pos_y" type="number" :label="t('inventory.posY')" outlined dense>
+              <CalcInput live nullable v-model="form.pos_y" :label="t('inventory.posY')" />
                 <q-tooltip>{{ t('inventory.tooltipPosY') }}</q-tooltip>
-              </q-input>
             </div>
             <div class="col-4">
-              <q-input v-model.number="form.pos_z" type="number" :label="t('inventory.posZ')" outlined dense>
+              <CalcInput live nullable v-model="form.pos_z" :label="t('inventory.posZ')" />
                 <q-tooltip>{{ t('inventory.tooltipPosZ') }}</q-tooltip>
-              </q-input>
             </div>
           </div>
 
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.rotation') }}</div>
           <div class="row q-col-gutter-sm q-mb-sm items-center">
             <div class="col-4">
-              <q-input v-model.number="form.rotation" type="number" :label="t('inventory.rotation')" outlined dense :min="0" :max="360" />
+              <CalcInput live nullable v-model="form.rotation" :label="t('inventory.rotation')" outlined dense :min="0" :max="360" />
             </div>
             <div class="col-auto">
               <div class="row q-col-gutter-xs">
@@ -202,7 +199,7 @@
           </div>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-6">
-              <q-input v-model.number="form.sort_order" type="number" :label="t('inventory.sortOrder')" outlined dense />
+              <CalcInput live integer nullable v-model="form.sort_order" :label="t('inventory.sortOrder')" outlined dense />
             </div>
             <div class="col-6">
               <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
@@ -236,6 +233,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

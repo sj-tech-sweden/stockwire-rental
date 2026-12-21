@@ -264,6 +264,22 @@ def test_case_scan_counts_contents_and_reopen_keeps_counts(client, db_session):
     assert _scan(client, session["id"], "STC-1", shelf.id).status_code == 409
 
 
+def test_case_contents_without_a_location_are_not_unexpected(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STK-A")
+    product = _product(db, "STK-P")
+    case = _device(db, _product(db, "STK-CASE", product_type="case"), "STK-CASE-1", shelf)
+    packed = _device(db, product, "STK-1", None, case_device_id=case.id)
+
+    session = _create(client, scope_zone_id=shelf.id)
+    assert _scan(client, session["id"], "STK-CASE-1", shelf.id).json()["counted_devices"] == 2
+    view = _post(client, session["id"], "submit")
+    assert _lines(view)["STK-1"]["variance"] == "match"
+    read = next(row for row in view["counted_devices"] if row["device_id"] == packed.id)
+    assert read["case_device_id"] == case.id
+    assert read["case_label"] == "STK-CASE-1"
+
+
 def test_cycle_count_suggests_zones_not_counted_longest(client, db_session):
     db = db_session
     counted = _zone(db, "STS-COUNTED")
@@ -347,3 +363,111 @@ def test_count_whose_location_was_deleted_cannot_be_applied(client, db_session):
     response = client.post(f"{URL}/{session['id']}/submit")
     assert response.status_code == 409
     assert response.json()["message_code"] == "stocktake_scope_lost"
+
+
+def test_device_map_position_is_kept_and_reset_when_it_moves(client, db_session):
+    db = db_session
+    shelf = _zone(db, "MAP-A")
+    other = _zone(db, "MAP-B")
+    device = _device(db, _product(db, "MAP-P"), "MAP-1", shelf)
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 40, "map_y": -25, "map_rotation": 90})
+    assert response.status_code == 200
+    assert (response.json()["map_x"], response.json()["map_y"]) == (40, -25)
+
+    assert response.json()["map_rotation"] == 90
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"notes": "x"})
+    assert (response.json()["map_x"], response.json()["map_y"], response.json()["map_rotation"]) == (40, -25, 90)
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"location_zone_id": other.id})
+    assert response.status_code == 200
+    assert response.json()["map_x"] is None and response.json()["map_y"] is None and response.json()["map_rotation"] is None
+
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 10**7})
+    assert response.status_code == 422
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_rotation": 360})
+    assert response.status_code == 422
+
+
+def test_device_map_position_is_reset_whichever_path_changes_the_location(client, db_session):
+    db = db_session
+    a = _zone(db, "MAPR-A")
+    b = _zone(db, "MAPR-B")
+    device = _device(db, _product(db, "MAPR-P"), "MAPR-1", a, map_x=5, map_y=6, map_rotation=45)
+
+    device.location_zone_id = a.id  # unchanged: keeps its spot
+    db.commit()
+    assert (device.map_x, device.map_y, device.map_rotation) == (5, 6, 45)
+
+    device.location_zone_id = b.id  # set directly, as transfers and returns do
+    db.commit()
+    db.refresh(device)
+    assert (device.map_x, device.map_y, device.map_rotation) == (None, None, None)
+
+
+def test_device_can_be_stacked_on_another_and_raised_and_is_reset_when_it_moves(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STK-A")
+    other = _zone(db, "STK-B")
+    product = _product(db, "STK-P")
+    base = _device(db, product, "STK-1", shelf)
+    top = _device(db, product, "STK-2", shelf)
+    url = f"/api/v1/inventory/devices/{top.id}"
+
+    response = client.put(url, json={"map_z": 25, "map_on_device_id": base.id})
+    assert response.status_code == 200, response.text
+    assert (response.json()["map_z"], response.json()["map_on_device_id"]) == (25, base.id)
+
+    kept = client.put(url, json={"notes": "x"}).json()
+    assert kept["map_on_device_id"] == base.id  # kept
+    result = client.put(url, json={"map_on_device_id": top.id})
+    assert result.status_code == 400  # not on itself
+    result = client.put(url, json={"map_on_device_id": 987654})
+    assert result.status_code == 400  # a device that exists
+    result = client.put(url, json={"map_z": -1})
+    assert result.status_code == 422
+
+    moved = client.put(url, json={"location_zone_id": other.id}).json()
+    assert moved["map_z"] is None and moved["map_on_device_id"] is None
+
+
+def test_stacks_cannot_loop_and_what_stands_on_a_device_is_released_when_it_moves(client, db_session):
+    db = db_session
+    shelf = _zone(db, "LOOP-A")
+    other = _zone(db, "LOOP-B")
+    product = _product(db, "LOOP-P")
+    a, b, c = (_device(db, product, f"LOOP-{n}", shelf) for n in (1, 2, 3))
+    put = lambda d, body: client.put(f"/api/v1/inventory/devices/{d.id}", json=body)  # noqa: E731
+    result = put(b, {"map_on_device_id": a.id})
+    assert result.status_code == 200  # b on a
+    result = put(c, {"map_on_device_id": b.id, "map_z": 10})
+    assert result.status_code == 200  # c on b on a
+    result = put(a, {"map_on_device_id": b.id})
+    assert result.status_code == 400  # a on b would loop
+    result = put(a, {"map_on_device_id": c.id})
+    assert result.status_code == 400  # and so would a on c, through b
+
+    # b leaves for another room: c, which stood on b, is released; b is no longer on a.
+    result = put(b, {"location_zone_id": other.id})
+    assert result.status_code == 200
+    db.expire_all()
+    assert db.get(type(c), c.id).map_on_device_id is None
+    assert db.get(type(c), c.id).map_z is None
+    assert db.get(type(b), b.id).map_on_device_id is None
+
+
+def test_a_new_device_cannot_stand_on_a_device_that_does_not_exist(client, db_session):
+    product = _product(db_session, "NEWSTK-P")
+    body = {"product_id": product.id, "asset_tag": "NEWSTK-1", "map_on_device_id": 987654}
+    result = client.post("/api/v1/inventory/devices", json=body)
+    assert result.status_code == 400
+
+
+def test_layout_numbers_are_bounded(client, db_session):
+    room = _zone(db_session, "BND-A")
+    url = "/api/v1/inventory/zones/layout/bulk"
+    for bad in ({"pos_x": 3_000_000_000}, {"map_width": -5}, {"color": "x" * 30}, {"rotation": 99999}):
+        result = client.put(url, json={"items": [{"id": room.id, **bad}]})
+        assert result.status_code == 422, bad
+    result = client.put(url, json={"items": [{"id": room.id, "pos_x": 500, "color": "#ff0000"}]})
+    assert result.status_code == 200

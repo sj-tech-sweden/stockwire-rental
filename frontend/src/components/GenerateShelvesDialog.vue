@@ -19,7 +19,7 @@
 
         <div class="row q-col-gutter-sm q-mb-sm">
           <div class="col-6">
-            <q-input v-model.number="form.count" type="number" :label="t('inventory.childCount')" outlined dense :min="1" :max="50" />
+            <CalcInput live integer v-model="form.count" :label="t('inventory.childCount')" outlined dense :min="1" :max="50" />
           </div>
           <div class="col-6">
             <q-input v-model="form.prefix" :label="t('inventory.childPrefix')" outlined dense />
@@ -39,9 +39,9 @@
 
         <div class="text-subtitle2 q-mb-xs">{{ t('inventory.childDimensions') }} (cm)</div>
         <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-4"><q-input v-model.number="form.child_width" type="number" label="Width" outlined dense :min="1" /></div>
-          <div class="col-4"><q-input v-model.number="form.child_depth" type="number" label="Depth" outlined dense :min="1" /></div>
-          <div class="col-4"><q-input v-model.number="form.child_height" type="number" label="Height" outlined dense :min="1" /></div>
+          <div class="col-4"><CalcInput live v-model="form.child_width" label="Width" outlined dense :min="1" /></div>
+          <div class="col-4"><CalcInput live v-model="form.child_depth" label="Depth" outlined dense :min="1" /></div>
+          <div class="col-4"><CalcInput live v-model="form.child_height" label="Height" outlined dense :min="1" /></div>
         </div>
 
         <div class="row q-col-gutter-xs q-mb-sm">
@@ -63,6 +63,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

@@ -47,13 +47,11 @@
               </template>
             </q-select>
           </div>
-          <div class="col-12 col-md-6"><q-input v-model.number="form.maintenance_interval_days" type="number" min="1" label="Maintenance interval (days)" outlined dense clearable /></div>
+          <div class="col-12 col-md-6"><CalcInput live integer nullable v-model="form.maintenance_interval_days" :min="1" label="Maintenance interval (days)" outlined dense clearable /></div>
           <div class="col-12 col-md-6">
-            <q-input
-              v-model.number="form.daily_rate"
-              type="number"
-              min="0"
-              step="0.01"
+            <CalcInput live nullable
+              v-model="form.daily_rate"
+              :min="0"
               label="Daily rate"
               :suffix="activeCurrencyCode"
               :hint="currencyHelperText"
@@ -128,6 +126,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

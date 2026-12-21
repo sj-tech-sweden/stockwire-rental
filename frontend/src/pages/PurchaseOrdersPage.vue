@@ -171,13 +171,13 @@
             </template>
             <template #body-cell-received_qty="props">
               <q-td :props="props">
-                <q-input
-                  v-model.number="props.row.received_qty"
-                  type="number"
+                <CalcInput live integer
+                  v-model="props.row.received_qty"
                   dense
                   borderless
+                  :outlined="false"
                   :max="props.row.qty"
-                  min="0"
+                  :min="0"
                 />
               </q-td>
             </template>
@@ -229,6 +229,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

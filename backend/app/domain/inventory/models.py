@@ -1,8 +1,9 @@
 from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, false, func, true
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true, update
+from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
+from sqlalchemy.orm.attributes import NO_VALUE
 
 from app.db.base import Base
 from app.db.clock import utcnow
@@ -190,6 +191,16 @@ class Device(Base):
     rfid: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     location_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
     case_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Where in its location the 3D view draws the device: cm from the centre of the location's
+    # floor. Empty (both): the middle. Cleared when the device moves to another location.
+    map_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Turn of the device about its centre in the 3D view, degrees; empty is 0.
+    map_rotation: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # How high the device stands above the floor of its location, cm (empty: on the floor), and the
+    # device it is stacked on, if any (then the height counts from the top of that one).
+    map_z: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_on_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
     # The job the device is scanned out to. Set and cleared only by scanning, in the
@@ -252,6 +263,25 @@ class Device(Base):
     defect_reports: Mapped[list["DefectReport"]] = relationship(
         "DefectReport", back_populates="device", cascade="all, delete-orphan"
     )
+
+
+@event.listens_for(Device.location_zone_id, "set", active_history=True)
+def _reset_map_position_on_move(target: Device, value, oldvalue, initiator) -> None:
+    """A spot in the old location means nothing in the new one: back to the middle, whichever
+    code path (a move, a transfer, a return, a scan, a stocktake) changed the location."""
+    if oldvalue is not NO_VALUE and oldvalue != value:
+        target.map_x = None
+        target.map_y = None
+        target.map_rotation = None
+        target.map_z = None
+        target.map_on_device_id = None
+        # What was stacked on this device stays behind: it no longer stands on anything.
+        session = object_session(target)
+        if session is not None and target.id is not None:
+            with session.no_autoflush:
+                session.execute(
+                    update(Device).where(Device.map_on_device_id == target.id).values(map_on_device_id=None, map_z=None).execution_options(synchronize_session="fetch")
+                )
 
 
 class ProductAccessory(Base):
@@ -448,6 +478,9 @@ class Site(Base):
     # The warehouse id in this site's LED/MQTT topics (warehouse_leds/topics.py). Empty: the
     # controllers' topics have no warehouse level.
     mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # The floor-plan image to trace over in the 3D layout editor: {file_id, x, y, width, rotation,
+    # opacity, locked} (cm in plan coordinates). One per site.
+    floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -475,6 +508,10 @@ class Zone(Base):
     map_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     color: Mapped[str | None] = mapped_column(String(20), nullable=True)
     rotation: Mapped[int] = mapped_column(Integer, default=0)
+    # A room that is not a rectangle: {"outline": [[x, y], ...], "holes": [[[x, y], ...], ...]} in cm
+    # from the top-left corner (pos_x, pos_y) of the box. pos_x/pos_y/map_width/map_depth stay the
+    # bounding box of the outline, so everything that works on boxes still works.
+    map_shape: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # Geolocation for routing: where equipment in this zone is picked up from.
     # When empty, the effective coordinates are inherited from the parent zone
