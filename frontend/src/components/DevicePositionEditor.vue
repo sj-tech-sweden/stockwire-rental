@@ -19,6 +19,17 @@
           <CalcInput v-model="rotation" integer :label="t('inventory.warehouse3d.positionRotation')" suffix="°" :disable="!canEdit" data-test="position-rotation" @commit="save" />
         </div>
       </div>
+      <div v-if="single && stacking" class="row q-col-gutter-sm q-mt-none items-center" data-test="stacking">
+        <div class="col-4">
+          <CalcInput v-model="raised" integer :min="0" :label="t('inventory.warehouse3d.editor.raised')" suffix="cm" :disable="!canEdit" data-test="position-raised" @commit="saveStacking" />
+        </div>
+        <div class="col-8">
+          <q-select
+            v-model="support" :options="stackOptions" emit-value map-options clearable dense outlined :label="t('inventory.warehouse3d.editor.stackedOn')"
+            :disable="!canEdit" data-test="position-support" @update:model-value="saveStacking"
+          />
+        </div>
+      </div>
       <div class="row items-center q-gutter-xs q-mt-xs">
         <q-btn dense flat round color="primary" icon="arrow_back" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="nudge-left" @click="nudge(-stepCm, 0)" />
         <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudge(0, -stepCm)" />
@@ -57,7 +68,13 @@ const props = defineProps({
   drawn: { type: Map, default: () => new Map() },
   // The contents of a bin are drawn as one fill, so a position means nothing there.
   inBin: Boolean,
+  // In the layout editor: edits go to its draft (emitted as `change`) instead of being saved at once,
+  // and a device can be raised and stacked on another.
+  draftMode: Boolean,
+  stacking: Boolean,
+  stackOptions: { type: Array, default: () => [] }, // the devices in the same location it can stand on
 })
+const emit = defineEmits(['change'])
 const { t } = useI18n()
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -66,6 +83,8 @@ const store = useInventoryStore()
 const x = ref(0)
 const y = ref(0)
 const rotation = ref(0)
+const raised = ref(0)
+const support = ref(null)
 const step = ref(10)
 const canEdit = computed(() => auth.canEdit)
 // A device packed in a case has no spot of its own: it stands where its case does.
@@ -79,11 +98,12 @@ const stepCm = computed(() => (Number.isInteger(step.value) && step.value > 0 ? 
 // Where a device is now: its own position, or where the view draws it.
 function currentOf(device) {
   const spot = props.drawn.get(device.id)
-  return { x: device.map_x ?? spot?.x ?? 0, y: device.map_y ?? spot?.y ?? 0, rotation: device.map_rotation ?? 0 }
+  return { x: device.map_x ?? spot?.x ?? 0, y: device.map_y ?? spot?.y ?? 0, rotation: device.map_rotation ?? 0, z: device.map_z ?? 0, support: device.map_on_device_id ?? null }
 }
-const stored = computed(() => (targets.value[0] ? currentOf(targets.value[0]) : { x: 0, y: 0, rotation: 0 }))
+const stored = computed(() => (targets.value[0] ? currentOf(targets.value[0]) : { x: 0, y: 0, rotation: 0, z: 0, support: null }))
 const valid = computed(() => Number.isInteger(x.value) && Number.isInteger(y.value) && Number.isInteger(rotation.value)
   && Math.abs(x.value) <= 100000 && Math.abs(y.value) <= 100000)
+const stackDirty = computed(() => props.stacking && (raised.value !== stored.value.z || (support.value ?? null) !== stored.value.support))
 const dirty = computed(() => x.value !== stored.value.x || y.value !== stored.value.y || normalRotation(rotation.value) !== stored.value.rotation)
 
 // Rotation is kept 0-359, whatever was typed or nudged past either end.
@@ -94,13 +114,19 @@ const clampCm = value => Math.max(-100000, Math.min(100000, value))
 
 // Only when the stored values really change, so a refresh from elsewhere does not wipe what is
 // being typed.
-watch(() => targets.value.map(d => `${d.id}:${d.map_x}:${d.map_y}:${d.map_rotation}:${props.drawn.get(d.id)?.x}:${props.drawn.get(d.id)?.y}`).join('|'), () => {
+watch(() => targets.value.map(d => `${d.id}:${d.map_x}:${d.map_y}:${d.map_rotation}:${d.map_z}:${d.map_on_device_id}:${props.drawn.get(d.id)?.x}:${props.drawn.get(d.id)?.y}`).join('|'), () => {
   x.value = stored.value.x
   y.value = stored.value.y
   rotation.value = stored.value.rotation
+  raised.value = stored.value.z
+  support.value = stored.value.support
 }, { immediate: true })
 
 async function persist(changes) {
+  if (props.draftMode) {
+    emit('change', changes)
+    return
+  }
   const results = await Promise.allSettled(changes.map(({ id, payload }) => store.updateDevice(id, payload)))
   const failed = results.filter(result => result.status === 'rejected')
   if (!failed.length) return
@@ -115,6 +141,14 @@ function save() {
   if (!canEdit.value || !single.value || !valid.value || !dirty.value) return
   rotation.value = normalRotation(rotation.value)
   return persist([{ id: targets.value[0].id, payload: { map_x: x.value, map_y: y.value, map_rotation: rotation.value } }])
+}
+
+// Raising and stacking are saved on their own: a device with no spot of its own that is put on
+// another stays centred on it.
+function saveStacking() {
+  if (!canEdit.value || !single.value || !stackDirty.value) return
+  const z = Number.isInteger(raised.value) && raised.value > 0 ? raised.value : 0
+  return persist([{ id: targets.value[0].id, payload: { map_z: z, map_on_device_id: support.value ?? null } }])
 }
 
 // Several devices: each moves by the same amount from wherever it is now.

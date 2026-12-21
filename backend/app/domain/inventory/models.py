@@ -197,6 +197,10 @@ class Device(Base):
     map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Turn of the device about its centre in the 3D view, degrees; empty is 0.
     map_rotation: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # How high the device stands above the floor of its location, cm (empty: on the floor), and the
+    # device it is stacked on, if any (then the height counts from the top of that one).
+    map_z: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_on_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
     # The job the device is scanned out to. Set and cleared only by scanning, in the
@@ -269,6 +273,8 @@ def _reset_map_position_on_move(target: Device, value, oldvalue, initiator) -> N
         target.map_x = None
         target.map_y = None
         target.map_rotation = None
+        target.map_z = None
+        target.map_on_device_id = None
 
 
 class ProductAccessory(Base):

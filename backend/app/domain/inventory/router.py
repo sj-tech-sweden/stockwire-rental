@@ -2301,6 +2301,11 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
     updates = payload.model_dump(exclude_unset=True)
     before = capture_before(device, updates)
     _validate_device_product_and_location(db, updates)
+    if updates.get("map_on_device_id") is not None:
+        if updates["map_on_device_id"] == device.id:
+            raise HTTPException(status_code=400, detail="A device cannot be stacked on itself")
+        if db.get(Device, updates["map_on_device_id"]) is None:
+            raise HTTPException(status_code=400, detail="The device it is stacked on was not found")
     # Scanning owns the status of a device that is out on a job: setting it by
     # hand left the device out on that job for scanning, and counted as picked.
     if "status" in updates and updates["status"] != device.status:
@@ -5561,6 +5566,8 @@ def _to_device_read(
             "map_x": device.map_x,
             "map_y": device.map_y,
             "map_rotation": device.map_rotation,
+            "map_z": device.map_z,
+            "map_on_device_id": device.map_on_device_id,
             "parent_component_device_id": device.parent_component_device_id,
             "parent_component_asset_tag": parent_component_asset_tag,
             "status": device.status,

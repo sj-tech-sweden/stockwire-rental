@@ -202,7 +202,7 @@ function layout(items, inner, floorZ) {
   return { overflow, top: z + layerHeight }
 }
 
-export const hasMapPosition = device => (device?.map_x != null && device?.map_y != null) || Boolean(device?.map_rotation)
+export const hasMapPosition = device => (device?.map_x != null && device?.map_y != null) || Boolean(device?.map_rotation) || Boolean(device?.map_z) || device?.map_on_device_id != null
 
 // Things with no position of their own stand in the middle of the location: the block they make
 // is centred on the floor area, not pushed into its corner.
@@ -238,6 +238,36 @@ function placeManual(items, box, inner, floorZ) {
     item.y = my - item.d / 2
     item.z = floorZ
   }
+}
+
+// Devices stacked on another (or raised) stand on top of it: z is the top of the supporting device
+// plus how far it is raised, and with no spot of its own it is centred on the one it stands on.
+// What it stands on is found among everything drawn in the same location; chains work, a loop or
+// a missing support falls back to the floor.
+function stackManual(manual, all, floorZ) {
+  const byDevice = new Map()
+  for (const item of all) {
+    const ids = item.kind === 'group' ? item.deviceIds : [item.deviceIds[0]]
+    for (const id of ids) if (!byDevice.has(id)) byDevice.set(id, item)
+  }
+  const done = new Set()
+  const resolve = (item, seen) => {
+    if (done.has(item)) return
+    const support = item.supportId != null ? byDevice.get(item.supportId) : null
+    if (support && support !== item && !seen.has(support)) {
+      seen.add(item)
+      if (manual.includes(support)) resolve(support, seen)
+      item.z = support.z + support.h + item.mapZ
+      if (!item.ownXY) {
+        item.x = support.x + support.w / 2 - item.w / 2
+        item.y = support.y + support.d / 2 - item.d / 2
+      }
+    } else {
+      item.z = floorZ + item.mapZ
+    }
+    done.add(item)
+  }
+  for (const item of manual) resolve(item, new Set())
 }
 
 function groupSize(unit, count) {
@@ -307,6 +337,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
           id: `device-${device.id}`, kind: isCase ? 'case' : 'device', zoneId, deviceId: device.id, deviceIds: [device.id, ...(inCase.get(device.id) || [])],
           productId: device.product_id, count: 1, contents: (inCase.get(device.id) || []).length, ...dims, defaulted: !known,
           mapX: Number(device.map_x ?? 0), mapY: Number(device.map_y ?? 0), rotation: Number(device.map_rotation || 0), positioned: true,
+          mapZ: Number(device.map_z || 0), supportId: device.map_on_device_id ?? null, ownXY: device.map_x != null && device.map_y != null,
         })
         if (!known) stats.defaulted += 1
         continue
@@ -367,6 +398,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     const result = layout(ordered, inner, floorZ)
     centerBlock(ordered, inner)
     placeManual(manual, box, inner, floorZ)
+    stackManual(manual, [...ordered, ...manual], floorZ)
     if (result.overflow || result.top > box.z + box.h + (box.kind === 'board' ? 200 : TOLERANCE_CM)) {
       findings.push({ code: 'items_do_not_fit', severity: 'info', zoneId, name: box.label, count: ordered.length })
     }

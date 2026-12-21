@@ -43,9 +43,9 @@
           </q-banner>
           <Warehouse3DView
             v-else
-            :zones="viewZones" :devices="store.devices" :products="store.products"
+            :zones="viewZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures"
             @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -124,7 +124,10 @@
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
-        <DevicePositionEditor v-if="side === 'devices' && selectedDevices.length" :devices="selectedDevices" :drawn="drawn" :in-bin="allInBins" class="warehouse-3d-tab__editor" />
+        <DevicePositionEditor
+          v-if="(side === 'devices' || (editing && side === 'layout')) && selectedDevices.length" :devices="selectedDevices" :drawn="drawn" :in-bin="allInBins"
+          :draft-mode="editing" :stacking="editing" :stack-options="stackOptions" class="warehouse-3d-tab__editor" @change="onDeviceChange"
+        />
         </div>
       </div>
     </div>
@@ -191,7 +194,7 @@ import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
-import { devicesIn, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
+import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
 import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
@@ -205,6 +208,9 @@ import {
   addHole, clearShape, dragVertex, parseHandle, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
 } from '../utils/room-shape'
 import { containerWalls, measureRect } from '../utils/layout-measure'
+import {
+  applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, restOn, rotateDevice, supportAt,
+} from '../utils/device-editor'
 import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
 
 const emit = defineEmits(['open-zone', 'open-product'])
@@ -277,7 +283,9 @@ const sketch = ref({ points: [], hover: null })
 const showMeasures = ref(true)
 // The outline being drawn, in the scene's coordinates for the view.
 const sketchView = computed(() => (drawing.value && drawKind.value === 'poly' ? sketch.value : null))
-const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length)
+const viewDevices = computed(() => (editing.value ? mergeDevices(store.devices, draft.value) : store.devices))
+const deviceChanges = computed(() => deviceChangesFrom(store.devices, draft.value))
+const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length + deviceChanges.value.length)
 const canUndo = computed(() => historyTick.value >= 0 && history.canUndo)
 const canRedo = computed(() => historyTick.value >= 0 && history.canRedo)
 const editZone = computed(() => (editing.value && selectedZoneId.value != null ? viewZones.value.find(z => z.id === selectedZoneId.value) || null : null))
@@ -299,13 +307,36 @@ const editShapeProblems = computed(() => (editHasShape.value ? shapeProblems(sha
 // What is wrong with the outline of any room in the draft, so it is not saved like that.
 const shapeIssues = computed(() => viewZones.value.filter(z => draft.value.has(z.id) && shapeOfZone(z) && shapeProblems(shapeOfZone(z)).length).map(z => z.id))
 // A room with an outline is edited by its corners (and the height and turn handles), not by its edges.
+// A drawn device that is selected is edited instead of its location: drag it, turn it, lift it,
+// drop it on another to stack it.
+const editDeviceItem = computed(() => {
+  if (!editing.value || selectedDevices.value.length !== 1) return null
+  const [device] = selectedDevices.value
+  return scene.value.items.find(item => (item.kind === 'device' || item.kind === 'case') && item.deviceIds[0] === device.id) || null
+})
+const stackOptions = computed(() => {
+  if (!editing.value || selectedDevices.value.length !== 1) return []
+  const [device] = selectedDevices.value
+  const own = scene.value.items.find(item => item.deviceIds.includes(device.id))
+  if (!own) return []
+  const byId = new Map(viewDevices.value.map(d => [d.id, d]))
+  const productById = new Map(store.products.map(p => [p.id, p]))
+  return scene.value.items
+    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && item.supportId !== device.id)
+    .map((item) => {
+      const first = byId.get(item.deviceIds[0])
+      const name = productById.get(first?.product_id)?.name || ''
+      return { value: item.deviceIds[0], label: [first ? deviceLabel(first) : '', name].filter(Boolean).join(' · ') + (item.kind === 'group' && item.count > 1 ? ` ×${item.count}` : '') }
+    })
+})
 const editHandles = computed(() => {
+  if (editDeviceItem.value) return deviceHandles(editDeviceItem.value)
   if (!editLayout.value) return []
   if (!editHasShape.value) return handlesFor(editLayout.value)
   return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value)]
 })
 const vertexPicked = ref(null) // the corner last grabbed: { key, index }
-const editBaseZ = computed(() => editLayout.value?.pos_z ?? 0)
+const editBaseZ = computed(() => (editDeviceItem.value ? editDeviceItem.value.z : (editLayout.value?.pos_z ?? 0)))
 const editFindings = computed(() => scene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
 const newSiteId = computed(() => activeSiteId.value ?? sitesStore.defaultSite?.id ?? null)
 const problemsByZone = computed(() => new Map(codeProblems(store.zones, draft.value).map(p => [p.id, p.problem])))
@@ -472,6 +503,50 @@ function onRemoveNew() {
   setDraft(next)
   selectZone(null)
 }
+// Dragging a device: along the floor (and onto what is under it), by the turn handle, by the lift handle.
+let deviceDrag = null
+function onDeviceDrag(event) {
+  const item = editDeviceItem.value
+  const [device] = selectedDevices.value
+  if (event.phase === 'start') {
+    deviceDrag = item && device && event.point ? {
+      baseDraft: new Map(draft.value), item: { ...item }, device: { ...device }, handle: event.id, start: event.point, moved: false,
+      base: drawn.value.get(device.id) || { x: 0, y: 0 },
+      others: scene.value.items.filter(other => other.zoneId === item.zoneId && other.id !== item.id && other.supportId !== device.id),
+    } : null
+    return
+  }
+  if (!deviceDrag) return
+  if (event.phase === 'end') {
+    deviceDrag = null
+    return
+  }
+  if (!event.point) return
+  const d = deviceDrag
+  let patch = {}
+  if (d.handle === 'rot') patch = rotateDevice(d.item, event.point)
+  else if (d.handle === 'top') patch = liftDevice(d.item, d.item.z - (d.item.mapZ || 0), event.point)
+  else if (d.handle === 'body') {
+    patch = dragDevice(d.base, d.start, event.point)
+    const centre = { x: d.item.x + d.item.w / 2 + (patch.map_x - d.base.x), y: d.item.y + d.item.d / 2 + (patch.map_y - d.base.y) }
+    patch = { ...patch, ...restOn(supportAt(d.others, centre), d.device) }
+  }
+  const next = applyDevicePatch(store.devices, d.baseDraft, device.id, patch)
+  if (!d.moved && sameDraft(next, d.baseDraft)) return
+  if (!d.moved) {
+    history.push(d.baseDraft)
+    d.moved = true
+  }
+  setDraft(next)
+}
+// Numbers typed in the position editor while editing: one undo step for all of them.
+function onDeviceChange(changes) {
+  let next = draft.value
+  for (const { id, payload } of changes) next = applyDevicePatch(store.devices, next, id, payload)
+  if (sameDraft(next, draft.value)) return
+  history.push(draft.value)
+  setDraft(next)
+}
 function onEditDrag(event) {
   if (event.id === 'draw') {
     if (editing.value && drawing.value) onDrawDrag(event)
@@ -479,6 +554,10 @@ function onEditDrag(event) {
   }
   if (event.id === 'sketch') {
     if (editing.value && drawing.value && drawKind.value === 'poly') onSketch(event)
+    return
+  }
+  if (editing.value && editDeviceItem.value) {
+    onDeviceDrag(event)
     return
   }
   const id = selectedZoneId.value
@@ -532,7 +611,8 @@ async function saveLayout() {
   }
   const update = changesFrom(store.zones, draft.value)
   const create = createsFrom(draft.value, newSiteId.value)
-  if (!update.length && !create.length) return true
+  const deviceUpdates = deviceChanges.value
+  if (!update.length && !create.length && !deviceUpdates.length) return true
   if (shapeIssues.value.length) {
     $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.shapeProblems') })
     selectZone(shapeIssues.value[0])
@@ -552,9 +632,11 @@ async function saveLayout() {
       const result = await store.saveZoneLayoutBatch({ create, update })
       const made = new Map((result?.created || []).map(item => [item.temp_id, item.id]))
       if (isNew(selectedZoneId.value)) selectZone(made.get(selectedZoneId.value) ?? null)
-    } else {
+    } else if (update.length) {
       await store.bulkUpdateZoneLayout(update)
     }
+    // Devices after the locations they stand in.
+    for (const { id, payload } of deviceUpdates) await store.updateDevice(id, payload)
     resetEditing()
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.editor.saved') })
     return true
@@ -631,7 +713,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // The same scene the view builds, for the data check (cheap: it is memoised by the inputs).
 const scene = computed(() => buildWarehouseScene({
-  zones: viewZones.value, devices: store.devices, products: store.products,
+  zones: viewZones.value, devices: viewDevices.value, products: store.products,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
@@ -664,7 +746,7 @@ const measures = computed(() => {
   let container = null
   let z = 0
   let height = 0
-  if (editing.value && !drawing.value && selectedZoneId.value != null) {
+  if (editing.value && !drawing.value && !editDeviceItem.value && selectedZoneId.value != null) {
     const box = boxes.find(b => b.zoneId === selectedZoneId.value)
     if (!box) return []
     const parent = boxes.find(b => b.zoneId === box.parentId)
@@ -698,7 +780,7 @@ const children = computed(() => (selectedZoneId.value == null ? [] : siteZones.v
 // One selection for everything: the rows ticked or clicked in the list and what was picked in the
 // view. The highlight, Move to… and the position editor all act on it.
 const selectedDevices = computed(() => {
-  const byId = new Map(store.devices.map(d => [d.id, d]))
+  const byId = new Map(viewDevices.value.map(d => [d.id, d]))
   return selectedDeviceIds.value.map(id => byId.get(id)).filter(Boolean)
 })
 // Where each device is drawn now, as cm from the middle of its location, and which ones are part of

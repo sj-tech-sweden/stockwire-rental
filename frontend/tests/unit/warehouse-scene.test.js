@@ -285,3 +285,33 @@ describe('framingFor', () => {
     expect(framingFor(scene, [3]).blocked).toBe(0)
   })
 })
+
+describe('devices stacked on each other', () => {
+  const room = [{ id: 1, name: 'Room', zone_type: 'warehouse', pos_x: 0, pos_y: 0, pos_z: 0, map_width: 600, map_depth: 400, map_height: 300, rotation: 0 }]
+  const products = [{ id: 1, name: 'Amp', width_cm: 60, depth_cm: 40, height_cm: 30 }]
+  const dev = (id, over = {}) => ({ id, product_id: 1, location_zone_id: 1, status: 'available', asset_tag: `A${id}`, ...over })
+  const itemOf = (scene, id) => scene.items.find(i => i.deviceIds[0] === id)
+
+  it('puts a device on top of the one it is stacked on and centres it there', () => {
+    const scene = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 100, map_y: 50 }), dev(2, { map_on_device_id: 1 })], products })
+    const base = itemOf(scene, 1)
+    const top = itemOf(scene, 2)
+    expect(top.z).toBe(base.z + base.h)
+    expect(top.x + top.w / 2).toBeCloseTo(base.x + base.w / 2)
+    expect(top.y + top.d / 2).toBeCloseTo(base.y + base.d / 2)
+  })
+  it('adds the raise to what it stands on, or to the floor, and keeps a spot of its own', () => {
+    const scene = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 100, map_y: 50 }), dev(2, { map_on_device_id: 1, map_z: 10, map_x: -50, map_y: 0 }), dev(3, { map_z: 40, map_x: 200, map_y: 0 })], products })
+    expect(itemOf(scene, 2).z).toBe(itemOf(scene, 1).z + 30 + 10)
+    expect(itemOf(scene, 2).x + 30).not.toBeCloseTo(itemOf(scene, 1).x + 30)
+    expect(itemOf(scene, 3).z).toBe(itemOf(scene, 1).z + 40)
+  })
+  it('stacks chains, and a loop or a missing support falls back to the floor', () => {
+    const chain = buildWarehouseScene({ zones: room, devices: [dev(1, { map_x: 0, map_y: 0 }), dev(2, { map_on_device_id: 1 }), dev(3, { map_on_device_id: 2 })], products })
+    expect(itemOf(chain, 3).z).toBe(itemOf(chain, 1).z + 60)
+    const loop = buildWarehouseScene({ zones: room, devices: [dev(1, { map_on_device_id: 2 }), dev(2, { map_on_device_id: 1 })], products })
+    expect(loop.items.map(i => i.z).every(Number.isFinite)).toBe(true)
+    const missing = buildWarehouseScene({ zones: room, devices: [dev(1, { map_on_device_id: 99 })], products })
+    expect(itemOf(missing, 1).z).toBe(0)
+  })
+})

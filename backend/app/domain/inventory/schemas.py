@@ -316,6 +316,8 @@ class DeviceBase(BaseModel):
     map_x: int | None = Field(default=None, ge=-100000, le=100000)
     map_y: int | None = Field(default=None, ge=-100000, le=100000)
     map_rotation: int | None = Field(default=None, ge=0, le=359)
+    map_z: int | None = Field(default=None, ge=0, le=100000)
+    map_on_device_id: int | None = None
     status: DeviceStatus = DeviceStatus.AVAILABLE
     condition: str = "good"
     purchase_date: date | None = None
@@ -362,6 +364,8 @@ class DeviceUpdate(BaseModel):
     map_x: int | None = Field(default=None, ge=-100000, le=100000)
     map_y: int | None = Field(default=None, ge=-100000, le=100000)
     map_rotation: int | None = Field(default=None, ge=0, le=359)
+    map_z: int | None = Field(default=None, ge=0, le=100000)
+    map_on_device_id: int | None = None
     status: DeviceStatus | None = None
     condition: str | None = None
     purchase_date: date | None = None
