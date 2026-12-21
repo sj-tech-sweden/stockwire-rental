@@ -27,9 +27,9 @@ def _open(req: Request, timeout: int):
     Looked up on the settings router at call time, where the opener lives, so a test or a
     later move of the opener needs no change here.
     """
-    from app.domain.settings import router as settings_router
+    from app.domain.settings import outbound
 
-    return settings_router._open_outbound_integration_request(req, timeout=timeout)
+    return outbound._open_outbound_integration_request(req, timeout=timeout)
 
 
 def create_job(api_url: str, headers: dict, job: Job, customer_id: str) -> str:

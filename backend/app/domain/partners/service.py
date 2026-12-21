@@ -12,12 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.domain.settings.models import AppSetting
-from app.domain.settings.router import (
-    COMPANY_PROFILE_KEY,
-    INTEGRATIONS_KEY,
-    _open_outbound_integration_request,
-    _validate_outbound_integration_url,
-)
+from app.domain.settings.outbound import _open_outbound_integration_request, _validate_outbound_integration_url
+from app.domain.settings.store import COMPANY_PROFILE_KEY, INTEGRATIONS_KEY
 
 INVITE_PREFIX = "swp1."
 

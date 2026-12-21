@@ -29,8 +29,7 @@ from app.services.productionplanner import (
     ProductionPlannerClient,
     ProductionPlannerError,
 )
-from app.domain.settings.router import _parse_integrations, INTEGRATIONS_KEY
-from app.domain.settings.router import _get_or_create_setting, DEFAULT_INTEGRATIONS
+from app.domain.settings.store import DEFAULT_INTEGRATIONS, INTEGRATIONS_KEY, _get_or_create_setting, _parse_integrations
 from app.config import settings
 
 router = APIRouter(prefix="/projects", tags=["projects"], dependencies=[Depends(get_current_user)])

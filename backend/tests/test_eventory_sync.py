@@ -14,7 +14,7 @@ from app.domain.integrations.eventory import client as eventory_client
 from app.domain.integrations.eventory import sync as eventory_sync
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.settings.models import AppSetting
-from app.domain.settings.router import INTEGRATIONS_KEY
+from app.domain.settings.store import INTEGRATIONS_KEY
 
 INSTANCE = {
     "id": "evs",
@@ -56,7 +56,7 @@ def _stored_instance(db):
 @pytest.fixture(autouse=True)
 def _no_dns(monkeypatch):
     """The router's URL check resolves the hostname; the tests use a made-up one."""
-    monkeypatch.setattr("app.domain.settings.router._validate_integration_url", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.domain.settings.outbound._validate_integration_url", lambda *args, **kwargs: None)
 
 
 @pytest.fixture
@@ -440,7 +440,7 @@ def test_a_sync_started_by_the_instance_name_uses_the_stored_id_everywhere(clien
     _configure(db_session)
     started = []
     monkeypatch.setattr(eventory_sync, "run_sync_in_background", lambda instance_id: started.append(instance_id))
-    monkeypatch.setattr("app.domain.settings.router.run_sync_in_background", lambda instance_id: started.append(instance_id))
+    monkeypatch.setattr("app.domain.settings.routes.eventory.run_sync_in_background", lambda instance_id: started.append(instance_id))
 
     response = client.post("/api/v1/settings/integrations/eventory/sync-eventory/sync")
 

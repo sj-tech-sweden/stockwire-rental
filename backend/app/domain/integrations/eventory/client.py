@@ -23,9 +23,9 @@ logger = logging.getLogger(__name__)
 
 
 def _settings():
-    from app.domain.settings import router
+    from app.domain.settings import outbound
 
-    return router
+    return outbound
 
 
 def fetch_token(api_url: str, token_endpoint: str, username: str, password: str) -> str:

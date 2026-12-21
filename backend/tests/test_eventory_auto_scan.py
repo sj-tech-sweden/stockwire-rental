@@ -65,10 +65,10 @@ def test_scan_out_calls_correct_endpoint(monkeypatch):
         return ctx
 
     monkeypatch.setattr(
-        "app.domain.settings.router._open_outbound_integration_request", _fake_open
+        "app.domain.settings.outbound._open_outbound_integration_request", _fake_open
     )
     monkeypatch.setattr(
-        "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
+        "app.domain.settings.outbound._validate_outbound_integration_url", lambda url: url
     )
 
     scan_out_pack_list(
@@ -91,10 +91,10 @@ def test_scan_in_calls_correct_endpoint(monkeypatch):
         return ctx
 
     monkeypatch.setattr(
-        "app.domain.settings.router._open_outbound_integration_request", _fake_open
+        "app.domain.settings.outbound._open_outbound_integration_request", _fake_open
     )
     monkeypatch.setattr(
-        "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
+        "app.domain.settings.outbound._validate_outbound_integration_url", lambda url: url
     )
 
     scan_in_pack_list(
@@ -113,10 +113,10 @@ def test_scan_out_is_silent_on_network_error(monkeypatch):
         raise URLError("connection refused")
 
     monkeypatch.setattr(
-        "app.domain.settings.router._open_outbound_integration_request", _fake_open
+        "app.domain.settings.outbound._open_outbound_integration_request", _fake_open
     )
     monkeypatch.setattr(
-        "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
+        "app.domain.settings.outbound._validate_outbound_integration_url", lambda url: url
     )
 
     # Must not raise
@@ -133,10 +133,10 @@ def test_scan_in_is_silent_on_network_error(monkeypatch):
         raise URLError("connection refused")
 
     monkeypatch.setattr(
-        "app.domain.settings.router._open_outbound_integration_request", _fake_open
+        "app.domain.settings.outbound._open_outbound_integration_request", _fake_open
     )
     monkeypatch.setattr(
-        "app.domain.settings.router._validate_outbound_integration_url", lambda url: url
+        "app.domain.settings.outbound._validate_outbound_integration_url", lambda url: url
     )
 
     # Must not raise
@@ -374,7 +374,7 @@ def test_eventory_instance_config_accepts_true_values():
 
 
 def test_normalize_plugin_config_preserves_auto_scan_fields():
-    from app.domain.settings.router import _normalize_plugin_config
+    from app.domain.settings.store import _normalize_plugin_config
     from app.domain.settings.schemas import EventoryInstanceConfig
 
     cfg = EventoryInstanceConfig(
@@ -389,7 +389,7 @@ def test_normalize_plugin_config_preserves_auto_scan_fields():
 
 
 def test_normalize_plugin_config_defaults_auto_scan_fields():
-    from app.domain.settings.router import _normalize_plugin_config
+    from app.domain.settings.store import _normalize_plugin_config
     from app.domain.settings.schemas import EventoryInstanceConfig
 
     cfg = EventoryInstanceConfig(id="x", name="X")

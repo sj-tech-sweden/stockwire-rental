@@ -14,7 +14,7 @@ from app.domain.integrations.links import get_link, set_link
 from app.domain.inventory.models import Product
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.settings.models import AppSetting
-from app.domain.settings.router import INTEGRATIONS_KEY
+from app.domain.settings.store import INTEGRATIONS_KEY
 
 INSTANCE = {
     "id": "ev-1",

@@ -50,7 +50,7 @@ class InstanceConnection:
 def find_instance(db: Session, instance_id: str) -> dict[str, Any] | None:
     """The configured Eventory instance with this id, or None."""
     from app.domain.settings.models import AppSetting
-    from app.domain.settings.router import INTEGRATIONS_KEY, _parse_integrations
+    from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations
 
     setting = db.scalar(select(AppSetting).where(AppSetting.key == INTEGRATIONS_KEY))
     parsed = _parse_integrations(setting.value_json or "{}" if setting else "{}")

@@ -123,7 +123,7 @@ def _apply_patch(
     elif entity_type == "company_profile":
         if not actor.is_admin:
             raise HTTPException(status_code=403, detail="Admin role required")
-        from app.domain.settings.router import update_company_profile
+        from app.domain.settings.routes.company import update_company_profile
         from app.domain.storage.schemas import CompanyProfileUpdate
 
         update_company_profile(CompanyProfileUpdate(**patch), db, actor, meta)

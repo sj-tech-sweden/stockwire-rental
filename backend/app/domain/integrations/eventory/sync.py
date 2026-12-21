@@ -32,9 +32,15 @@ EVENTORY_SYNC_RUNNING: set[str] = set()
 
 
 def _settings():
-    from app.domain.settings import router
+    from app.domain.settings import store
 
-    return router
+    return store
+
+
+def _outbound():
+    from app.domain.settings import outbound
+
+    return outbound
 
 
 def _session_local():
@@ -476,10 +482,10 @@ def get_instance_config(db: Session, instance_id: str) -> dict[str, object]:
         if not bool(cfg.get("enabled")):
             raise HTTPException(status_code=409, detail="Eventory instance is disabled")
 
-        _settings()._validate_integration_url(str(cfg.get("api_url") or ""), "API URL")
+        _outbound()._validate_integration_url(str(cfg.get("api_url") or ""), "API URL")
         token_endpoint = str(cfg.get("token_endpoint") or "").strip()
         if token_endpoint:
-            _settings()._validate_integration_url(token_endpoint, "Token endpoint")
+            _outbound()._validate_integration_url(token_endpoint, "Token endpoint")
 
         username = str(cfg.get("username") or "").strip()
         password = str(cfg.get("password") or "").strip()

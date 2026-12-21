@@ -169,7 +169,7 @@ def test_register_rejects_short_key(client):
 
 
 def test_register_rejects_overwrite_without_current_key(monkeypatch):
-    from app.domain.settings import router as settings_router
+    from app.domain.settings.routes import stagewire as settings_router
     from app.domain.settings.schemas import StagewireInboundRegisterBody
 
     stored = {
