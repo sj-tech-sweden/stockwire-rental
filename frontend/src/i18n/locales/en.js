@@ -81,6 +81,9 @@ export default {
     },
   },
   common: {
+    calculatorHint: 'You can type a sum here, for example 120+30 or (300-45)/2. Start with + or * to work on the current value.',
+    numberBetween: 'Enter a number between {min} and {max}',
+    notANumber: 'Not a number',
     all: 'All',
     true: 'True',
     false: 'False',
@@ -3165,7 +3168,6 @@ export default {
         shape_hole_outside: 'A hole is not inside the outline',
         shape_holes_overlap: 'Holes overlap each other',
         shapeProblems: 'Fix the outline of the room before saving',
-        notANumber: 'Not a number',
         showDistances: 'Show distances',
         hideDistances: 'Hide distances',
       },

@@ -1,8 +1,14 @@
 <template>
   <q-input
-    :model-value="text" dense outlined inputmode="decimal" :label="label" :suffix="suffix" :error="bad" :error-message="bad ? t('inventory.warehouse3d.editor.notANumber') : ''"
+    :model-value="text" dense outlined inputmode="decimal" :label="label" :suffix="suffix" :error="Boolean(problem)" :error-message="problem"
     :hint="preview" hide-bottom-space="" v-bind="$attrs" @update:model-value="onInput" @blur="commit" @keyup.enter="commit"
-  />
+  >
+    <template #append>
+      <q-icon name="calculate" size="xs" color="grey-6" class="calc-input__icon" data-test="calc-icon">
+        <q-tooltip anchor="top middle" self="bottom middle" max-width="260px">{{ t('common.calculatorHint') }}</q-tooltip>
+      </q-icon>
+    </template>
+  </q-input>
 </template>
 
 <script setup>
@@ -10,7 +16,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { calculate, isExpression } from '../utils/calc'
 
-// A number field that also takes a sum: type 120+30 or (300-45)/2 and leave the field (or press
+// The number field of the app that also takes a sum (a calculator icon says so). Use it wherever a
+// plain number input would do: <CalcInput v-model="qty" integer :label="…" />. A number field that takes a sum: type 120+30 or (300-45)/2 and leave the field (or press
 // Enter) to get the result; +50 adds 50 to what was there. Emits the number, or leaves the value
 // alone when the entry is not one.
 defineOptions({ inheritAttrs: false })
@@ -18,6 +25,8 @@ const props = defineProps({
   modelValue: { type: [Number, String], default: null },
   label: { type: String, default: '' },
   suffix: { type: String, default: '' },
+  min: { type: Number, default: null }, // the lowest value accepted
+  max: { type: Number, default: null }, // the highest value accepted
   integer: Boolean, // round the result to a whole number
   live: Boolean, // a plain number is passed on as it is typed (settings that are not saved by leaving the field)
 })
@@ -26,9 +35,16 @@ const { t } = useI18n()
 
 const text = ref(props.modelValue == null ? '' : String(props.modelValue))
 const bad = ref(false)
+const outOfRange = ref(false)
+const problem = computed(() => {
+  if (bad.value) return t('common.notANumber')
+  if (outOfRange.value) return t('common.numberBetween', { min: props.min ?? '−∞', max: props.max ?? '∞' })
+  return ''
+})
 watch(() => props.modelValue, (value) => {
   text.value = value == null ? '' : String(value)
   bad.value = false
+  outOfRange.value = false
 })
 
 // While typing a sum, show what it comes to.
@@ -41,6 +57,7 @@ const preview = computed(() => {
 function onInput(value) {
   text.value = value ?? ''
   bad.value = false
+  outOfRange.value = false
   if (props.live && !isExpression(text.value)) {
     const plain = calculate(text.value)
     if (plain != null) emit('update:modelValue', props.integer ? Math.round(plain) : plain)
@@ -56,6 +73,10 @@ function commit() {
   const value = calculated != null && props.integer ? Math.round(calculated) : calculated
   if (value == null) {
     bad.value = true
+    return
+  }
+  if ((props.min != null && value < props.min) || (props.max != null && value > props.max)) {
+    outOfRange.value = true
     return
   }
   text.value = String(value)

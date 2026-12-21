@@ -54,6 +54,16 @@ describe('CalcInput', () => {
     expect(commits).toEqual([])
     expect(el.textContent).toContain('Not a number')
   })
+  it('shows that it takes a sum, and refuses a result outside min and max', async () => {
+    const { input, value, el } = await mount(5, { min: 1, max: 20 })
+    expect(el.querySelector('[data-test="calc-icon"]')).not.toBeNull()
+    await type(input, '10*3')
+    input.focus()
+    input.blur()
+    await wait()
+    expect(value.value).toBe(5)
+    expect(el.textContent).toContain('between 1 and 20')
+  })
   it('passes on a plain number as it is typed when live', async () => {
     const { input, value } = await mount(10, { live: true })
     await type(input, '45')
