@@ -22,7 +22,9 @@
       <q-tab name="about" icon="info" :label="t('settings.tabs.about')" />
     </q-tabs>
 
-    <q-tab-panels v-model="tab" animated keep-alive>
+    <!-- Tabs with unsaved drafts stay alive so switching tabs keeps the edits; the
+         others remount and reload their data each time they are opened. -->
+    <q-tab-panels v-model="tab" animated keep-alive :keep-alive-include="DRAFT_TABS">
       <q-tab-panel name="auth" class="q-pa-none">
         <SettingsAuthTab />
       </q-tab-panel>
@@ -124,6 +126,7 @@ import SettingsLlmTab from '../components/settings/SettingsLlmTab.vue'
 import SettingsAboutTab from '../components/settings/SettingsAboutTab.vue'
 
 const route = useRoute()
+const DRAFT_TABS = ['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'email', 'llm']
 
 const knownTabs = new Set(['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'llm', 'about'])
 const requestedTab = String(route.query.tab || '')
