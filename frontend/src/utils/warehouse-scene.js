@@ -59,11 +59,13 @@ function zoneBox(zone, parent, depth) {
   const rawHeight = num(zone.map_height)
   const h = positive(rawHeight) ? rawHeight : (TYPE_HEIGHT_CM[type] ?? DEFAULT_HEIGHT_CM)
   const rotation = ((Number(zone.rotation) || 0) % 360 + 360) % 360
-  const swapped = rotation === 90 || rotation === 270
+  // The box round the turned rectangle (a quarter turn just swaps the sides).
+  const turned = (rotation * Math.PI) / 180
+  const sideOf = (a, b, sin, cos) => Math.round((Math.abs(a * cos) + Math.abs(b * sin)) * 1000) / 1000
   const cx = x + w / 2
   const cy = y + d / 2
-  const fw = swapped ? d : w
-  const fd = swapped ? w : d
+  const fw = sideOf(w, d, Math.sin(turned), Math.cos(turned))
+  const fd = sideOf(d, w, Math.sin(turned), Math.cos(turned))
   const kind = shapeOf(zone, parent)
   return {
     id: zone.id,

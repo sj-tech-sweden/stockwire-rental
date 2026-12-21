@@ -62,11 +62,16 @@ def test_nothing_is_saved_when_a_code_is_taken_or_repeated(client, db_session):
 
 def test_refuses_a_missing_parent_and_a_parent_that_is_not_in_the_request(client, db_session):
     room = _zone(db_session, "LB3-ROOM")
-    assert client.post(URL, json={"create": [_new(-1, "LB3-A", 999999)]}).status_code == 404
-    assert client.post(URL, json={"create": [_new(-1, "LB3-B", -7)]}).status_code == 422
-    assert client.post(URL, json={"create": [_new(-1, "LB3-C", -2), _new(-2, "LB3-D", -1)]}).status_code == 422
-    assert client.post(URL, json={"create": [_new(1, "LB3-E", room.id)]}).status_code == 422  # temp ids are negative
-    assert client.post(URL, json={"create": [_new(-1, " ", room.id)]}).status_code == 422
+    result = client.post(URL, json={"create": [_new(-1, "LB3-A", 999999)]})
+    assert result.status_code == 404
+    result = client.post(URL, json={"create": [_new(-1, "LB3-B", -7)]})
+    assert result.status_code == 422
+    result = client.post(URL, json={"create": [_new(-1, "LB3-C", -2), _new(-2, "LB3-D", -1)]})
+    assert result.status_code == 422
+    result = client.post(URL, json={"create": [_new(1, "LB3-E", room.id)]})
+    assert result.status_code == 422  # temp ids are negative
+    result = client.post(URL, json={"create": [_new(-1, " ", room.id)]})
+    assert result.status_code == 422
 
 
 
@@ -98,3 +103,18 @@ def test_an_outline_with_too_few_points_or_odd_values_is_refused(client):
                 {"outline": L_SHAPE["outline"], "holes": [[[1, 1], [2, 2]]]}):
         response = client.post(URL, json={"create": [_new(-1, "SH-BAD", map_shape=bad)]})
         assert response.status_code == 422, bad
+
+
+def test_a_layout_save_that_names_a_missing_or_repeated_location_is_refused(client, db_session):
+    room = _zone(db_session, "MISS-A")
+    bulk = "/api/v1/inventory/zones/layout/bulk"
+    missing = client.put(bulk, json={"items": [{"id": room.id, "pos_x": 5}, {"id": 987654, "pos_x": 6}]})
+    assert missing.status_code == 404 and "987654" in missing.json()["detail"]
+    db_session.expire_all()
+    assert db_session.get(Zone, room.id).pos_x != 5  # nothing was half saved
+    result = client.put(bulk, json={"items": [{"id": room.id, "pos_x": 5}, {"id": room.id, "pos_x": 6}]})
+    assert result.status_code == 422
+    result = client.post(URL, json={"update": [{"id": 987654, "pos_x": 1}]})
+    assert result.status_code == 404
+    result = client.post(URL, json={"update": [{"id": room.id, "pos_x": 1}, {"id": room.id, "pos_x": 2}]})
+    assert result.status_code == 422

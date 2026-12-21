@@ -50,7 +50,8 @@ def test_setting_moving_and_removing_the_floor_plan(client, db_session):
     moved = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "x": 0}).json()
     assert moved["floor_plan"]["x"] == 0
     second = _upload(db_session, site["id"])
-    assert client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "file_id": second}).status_code == 200
+    result = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "file_id": second})
+    assert result.status_code == 200
     db_session.expire_all()
     assert db_session.get(AssetFile, first).is_deleted is True
     assert db_session.get(AssetFile, second).is_deleted is False
@@ -70,14 +71,16 @@ def test_the_image_has_to_be_uploaded_for_that_site(client, db_session):
     for file_id in (foreign, wrong_type, 999999):
         response = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id})
         assert response.status_code == 400
-    assert client.put("/api/v1/sites/999999/floor-plan", json={"file_id": 1}).status_code == 404
+    result = client.put("/api/v1/sites/999999/floor-plan", json={"file_id": 1})
+    assert result.status_code == 404
 
 
 def test_scale_and_opacity_are_validated(client, db_session):
     site = _site(client)
     file_id = _upload(db_session, site["id"])
     for bad in ({"width": 0}, {"width": -5}, {"opacity": 0}, {"opacity": 2}):
-        assert client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id, **bad}).status_code == 422
+        result = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id, **bad})
+        assert result.status_code == 422
 
 
 def test_a_viewer_cannot_change_the_floor_plan(client, db_session):
@@ -92,3 +95,20 @@ def test_a_viewer_cannot_change_the_floor_plan(client, db_session):
     finally:
         app.dependency_overrides[get_current_user] = previous
     assert require_editor  # the guard under test
+
+
+def test_a_picture_can_only_be_uploaded_for_a_site_that_exists(client):
+    files = {"file": ("plan.png", b"\x89PNG\r\n", "image/png")}
+    response = client.post("/api/v1/storage/files", files=files, data={"entity_type": "site", "entity_id": "999999", "category": "floor_plan"})
+    assert response.status_code == 404
+
+
+def test_deleting_a_site_removes_its_pictures(client, db_session):
+    first = _site(client)  # the first site is the default and cannot be deleted
+    site = _site(client)
+    file_id = _upload(db_session, site["id"])
+    assert first["id"] != site["id"]
+    deleted = client.delete(f"/api/v1/sites/{site['id']}")
+    assert deleted.status_code == 204
+    db_session.expire_all()
+    assert db_session.get(AssetFile, file_id).is_deleted is True

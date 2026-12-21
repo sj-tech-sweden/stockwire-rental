@@ -3248,6 +3248,7 @@ export default {
         shape_crossing: 'Konturen korsar sig själv',
         shape_too_many: 'Konturen har för många hörn (högst 200)',
         shape_range: 'Konturen sträcker sig för långt från origo',
+        pendingZone: 'Den här platsen väntar på att sparas från offlineläget, så den kan ändras när den har synkats',
         siteSwitchBlocked: 'Spara eller kasta dina layoutändringar innan du byter anläggning',
         shape_hole_crossing: 'Ett hål korsar sig själv',
         shape_hole_outside: 'Ett hål ligger inte inom konturen',

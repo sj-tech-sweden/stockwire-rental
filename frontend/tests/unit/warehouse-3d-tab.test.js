@@ -796,6 +796,26 @@ describe('Warehouse3DTab DXF import', () => {
 })
 
 describe('Warehouse3DTab arrows follow the camera', () => {
+  it('moves a location along the axis nearest to the way the layout arrow points on screen', async () => {
+    const el = await mountTab({}, { role: 'admin', extra: (store) => { store.zones = [zone(1, { zone_type: 'warehouse', map_width: 1000, map_depth: 800 }), zone(2, { parent_id: 1, pos_x: 100, pos_y: 100 })]; store.devices = [] } })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(2)
+    await flush()
+    el.querySelector('[data-test="move-up"]').click() // seen from the front: up is towards smaller y
+    await flush()
+    expect(state.draft.get(2)).toEqual({ pos_y: 90 })
+    state.viewAxes = { x: [0, -1], y: [1, 0] } // orbited a quarter turn: plan X now runs up the screen
+    await flush()
+    el.querySelector('[data-test="move-up"]').click()
+    await flush()
+    expect(state.draft.get(2)).toMatchObject({ pos_x: 110, pos_y: 90 })
+    el.querySelector('[data-test="move-right"]').click() // right on screen is now plan +y
+    await flush()
+    expect(state.draft.get(2)).toMatchObject({ pos_x: 110, pos_y: 100 })
+  })
+
+
   it('hands the view axes to the position editor, so the arrows go the way they point', async () => {
     const el = await mountTab({}, { role: 'admin', extra: (store) => { store.zones = [zone(1)]; store.devices = [{ id: 1, product_id: 1, location_zone_id: 1, status: 'available', map_x: 0, map_y: 0 }] } })
     const state = tabRef.value.$.setupState
@@ -867,5 +887,91 @@ describe('Warehouse3DTab review fixes', () => {
     await flush()
     expect(state.siteId).toBe(1)
     expect(state.draft.size).toBeGreaterThan(0)
+  })
+})
+
+describe('Warehouse3DTab modes and offline locations', () => {
+  const saved = { file_id: 9, x: 0, y: 0, width: 2000, rotation: 0, opacity: 0.6, locked: false }
+  async function open(floorPlan = saved) {
+    globalThis.Image = class { set src(value) { this.naturalWidth = 2; this.naturalHeight = 1; setTimeout(() => this.onload?.(), 0) } }
+    URL.createObjectURL = vi.fn(() => 'blob:plan')
+    URL.revokeObjectURL = vi.fn()
+    const { api } = await import('../../src/boot/axios')
+    api.get.mockReset(); api.put.mockReset()
+    api.get.mockResolvedValue({ data: new Blob(['x']) })
+    api.put.mockImplementation(async (url, body) => ({ data: { id: 1, floor_plan: typeof body === 'string' ? JSON.parse(body) : body } }))
+    const el = await mountTab({}, { role: 'admin', extra: (store) => {
+      store.zones = [zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800 }), zone(-1000000001, { name: 'Offline', zone_type: 'warehouse', pos_x: 2000, map_width: 500, map_depth: 500, _offline_queued: true })]
+      store.devices = []
+    } })
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, code: 'A', name: 'A', is_default: true, is_active: true, floor_plan: floorPlan }]
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(1)
+    await flush()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    await flush()
+    return { el, state, api }
+  }
+
+  it('starting one mode ends the others', async () => {
+    const { state } = await open()
+    state.startOpening('door')
+    expect(state.placingKind).toBe('door')
+    state.startScale()
+    await flush()
+    expect(state.placingKind).toBeNull()
+    expect(state.calibrating).toBe(true)
+    state.startMovePlan()
+    await flush()
+    expect(state.calibrating).toBe(false)
+    expect(state.movingPlan).toBe(true)
+    state.startOpening('window')
+    await flush()
+    expect(state.movingPlan).toBe(false)
+    expect(state.placingKind).toBe('window')
+  })
+
+  it('ends the modes when the Layout tab is left, and lets go of a picked corner', async () => {
+    const { state } = await open()
+    state.startDraw('rack', 'poly')
+    state.vertexPicked = { key: 'o', index: 0 }
+    state.side = 'devices'
+    await flush()
+    expect(state.drawing).toBe(false)
+    expect(state.vertexPicked).toBeNull()
+  })
+
+  it('saves the picture where it was last shown when let go off the floor', async () => {
+    const { state, api } = await open()
+    state.startMovePlan()
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 0, y: 0 } })
+    state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 120, y: 40 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: null })
+    await flush()
+    expect(api.put.mock.calls[0][1]).toMatchObject({ x: 120, y: 40 })
+  })
+
+  it('does not move a picture that was locked during the drag', async () => {
+    const { state, api } = await open()
+    state.startMovePlan()
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 0, y: 0 } })
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, is_default: true, is_active: true, floor_plan: { ...saved, locked: true } }]
+    await flush()
+    state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 50, y: 50 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 50, y: 50 } })
+    await flush()
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('does not change a location that was saved offline and has not synced', async () => {
+    const { state } = await open()
+    state.selectZone(-1000000001)
+    await flush()
+    state.onPatch({ pos_x: 2500 })
+    expect(state.draft.size).toBe(0)
+    expect(state.editHandles).toEqual([])
   })
 })
