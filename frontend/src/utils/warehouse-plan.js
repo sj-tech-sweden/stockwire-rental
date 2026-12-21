@@ -4,7 +4,7 @@
 // the floor, z up); the renderer maps them to its own axes.
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
-import { wallSegments } from './room-shape'
+import { wallPieces } from './room-shape'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 const POST_CM = 4
@@ -37,12 +37,12 @@ function shapedFloor(box, extra) {
     outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'floor', opacity: 0.6,
   })
   const a = (box.rotation * Math.PI) / 180
-  const walls = wallSegments(box.shape).map((segment) => {
+  const walls = wallPieces(box.shape, h).map((segment) => {
     const mx = (segment.x1 + segment.x2) / 2 - w / 2
     const my = (segment.y1 + segment.y2) / 2 - d / 2
     return part({
-      cx: box.x + w / 2 + mx * Math.cos(a) - my * Math.sin(a), cy: box.y + d / 2 + mx * Math.sin(a) + my * Math.cos(a), cz: box.z + h / 2,
-      sx: segment.length, sy: WALL_CM, sz: h, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: 0.12,
+      cx: box.x + w / 2 + mx * Math.cos(a) - my * Math.sin(a), cy: box.y + d / 2 + mx * Math.sin(a) + my * Math.cos(a), cz: box.z + (segment.z0 + segment.z1) / 2,
+      sx: segment.length, sy: WALL_CM, sz: segment.z1 - segment.z0, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: 0.12,
     })
   })
   return [floor, ...walls]

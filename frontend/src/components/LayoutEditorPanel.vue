@@ -77,6 +77,24 @@
           <q-icon name="warning" size="xs" class="q-mr-xs" />{{ t(`inventory.warehouse3d.editor.shape_${problem}`) }}
         </div>
       </div>
+      <div v-if="canOpenings" class="q-mb-sm" data-test="opening-tools">
+        <div class="text-caption text-grey-8">{{ t('inventory.warehouse3d.editor.openings') }}</div>
+        <div class="row items-center q-gutter-xs">
+          <q-btn
+            v-for="kind in kinds" :key="kind" dense flat no-caps :color="placingKind === kind ? 'orange' : 'primary'" :icon="kindIcon[kind]"
+            :label="t(`inventory.warehouse3d.editor.add_${kind}`)" :data-test="`opening-add-${kind}`" @click="placingKind === kind ? emit('cancel-draw') : emit('opening', { action: 'place', change: kind })"
+          />
+        </div>
+        <div v-if="placingKind" class="text-caption text-teal-8" data-test="opening-hint">{{ t('inventory.warehouse3d.editor.clickWall') }}</div>
+        <div v-for="(o, i) in openings" :key="i" class="row items-center q-col-gutter-xs q-mt-xs no-wrap" :data-test="`opening-${i}`">
+          <div class="col-auto"><q-icon :name="kindIcon[o.kind]" /></div>
+          <div class="col"><CalcInput :model-value="o.width" integer :min="10" suffix="cm" :label="t('inventory.warehouse3d.editor.openingWidth')" :data-test="`opening-width-${i}`" @commit="v => emit('opening', { action: 'update', index: i, change: { width: v } })" /></div>
+          <div class="col"><CalcInput :model-value="o.height" integer :min="10" suffix="cm" :label="t('inventory.warehouse3d.editor.openingHeight')" :data-test="`opening-height-${i}`" @commit="v => emit('opening', { action: 'update', index: i, change: { height: v } })" /></div>
+          <div class="col"><CalcInput :model-value="o.sill" integer :min="0" suffix="cm" :label="t('inventory.warehouse3d.editor.openingSill')" :data-test="`opening-sill-${i}`" @commit="v => emit('opening', { action: 'update', index: i, change: { sill: v } })" /></div>
+          <div class="col-auto"><q-btn dense flat round size="sm" icon="delete" color="negative" :aria-label="t('common.delete')" :data-test="`opening-remove-${i}`" @click="emit('opening', { action: 'remove', index: i })" /></div>
+        </div>
+        <div v-if="openings.length" class="text-caption text-grey-7 q-mt-xs">{{ t('inventory.warehouse3d.editor.openingHint') }}</div>
+      </div>
       <div class="row q-col-gutter-sm">
         <div v-for="field in fields" :key="field.key" class="col-6 col-sm-4 col-md-6 col-lg-4">
           <CalcInput
@@ -145,8 +163,13 @@ const props = defineProps({
   holeCount: { type: Number, default: 0 },
   cornerPicked: Boolean, // a corner is grabbed and can be removed
   shapeProblems: { type: Array, default: () => [] },
+  canOpenings: Boolean, // the location is a room with walls
+  openings: { type: Array, default: () => [] }, // its doors, windows and openings
+  placingKind: { type: String, default: null }, // the kind being placed, until a wall is clicked
 })
-const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape', 'place'])
+const emit = defineEmits(['patch', 'undo', 'redo', 'save', 'discard', 'draw', 'cancel-draw', 'update-new', 'add-levels', 'duplicate', 'remove', 'finish-outline', 'shape', 'place', 'opening'])
+const kinds = ['door', 'window', 'opening']
+const kindIcon = { door: 'door_front', window: 'window', opening: 'meeting_room' }
 const { t } = useI18n()
 
 const fields = [

@@ -70,7 +70,7 @@ def test_refuses_a_missing_parent_and_a_parent_that_is_not_in_the_request(client
 
 
 
-L_SHAPE = {"outline": [[0, 0], [600, 0], [600, 300], [300, 300], [300, 700], [0, 700]], "holes": []}
+L_SHAPE = {"outline": [[0, 0], [600, 0], [600, 300], [300, 300], [300, 700], [0, 700]], "holes": [], "openings": []}
 
 
 def test_a_room_can_have_an_outline_with_a_hole_that_can_be_changed_and_cleared(client, db_session):
