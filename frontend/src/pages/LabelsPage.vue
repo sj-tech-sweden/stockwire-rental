@@ -181,14 +181,14 @@
         <q-card class="ec-card">
           <q-card-section class="row items-center q-col-gutter-sm">
             <div class="col-auto text-subtitle1">{{ t('labels.editorTitle') }}</div>
-            <div class="col-auto"><q-input v-model.number="canvas.width" type="number" min="120" :label="t('labels.canvasW')" dense outlined style="width: 110px" /></div>
-            <div class="col-auto"><q-input v-model.number="canvas.height" type="number" min="80" :label="t('labels.canvasH')" dense outlined style="width: 110px" /></div>
+            <div class="col-auto"><CalcInput live integer v-model="canvas.width" :min="120" :label="t('labels.canvasW')" dense outlined style="width: 110px" /></div>
+            <div class="col-auto"><CalcInput live integer v-model="canvas.height" :min="80" :label="t('labels.canvasH')" dense outlined style="width: 110px" /></div>
             <div class="col-auto"><q-toggle v-model="previewMode" dense :label="t('labels.previewValues')" /></div>
             <div class="col-auto"><q-toggle v-model="snapToGrid" dense :label="t('labels.snap')" /></div>
-            <div class="col-auto"><q-input v-model.number="gridSize" type="number" min="2" max="64" :label="t('labels.grid')" dense outlined style="width: 90px" /></div>
+            <div class="col-auto"><CalcInput live integer v-model="gridSize" :min="2" :max="64" :label="t('labels.grid')" dense outlined style="width: 90px" /></div>
             <div class="col-auto"><q-btn flat dense icon="straighten" :label="t('labels.presetToCanvas')" @click="applyCanvasFromPreset" /></div>
-            <div class="col-auto"><q-input v-model.number="customCanvasMm.width" type="number" min="10" step="0.1" label="W mm" dense outlined style="width: 86px" /></div>
-            <div class="col-auto"><q-input v-model.number="customCanvasMm.height" type="number" min="10" step="0.1" label="H mm" dense outlined style="width: 86px" /></div>
+            <div class="col-auto"><CalcInput live v-model="customCanvasMm.width" :min="10" label="W mm" dense outlined style="width: 86px" /></div>
+            <div class="col-auto"><CalcInput live v-model="customCanvasMm.height" :min="10" label="H mm" dense outlined style="width: 86px" /></div>
             <div class="col-auto"><q-btn flat dense icon="crop_free" :label="t('labels.applyMm')" @click="applyCanvasFromCustomMm" /></div>
             <div class="col-auto"><q-toggle :model-value="wideLabel" :label="t('labels.wideLabel')" dense @update:model-value="(v) => { wideLabel = v; applyCanvasFromPreset() }" /></div>
             <div class="col-auto text-caption text-grey-7">{{ t('labels.editorHintArrows') }}</div>
@@ -276,11 +276,11 @@
               class="q-mb-sm"
             />
             <div class="row q-col-gutter-sm">
-              <div class="col-6"><q-input v-model.number="selectedElement.x" type="number" :label="t('labels.x')" dense outlined /></div>
-              <div class="col-6"><q-input v-model.number="selectedElement.y" type="number" :label="t('labels.y')" dense outlined /></div>
-              <div class="col-6"><q-input v-model.number="selectedElement.w" type="number" :label="t('labels.w')" dense outlined /></div>
-              <div class="col-6"><q-input v-model.number="selectedElement.h" type="number" :label="t('labels.h')" dense outlined /></div>
-              <div class="col-6"><q-input v-model.number="selectedElement.fontSize" type="number" :label="t('labels.font')" dense outlined /></div>
+              <div class="col-6"><CalcInput live integer v-model="selectedElement.x" :label="t('labels.x')" dense outlined /></div>
+              <div class="col-6"><CalcInput live integer v-model="selectedElement.y" :label="t('labels.y')" dense outlined /></div>
+              <div class="col-6"><CalcInput live integer v-model="selectedElement.w" :label="t('labels.w')" dense outlined /></div>
+              <div class="col-6"><CalcInput live integer v-model="selectedElement.h" :label="t('labels.h')" dense outlined /></div>
+              <div class="col-6"><CalcInput live integer v-model="selectedElement.fontSize" :label="t('labels.font')" dense outlined /></div>
             </div>
             <div class="row q-gutter-sm q-mt-sm">
               <q-btn :color="duplicateButtonColor" :text-color="duplicateButtonTextColor" icon="content_copy" :label="t('labels.duplicate')" unelevated @click="duplicateElement" />
@@ -320,6 +320,7 @@
 </template>
 
 <script setup>
+import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'

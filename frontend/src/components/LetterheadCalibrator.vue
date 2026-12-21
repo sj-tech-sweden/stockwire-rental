@@ -4,16 +4,16 @@
     <div class="calibrator-toolbar row items-center justify-between q-mb-sm q-gutter-sm">
       <div class="row items-center q-col-gutter-xs">
         <div class="col">
-          <q-input v-model.number="margins.top" type="number" :label="t('reports.top')" outlined dense style="width: 80px" />
+          <CalcInput live v-model="margins.top" :label="t('reports.top')" outlined dense style="width: 80px" />
         </div>
         <div class="col">
-          <q-input v-model.number="margins.bottom" type="number" :label="t('reports.bottom')" outlined dense style="width: 80px" />
+          <CalcInput live v-model="margins.bottom" :label="t('reports.bottom')" outlined dense style="width: 80px" />
         </div>
         <div class="col">
-          <q-input v-model.number="margins.left" type="number" :label="t('reports.left')" outlined dense style="width: 80px" />
+          <CalcInput live v-model="margins.left" :label="t('reports.left')" outlined dense style="width: 80px" />
         </div>
         <div class="col">
-          <q-input v-model.number="margins.right" type="number" :label="t('reports.right')" outlined dense style="width: 80px" />
+          <CalcInput live v-model="margins.right" :label="t('reports.right')" outlined dense style="width: 80px" />
         </div>
         <div class="col-auto text-caption text-grey-6">mm</div>
       </div>
@@ -74,6 +74,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
