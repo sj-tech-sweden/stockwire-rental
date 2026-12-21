@@ -3,7 +3,7 @@
 // The angle `yaw` is the camera's own: 0 looks towards smaller y (the top of the 2D map), and a
 // positive yaw turns to the left, as in three.js.
 import { framingFor, WALL_CM } from './warehouse-scene'
-import { rectangleRing, wallPieces } from './room-shape'
+import { pointInShape, rectangleRing, toLocal, wallPieces } from './room-shape'
 
 export const EYE_HEIGHT_CM = 170
 export const RADIUS_CM = 25 // how close to a rack you can get
@@ -32,6 +32,8 @@ const DOOR_CLEARANCE_CM = 150 // a wall piece that starts higher than this (the 
 const OUTSIDE_PAD_CM = 1500 // how far round the buildings you can walk, when you may leave a room
 
 const roomsOf = scene => scene.boxes.filter(box => box.kind === 'floor')
+const area = f => (f.x1 - f.x0) * (f.y1 - f.y0)
+const mainRoom = scene => roomsOf(scene).reduce((a, b) => (!a || area(b.footprint) > area(a.footprint) ? b : a), null)
 // Once any room has a door, window or opening you can leave a room through it: the walls become
 // solid, apart from the doors, and the ground round the rooms can be walked. Until then you stay
 // in the main room, as before.
@@ -40,9 +42,12 @@ export const hasDoors = scene => roomsOf(scene).some(box => box.shape?.openings?
 // The walls of every room as segments on the plan (walls with a gap are cut, the wall above a
 // door does not stop you): { x1, y1, x2, y2 }. Empty until a room has a door.
 export function walkWalls(scene) {
-  if (!hasDoors(scene)) return []
+  const doors = hasDoors(scene)
+  // Without doors you stay in the main room, and when that room has an outline its walls are what
+  // keeps you in (the box round it is wider than the room).
+  const rooms = doors ? roomsOf(scene) : roomsOf(scene).filter(box => box === mainRoom(scene) && box.shape)
   const out = []
-  for (const box of roomsOf(scene)) {
+  for (const box of rooms) {
     const shape = box.shape || { outline: rectangleRing(box.w, box.d), holes: [], openings: [] }
     const a = (box.rotation * Math.PI) / 180
     const place = (x, y) => {
@@ -84,7 +89,7 @@ export function roomBounds(scene, include = []) {
   let bounds = null
   const rooms = scene.boxes.filter(box => box.kind === 'floor')
   if (rooms.length) {
-    const room = rooms.reduce((a, b) => ((b.footprint.x1 - b.footprint.x0) * (b.footprint.y1 - b.footprint.y0) > (a.footprint.x1 - a.footprint.x0) * (a.footprint.y1 - a.footprint.y0) ? b : a))
+    const room = mainRoom(scene)
     bounds = { x0: room.footprint.x0, y0: room.footprint.y0, x1: room.footprint.x1, y1: room.footprint.y1 }
   } else if (scene.bounds) {
     const pad = 150
@@ -182,7 +187,14 @@ export function walkStartFor(scene, highlightZoneIds = []) {
   const framing = highlightZoneIds.length ? framingFor(scene, highlightZoneIds) : null
   // Free of every rack, including the one that holds the target, and inside where you may walk.
   // A target outside the room's outline widens the area, so it can still be reached.
-  const free = (point, area) => !blocked(point, colliders, RADIUS_CM) && (!area || (point.x > area.x0 + RADIUS_CM && point.x < area.x1 - RADIUS_CM && point.y > area.y0 + RADIUS_CM && point.y < area.y1 - RADIUS_CM))
+  // With an outline, the start has to be on the room's floor (not in the notch of an L).
+  const main = mainRoom(scene)
+  const onFloor = (point) => {
+    if (!main?.shape) return true
+    const local = toLocal({ pos_x: main.x, pos_y: main.y, map_width: main.w, map_depth: main.d, rotation: main.rotation }, point)
+    return pointInShape({ x: local.x + main.w / 2, y: local.y + main.d / 2 }, main.shape)
+  }
+  const free = (point, area) => !blocked(point, colliders, RADIUS_CM) && onFloor(point) && (!area || (point.x > area.x0 + RADIUS_CM && point.x < area.x1 - RADIUS_CM && point.y > area.y0 + RADIUS_CM && point.y < area.y1 - RADIUS_CM))
 
   if (framing) {
     const targets = scene.boxes.filter(b => highlightZoneIds.includes(b.zoneId))

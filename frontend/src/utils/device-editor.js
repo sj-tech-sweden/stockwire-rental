@@ -104,3 +104,22 @@ export function restOn(support, current) {
   if (support) return { map_on_device_id: supportIdOf(support), map_z: 0 }
   return current?.map_on_device_id != null ? { map_on_device_id: null, map_z: 0 } : {}
 }
+
+// Which way an arrow button moves a device so that it goes that way on the screen: the nearest of
+// the four directions along the location's own axes (a device's map_x/map_y are in the location's
+// frame, turned with it). `axes` is where the plan's X and Y run on screen now (unit steps right
+// and down, as the compass shows them); without it the arrows follow the plan, as they always did.
+const SCREEN_WAY = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
+export function screenNudge(way, axes, rotationDeg = 0) {
+  const wanted = SCREEN_WAY[way]
+  if (!wanted) return [0, 0]
+  if (!axes?.x || !axes?.y) return { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[way]
+  const r = (rotationDeg * Math.PI) / 180
+  const onScreen = ([px, py]) => [px * axes.x[0] + py * axes.y[0], px * axes.x[1] + py * axes.y[1]]
+  const localX = onScreen([Math.cos(r), Math.sin(r)])
+  const localY = onScreen([-Math.sin(r), Math.cos(r)])
+  const options = [[[1, 0], localX], [[-1, 0], [-localX[0], -localX[1]]], [[0, 1], localY], [[0, -1], [-localY[0], -localY[1]]]]
+  let best = options[0]
+  for (const option of options) if (option[1][0] * wanted[0] + option[1][1] * wanted[1] > best[1][0] * wanted[0] + best[1][1] * wanted[1]) best = option
+  return best[0]
+}

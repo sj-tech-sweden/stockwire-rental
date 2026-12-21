@@ -39,6 +39,11 @@
           dense unelevated no-caps :color="calibrating ? 'orange' : 'secondary'" :icon="calibrating ? 'close' : 'straighten'" :disable="locked"
           :label="calibrating ? t('inventory.warehouse3d.plan.cancelScale') : t('inventory.warehouse3d.plan.setScale')" data-test="plan-scale" @click="emit(calibrating ? 'cancel-scale' : 'scale')"
         />
+        <q-btn
+          dense unelevated no-caps class="q-ml-xs" :color="moving ? 'orange' : 'secondary'" :icon="moving ? 'close' : 'open_with'" :disable="locked"
+          :label="moving ? t('inventory.warehouse3d.plan.cancelScale') : t('inventory.warehouse3d.plan.move')" data-test="plan-move" @click="emit(moving ? 'cancel-move' : 'move')"
+        />
+        <div v-if="moving" class="text-caption q-mt-xs" data-test="plan-move-hint">{{ t('inventory.warehouse3d.plan.moveHint') }}</div>
         <div v-if="calibrating" class="text-caption q-mt-xs" data-test="plan-scale-hint">{{ t('inventory.warehouse3d.plan.scalePick', { count: picked }) }}</div>
       </div>
     </template>
@@ -58,9 +63,10 @@ const props = defineProps({
   canEdit: Boolean,
   uploading: Boolean,
   calibrating: Boolean,
+  moving: Boolean, // dragging the picture in the view
   picked: { type: Number, default: 0 }, // points chosen so far while setting the scale
 })
-const emit = defineEmits(['file', 'change', 'preview', 'remove', 'scale', 'cancel-scale', 'update:visible'])
+const emit = defineEmits(['file', 'change', 'preview', 'remove', 'scale', 'cancel-scale', 'move', 'cancel-move', 'update:visible'])
 const { t } = useI18n()
 const input = ref(null)
 const locked = computed(() => !props.canEdit || Boolean(props.plan?.locked))

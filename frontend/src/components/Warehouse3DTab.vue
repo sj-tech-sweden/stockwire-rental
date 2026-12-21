@@ -45,7 +45,7 @@
             v-else
             :zones="viewZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView"
+            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -112,8 +112,8 @@
           </template>
           <template v-else-if="side === 'layout'">
           <FloorPlanPanel
-            v-if="auth.canEdit" v-model:visible="planVisible" :plan="planShown" :can-edit="auth.canEdit" :uploading="planUploading" :calibrating="calibrating" :picked="scalePoints.length"
-            @file="onPlanFile" @change="onPlanChange" @preview="onPlanPreview" @remove="onPlanRemove" @scale="startScale" @cancel-scale="stopScale"
+            v-if="auth.canEdit" v-model:visible="planVisible" :plan="planShown" :can-edit="auth.canEdit" :uploading="planUploading" :calibrating="calibrating" :moving="movingPlan" :picked="scalePoints.length"
+            @file="onPlanFile" @change="onPlanChange" @preview="onPlanPreview" @remove="onPlanRemove" @scale="startScale" @cancel-scale="stopScale" @move="startMovePlan" @cancel-move="stopDraw"
           />
           <LayoutEditorPanel
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
@@ -131,7 +131,7 @@
         </div>
         <DevicePositionEditor
           v-if="(side === 'devices' || (editing && side === 'layout')) && selectedDevices.length" :devices="selectedDevices" :drawn="drawn" :in-bin="allInBins"
-          :draft-mode="editing" :stacking="editing" :stack-options="stackOptions" class="warehouse-3d-tab__editor" @change="onDeviceChange"
+          :draft-mode="editing" :stacking="editing" :stack-options="stackOptions" :view-axes="viewAxes" :frame-rotation="frameRotation" class="warehouse-3d-tab__editor" @change="onDeviceChange"
         />
         </div>
       </div>
@@ -325,6 +325,12 @@ function onPlace() {
   if (selectedZoneId.value == null) return
   onPatch(placeZone(store.zones, draft.value, selectedZoneId.value))
 }
+// Where the plan's axes run on screen, for arrow buttons that go the way they point, and the turn of the location the first selected device stands in.
+const viewAxes = ref(null)
+const frameRotation = computed(() => {
+  const zoneId = selectedDevices.value[0]?.location_zone_id
+  return Number(viewZones.value.find(z => z.id === zoneId)?.rotation) || 0
+})
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
 // Racks, shelves, bins and pallets stay rectangles; rooms, stages, trucks and workshops can have an outline.
 const editCanShape = computed(() => editZone.value != null && ['warehouse', 'workshop', 'stage', 'truck'].includes(editZone.value.zone_type))
@@ -582,6 +588,36 @@ function applyScale() {
 }
 watch(drawing, (on) => { if (!on) scalePoints.value = [] })
 
+// Dragging the picture along the floor: a drag anywhere moves it by how far the pointer went.
+const movingPlan = ref(false)
+let planDragFrom = null
+function startMovePlan() {
+  if (!planSaved.value || planSaved.value.locked) return
+  stopScale()
+  drawKind.value = 'rect'
+  sketch.value = { points: [], hover: null }
+  movingPlan.value = true
+  drawing.value = true
+}
+function onPlanDrag(event) {
+  if (!planSaved.value || !event.point) return
+  if (event.phase === 'start') {
+    planDragFrom = { point: event.point, x: planSaved.value.x, y: planSaved.value.y }
+    return
+  }
+  if (!planDragFrom) return
+  const moved = { x: Math.round(planDragFrom.x + event.point.x - planDragFrom.point.x), y: Math.round(planDragFrom.y + event.point.y - planDragFrom.point.y) }
+  if (event.phase === 'move') {
+    planPreview.value = moved
+    return
+  }
+  if (event.phase === 'end') {
+    planDragFrom = null
+    savePlan(sanitizeFloorPlan({ ...planSaved.value, ...moved }))
+  }
+}
+watch(drawing, (on) => { if (!on) { movingPlan.value = false; planDragFrom = null } })
+
 // Clicking the corners of a room: a click near the first corner (or Enter / the Finish button)
 // closes the outline.
 const CLOSE_CM = 30
@@ -772,7 +808,8 @@ function onDeviceChange(changes) {
 }
 function onEditDrag(event) {
   if (event.id === 'draw') {
-    if (editing.value && drawing.value) onDrawDrag(event)
+    if (movingPlan.value) onPlanDrag(event)
+    else if (editing.value && drawing.value) onDrawDrag(event)
     return
   }
   if (event.id === 'sketch') {

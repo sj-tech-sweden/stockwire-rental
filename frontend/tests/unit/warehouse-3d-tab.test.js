@@ -655,6 +655,28 @@ describe('Warehouse3DTab reference image', () => {
     expect(state.calibrating).toBe(false)
   })
 
+  it('moves the picture by dragging it along the floor, and saves it when let go', async () => {
+    const { state, api } = await open(saved)
+    state.startMovePlan()
+    expect(state.movingPlan).toBe(true)
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 100, y: 100 } })
+    state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 350, y: 60 } })
+    expect(state.planShown).toMatchObject({ x: 250, y: -40 }) // shown moving before it is saved
+    expect(api.put).not.toHaveBeenCalled()
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 350, y: 60 } })
+    await flush()
+    expect(api.put.mock.calls[0][1]).toMatchObject({ x: 250, y: -40, width: 2000 })
+    state.stopDraw()
+    await flush()
+    expect(state.movingPlan).toBe(false)
+  })
+
+  it('will not move a locked picture', async () => {
+    const { state } = await open({ ...saved, locked: true })
+    state.startMovePlan()
+    expect(state.movingPlan).toBe(false)
+  })
+
   it('does not offer the image to someone who cannot edit', async () => {
     const { el } = await open(saved, 'viewer')
     expect(el.querySelector('[data-test="floor-plan-panel"]')).toBeNull()

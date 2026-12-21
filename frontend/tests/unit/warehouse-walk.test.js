@@ -174,3 +174,24 @@ describe('walking out through doors', () => {
     expect(start.x).toBeLessThan(1000)
   })
 })
+
+describe('walking in a room with an outline', () => {
+  // An L: 1000 × 800 with the top-right 500 × 400 corner cut away.
+  const l = zone(20, { zone_type: 'warehouse', map_width: 1000, map_depth: 800, map_height: 300, map_shape: { outline: [[0, 0], [500, 0], [500, 400], [1000, 400], [1000, 800], [0, 800]], holes: [] } })
+  const scene = buildWarehouseScene({ zones: [l] })
+  const walls = walkWalls(scene)
+  const bounds = walkBounds(scene)
+
+  it('keeps you in by the outline, not by the box round it', () => {
+    expect(hasDoors(scene)).toBe(false)
+    expect(walls.length).toBe(6)
+    let p = { x: 250, y: 300 }
+    for (let i = 0; i < 100; i += 1) p = walkStep(p, { forward: 10 }, -Math.PI / 2, [], bounds, RADIUS_CM, walls) // walk towards +x
+    expect(p.x).toBeLessThan(500) // stopped by the notch's wall, not at the box edge (1000)
+  })
+
+  it('starts on the floor of the room, not in the notch', () => {
+    const start = walkStartFor(scene, [])
+    expect(start.y).toBeGreaterThan(400) // the front of the room is the L's foot
+  })
+})
