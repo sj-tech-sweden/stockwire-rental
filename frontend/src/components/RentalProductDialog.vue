@@ -60,11 +60,9 @@
           <q-expansion-item v-model="pricingExpanded" icon="payments" :label="t('inventory.pricingAndSync')" dense header-class="rounded-borders" class="q-mt-sm">
             <div class="q-pt-sm row q-col-gutter-sm">
               <div class="col-12 col-md-4">
-                <q-input
-                  v-model.number="draft.rental_price"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <CalcInput live nullable
+                  v-model="draft.rental_price"
+                  :min="0"
                   :label="t('inventory.columnSupplierPrice')"
                   :suffix="activeCurrencyCode"
                   :hint="currencyHelperText"
@@ -74,11 +72,9 @@
                 />
               </div>
               <div class="col-12 col-md-4">
-                <q-input
-                  v-model.number="draft.daily_rate"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <CalcInput live nullable
+                  v-model="draft.daily_rate"
+                  :min="0"
                   :label="t('inventory.columnClientPrice')"
                   :suffix="activeCurrencyCode"
                   :hint="currencyHelperText"
@@ -109,8 +105,8 @@
                   <q-input
                     v-else-if="field.value_type === 'number'"
                     v-model="field.value"
-                    :label="customFieldLabel(field.label)"
                     type="number"
+                    :label="customFieldLabel(field.label)"
                     outlined
                     dense
                   />
@@ -170,6 +166,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
