@@ -313,6 +313,8 @@ class DeviceBase(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
+    map_x: int | None = Field(default=None, ge=-100000, le=100000)
+    map_y: int | None = Field(default=None, ge=-100000, le=100000)
     status: DeviceStatus = DeviceStatus.AVAILABLE
     condition: str = "good"
     purchase_date: date | None = None
@@ -356,6 +358,8 @@ class DeviceUpdate(BaseModel):
     location_zone_id: int | None = None
     case_device_id: int | None = None
     parent_component_device_id: int | None = None
+    map_x: int | None = Field(default=None, ge=-100000, le=100000)
+    map_y: int | None = Field(default=None, ge=-100000, le=100000)
     status: DeviceStatus | None = None
     condition: str | None = None
     purchase_date: date | None = None

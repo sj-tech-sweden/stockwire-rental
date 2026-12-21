@@ -594,6 +594,7 @@ def _apply_device_line(db: Session, session: StocktakeSession, line: StocktakeLi
                 # lost device turning up elsewhere is found there, not moved.
                 before = device.location_zone_id
                 device.location_zone_id = zone.id
+                device.map_x = device.map_y = None
                 record_movement(
                     db, reason="stocktake", device=device, from_zone_id=before, to_zone_id=zone.id,
                     user_id=user_id, scan=audit,

@@ -190,6 +190,10 @@ class Device(Base):
     rfid: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     location_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True)
     case_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Where in its location the 3D view draws the device: cm from the centre of the location's
+    # floor. Empty (both): the middle. Cleared when the device moves to another location.
+    map_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
     # The job the device is scanned out to. Set and cleared only by scanning, in the

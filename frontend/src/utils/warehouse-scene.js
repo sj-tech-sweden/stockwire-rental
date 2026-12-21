@@ -197,6 +197,37 @@ function layout(items, inner, floorZ) {
   return { overflow, top: z + layerHeight }
 }
 
+export const hasMapPosition = device => device?.map_x != null && device?.map_y != null
+
+// Things with no position of their own stand in the middle of the location: the block they make
+// is centred on the floor area, not pushed into its corner.
+function centerBlock(items, inner) {
+  if (!items.length) return
+  const x0 = Math.min(...items.map(item => item.x))
+  const x1 = Math.max(...items.map(item => item.x + item.w))
+  const y0 = Math.min(...items.map(item => item.y))
+  const y1 = Math.max(...items.map(item => item.y + item.d))
+  const dx = (inner.x0 + inner.x1) / 2 - (x0 + x1) / 2
+  const dy = (inner.y0 + inner.y1) / 2 - (y0 + y1) / 2
+  for (const item of items) {
+    item.x += dx
+    item.y += dy
+  }
+}
+
+// A position is the offset (cm) of the device's centre from the centre of the location, kept inside
+// the floor area when the device fits in it.
+function placeManual(items, box, inner, floorZ) {
+  const cx = (box.footprint.x0 + box.footprint.x1) / 2
+  const cy = (box.footprint.y0 + box.footprint.y1) / 2
+  const clamp = (value, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(value, lo), hi))
+  for (const item of items) {
+    item.x = clamp(cx + item.mapX - item.w / 2, inner.x0, inner.x1 - item.w)
+    item.y = clamp(cy + item.mapY - item.d / 2, inner.y0, inner.y1 - item.d)
+    item.z = floorZ
+  }
+}
+
 function groupSize(unit, count) {
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)))
   const rows = Math.ceil(count / columns)
@@ -249,12 +280,25 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
       continue
     }
     const placed = []
+    const manual = [] // devices with a position of their own in the location
     const groups = new Map()
     for (const device of zoneDevices) {
       const product = productById.get(device.product_id)
       const known = productDims(product)
       const longest = known ? Math.max(known.w, known.d, known.h) : 0
       const isCase = product?.product_type === 'case'
+      if (box.kind !== 'bin' && hasMapPosition(device)) {
+        // Put there by hand (a case, or something standing on the floor): it keeps its own spot
+        // and is not part of the group or the flow of the rest.
+        const dims = known || defaultDims(product)
+        manual.push({
+          id: `device-${device.id}`, kind: isCase ? 'case' : 'device', zoneId, deviceId: device.id, deviceIds: [device.id, ...(inCase.get(device.id) || [])],
+          productId: device.product_id, count: 1, contents: (inCase.get(device.id) || []).length, ...dims, defaulted: !known,
+          mapX: Number(device.map_x), mapY: Number(device.map_y), positioned: true,
+        })
+        if (!known) stats.defaulted += 1
+        continue
+      }
       if (box.kind !== 'bin' && known && longest >= LARGE_ITEM_CM) {
         const dims = known
         placed.push({
@@ -309,13 +353,15 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     const floorZ = box.kind === 'board' ? box.z + Math.min(box.h, BOARD_THICKNESS_CM) : box.z
     const inner = { x0: box.footprint.x0 + WALL_CM, y0: box.footprint.y0 + WALL_CM, x1: box.footprint.x1 - WALL_CM, y1: box.footprint.y1 - WALL_CM }
     const result = layout(ordered, inner, floorZ)
+    centerBlock(ordered, inner)
+    placeManual(manual, box, inner, floorZ)
     if (result.overflow || result.top > box.z + box.h + (box.kind === 'board' ? 200 : TOLERANCE_CM)) {
       findings.push({ code: 'items_do_not_fit', severity: 'info', zoneId, name: box.label, count: ordered.length })
     }
-    for (const item of ordered) {
+    for (const item of [...ordered, ...manual]) {
       if (item.defaulted) findings.push({ code: 'dimensions_assumed', severity: 'info', zoneId, productId: item.productId, deviceId: item.deviceId ?? null, count: item.count })
     }
-    items.push(...ordered)
+    items.push(...ordered, ...manual)
   }
   stats.placed = items.reduce((sum, item) => sum + item.count, 0)
 
