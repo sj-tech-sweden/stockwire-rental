@@ -235,7 +235,7 @@ import {
 } from '../utils/room-shape'
 import { containerWalls, measureRect } from '../utils/layout-measure'
 import {
-  applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, restOn, rotateDevice, supportAt,
+  applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
 } from '../utils/device-editor'
 import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
 
@@ -322,6 +322,7 @@ const editLayout = computed(() => {
 // A selected location with no position or size cannot be drawn or dragged until it is placed.
 const editUnplaced = computed(() => editing.value && editZone.value != null && editLayout.value == null)
 function onPlace() {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   if (selectedZoneId.value == null) return
   onPatch(placeZone(store.zones, draft.value, selectedZoneId.value))
 }
@@ -356,8 +357,9 @@ const stackOptions = computed(() => {
   if (!own) return []
   const byId = new Map(viewDevices.value.map(d => [d.id, d]))
   const productById = new Map(store.products.map(p => [p.id, p]))
+  const carried = itemsStandingOn(scene.value.items, device.id)
   return scene.value.items
-    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && item.supportId !== device.id)
+    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && !carried.has(item.id))
     .map((item) => {
       const first = byId.get(item.deviceIds[0])
       const name = productById.get(first?.product_id)?.name || ''
@@ -398,6 +400,7 @@ function setDraft(next) {
 }
 // One step in the history for each change made with the numbers, one for each drag.
 function onPatch(patch) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   if (selectedZoneId.value == null) return
   const next = applyLayout(store.zones, draft.value, selectedZoneId.value, patch)
   if (sameDraft(next, draft.value)) return
@@ -438,6 +441,7 @@ function onDrawDrag(event) {
   if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, rect }).draft)
 }
 function startDraw(type, kind = 'rect') {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   drawKind.value = kind
   drawType.value = kind === 'poly' ? 'warehouse' : (type || drawType.value)
   sketch.value = { points: [], hover: null }
@@ -638,6 +642,7 @@ function onSketch(event) {
   sketch.value = { points: [...sketch.value.points, point], hover: null }
 }
 function finishSketch() {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const points = sketch.value.points
   if (points.length < 3) return
   const patch = shapeFromPlan(points)
@@ -661,6 +666,7 @@ function finishSketch() {
 // Rooms from a CAD drawing: each chosen closed outline becomes a new room in the draft, all as one undo step.
 const dxfOpen = ref(false)
 function onDxfImport(imported) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   let next = draft.value
   let last = null
   let skipped = 0
@@ -687,6 +693,7 @@ function onDxfImport(imported) {
 
 // The buttons for a room's outline.
 function onShape(action) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const zone = editZone.value
   if (!zone) return
   let patch = null
@@ -702,6 +709,7 @@ function onShape(action) {
 // Doors, windows and openings: pick the kind, click the wall; the list in the panel edits them.
 const placingKind = ref(null)
 function startOpening(kind) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   if (!editCanOpenings.value) return
   drawKind.value = 'points'
   sketch.value = { points: [], hover: null }
@@ -719,6 +727,7 @@ function onPlaceOpening(event) {
   onPatch(patch)
 }
 function onOpening({ action, index, change }) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const zone = editZone.value
   if (!zone) return
   if (action === 'place') { startOpening(change); return }
@@ -729,6 +738,7 @@ watch(drawing, (on) => { if (!on) placingKind.value = null })
 
 // Name, code, type and parent of a location that has not been saved yet.
 function onUpdateNew(patch) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const id = selectedZoneId.value
   if (id == null || !draft.value.has(id)) return
   const next = new Map(draft.value)
@@ -738,6 +748,7 @@ function onUpdateNew(patch) {
   setDraft(next)
 }
 function onAddLevels(count) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const id = selectedZoneId.value
   if (id == null) return
   const made = addLevels(store.zones, draft.value, id, count)
@@ -746,6 +757,7 @@ function onAddLevels(count) {
   setDraft(made.draft)
 }
 function onDuplicate(options) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const id = selectedZoneId.value
   if (id == null) return
   const made = duplicateZone(store.zones, draft.value, id, { ...options, siteId: newSiteId.value })
@@ -755,6 +767,7 @@ function onDuplicate(options) {
   selectZone(made.ids[made.ids.length - 1])
 }
 function onRemoveNew() {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const id = selectedZoneId.value
   if (id == null || !isNew(id)) return
   const next = removeNewZone(store.zones, draft.value, id)
@@ -771,7 +784,7 @@ function onDeviceDrag(event) {
     deviceDrag = item && device && event.point ? {
       baseDraft: new Map(draft.value), item: { ...item }, device: { ...device }, handle: event.id, start: event.point, moved: false,
       base: drawn.value.get(device.id) || { x: 0, y: 0 },
-      others: scene.value.items.filter(other => other.zoneId === item.zoneId && other.id !== item.id && other.supportId !== device.id),
+      others: scene.value.items.filter(other => other.zoneId === item.zoneId && other.id !== item.id && !itemsStandingOn(scene.value.items, device.id).has(other.id)),
     } : null
     return
   }
@@ -800,6 +813,7 @@ function onDeviceDrag(event) {
 }
 // Numbers typed in the position editor while editing: one undo step for all of them.
 function onDeviceChange(changes) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   let next = draft.value
   for (const { id, payload } of changes) next = applyDevicePatch(store.devices, next, id, payload)
   if (sameDraft(next, draft.value)) return
@@ -807,6 +821,7 @@ function onDeviceChange(changes) {
   setDraft(next)
 }
 function onEditDrag(event) {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   if (event.id === 'draw') {
     if (movingPlan.value) onPlanDrag(event)
     else if (editing.value && drawing.value) onDrawDrag(event)
@@ -853,10 +868,12 @@ function onEditDrag(event) {
   setDraft(next)
 }
 function undo() {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const previous = history.undo(draft.value)
   if (previous) setDraft(previous)
 }
 function redo() {
+  if (saving.value) return // the draft is being saved: nothing may change under it
   const next = history.redo(draft.value)
   if (next) setDraft(next)
 }
@@ -899,6 +916,15 @@ async function saveLayout() {
     } else if (update.length) {
       await store.bulkUpdateZoneLayout(update)
     }
+    // The locations are saved: from here the draft holds only the device edits, so a device that
+    // fails does not make a retry create the same locations again (and the snapshot taken when
+    // editing began is renewed, so what was just saved is not mistaken for someone else's change).
+    if (create.length || update.length) {
+      draft.value = new Map([...draft.value].filter(([key]) => isDeviceKey(key)))
+      history.clear()
+      historyTick.value += 1
+      takeBaseline()
+    }
     // Devices after the locations they stand in.
     for (const { id, payload } of deviceUpdates) await store.updateDevice(id, payload)
     resetEditing()
@@ -940,6 +966,7 @@ async function leaveWith(save) {
 }
 // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Y) while editing, unless typing in a field.
 function onKey(event) {
+  if (saving.value) return
   if (editing.value && drawing.value && !['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) {
     if (event.key === 'Escape') { stopDraw(); return }
     if (drawKind.value === 'poly' && event.key === 'Enter') { event.preventDefault(); finishSketch(); return }
@@ -1175,6 +1202,18 @@ function onPick(picked) {
   if ((picked.deviceIds || []).length) side.value = 'devices'
 }
 
+let revertingSite = false
+watch(siteId, (next, previous) => {
+  if (revertingSite) { revertingSite = false; return }
+  // New rooms take the site they are saved under, so the site cannot change under a draft.
+  if (editing.value && changeCount.value) {
+    revertingSite = true
+    siteId.value = previous
+    $q.notify({ type: 'warning', message: t('inventory.warehouse3d.editor.siteSwitchBlocked') })
+    return
+  }
+  stopDraw()
+})
 watch(activeSiteId, () => selectZone(null))
 </script>
 

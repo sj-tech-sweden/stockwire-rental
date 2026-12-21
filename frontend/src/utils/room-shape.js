@@ -12,6 +12,7 @@ const rad = degrees => (degrees * Math.PI) / 180
 export const MAX_POINTS = 200
 export const MAX_HOLES = 20
 export const MIN_EDGE_CM = 5
+export const MAX_COORD_CM = 1_000_000
 
 // --- Reading a shape -------------------------------------------------------------------------
 
@@ -126,6 +127,10 @@ const ringsCross = (a, b) => a.some((p, i) => b.some((q, j) => segmentsCross(p, 
 export function shapeProblems(shape) {
   const out = []
   if (!shape) return out
+  // What the server takes: up to MAX_POINTS corners per ring, and coordinates within a kilometre-scale limit.
+  const rings = [shape.outline, ...shape.holes]
+  if (rings.some(ring => ring.length > MAX_POINTS) || shape.holes.length > MAX_HOLES) out.push('too_many')
+  if (rings.some(ring => ring.some(p => Math.abs(p[0]) > MAX_COORD_CM || Math.abs(p[1]) > MAX_COORD_CM))) out.push('range')
   if (ringArea(shape.outline) < 1) out.push('flat')
   if (ringCrosses(shape.outline)) out.push('crossing')
   shape.holes.forEach((hole) => {
@@ -335,7 +340,7 @@ export function addOpening(zone, planPoint, kind = 'door') {
   const hit = nearestWall(wallSegments(shape), toBoxLocal(zone, planPoint))
   if (!hit || hit.distance > WALL_REACH_CM) return null
   const opening = { ...openingDefaults(kind), x: round(hit.x), y: round(hit.y) }
-  opening.width = Math.min(opening.width, round(hit.length))
+  opening.width = Math.max(1, Math.min(opening.width, round(hit.length)))
   return { map_shape: { ...shape, openings: [...shape.openings, opening] } }
 }
 

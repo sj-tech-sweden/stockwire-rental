@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -942,33 +942,39 @@ class ZoneTreeRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+_Cm = Annotated[int, Field(ge=-_SHAPE_LIMIT_CM, le=_SHAPE_LIMIT_CM)]
+_SizeCm = Annotated[int, Field(ge=0, le=_SHAPE_LIMIT_CM)]
+_Degrees = Annotated[int, Field(ge=-3600, le=3600)]
+_Colour = Annotated[str, Field(max_length=20)]
+
+
 class ZoneLayoutUpdate(BaseModel):
-    pos_x: int | None = None
-    pos_y: int | None = None
-    pos_z: int | None = None
-    map_width: int | None = None
-    map_depth: int | None = None
-    map_height: int | None = None
-    color: str | None = None
-    rotation: int | None = None
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees | None = None
     map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkItem(BaseModel):
     id: int
-    pos_x: int | None = None
-    pos_y: int | None = None
-    pos_z: int | None = None
-    map_width: int | None = None
-    map_depth: int | None = None
-    map_height: int | None = None
-    color: str | None = None
-    rotation: int | None = None
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees | None = None
     map_shape: MapShape | None = None
 
 
 class ZoneLayoutBulkUpdate(BaseModel):
-    items: list[ZoneLayoutBulkItem] = Field(default_factory=list)
+    items: list[ZoneLayoutBulkItem] = Field(default_factory=list, max_length=500)
 
 
 class ZoneLayoutCreateItem(BaseModel):
@@ -978,18 +984,18 @@ class ZoneLayoutCreateItem(BaseModel):
 
     temp_id: int = Field(lt=0)
     parent_ref: int | None = None
-    code: str
-    name: str
-    zone_type: str = "rack"
+    code: str = Field(max_length=50)
+    name: str = Field(max_length=255)
+    zone_type: str = Field(default="rack", max_length=50)
     site_id: int | None = None
-    pos_x: int | None = None
-    pos_y: int | None = None
-    pos_z: int | None = None
-    map_width: int | None = None
-    map_depth: int | None = None
-    map_height: int | None = None
-    color: str | None = None
-    rotation: int = 0
+    pos_x: _Cm | None = None
+    pos_y: _Cm | None = None
+    pos_z: _Cm | None = None
+    map_width: _SizeCm | None = None
+    map_depth: _SizeCm | None = None
+    map_height: _SizeCm | None = None
+    color: _Colour | None = None
+    rotation: _Degrees = 0
     map_shape: MapShape | None = None
     sort_order: int = 0
 

@@ -1,8 +1,8 @@
 from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true, update
+from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from sqlalchemy.orm.attributes import NO_VALUE
 
 from app.db.base import Base
@@ -275,6 +275,13 @@ def _reset_map_position_on_move(target: Device, value, oldvalue, initiator) -> N
         target.map_rotation = None
         target.map_z = None
         target.map_on_device_id = None
+        # What was stacked on this device stays behind: it no longer stands on anything.
+        session = object_session(target)
+        if session is not None and target.id is not None:
+            with session.no_autoflush:
+                session.execute(
+                    update(Device).where(Device.map_on_device_id == target.id).values(map_on_device_id=None, map_z=None).execution_options(synchronize_session="fetch")
+                )
 
 
 class ProductAccessory(Base):

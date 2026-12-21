@@ -64,7 +64,11 @@ export function calculate(text, current = null) {
   if (!source) return null
   const list = tokens(source)
   if (!list || !list.length) return null
-  if (current != null && Number.isFinite(Number(current)) && ['+', '*', '×', '/', '÷', ':'].includes(list[0])) list.unshift(String(Number(current)))
+  if (current != null && Number.isFinite(Number(current)) && ['+', '*', '×', '/', '÷', ':'].includes(list[0])) {
+    // A negative value goes in brackets, so "+50" on -30 is (-30)+50.
+    const cur = Number(current)
+    list.unshift(...(cur < 0 ? ['(', '-', String(Math.abs(cur)), ')'] : [String(cur)]))
+  }
   try {
     const value = parse(list)
     return Number.isFinite(value) ? Math.round(value * 1000) / 1000 : null

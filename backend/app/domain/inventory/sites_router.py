@@ -171,17 +171,20 @@ def set_floor_plan(
         raise HTTPException(status_code=404, detail="Site not found")
     if payload is not None:
         file = db.get(AssetFile, payload.file_id)
-        if file is None or file.entity_type != "site" or file.entity_id != site.id:
+        if file is None or file.is_deleted or file.entity_type != "site" or file.entity_id != site.id:
             raise HTTPException(status_code=400, detail="The image has to be uploaded for this site first")
     old_id = (site.floor_plan or {}).get("file_id")
     site.floor_plan = payload.model_dump() if payload is not None else None
     new_id = payload.file_id if payload is not None else None
+    retired_key = None
     if old_id and old_id != new_id:
         old = db.get(AssetFile, old_id)
         if old is not None and not old.is_deleted:
-            StorageService().delete(storage_key=old.storage_key)
             old.is_deleted = True
+            retired_key = old.storage_key
     db.commit()
+    if retired_key:  # the stored file goes only once the change is saved
+        StorageService().delete(storage_key=retired_key)
     db.refresh(site)
     emit_realtime_event("inventory.updated", {"entity": "site", "action": "floor_plan", "id": site.id})
     return _read(db, site)

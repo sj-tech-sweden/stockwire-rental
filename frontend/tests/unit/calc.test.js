@@ -34,3 +34,13 @@ describe('calculate', () => {
     expect(isExpression('(2)')).toBe(true)
   })
 })
+
+describe('a leading operator on a negative value', () => {
+  it('works on what the field held, however it is signed', () => {
+    expect(calculate('+50', -30)).toBe(20)
+    expect(calculate('*2', -30)).toBe(-60)
+    expect(calculate('/2', -30)).toBe(-15)
+    expect(calculate('+0.5', -2.5)).toBe(-2)
+    expect(calculate('+50', 30)).toBe(80)
+  })
+})
