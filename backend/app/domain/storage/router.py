@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
-from app.domain.inventory.models import Product
+from app.domain.inventory.models import Product, Site
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.models import AppSetting
 from app.domain.storage.models import AssetFile
@@ -223,6 +223,8 @@ async def upload_file(
     current_user: User = Depends(get_current_user),
 ) -> AssetFileRead:
     entity_type, entity_id = _validate_entity(entity_type, entity_id)
+    if entity_type == "site" and db.get(Site, entity_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found")
 
     storage = StorageService()
     payload = await file.read()

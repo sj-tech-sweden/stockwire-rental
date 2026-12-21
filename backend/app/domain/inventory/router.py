@@ -4377,13 +4377,16 @@ def bulk_update_zone_layout(
     _: User = Depends(require_editor),
 ) -> list[Zone]:
     ids = [item.id for item in payload.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=422, detail="A location can only be given once")
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(ids))).all())
     rows_by_id = {row.id: row for row in rows}
+    missing = sorted(set(ids) - set(rows_by_id))
+    if missing:  # not a silent partial save: the client has to know what was not changed
+        raise HTTPException(status_code=404, detail=f"Location not found: {', '.join(str(i) for i in missing)}")
 
     for item in payload.items:
-        zone = rows_by_id.get(item.id)
-        if zone is None:
-            continue
+        zone = rows_by_id[item.id]
         layout_data = item.model_dump(exclude_unset=True)
         for key, value in layout_data.items():
             if key != "id":
@@ -4462,10 +4465,13 @@ def save_zone_layout_batch(
             del pending[item.temp_id]
 
     updated: list[Zone] = []
+    update_ids = [item.id for item in payload.update]
+    if len(set(update_ids)) != len(update_ids):
+        raise HTTPException(status_code=422, detail="A location can only be given once")
     for item in payload.update:
         zone = db.get(Zone, item.id)
         if zone is None:
-            continue
+            raise HTTPException(status_code=404, detail=f"Location not found: {item.id}")
         for key, value in item.model_dump(exclude_unset=True).items():
             if key != "id":
                 setattr(zone, key, value)

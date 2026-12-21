@@ -92,3 +92,19 @@ def test_a_viewer_cannot_change_the_floor_plan(client, db_session):
     finally:
         app.dependency_overrides[get_current_user] = previous
     assert require_editor  # the guard under test
+
+
+def test_a_picture_can_only_be_uploaded_for_a_site_that_exists(client):
+    files = {"file": ("plan.png", b"\x89PNG\r\n", "image/png")}
+    response = client.post("/api/v1/storage/files", files=files, data={"entity_type": "site", "entity_id": "999999", "category": "floor_plan"})
+    assert response.status_code == 404
+
+
+def test_deleting_a_site_removes_its_pictures(client, db_session):
+    first = _site(client)  # the first site is the default and cannot be deleted
+    site = _site(client)
+    file_id = _upload(db_session, site["id"])
+    assert first["id"] != site["id"]
+    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    db_session.expire_all()
+    assert db_session.get(AssetFile, file_id).is_deleted is True

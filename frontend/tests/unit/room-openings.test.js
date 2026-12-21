@@ -87,3 +87,18 @@ describe('shapes the server would refuse', () => {
     expect(addOpening(tiny, { x: 50, y: 0 }, 'door').map_shape.openings[0].width).toBe(90)
   })
 })
+
+describe('openings stay on their wall when corners move', () => {
+  it('follows a wall that is dragged away, instead of being left behind', () => {
+    const shaped = withShape({ ...rect, openings: [{ kind: 'door', x: 300, y: 0, width: 90, height: 210, sill: 0 }] })
+    // Drag the top-left corner 200 cm down: the top wall now slants from (0, 200) to (600, 0).
+    const patch = dragVertex(shaped, { type: 'v', key: 'o', index: 0 }, { x: 1000, y: 700 })
+    const [door] = patch.map_shape.openings
+    const outline = patch.map_shape.outline
+    // The door sits on the new wall: on the line between the first two corners (box-relative).
+    const [a, b] = outline
+    const cross = (b[0] - a[0]) * (door.y - a[1]) - (b[1] - a[1]) * (door.x - a[0])
+    expect(Math.abs(cross) / Math.hypot(b[0] - a[0], b[1] - a[1])).toBeLessThan(1.5)
+    expect(wallPieces(patch.map_shape, 250).some(p => p.z0 > 0)).toBe(true) // and is still cut into the wall
+  })
+})

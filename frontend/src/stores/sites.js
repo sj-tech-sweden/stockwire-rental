@@ -113,9 +113,18 @@ export const useSitesStore = defineStore('sites', () => {
     return data
   }
 
+  // The picture is kept on the device after it was loaded once, so the plan still shows offline.
   async function loadFloorPlanImage(fileId) {
-    const { data } = await api.get(`/api/v1/storage/files/${fileId}/download`, { responseType: 'blob' })
-    return data
+    const key = `sites.floorPlanImage.${fileId}`
+    try {
+      const { data } = await api.get(`/api/v1/storage/files/${fileId}/download`, { responseType: 'blob' })
+      try { await cacheSnapshot(key, data) } catch { /* a full or unavailable store only costs the offline copy */ }
+      return data
+    } catch (error) {
+      const kept = await readSnapshot(key).catch(() => null)
+      if (kept) return kept
+      throw error
+    }
   }
 
   async function deleteSite(id) {

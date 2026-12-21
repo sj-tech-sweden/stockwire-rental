@@ -56,6 +56,14 @@ describe('buildWarehouseScene locations', () => {
     expect(codes(scene).filter(c => c === 'zone_rotation_not_right_angle')).toHaveLength(1)
   })
 
+  it('boxes a location turned by any angle by the rectangle round it', () => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { rotation: 45, map_width: 100, map_depth: 100 })] })
+    const f = scene.boxes[0].footprint
+    expect(f.x1 - f.x0).toBeCloseTo(141.421, 2)
+    expect(f.y1 - f.y0).toBeCloseTo(141.421, 2)
+    expect((f.x0 + f.x1) / 2).toBeCloseTo(50, 2) // still centred on the same middle
+  })
+
   it('reports locations with no position or no size and leaves them out', () => {
     const scene = buildWarehouseScene({ zones: [zone(1), zone(2, { pos_x: null, pos_y: null }), zone(3, { map_width: null })] })
     expect(scene.boxes.map(b => b.id)).toEqual([1])
