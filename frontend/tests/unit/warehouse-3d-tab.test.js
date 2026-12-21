@@ -569,3 +569,98 @@ describe('Warehouse3DTab', () => {
     expect(sv.inventory.tabs.map3d).toBeTruthy()
   })
 })
+
+describe('Warehouse3DTab reference image', () => {
+  const extra = (store) => {
+    store.zones = [zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800, pos_x: 200, pos_y: 100 })]
+    store.devices = []
+  }
+  const saved = { file_id: 9, x: 0, y: 0, width: 2000, rotation: 0, opacity: 0.6, locked: false }
+  async function open(floorPlan = null, role = 'admin') {
+    globalThis.Image = class { set src(value) { this.naturalWidth = 2; this.naturalHeight = 1; setTimeout(() => this.onload?.(), 0) } }
+    URL.createObjectURL = vi.fn(() => 'blob:plan')
+    URL.revokeObjectURL = vi.fn()
+    const { api } = await import('../../src/boot/axios')
+    api.get.mockReset(); api.put.mockReset(); api.post.mockReset()
+    api.get.mockResolvedValue({ data: new Blob(['x']) })
+    api.put.mockImplementation(async (url, body) => ({ data: { id: 1, floor_plan: typeof body === 'string' ? JSON.parse(body) : body } }))
+    api.post.mockResolvedValue({ data: { id: 55 } })
+    const el = await mountTab({}, { role, extra })
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, code: 'A', name: 'A', is_default: true, is_active: true, floor_plan: floorPlan }]
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    await flush()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    await flush()
+    return { el, state, api }
+  }
+
+  it('shows the panel to editors and loads the saved picture', async () => {
+    const { el, api, state } = await open(saved)
+    expect(el.querySelector('[data-test="floor-plan-panel"]')).not.toBeNull()
+    expect(api.get).toHaveBeenCalledWith('/api/v1/storage/files/9/download', { responseType: 'blob' })
+    expect(state.referenceView).toMatchObject({ url: 'blob:plan', width: 2000, opacity: 0.6 })
+    expect(el.querySelector('[data-test="plan-remove"]')).not.toBeNull()
+  })
+
+  it('hides the picture from the view when it is switched off', async () => {
+    const { state } = await open(saved)
+    state.planVisible = false
+    await flush()
+    expect(state.referenceView).toBeNull()
+  })
+
+  it('uploads a first picture for the site and places it around the rooms', async () => {
+    const { state, api } = await open(null)
+    await state.onPlanFile(new File(['x'], 'plan.png', { type: 'image/png' }))
+    const form = api.post.mock.calls[0][1]
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/storage/files')
+    expect(form.get('entity_type')).toBe('site')
+    expect(form.get('entity_id')).toBe('1')
+    expect(form.get('category')).toBe('floor_plan')
+    const [url, body] = api.put.mock.calls[0]
+    expect(url).toBe('/api/v1/sites/1/floor-plan')
+    // 3000 cm wide, half as deep (2:1), centred on the room (700, 500).
+    expect(body).toMatchObject({ file_id: 55, width: 3000, x: -800, y: -250, rotation: 0, locked: false })
+  })
+
+  it('refuses a file that is not an image', async () => {
+    const { state, api } = await open(null)
+    await state.onPlanFile(new File(['x'], 'plan.pdf', { type: 'application/pdf' }))
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('saves a changed value as it is committed, and removes the picture', async () => {
+    const { state, api } = await open(saved)
+    state.onPlanChange({ rotation: 90 })
+    await flush()
+    expect(api.put.mock.calls[0][1]).toMatchObject({ file_id: 9, rotation: 90, width: 2000 })
+    await state.onPlanRemove()
+    expect(api.put.mock.calls[1][1]).toBe('null')
+  })
+
+  it('sets the scale from two clicked points and a real distance', async () => {
+    const { state, api } = await open(saved)
+    state.startScale()
+    expect(state.calibrating).toBe(true)
+    state.onEditDrag({ phase: 'end', id: 'sketch', point: { x: 0, y: 0 } })
+    expect(state.scaleOpen).toBe(false)
+    state.onEditDrag({ phase: 'end', id: 'sketch', point: { x: 1000, y: 0 } })
+    expect(state.scaleOpen).toBe(true)
+    state.scaleReal = 500
+    state.applyScale()
+    await flush()
+    expect(api.put.mock.calls[0][1]).toMatchObject({ width: 1000, x: 0, y: 0 }) // half the size, about the first point
+    expect(state.calibrating).toBe(false)
+  })
+
+  it('does not offer the image to someone who cannot edit', async () => {
+    const { el } = await open(saved, 'viewer')
+    expect(el.querySelector('[data-test="floor-plan-panel"]')).toBeNull()
+  })
+
+  it('has the same plan keys in English and Swedish', () => {
+    expect(Object.keys(sv.inventory.warehouse3d.plan).sort()).toEqual(Object.keys(en.inventory.warehouse3d.plan).sort())
+  })
+})

@@ -84,6 +84,40 @@ export const useSitesStore = defineStore('sites', () => {
     return sites.value.find(site => site.id === id) || null
   }
 
+  // The reference image to trace over in the layout editor (null removes it). Managers may set it,
+  // so it has its own endpoint; offline it is queued like any other save.
+  async function setFloorPlan(id, plan) {
+    const url = `/api/v1/sites/${id}/floor-plan`
+    const body = plan == null ? 'null' : plan
+    if (!isOnline()) {
+      sites.value = sites.value.map(site => (site.id === id ? { ...site, floor_plan: plan, _offline_queued: true } : site))
+      await queueMutation({ method: 'put', url, data: plan == null ? null : plan, conflictPolicy: 'lww' })
+      await persist()
+      return sites.value.find(site => site.id === id)
+    }
+    const { data } = await api.put(url, body, { headers: { 'Content-Type': 'application/json' } })
+    sites.value = sites.value.map(site => (site.id === id ? { ...site, ...data } : site))
+    await persist()
+    return data
+  }
+
+  // The picture itself goes through the shared file storage. It needs a connection: a file cannot
+  // be addressed by the plan until the server has it.
+  async function uploadFloorPlanImage(id, file) {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('entity_type', 'site')
+    form.append('entity_id', String(id))
+    form.append('category', 'floor_plan')
+    const { data } = await api.post('/api/v1/storage/files', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    return data
+  }
+
+  async function loadFloorPlanImage(fileId) {
+    const { data } = await api.get(`/api/v1/storage/files/${fileId}/download`, { responseType: 'blob' })
+    return data
+  }
+
   async function deleteSite(id) {
     if (!isOnline()) {
       sites.value = sites.value.filter(site => site.id !== id)
@@ -121,6 +155,9 @@ export const useSitesStore = defineStore('sites', () => {
     fetchMine,
     createSite,
     updateSite,
+    setFloorPlan,
+    uploadFloorPlanImage,
+    loadFloorPlanImage,
     deleteSite,
     setMySite,
   }
