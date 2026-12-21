@@ -77,10 +77,11 @@ const loading = ref(true)
 const view = shallowRef(null)
 const plan = shallowRef(null)
 const walking = ref(false)
-const axes = ref({ x: [1, 0], y: [0, 1] })
+const axes = ref({ x: [1, 0], y: [0, 1], z: [0, -1] })
 const compass = computed(() => [
   { name: 'x', color: '#d32f2f', x: axes.value.x[0] * 20, y: axes.value.x[1] * 20 },
   { name: 'y', color: '#2e7d32', x: axes.value.y[0] * 20, y: axes.value.y[1] * 20 },
+  { name: 'z', color: '#1976d2', x: axes.value.z[0] * 20, y: axes.value.z[1] * 20 },
 ])
 const running = ref(false)
 

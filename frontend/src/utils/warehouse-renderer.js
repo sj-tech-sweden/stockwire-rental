@@ -75,8 +75,8 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     if (!onAxes) return
     camera.updateMatrixWorld()
     const out = {}
-    for (const [name, x, z] of [['x', 1, 0], ['y', 0, 1]]) {
-      axisDir.set(x, 0, z).transformDirection(camera.matrixWorldInverse)
+    for (const [name, x, up, z] of [['x', 1, 0, 0], ['y', 0, 0, 1], ['z', 0, 1, 0]]) {
+      axisDir.set(x, up, z).transformDirection(camera.matrixWorldInverse)
       out[name] = [Number(axisDir.x.toFixed(2)), Number((-axisDir.y).toFixed(2))]
     }
     const key = JSON.stringify(out)
