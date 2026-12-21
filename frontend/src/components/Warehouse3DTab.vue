@@ -52,6 +52,13 @@
       </div>
       <div class="col-12 col-md-4">
         <div class="warehouse-3d-tab__panel">
+        <q-banner v-if="editing && unackedForeign" dense rounded class="bg-orange-1 text-orange-10 q-mb-sm" data-test="conflict-banner">
+          <template #avatar><q-icon name="warning" color="orange" /></template>
+          {{ t('inventory.warehouse3d.editor.conflictBanner', { count: foreign.length }, foreign.length) }}
+          <template #action>
+            <q-btn flat dense no-caps :label="t('inventory.warehouse3d.editor.conflictReview')" data-test="conflict-review" @click="openConflict(false)" />
+          </template>
+        </q-banner>
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
           <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
@@ -122,6 +129,29 @@
       </div>
     </div>
 
+    <q-dialog v-model="conflictOpen">
+      <q-card class="ec-card" style="width: 460px; max-width: 95vw" data-test="conflict-dialog">
+        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.editor.conflictTitle') }}</q-card-section>
+        <q-card-section class="q-pt-none">
+          <div class="q-mb-sm">{{ t('inventory.warehouse3d.editor.conflictText') }}</div>
+          <q-list dense>
+            <q-item v-for="change in foreign.slice(0, 8)" :key="change.id" dense>
+              <q-item-section>
+                <q-item-label>{{ change.name }}<q-badge v-if="change.mine" color="orange" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.conflictMine') }}</q-badge></q-item-label>
+                <q-item-label caption>{{ t(`inventory.warehouse3d.editor.conflict_${change.kind}`) }}</q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+          <div v-if="foreign.length > 8" class="text-caption text-grey-7">{{ t('inventory.warehouse3d.editor.conflictMore', { count: foreign.length - 8 }) }}</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.conflictDiscard')" data-test="conflict-discard" @click="discardForConflict" />
+          <q-btn v-if="!conflictFromSave" flat no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictKeep')" data-test="conflict-keep" @click="acknowledgeConflict" />
+          <q-btn v-else unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictSaveAnyway')" data-test="conflict-save" @click="saveAnyway" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="leaveOpen">
       <q-card class="ec-card" style="width: 420px; max-width: 95vw" data-test="leave-dialog">
         <q-card-section class="text-h6">{{ t('inventory.warehouse3d.editor.leaveTitle') }}</q-card-section>
@@ -175,6 +205,7 @@ import {
   addHole, clearShape, dragVertex, parseHandle, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
 } from '../utils/room-shape'
 import { containerWalls, measureRect } from '../utils/layout-measure'
+import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -206,6 +237,39 @@ const historyTick = ref(0)
 const saving = ref(false)
 const leaveOpen = ref(false)
 const viewZones = computed(() => (editing.value ? mergeDraft(store.zones, draft.value) : store.zones))
+// Someone else changing the same room while this editor is open (last save wins, but not unnoticed).
+const baseline = ref(null) // every location's layout when editing started or last saved
+const acknowledged = ref('')
+const conflictOpen = ref(false)
+const conflictFromSave = ref(false)
+const foreign = computed(() => {
+  if (!editing.value || !baseline.value) return []
+  const rooms = roomsTouched(store.zones, draft.value, selectedZoneId.value)
+  return foreignChanges(baseline.value, store.zones, rooms, draft.value)
+})
+const foreignKey = computed(() => changesKey(foreign.value))
+const unackedForeign = computed(() => foreign.value.length > 0 && foreignKey.value !== acknowledged.value)
+function takeBaseline() {
+  baseline.value = snapshotLayout(store.zones)
+  acknowledged.value = ''
+}
+function openConflict(fromSave) {
+  conflictFromSave.value = fromSave
+  conflictOpen.value = true
+}
+function acknowledgeConflict() {
+  acknowledged.value = foreignKey.value
+  conflictOpen.value = false
+}
+async function saveAnyway() {
+  acknowledged.value = foreignKey.value
+  conflictOpen.value = false
+  await saveLayout()
+}
+function discardForConflict() {
+  conflictOpen.value = false
+  resetEditing()
+}
 const drawing = ref(false)
 const drawType = ref('rack')
 const drawKind = ref('rect') // 'rect': drag a rectangle; 'poly': click the corners of a room outline
@@ -459,8 +523,13 @@ function resetEditing() {
   draft.value = new Map()
   history.clear()
   historyTick.value += 1
+  if (editing.value) takeBaseline()
 }
 async function saveLayout() {
+  if (unackedForeign.value && (draft.value.size > 0)) {
+    openConflict(true)
+    return false
+  }
   const update = changesFrom(store.zones, draft.value)
   const create = createsFrom(draft.value, newSiteId.value)
   if (!update.length && !create.length) return true
@@ -509,6 +578,7 @@ function stopEditing() {
 }
 function toggleEdit() {
   if (!editing.value) {
+    takeBaseline()
     editing.value = true
     side.value = 'layout'
   } else if (changeCount.value) {

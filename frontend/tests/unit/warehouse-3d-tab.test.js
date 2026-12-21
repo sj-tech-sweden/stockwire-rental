@@ -265,6 +265,7 @@ describe('Warehouse3DTab layout editing', () => {
       const { useInventoryStore } = await import('../../src/stores/inventory')
       const store = useInventoryStore()
       store.zones = store.zones.map(z => (z.id === 1 ? { ...z, pos_x: 0, pos_y: 0, map_width: 600, map_depth: 700, map_shape: L } : z))
+      state.takeBaseline() // the data was changed by the test, not by someone else
       state.selectZone(1)
       state.onPatch({ map_width: 1200 })
       expect(state.draft.get(1).map_shape.outline[1]).toEqual([1200, 0])
@@ -303,6 +304,57 @@ describe('Warehouse3DTab layout editing', () => {
     expect(state.draft.get(20)).toMatchObject({ pos_x: 200, pos_y: 200, map_width: 300, map_depth: 250 })
     expect(state.editHandles.length).toBeGreaterThan(0)
     expect(el.querySelector('[data-test="place"]')).toBeNull()
+  })
+
+  describe('someone else editing the same room', () => {
+    const theyMove = async (id, patch) => {
+      const { useInventoryStore } = await import('../../src/stores/inventory')
+      const store = useInventoryStore()
+      store.zones = store.zones.map(z => (z.id === id ? { ...z, ...patch } : z))
+      await flush()
+      return store
+    }
+
+    it('warns when another change reaches a room being edited, not other rooms', async () => {
+      const { el, state } = await open()
+      expect(el.querySelector('[data-test="conflict-banner"]')).toBeNull()
+      await theyMove(3, { pos_x: 500 })
+      expect(state.foreign.map(c => c.id)).toEqual([3])
+      expect(el.querySelector('[data-test="conflict-banner"]')).not.toBeNull()
+    })
+
+    it('does not save over it unasked: the dialog lists it and Save anyway saves, last save wins', async () => {
+      const { state } = await open()
+      const store = await theyMove(3, { pos_x: 500 })
+      state.onPatch({ pos_y: 120 })
+      expect(await state.saveLayout()).toBe(false)
+      expect(state.conflictOpen).toBe(true)
+      expect(store.bulkUpdateZoneLayout).not.toHaveBeenCalled()
+      await state.saveAnyway()
+      expect(store.bulkUpdateZoneLayout).toHaveBeenCalled()
+      expect(state.draft.size).toBe(0)
+      expect(state.foreign).toEqual([]) // saved: the new state is the new baseline
+    })
+
+    it('can keep editing without being asked again, until something else changes', async () => {
+      const { state } = await open()
+      await theyMove(3, { pos_x: 500 })
+      state.acknowledgeConflict()
+      await flush()
+      expect(state.unackedForeign).toBe(false)
+      await theyMove(3, { pos_x: 600 })
+      expect(state.unackedForeign).toBe(true)
+    })
+
+    it('can drop my changes when someone else got there first', async () => {
+      const { state } = await open()
+      await theyMove(3, { pos_x: 500 })
+      state.onPatch({ pos_y: 120 })
+      state.discardForConflict()
+      await flush()
+      expect(state.draft.size).toBe(0)
+      expect(state.foreign).toEqual([])
+    })
   })
 
   it('shows what is wrong with the draft, live', async () => {
