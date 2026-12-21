@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addOpening, moveOpening, openingHandles, removeOpening, scaleShape, shapeKey, shapeOfZone, shapePatch, updateOpening, wallPieces, dragVertex } from '../../src/utils/room-shape'
+import { shapeProblems, addOpening, moveOpening, openingHandles, removeOpening, scaleShape, shapeKey, shapeOfZone, shapePatch, updateOpening, wallPieces, dragVertex } from '../../src/utils/room-shape'
 
 const room = { pos_x: 1000, pos_y: 500, pos_z: 0, map_width: 600, map_depth: 400, rotation: 0 }
 const rect = { outline: [[0, 0], [600, 0], [600, 400], [0, 400]], holes: [], openings: [] }
@@ -72,5 +72,18 @@ describe('doors, windows and openings', () => {
     expect(shapeKey({ outline: rect.outline, holes: [] })).toBe(shapeKey(rect))
     expect(shapeOfZone(withShape({ outline: rect.outline })).openings).toEqual([])
     expect(shapePatch(room, [[0, 0], [10, 0], [10, 10]]).map_shape.openings).toEqual([])
+  })
+})
+
+describe('shapes the server would refuse', () => {
+  const ring = n => Array.from({ length: n }, (_, i) => [Math.round(1000 * Math.cos((i / n) * 6.2832)), Math.round(1000 * Math.sin((i / n) * 6.2832))])
+  it('flags too many corners and coordinates out of range', () => {
+    expect(shapeProblems({ outline: ring(200), holes: [] })).not.toContain('too_many')
+    expect(shapeProblems({ outline: ring(201), holes: [] })).toContain('too_many')
+    expect(shapeProblems({ outline: [[0, 0], [2_000_000, 0], [2_000_000, 500], [0, 500]], holes: [] })).toContain('range')
+  })
+  it('never makes an opening narrower than a centimetre', () => {
+    const tiny = { pos_x: 0, pos_y: 0, map_width: 100, map_depth: 100, rotation: 0, map_shape: { outline: [[0, 0], [100, 0], [100, 100], [0, 100]], holes: [], openings: [] } }
+    expect(addOpening(tiny, { x: 50, y: 0 }, 'door').map_shape.openings[0].width).toBe(90)
   })
 })

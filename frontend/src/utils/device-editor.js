@@ -123,3 +123,21 @@ export function screenNudge(way, axes, rotationDeg = 0) {
   for (const option of options) if (option[1][0] * wanted[0] + option[1][1] * wanted[1] > best[1][0] * wanted[0] + best[1][1] * wanted[1]) best = option
   return best[0]
 }
+
+// The ids of the scene items standing on a device, however many levels up (a case on a case on
+// it), so it is never offered a place on top of what it carries.
+export function itemsStandingOn(items, deviceId) {
+  const devices = new Set([deviceId])
+  const found = new Set()
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const item of items) {
+      if (found.has(item.id) || !devices.has(item.supportId)) continue
+      found.add(item.id)
+      for (const id of item.deviceIds || []) devices.add(id)
+      grew = true
+    }
+  }
+  return found
+}

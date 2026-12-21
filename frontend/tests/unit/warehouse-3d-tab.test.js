@@ -811,3 +811,61 @@ describe('Warehouse3DTab arrows follow the camera', () => {
     expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({ map_x: 10, map_y: 0 }))
   })
 })
+
+describe('Warehouse3DTab review fixes', () => {
+  const extra = (store) => {
+    store.zones = [zone(1, { name: 'Room', zone_type: 'warehouse', map_width: 1000, map_depth: 800 }), zone(2, { name: 'Rack', parent_id: 1, pos_x: 100, pos_y: 100 })]
+    store.devices = [{ id: 1, product_id: 1, location_zone_id: 2, status: 'available', asset_tag: 'A' }]
+    store.bulkUpdateZoneLayout = vi.fn(async () => [])
+    store.saveZoneLayoutBatch = vi.fn(async () => ({ created: [{ temp_id: -1, id: 50 }] }))
+  }
+  async function open() {
+    const el = await mountTab({}, { role: 'admin', extra })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(2)
+    await flush()
+    return { el, state }
+  }
+
+  it('does not create the same rooms twice when a device fails after the rooms were saved', async () => {
+    const { state } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    state.onPatch({ pos_x: 150 })
+    state.onDeviceChange([{ id: 1, payload: { map_x: 20 } }])
+    store.updateDevice = vi.fn(async () => { throw new Error('boom') })
+    expect(await state.saveLayout()).toBe(false)
+    expect(store.bulkUpdateZoneLayout).toHaveBeenCalledTimes(1)
+    // The retry only has the device left to send.
+    store.updateDevice = vi.fn(async () => ({}))
+    expect(await state.saveLayout()).toBe(true)
+    expect(store.bulkUpdateZoneLayout).toHaveBeenCalledTimes(1)
+    expect(store.updateDevice).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores edits made while a save is running', async () => {
+    const { state } = await open()
+    state.onPatch({ pos_x: 150 })
+    const before = JSON.stringify([...state.draft])
+    state.saving = true
+    state.onPatch({ pos_x: 999 })
+    state.undo()
+    expect(JSON.stringify([...state.draft])).toBe(before)
+    state.saving = false
+  })
+
+  it('keeps the site while there are unsaved layout changes', async () => {
+    const { state } = await open()
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, is_default: true, is_active: true }, { id: 2, is_active: true }]
+    state.siteId = 1
+    await flush()
+    state.selectZone(2) // choosing a site clears the selection
+    state.onPatch({ pos_x: 150 })
+    state.siteId = 2
+    await flush()
+    expect(state.siteId).toBe(1)
+    expect(state.draft.size).toBeGreaterThan(0)
+  })
+})

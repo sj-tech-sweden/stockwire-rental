@@ -2272,6 +2272,8 @@ def list_checked_out_devices(
 def create_device(payload: DeviceCreate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> DeviceRead:
     data = payload.model_dump()
     _validate_device_product_and_location(db, data)
+    if data.get("map_on_device_id") is not None:
+        _validate_stack_target(db, None, data["map_on_device_id"])
     data["status"] = _initial_status_or_409(data.get("status")).value
 
     if not data.get("asset_tag"):
@@ -2292,6 +2294,21 @@ def create_device(payload: DeviceCreate, db: Session = Depends(get_db), _: User 
     return _to_device_read(db, device)
 
 
+def _validate_stack_target(db: Session, device_id: int | None, target_id: int) -> None:
+    """A device can stand on another that exists, but not on itself or on something that stands on it."""
+    if device_id is not None and target_id == device_id:
+        raise HTTPException(status_code=400, detail="A device cannot be stacked on itself")
+    if db.get(Device, target_id) is None:
+        raise HTTPException(status_code=400, detail="The device it is stacked on was not found")
+    seen: set[int] = set()
+    cursor: int | None = target_id
+    while cursor is not None and cursor not in seen:
+        if device_id is not None and cursor == device_id:
+            raise HTTPException(status_code=400, detail="A device cannot be stacked on something that stands on it")
+        seen.add(cursor)
+        cursor = db.scalar(select(Device.map_on_device_id).where(Device.id == cursor))
+
+
 @router.put("/devices/{device_id}", response_model=DeviceRead)
 def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_editor), meta: AutoSaveMeta | None = Depends(get_autosave_meta)) -> DeviceRead:
     device = db.get(Device, device_id)
@@ -2302,10 +2319,7 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
     before = capture_before(device, updates)
     _validate_device_product_and_location(db, updates)
     if updates.get("map_on_device_id") is not None:
-        if updates["map_on_device_id"] == device.id:
-            raise HTTPException(status_code=400, detail="A device cannot be stacked on itself")
-        if db.get(Device, updates["map_on_device_id"]) is None:
-            raise HTTPException(status_code=400, detail="The device it is stacked on was not found")
+        _validate_stack_target(db, device.id, updates["map_on_device_id"])
     # Scanning owns the status of a device that is out on a job: setting it by
     # hand left the device out on that job for scanning, and counted as picked.
     if "status" in updates and updates["status"] != device.status:

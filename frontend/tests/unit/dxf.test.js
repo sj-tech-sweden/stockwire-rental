@@ -89,3 +89,19 @@ describe('making rooms of a drawing', () => {
     expect(extentOf(paths, UNIT_CM.mm)).toEqual({ width: 420, depth: 420 })
   })
 })
+
+describe('big and noisy drawings', () => {
+  it('simplifies a zigzag of thousands of points without overflowing the stack, to the point limit', () => {
+    const zigzag = Array.from({ length: 5000 }, (_, i) => [i * 10, (i % 2) * 1000])
+    const tidy = tidyRing(zigzag, 200)
+    expect(tidy.length).toBeLessThanOrEqual(200)
+    expect(tidy.length).toBeGreaterThan(3)
+  })
+
+  it('reads the extent and the rooms of a drawing with a huge number of points', () => {
+    const paths = Array.from({ length: 150000 }, (_, i) => ({ layer: 'N', closed: false, points: [[i, 0], [i, 1]] }))
+    paths.push({ layer: 'R', closed: true, points: [[0, 0], [1000, 0], [1000, 1000], [0, 1000]] })
+    expect(extentOf(paths, 1).width).toBe(149999)
+    expect(roomsFromPaths(paths, { layers: ['R'], cmPerUnit: 1 })).toHaveLength(1)
+  })
+})

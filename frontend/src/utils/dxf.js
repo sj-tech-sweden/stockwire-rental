@@ -187,46 +187,44 @@ export function joinPaths(paths, tol = 1) {
 
 const area = ring => Math.abs(ring.reduce((sum, p, i) => { const q = ring[(i + 1) % ring.length]; return sum + (p[0] * q[1] - q[0] * p[1]) }, 0)) / 2
 
-// Douglas-Peucker on a closed ring, enough to fit the editor's point limit.
-function simplify(ring, tolerance) {
-  const sq = (p, a, b) => {
+// Douglas-Peucker on an open run of points, with an explicit stack (a noisy outline recurses far
+// too deep otherwise): the first and last points stay, and so does every point further than
+// `tolerance` from the line that would replace it.
+function rdp(points, tolerance) {
+  const keep = new Array(points.length).fill(false)
+  keep[0] = true
+  keep[points.length - 1] = true
+  const stack = [[0, points.length - 1]]
+  while (stack.length) {
+    const [from, to] = stack.pop()
+    const a = points[from]
+    const b = points[to]
     const dx = b[0] - a[0]
     const dy = b[1] - a[1]
     const len2 = dx * dx + dy * dy
-    const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0
-    return (p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2
-  }
-  const keep = new Array(ring.length).fill(false)
-  const run = (from, to) => {
     let worst = -1
     let at = -1
     for (let i = from + 1; i < to; i += 1) {
-      const d = sq(ring[i], ring[from], ring[to])
+      const p = points[i]
+      const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0
+      const d = (p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2
       if (d > worst) { worst = d; at = i }
     }
-    if (worst > tolerance * tolerance && at > 0) { keep[at] = true; run(from, at); run(at, to) }
+    if (at > 0 && worst > tolerance * tolerance) {
+      keep[at] = true
+      stack.push([from, at], [at, to])
+    }
   }
-  // Split at the two points furthest apart so the ring has two open runs.
+  return points.filter((_, i) => keep[i])
+}
+
+// The same on a closed ring: split at the point furthest from the first, simplify both halves.
+function simplify(ring, tolerance) {
   let far = 1
   for (let i = 1; i < ring.length; i += 1) if (dist(ring[0], ring[i]) > dist(ring[0], ring[far])) far = i
-  keep[0] = true
-  keep[far] = true
-  run(0, far)
-  const tail = [...ring.slice(far), ring[0]]
-  const tailKeep = new Array(tail.length).fill(false)
-  const runTail = (from, to) => {
-    let worst = -1
-    let at = -1
-    for (let i = from + 1; i < to; i += 1) {
-      const d = sq(tail[i], tail[from], tail[to])
-      if (d > worst) { worst = d; at = i }
-    }
-    if (worst > tolerance * tolerance && at > 0) { tailKeep[at] = true; runTail(from, at); runTail(at, to) }
-  }
-  runTail(0, tail.length - 1)
-  const out = ring.filter((_, i) => keep[i])
-  tail.slice(1, -1).forEach((p, i) => { if (tailKeep[i + 1]) out.push(p) })
-  return out
+  const first = rdp(ring.slice(0, far + 1), tolerance)
+  const second = rdp([...ring.slice(far), ring[0]], tolerance)
+  return [...first.slice(0, -1), ...second.slice(0, -1)]
 }
 
 // Tidies a ring (cm): no repeated or collinear points, at most `maxPoints` of them.
@@ -240,6 +238,11 @@ export function tidyRing(ring, maxPoints = 200) {
   })
   out = straight.length >= 3 ? straight : out
   for (let tol = 1; out.length > maxPoints && tol < 500; tol *= 2) out = simplify(out, tol)
+  if (out.length > maxPoints) {
+    // Still too many (a hatched or noisy outline): keep an even share of the points.
+    const stride = out.length / maxPoints
+    out = Array.from({ length: maxPoints }, (_, i) => out[Math.floor(i * stride)])
+  }
   return out
 }
 
@@ -257,9 +260,9 @@ export function roomsFromPaths(paths, { layers = null, cmPerUnit = 1, offsetX = 
   const valid = loops.filter(l => l.ring.length >= 3 && area(l.ring) >= minAreaCm2)
   if (!valid.length) return []
   // The drawing's own corner, so a drawing far from its origin still lands near the plan's origin.
-  const all = scaled.flatMap(p => p.points)
-  const minX = Math.min(...all.map(p => p[0]))
-  const minY = Math.min(...all.map(p => p[1]))
+  let minX = Infinity
+  let minY = Infinity
+  for (const p of scaled) for (const [x, y] of p.points) { if (x < minX) minX = x; if (y < minY) minY = y }
   return valid
     .map(l => ({ layer: l.layer, area: area(l.ring), points: l.ring.map(([x, y]) => ({ x: Math.round(x - minX + offsetX), y: Math.round(y - minY + offsetY) })) }))
     .sort((a, b) => b.area - a.area)
@@ -267,9 +270,18 @@ export function roomsFromPaths(paths, { layers = null, cmPerUnit = 1, offsetX = 
 
 // The size of the drawing in cm, for showing what a unit choice comes to.
 export function extentOf(paths, cmPerUnit = 1) {
-  const all = paths.flatMap(p => p.points)
-  if (!all.length) return { width: 0, depth: 0 }
-  const xs = all.map(p => p[0])
-  const ys = all.map(p => p[1])
-  return { width: (Math.max(...xs) - Math.min(...xs)) * cmPerUnit, depth: (Math.max(...ys) - Math.min(...ys)) * cmPerUnit }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const p of paths) {
+    for (const [x, y] of p.points) {
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  if (minX === Infinity) return { width: 0, depth: 0 }
+  return { width: (maxX - minX) * cmPerUnit, depth: (maxY - minY) * cmPerUnit }
 }

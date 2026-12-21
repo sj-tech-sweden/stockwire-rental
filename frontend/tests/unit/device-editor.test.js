@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyDevicePatch, deviceChangesFrom, deviceHandles, deviceKey, dragDevice, isDeviceKey, liftDevice, mergeDevices, restOn, rotateDevice, screenNudge, supportAt,
+  itemsStandingOn, applyDevicePatch, deviceChangesFrom, deviceHandles, deviceKey, dragDevice, isDeviceKey, liftDevice, mergeDevices, restOn, rotateDevice, screenNudge, supportAt,
 } from '../../src/utils/device-editor'
 
 const devices = [{ id: 1, map_x: 10, map_y: 0, map_rotation: null }, { id: 2 }]
@@ -86,5 +86,19 @@ describe('arrows that go the way they point on screen', () => {
     // A location turned a quarter: its own X axis runs down the plan's Y.
     expect(screenNudge('right', front, 90)).toEqual([0, -1]) // local -y points to plan +x
     expect(screenNudge('down', front, 90)).toEqual([1, 0])
+  })
+})
+
+describe('what stands on a device, at any level', () => {
+  it('finds the items stacked on it directly and through others', () => {
+    const items = [
+      { id: 'a', deviceIds: [1], supportId: null },
+      { id: 'b', deviceIds: [2], supportId: 1 },
+      { id: 'c', deviceIds: [3, 4], supportId: 2 },
+      { id: 'd', deviceIds: [5], supportId: 4 },
+      { id: 'e', deviceIds: [6], supportId: null },
+    ]
+    expect([...itemsStandingOn(items, 1)].sort()).toEqual(['b', 'c', 'd'])
+    expect([...itemsStandingOn(items, 6)]).toEqual([])
   })
 })
