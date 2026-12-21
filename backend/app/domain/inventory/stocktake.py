@@ -427,6 +427,9 @@ def _device_variance(db: Session, device: Device | None, line: StocktakeLine, zo
         # Lost devices can't go on a transfer, so one found at another site is
         # simply found where it was counted.
         return "found"
+    if device.case_device_id is not None and device.location_zone_id is None:
+        # Packed in a case: it has no location of its own, it is wherever the case is.
+        return "match"
     if _other_site(db, device.location_zone_id, line.zone_id):
         return "other_site"
     if device.location_zone_id == line.zone_id:
@@ -722,8 +725,10 @@ def list_sessions(db: Session, *, include_closed: bool = True, limit: int = 100)
     return [session_summary(db, row) for row in rows]
 
 
-def _device_read(device: Device, product: Product | None, zone: Zone | None) -> dict:
+def _device_read(device: Device, product: Product | None, zone: Zone | None, case: Device | None = None) -> dict:
     return {
+        "case_device_id": device.case_device_id,
+        "case_label": _device_label(case) if case is not None else None,
         "device_id": device.id,
         "asset_tag": device.asset_tag,
         "label": _device_label(device),
@@ -768,8 +773,12 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
         db.scalars(select(Device.case_device_id).where(Device.case_device_id.in_(device_ids)).distinct()).all()
     ) if device_ids else set()
 
+    packed_in = _names(db, Device, {d.case_device_id for d in devices.values() if d.case_device_id is not None})
+
     def device_read(device: Device) -> dict:
-        read = _device_read(device, products.get(device.product_id), zone_names.get(device.location_zone_id))
+        read = _device_read(
+            device, products.get(device.product_id), zone_names.get(device.location_zone_id), packed_in.get(device.case_device_id)
+        )
         read["is_case"] = device.id in case_ids
         return read
 

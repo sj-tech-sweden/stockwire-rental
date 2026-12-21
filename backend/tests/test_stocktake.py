@@ -264,6 +264,22 @@ def test_case_scan_counts_contents_and_reopen_keeps_counts(client, db_session):
     assert _scan(client, session["id"], "STC-1", shelf.id).status_code == 409
 
 
+def test_case_contents_without_a_location_are_not_unexpected(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STK-A")
+    product = _product(db, "STK-P")
+    case = _device(db, _product(db, "STK-CASE", product_type="case"), "STK-CASE-1", shelf)
+    packed = _device(db, product, "STK-1", None, case_device_id=case.id)
+
+    session = _create(client, scope_zone_id=shelf.id)
+    assert _scan(client, session["id"], "STK-CASE-1", shelf.id).json()["counted_devices"] == 2
+    view = _post(client, session["id"], "submit")
+    assert _lines(view)["STK-1"]["variance"] == "match"
+    read = next(row for row in view["counted_devices"] if row["device_id"] == packed.id)
+    assert read["case_device_id"] == case.id
+    assert read["case_label"] == "STK-CASE-1"
+
+
 def test_cycle_count_suggests_zones_not_counted_longest(client, db_session):
     db = db_session
     counted = _zone(db, "STS-COUNTED")

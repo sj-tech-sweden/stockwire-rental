@@ -71,6 +71,7 @@
                 <q-item-label caption>
                   <span v-if="activeIds.length > 1 && device.expectedHere && !device.countedElsewhere">{{ zoneName(device.zone_id) }} · </span>
                   <span v-if="device.countedElsewhere">{{ t('stocktake.countedIn', { zone: zoneName(device.countedZoneId) }) }}</span>
+                  <span v-else-if="!device.expectedHere && device.case_label">{{ t('stocktake.packedInCase', { case: device.case_label }) }}</span>
                   <span v-else-if="!device.expectedHere">{{ t('stocktake.notExpectedHere', { zone: device.zone_name || '-' }) }}</span>
                   <span v-if="device.is_case"> · {{ t('stocktake.caseCountsContents') }}</span>
                 </q-item-label>

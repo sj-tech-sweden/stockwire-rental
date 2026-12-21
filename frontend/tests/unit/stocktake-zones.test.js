@@ -81,3 +81,20 @@ describe('devicesToAdd', () => {
     expect(deviceLabelOf({ id: 3 })).toBe('#3')
   })
 })
+
+import { filterDevicesByPlace, devicesToAdd as devicesToAddAgain } from '../../src/utils/stocktake-add'
+
+describe('add dialog device filters', () => {
+  it('splits devices by where the system has them and names the case', () => {
+    const devices = [
+      { id: 1, product_id: 9, status: 'available', location_zone_id: null, case_device_id: 5, asset_tag: 'A' },
+      { id: 2, product_id: 9, status: 'available', location_zone_id: 3, asset_tag: 'B' },
+      { id: 3, product_id: 9, status: 'available', location_zone_id: 7, asset_tag: 'C' },
+      { id: 5, product_id: 8, status: 'available', location_zone_id: 7, asset_tag: 'CASE' },
+    ]
+    const rows = devicesToAddAgain(devices, 9, 3)
+    expect(rows.find(r => r.id === 1).caseLabel).toBe('CASE')
+    expect(filterDevicesByPlace(rows, 'none').map(r => r.id)).toEqual([1])
+    expect(filterDevicesByPlace(rows, 'elsewhere').map(r => r.id)).toEqual([3])
+  })
+})
