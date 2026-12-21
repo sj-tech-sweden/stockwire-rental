@@ -27,10 +27,8 @@
         <q-btn flat dense :icon="snapToGrid ? 'grid_on' : 'grid_off'" :color="snapToGrid ? 'warning' : undefined" @click="snapToGrid = !snapToGrid" size="sm">
           <q-tooltip>{{ snapToGrid ? 'Snap to grid' : 'Grid snapping off' }}</q-tooltip>
         </q-btn>
-        <q-input v-if="snapToGrid" v-model.number="gridSizeCm" type="number" min="1" max="100" dense outlined
-          :style="{ width: '70px' }" input-class="text-center text-caption" @update:model-value="v => gridSizeCm = Math.max(1, Number(v) || 10)">
-          <template #append><span class="text-caption text-grey-6">cm</span></template>
-        </q-input>
+        <CalcInput v-if="snapToGrid" live integer v-model="gridSizeCm" :min="1" :max="100" suffix="cm"
+          :style="{ width: '90px' }" input-class="text-center text-caption" />
         <q-btn-dropdown flat dense icon="format_align_left" size="sm" label="Align" no-caps>
           <q-list dense>
             <q-item clickable v-ripple @click="$emit('align-zones', 'left')">
@@ -297,6 +295,7 @@
 </template>
 
 <script setup>
+import CalcInput from './CalcInput.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
