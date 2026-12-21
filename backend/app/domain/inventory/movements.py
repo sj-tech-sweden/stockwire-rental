@@ -108,10 +108,6 @@ def move_device(
         return None
     ensure_same_site(db, before, zone_id)
     device.location_zone_id = zone_id
-    # A spot in the old location means nothing in the new one: back to the middle.
-    device.map_x = None
-    device.map_y = None
-    device.map_rotation = None
     return record_movement(
         db,
         reason=reason,

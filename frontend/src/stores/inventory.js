@@ -531,7 +531,8 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       // Queued as one change and shown straight away; the server applies it when back online.
       const picked = new Set(ids)
-      devices.value = devices.value.map(device => (picked.has(device.id) ? { ...device, ...patch, _offline_queued: true } : device))
+      const moved = 'location_zone_id' in patch ? { map_x: null, map_y: null, map_rotation: null } : {} // a move puts it back in the middle
+      devices.value = devices.value.map(device => (picked.has(device.id) ? { ...device, ...patch, ...moved, _offline_queued: true } : device))
       await queueMutation({ method: 'post', url: '/api/v1/inventory/devices/bulk-update', data: { ids, patch } })
       await persistFetchAllSnapshot()
       return { updated: ids.length, queued: true }

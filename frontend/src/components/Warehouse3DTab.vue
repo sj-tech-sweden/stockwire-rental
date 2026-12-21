@@ -53,7 +53,7 @@
               <div v-if="selectedDeviceIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
                 <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: selectedDeviceIds.length }, selectedDeviceIds.length) }}</div>
                 <q-btn v-if="auth.canEdit && selectedLoose.length" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
-                <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="selectedDeviceIds = []" />
+                <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="clearSelection" />
               </div>
               <q-list dense separator>
                 <template v-for="group in groups" :key="`zone-${group.zoneId}`">
@@ -93,7 +93,7 @@
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
-        <DevicePositionEditor v-if="side === 'devices' && selectedDevices.length" :devices="selectedDevices" class="warehouse-3d-tab__editor" />
+        <DevicePositionEditor v-if="side === 'devices' && selectedDevices.length" :devices="selectedDevices" :drawn="drawn" :in-bin="allInBins" class="warehouse-3d-tab__editor" />
         </div>
       </div>
     </div>
@@ -186,6 +186,27 @@ const selectedDevices = computed(() => {
   const byId = new Map(store.devices.map(d => [d.id, d]))
   return selectedDeviceIds.value.map(id => byId.get(id)).filter(Boolean)
 })
+// Where each device is drawn now, as cm from the middle of its location, and which ones are part of
+// a bin's fill (no position there): the position editor starts from these.
+const drawn = computed(() => {
+  const boxById = new Map(scene.value.boxes.map(box => [box.zoneId, box]))
+  const map = new Map()
+  for (const item of scene.value.items) {
+    const box = boxById.get(item.zoneId)
+    if (!box || item.kind === 'fill') continue
+    const spot = {
+      x: Math.round(item.x + item.w / 2 - (box.footprint.x0 + box.footprint.x1) / 2),
+      y: Math.round(item.y + item.d / 2 - (box.footprint.y0 + box.footprint.y1) / 2),
+    }
+    for (const id of item.deviceIds) map.set(id, spot)
+  }
+  return map
+})
+const binDeviceIds = computed(() => new Set(scene.value.items.filter(item => item.kind === 'fill').flatMap(item => item.deviceIds)))
+const allInBins = computed(() => {
+  const loose = selectedDevices.value.filter(d => d.case_device_id == null)
+  return loose.length > 0 && loose.every(d => binDeviceIds.value.has(d.id))
+})
 // Opening a case shows what is in it; so does selecting a device that is packed in one.
 const openCaseIds = computed(() => {
   if (selectedDevices.value.length !== 1) return []
@@ -206,7 +227,12 @@ const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneI
 const showGroups = computed(() => groups.value.length > 1)
 const zoneNameOf = row => (row.zoneId === selectedZoneId.value ? '' : relativeZoneName(store.zones, row.zoneId, selectedZoneId.value))
 
+function clearSelection() {
+  selectedDeviceIds.value = []
+  anchorId.value = null
+}
 function toggleChecked(id) {
+  anchorId.value = id
   selectedDeviceIds.value = selectedDeviceIds.value.includes(id) ? selectedDeviceIds.value.filter(x => x !== id) : [...selectedDeviceIds.value, id]
 }
 // A device in a case follows its case, so only the loose ones are ticked by a group.
@@ -238,7 +264,7 @@ async function confirmMove() {
   try {
     await store.bulkUpdateDevices(ids, { location_zone_id: moveTarget.value })
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.moved', { count: ids.length }, ids.length) })
-    selectedDeviceIds.value = []
+    clearSelection()
     moveOpen.value = false
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
@@ -251,6 +277,7 @@ async function confirmMove() {
 // Shift-click selects everything between the last clicked device and this one, in the order shown.
 const anchorId = ref(null)
 function selectDevice(row, event) {
+  if (event?.shiftKey && row.inCaseId) return // a device in a case follows its case; it is not part of a range
   if (event?.shiftKey && anchorId.value != null) {
     const order = groups.value.flatMap(group => group.rows).filter(item => !item.inCaseId)
     const from = order.findIndex(item => item.id === anchorId.value)
@@ -282,6 +309,7 @@ function onPick(picked) {
   const byId = new Map(store.devices.map(d => [d.id, d]))
   const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
   selectedDeviceIds.value = loose.length ? loose : ids
+  anchorId.value = selectedDeviceIds.value[0] ?? null
   if ((picked.deviceIds || []).length) side.value = 'devices'
 }
 
@@ -294,7 +322,7 @@ watch(activeSiteId, () => selectZone(null))
 .warehouse-3d-tab { --tab-height: clamp(360px, calc(100vh - 300px), 900px); }
 .warehouse-3d-tab__view { height: var(--tab-height); position: relative; overflow: hidden; }
 .warehouse-3d-tab__panel { height: var(--tab-height); display: flex; flex-direction: column; min-height: 0; }
-.warehouse-3d-tab__side { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(128, 128, 128, 0.6) transparent; }
+.warehouse-3d-tab__side { user-select: none; flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(128, 128, 128, 0.6) transparent; }
 .warehouse-3d-tab__editor { flex: 0 0 auto; }
 @media (max-width: 1023px) {
   /* Stacked under the view on a phone or tablet: as tall as its content, up to a screen. */

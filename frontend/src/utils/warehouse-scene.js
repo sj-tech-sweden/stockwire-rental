@@ -207,8 +207,9 @@ function centerBlock(items, inner) {
   const x1 = Math.max(...items.map(item => item.x + item.w))
   const y0 = Math.min(...items.map(item => item.y))
   const y1 = Math.max(...items.map(item => item.y + item.d))
-  const dx = (inner.x0 + inner.x1) / 2 - (x0 + x1) / 2
-  const dy = (inner.y0 + inner.y1) / 2 - (y0 + y1) / 2
+  // A block bigger than the floor stays where the flow put it, instead of overhanging both walls.
+  const dx = x1 - x0 > inner.x1 - inner.x0 ? 0 : (inner.x0 + inner.x1) / 2 - (x0 + x1) / 2
+  const dy = y1 - y0 > inner.y1 - inner.y0 ? 0 : (inner.y0 + inner.y1) / 2 - (y0 + y1) / 2
   for (const item of items) {
     item.x += dx
     item.y += dy

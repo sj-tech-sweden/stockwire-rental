@@ -18,7 +18,7 @@ async function flush() { for (let i = 0; i < 10; i += 1) { await Promise.resolve
 // The field reports a blur on a timer, so a real wait.
 const settle = async () => { await new Promise(resolve => setTimeout(resolve, 60)); await flush() }
 
-async function mountEditor(device, role = 'admin') {
+async function mountEditor(device, role = 'admin', extraProps = {}) {
   localStorage.setItem('sw_user', JSON.stringify({ id: 1, role }))
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -29,7 +29,7 @@ async function mountEditor(device, role = 'admin') {
   const { default: Editor } = await import('../../src/components/DevicePositionEditor.vue')
   const el = document.createElement('div')
   document.body.appendChild(el)
-  app = createApp({ render: () => h(Editor, { devices: Array.isArray(device) ? device : [device] }) })
+  app = createApp({ render: () => h(Editor, { devices: Array.isArray(device) ? device : [device], ...extraProps }) })
   app.use(pinia)
   app.use(QuasarClient.Quasar, { plugins: { Notify: QuasarClient.Notify } })
   app.use(createI18n({ legacy: false, locale: 'en', messages: { en, sv } }))
@@ -38,6 +38,42 @@ async function mountEditor(device, role = 'admin') {
   await flush()
   return { el, update }
 }
+
+describe('DevicePositionEditor starting from where devices are drawn', () => {
+  const drawn = new Map([[1, { x: -30, y: 12 }], [2, { x: 30, y: 12 }]])
+
+  it('keeps an unpositioned device where it is drawn when it is turned', async () => {
+    const { el, update } = await mountEditor({ id: 1, asset_tag: 'A', location_zone_id: 1 }, 'admin', { drawn })
+    el.querySelector('[data-test="rotate-right"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledWith(1, { map_x: -30, map_y: 12, map_rotation: 15 })
+  })
+
+  it('moves several unpositioned devices without stacking them', async () => {
+    const { el, update } = await mountEditor([{ id: 1, asset_tag: 'A', location_zone_id: 1 }, { id: 2, asset_tag: 'B', location_zone_id: 1 }], 'admin', { drawn })
+    el.querySelector('[data-test="nudge-right"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledWith(1, { map_x: -20, map_y: 12, map_rotation: 0 })
+    expect(update).toHaveBeenCalledWith(2, { map_x: 40, map_y: 12, map_rotation: 0 })
+  })
+
+  it('says a device in a bin has no position instead of offering controls', async () => {
+    const { el } = await mountEditor({ id: 1, asset_tag: 'A', location_zone_id: 1 }, 'admin', { inBin: true })
+    expect(el.querySelector('[data-test="position-in-bin"]')).not.toBeNull()
+    expect(el.querySelector('[data-test="nudge-right"]')).toBeNull()
+  })
+
+  it('reports how many of several devices could not be changed', async () => {
+    const { el, update } = await mountEditor([{ id: 1, asset_tag: 'A', location_zone_id: 1 }, { id: 2, asset_tag: 'B', location_zone_id: 1 }])
+    const notify = vi.fn()
+    app.config.globalProperties.$q.notify = notify
+    update.mockImplementation(async (id) => { if (id === 2) throw new Error('nope'); return {} })
+    el.querySelector('[data-test="nudge-left"]').click()
+    await flush()
+    expect(update).toHaveBeenCalledTimes(2) // the one that worked is not rolled back or retried
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative', message: '1 of 2 devices could not be changed.' }))
+  })
+})
 
 describe('DevicePositionEditor with several devices', () => {
   it('moves and turns every selected device from where it stands, leaving out one packed in a case', async () => {

@@ -3110,6 +3110,8 @@ export default {
       positionTitleMany: 'Position of {count} devices | Position of {count} devices',
       positionMany: 'Move and turn the selected devices together, each from where it stands now. Select one device to type exact values.',
       positionStep: 'Step',
+      positionInBin: 'The contents of a bin are drawn as one block, so a device in a bin has no position of its own.',
+      positionPartlyFailed: '{failed} of {total} devices could not be changed.',
       positionX: 'Left / right',
       positionY: 'Back / front',
       positionLeft: 'Move left',

@@ -2,6 +2,7 @@
   <div class="position-editor q-pa-sm rounded-borders q-mt-sm" data-test="position-editor">
     <div class="text-subtitle2">{{ title }}</div>
     <div v-if="!targets.length" class="text-caption text-grey-7" data-test="position-in-case">{{ t('inventory.warehouse3d.positionInCase') }}</div>
+    <div v-else-if="inBin" class="text-caption text-grey-7" data-test="position-in-bin">{{ t('inventory.warehouse3d.positionInBin') }}</div>
     <template v-else>
       <div class="text-caption text-grey-7">
         <template v-if="!single">{{ t('inventory.warehouse3d.positionMany') }}</template>
@@ -48,7 +49,14 @@ import { deviceLabel } from '../utils/warehouse-devices'
 // you move them (a case or something on the warehouse floor, say). With one device the values can
 // be typed; with several, the buttons move and turn all of them together, each from where it is.
 const ROTATE_STEP = 15
-const props = defineProps({ devices: { type: Array, required: true } })
+const props = defineProps({
+  devices: { type: Array, required: true },
+  // Where the 3D view draws each device now (cm from the middle of its location), for the ones
+  // with no position of their own, so a move or a turn starts from where they are.
+  drawn: { type: Map, default: () => new Map() },
+  // The contents of a bin are drawn as one fill, so a position means nothing there.
+  inBin: Boolean,
+})
 const { t } = useI18n()
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -67,10 +75,12 @@ const title = computed(() => (single.value
   : t('inventory.warehouse3d.positionTitleMany', { count: targets.value.length || props.devices.length }, targets.value.length || props.devices.length)))
 const centred = computed(() => targets.value.every(device => !hasMapPosition(device)))
 const stepCm = computed(() => (Number.isInteger(step.value) && step.value > 0 ? step.value : 10))
-const stored = computed(() => {
-  const device = targets.value[0] || {}
-  return { x: device.map_x ?? 0, y: device.map_y ?? 0, rotation: device.map_rotation ?? 0 }
-})
+// Where a device is now: its own position, or where the view draws it.
+function currentOf(device) {
+  const spot = props.drawn.get(device.id)
+  return { x: device.map_x ?? spot?.x ?? 0, y: device.map_y ?? spot?.y ?? 0, rotation: device.map_rotation ?? 0 }
+}
+const stored = computed(() => (targets.value[0] ? currentOf(targets.value[0]) : { x: 0, y: 0, rotation: 0 }))
 const valid = computed(() => Number.isInteger(x.value) && Number.isInteger(y.value) && Number.isInteger(rotation.value)
   && Math.abs(x.value) <= 100000 && Math.abs(y.value) <= 100000)
 const dirty = computed(() => x.value !== stored.value.x || y.value !== stored.value.y || normalRotation(rotation.value) !== stored.value.rotation)
@@ -81,18 +91,22 @@ function normalRotation(value) {
 }
 const clampCm = value => Math.max(-100000, Math.min(100000, value))
 
-watch(() => targets.value.map(d => [d.id, d.map_x, d.map_y, d.map_rotation]), () => {
+// Only when the stored values really change, so a refresh from elsewhere does not wipe what is
+// being typed.
+watch(() => targets.value.map(d => `${d.id}:${d.map_x}:${d.map_y}:${d.map_rotation}:${props.drawn.get(d.id)?.x}:${props.drawn.get(d.id)?.y}`).join('|'), () => {
   x.value = stored.value.x
   y.value = stored.value.y
   rotation.value = stored.value.rotation
-}, { immediate: true, deep: true })
+}, { immediate: true })
 
 async function persist(changes) {
-  try {
-    await Promise.all(changes.map(({ id, payload }) => store.updateDevice(id, payload)))
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
-  }
+  const results = await Promise.allSettled(changes.map(({ id, payload }) => store.updateDevice(id, payload)))
+  const failed = results.filter(result => result.status === 'rejected')
+  if (!failed.length) return
+  const detail = failed[0].reason?.response?.data?.detail
+  $q.notify({ type: 'negative', message: changes.length > 1 ? t('inventory.warehouse3d.positionPartlyFailed', { failed: failed.length, total: changes.length }) : (detail || t('app.actions.saveFailed')) })
+  // Some may have been applied: show what the server has.
+  try { await store.fetchAll() } catch { /* offline: the queue keeps the rest */ }
 }
 
 // Saved when a value is committed (Enter, or leaving the field), so there is no Save button to forget.
@@ -104,14 +118,10 @@ function save() {
 
 // Several devices: each moves by the same amount from wherever it is now.
 function shift(dx, dy, dr) {
-  return persist(targets.value.map(device => ({
-    id: device.id,
-    payload: {
-      map_x: clampCm((device.map_x ?? 0) + dx),
-      map_y: clampCm((device.map_y ?? 0) + dy),
-      map_rotation: normalRotation((device.map_rotation ?? 0) + dr),
-    },
-  })))
+  return persist(targets.value.map((device) => {
+    const now = currentOf(device)
+    return { id: device.id, payload: { map_x: clampCm(now.x + dx), map_y: clampCm(now.y + dy), map_rotation: normalRotation(now.rotation + dr) } }
+  }))
 }
 
 function nudge(dx, dy) {

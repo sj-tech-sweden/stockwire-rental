@@ -3110,6 +3110,8 @@ export default {
       positionTitleMany: 'Position för {count} enheter | Position för {count} enheter',
       positionMany: 'Flytta och vrid de markerade enheterna tillsammans, var och en från där den står nu. Markera en enhet för att ange exakta värden.',
       positionStep: 'Steg',
+      positionInBin: 'Innehållet i en back ritas som ett block, så en enhet i en back har ingen egen position.',
+      positionPartlyFailed: '{failed} av {total} enheter kunde inte ändras.',
       positionX: 'Vänster / höger',
       positionY: 'Bak / fram',
       positionLeft: 'Flytta åt vänster',
