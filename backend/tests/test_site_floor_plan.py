@@ -105,6 +105,7 @@ def test_deleting_a_site_removes_its_pictures(client, db_session):
     site = _site(client)
     file_id = _upload(db_session, site["id"])
     assert first["id"] != site["id"]
-    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    deleted = client.delete(f"/api/v1/sites/{site['id']}")
+    assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(AssetFile, file_id).is_deleted is True
