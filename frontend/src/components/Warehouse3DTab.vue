@@ -1,5 +1,5 @@
 <template>
-  <div data-test="warehouse-3d-tab">
+  <div class="warehouse-3d-tab" data-test="warehouse-3d-tab">
     <div class="row items-center q-col-gutter-sm q-mb-sm">
       <div v-if="sitesStore.multiSite" class="col-12 col-sm-4 col-md-3">
         <q-select
@@ -37,6 +37,7 @@
         </div>
       </div>
       <div class="col-12 col-md-4">
+        <div class="warehouse-3d-tab__panel">
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
           <q-tab name="check" data-test="tab-check">
@@ -86,12 +87,13 @@
                 </template>
               </q-list>
             </template>
-            <DevicePositionEditor v-if="selectedDevice" :key="selectedDevice.id" :device="selectedDevice" />
           </template>
           <WarehouseDataCheck
             v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
+        </div>
+        <DevicePositionEditor v-if="side === 'devices' && selectedDevice" :key="selectedDevice.id" :device="selectedDevice" class="warehouse-3d-tab__editor" />
         </div>
       </div>
     </div>
@@ -262,9 +264,18 @@ watch(activeSiteId, () => selectZone(null))
 </script>
 
 <style scoped>
-.warehouse-3d-tab__view { height: clamp(300px, 50vh, 560px); position: relative; overflow: hidden; }
-.warehouse-3d-tab__side { max-height: 520px; overflow: auto; }
+/* The view and the list beside it share one height, taken from the window rather than a fixed
+   number, so a tall screen is not left half empty and the list scrolls only when it must. */
+.warehouse-3d-tab { --tab-height: clamp(360px, calc(100vh - 300px), 900px); }
+.warehouse-3d-tab__view { height: var(--tab-height); position: relative; overflow: hidden; }
+.warehouse-3d-tab__panel { height: var(--tab-height); display: flex; flex-direction: column; min-height: 0; }
+.warehouse-3d-tab__side { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(128, 128, 128, 0.6) transparent; }
+.warehouse-3d-tab__editor { flex: 0 0 auto; }
+@media (max-width: 1023px) {
+  /* Stacked under the view on a phone or tablet: as tall as its content, up to a screen. */
+  .warehouse-3d-tab__panel { height: auto; max-height: 70vh; }
+}
 .warehouse-3d-tab__bar { background: rgba(25, 118, 210, 0.16); }
 .warehouse-3d-tab__group { background: rgba(128, 128, 128, 0.16); }
-.warehouse-3d-tab__active { background: rgba(255, 179, 0, 0.28); }
+.warehouse-3d-tab__active { background: rgba(255, 179, 0, 0.28); color: inherit; }
 </style>
