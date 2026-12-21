@@ -31,10 +31,10 @@
         </div>
       </div>
       <div class="row items-center q-gutter-xs q-mt-xs">
-        <q-btn dense flat round color="primary" icon="arrow_back" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="nudge-left" @click="nudge(-stepCm, 0)" />
-        <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudge(0, -stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_downward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="nudge-down" @click="nudge(0, stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_forward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="nudge-right" @click="nudge(stepCm, 0)" />
+        <q-btn dense flat round color="primary" icon="arrow_back" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="nudge-left" @click="nudgeWay('left')" />
+        <q-btn dense flat round color="primary" icon="arrow_upward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="nudge-up" @click="nudgeWay('up')" />
+        <q-btn dense flat round color="primary" icon="arrow_downward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="nudge-down" @click="nudgeWay('down')" />
+        <q-btn dense flat round color="primary" icon="arrow_forward" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="nudge-right" @click="nudgeWay('right')" />
         <CalcInput v-model="step" integer live class="position-editor__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="position-step" />
         <q-separator vertical class="q-mx-xs" />
         <q-btn dense flat round color="primary" icon="rotate_left" :disable="!canEdit" :aria-label="t('inventory.warehouse3d.rotateLeft')" data-test="rotate-left" @click="turn(-ROTATE_STEP)" />
@@ -55,6 +55,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { hasMapPosition } from '../utils/warehouse-scene'
 import { deviceLabel } from '../utils/warehouse-devices'
+import { screenNudge } from '../utils/device-editor'
 
 // Where the selected devices stand in their locations: centimetres from the middle of the
 // location's floor, and a turn. No position means the middle, which is where things stand unless
@@ -73,6 +74,9 @@ const props = defineProps({
   draftMode: Boolean,
   stacking: Boolean,
   stackOptions: { type: Array, default: () => [] }, // the devices in the same location it can stand on
+  // Where the plan's X and Y run on the screen, and how the location is turned: the arrows then go the way they point on screen.
+  viewAxes: { type: Object, default: null },
+  frameRotation: { type: Number, default: 0 },
 })
 const emit = defineEmits(['change'])
 const { t } = useI18n()
@@ -159,6 +163,10 @@ function shift(dx, dy, dr) {
   }))
 }
 
+function nudgeWay(way) {
+  const [ux, uy] = screenNudge(way, props.viewAxes, props.frameRotation)
+  return nudge(ux * stepCm.value, uy * stepCm.value)
+}
 function nudge(dx, dy) {
   if (!canEdit.value) return
   if (!single.value) return shift(dx, dy, 0)

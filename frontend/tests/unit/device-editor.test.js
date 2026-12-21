@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyDevicePatch, deviceChangesFrom, deviceHandles, deviceKey, dragDevice, isDeviceKey, liftDevice, mergeDevices, restOn, rotateDevice, supportAt,
+  applyDevicePatch, deviceChangesFrom, deviceHandles, deviceKey, dragDevice, isDeviceKey, liftDevice, mergeDevices, restOn, rotateDevice, screenNudge, supportAt,
 } from '../../src/utils/device-editor'
 
 const devices = [{ id: 1, map_x: 10, map_y: 0, map_rotation: null }, { id: 2 }]
@@ -62,5 +62,29 @@ describe('moving, turning, lifting and stacking', () => {
     const rot = handles.find(h => h.id === 'rot')
     expect(rot.x).toBeCloseTo(130 + 60, 5)
     expect(rot.y).toBeCloseTo(120, 5)
+  })
+})
+
+describe('arrows that go the way they point on screen', () => {
+  // The plan's X runs right and Y runs down on screen (a top-down view from the front).
+  const front = { x: [1, 0], y: [0, 1] }
+  it('follows the plan when it is not told where the camera is', () => {
+    expect(screenNudge('up', null)).toEqual([0, -1])
+    expect(screenNudge('right', null)).toEqual([1, 0])
+  })
+  it('is the plan direction when the camera looks from the front', () => {
+    expect(['left', 'right', 'up', 'down'].map(w => screenNudge(w, front))).toEqual([[-1, 0], [1, 0], [0, -1], [0, 1]])
+  })
+  it('turns with the camera: from the side, up on screen is along X', () => {
+    const orbited = { x: [0, -1], y: [1, 0] } // plan X now runs up the screen, Y to the right
+    expect(screenNudge('up', orbited)).toEqual([1, 0])
+    expect(screenNudge('right', orbited)).toEqual([0, 1])
+    expect(screenNudge('down', orbited)).toEqual([-1, 0])
+    expect(screenNudge('left', orbited)).toEqual([0, -1])
+  })
+  it('turns with the location too', () => {
+    // A location turned a quarter: its own X axis runs down the plan's Y.
+    expect(screenNudge('right', front, 90)).toEqual([0, -1]) // local -y points to plan +x
+    expect(screenNudge('down', front, 90)).toEqual([1, 0])
   })
 })

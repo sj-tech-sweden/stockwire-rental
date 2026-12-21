@@ -655,6 +655,28 @@ describe('Warehouse3DTab reference image', () => {
     expect(state.calibrating).toBe(false)
   })
 
+  it('moves the picture by dragging it along the floor, and saves it when let go', async () => {
+    const { state, api } = await open(saved)
+    state.startMovePlan()
+    expect(state.movingPlan).toBe(true)
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 100, y: 100 } })
+    state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 350, y: 60 } })
+    expect(state.planShown).toMatchObject({ x: 250, y: -40 }) // shown moving before it is saved
+    expect(api.put).not.toHaveBeenCalled()
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 350, y: 60 } })
+    await flush()
+    expect(api.put.mock.calls[0][1]).toMatchObject({ x: 250, y: -40, width: 2000 })
+    state.stopDraw()
+    await flush()
+    expect(state.movingPlan).toBe(false)
+  })
+
+  it('will not move a locked picture', async () => {
+    const { state } = await open({ ...saved, locked: true })
+    state.startMovePlan()
+    expect(state.movingPlan).toBe(false)
+  })
+
   it('does not offer the image to someone who cannot edit', async () => {
     const { el } = await open(saved, 'viewer')
     expect(el.querySelector('[data-test="floor-plan-panel"]')).toBeNull()
@@ -770,5 +792,22 @@ describe('Warehouse3DTab DXF import', () => {
 
   it('has the same dxf keys in English and Swedish', () => {
     expect(Object.keys(sv.inventory.warehouse3d.dxf).sort()).toEqual(Object.keys(en.inventory.warehouse3d.dxf).sort())
+  })
+})
+
+describe('Warehouse3DTab arrows follow the camera', () => {
+  it('hands the view axes to the position editor, so the arrows go the way they point', async () => {
+    const el = await mountTab({}, { role: 'admin', extra: (store) => { store.zones = [zone(1)]; store.devices = [{ id: 1, product_id: 1, location_zone_id: 1, status: 'available', map_x: 0, map_y: 0 }] } })
+    const state = tabRef.value.$.setupState
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const update = vi.fn(async () => ({}))
+    useInventoryStore().updateDevice = update
+    state.selectedDeviceIds = [1]
+    state.viewAxes = { x: [0, -1], y: [1, 0] } // what the view reports after a quarter-turn orbit
+    await flush()
+    el.querySelector('[data-test="nudge-up"]').click()
+    await new Promise(resolve => setTimeout(resolve, 60))
+    await flush()
+    expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({ map_x: 10, map_y: 0 }))
   })
 })

@@ -72,7 +72,7 @@ const props = defineProps({
   reference: { type: Object, default: null }, // the picture to trace over: { url, x, y, width, rotation, opacity }
   measures: { type: Array, default: () => [] }, // lines with a label to draw: { from, to, label }
 })
-const emit = defineEmits(['unsupported', 'pick', 'edit-drag'])
+const emit = defineEmits(['unsupported', 'pick', 'edit-drag', 'axes'])
 
 const { t } = useI18n()
 const sitesStore = useSitesStore()
@@ -166,7 +166,7 @@ onMounted(async () => {
     const created = await createWarehouseRenderer(host.value, {
       onPick: picked => emit('pick', picked),
       onEditDrag: event => emit('edit-drag', event),
-      onAxes: value => { axes.value = value },
+      onAxes: value => { axes.value = value; emit('axes', value) },
       onContextLost: () => emit('unsupported'),
     })
     if (unmounted) {
