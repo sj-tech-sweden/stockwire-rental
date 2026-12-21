@@ -30,7 +30,7 @@
           <Warehouse3DView
             v-else
             :zones="store.zones" :devices="store.devices" :products="store.products"
-            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
+            :highlight-zone-ids="highlightIds" :selected-device-ids="viewSelectedIds" :open-case-ids="openCaseIds"
             :site-id="activeSiteId"
             @pick="onPick" @unsupported="unsupported = true"
           />
@@ -48,18 +48,44 @@
           <template v-if="side === 'devices'">
             <div v-if="selectedZoneId == null" class="text-caption text-grey-6" data-test="pick-hint">{{ t('inventory.warehouse3d.pickHint') }}</div>
             <div v-else-if="!rows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.noDevices') }}</div>
-            <q-list v-else dense separator>
-              <q-item
-                v-for="row in rows" :key="row.id" clickable :active="selectedDeviceIds.includes(row.id)" active-class="bg-amber-2"
-                :data-test="`device-${row.id}`" @click="selectDevice(row)"
-              >
-                <q-item-section avatar><q-icon :name="row.isCase ? 'luggage' : 'memory'" size="xs" /></q-item-section>
-                <q-item-section>
-                  <q-item-label>{{ row.label }}</q-item-label>
-                  <q-item-label caption>{{ row.product }}<template v-if="row.caseLabel"> · {{ t('inventory.warehouse3d.inCase', { case: row.caseLabel }) }}</template></q-item-label>
-                </q-item-section>
-              </q-item>
-            </q-list>
+            <template v-else>
+              <div v-if="checkedIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
+                <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: checkedIds.length }, checkedIds.length) }}</div>
+                <q-btn v-if="auth.canEdit" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
+                <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="checkedIds = []" />
+              </div>
+              <q-list dense separator>
+                <template v-for="group in groups" :key="`zone-${group.zoneId}`">
+                  <q-item-label v-if="showGroups" header class="row items-center q-py-xs warehouse-3d-tab__group" :data-test="`group-${group.zoneId}`">
+                    <q-checkbox
+                      v-if="auth.canEdit" dense :model-value="groupState(group)" toggle-indeterminate
+                      :aria-label="t('inventory.warehouse3d.selectGroup', { zone: group.name || t('inventory.warehouse3d.thisLocation') })"
+                      @update:model-value="toggleGroup(group)"
+                    />
+                    <span class="q-ml-xs cursor-pointer text-weight-medium" @click="selectZone(group.zoneId)">
+                      {{ group.name || t('inventory.warehouse3d.thisLocation') }}
+                    </span>
+                    <span class="text-grey-6 q-ml-xs">({{ group.rows.length }})</span>
+                  </q-item-label>
+                  <q-item
+                    v-for="row in group.rows" :key="row.id" clickable :active="selectedDeviceIds.includes(row.id)" active-class="warehouse-3d-tab__active"
+                    :data-test="`device-${row.id}`" @click="selectDevice(row)"
+                  >
+                    <q-item-section v-if="auth.canEdit" side @click.stop>
+                      <q-checkbox v-if="!row.inCaseId" dense :model-value="checkedIds.includes(row.id)" :data-test="`check-${row.id}`" @update:model-value="toggleChecked(row.id)" />
+                    </q-item-section>
+                    <q-item-section avatar><q-icon :name="row.isCase ? 'luggage' : 'memory'" size="xs" /></q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ row.label }}</q-item-label>
+                      <q-item-label caption>
+                        {{ row.product }}<template v-if="row.caseLabel"> · {{ t('inventory.warehouse3d.inCase', { case: row.caseLabel }) }}</template>
+                        <template v-if="!showGroups && zoneNameOf(row)"> · {{ zoneNameOf(row) }}</template>
+                      </q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
+              </q-list>
+            </template>
             <DevicePositionEditor v-if="selectedDevice" :key="selectedDevice.id" :device="selectedDevice" />
           </template>
           <WarehouseDataCheck
@@ -69,16 +95,36 @@
         </div>
       </div>
     </div>
+
+    <q-dialog v-model="moveOpen">
+      <q-card class="ec-card" style="width: 440px; max-width: 95vw" data-test="move-dialog">
+        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.moveTitle', { count: checkedIds.length }, checkedIds.length) }}</q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-select
+            v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
+            outlined dense use-input hide-selected fill-input emit-value map-options input-debounce="0" autofocus
+            data-test="move-target" @filter="filterZones"
+          />
+          <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('app.actions.cancel')" @click="moveOpen = false" />
+          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.moveSelected')" :disable="moveTarget == null" :loading="moving" data-test="move-confirm" @click="confirmMove" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
-import { devicesIn, zonePath } from '../utils/warehouse-devices'
+import { devicesIn, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
+import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
@@ -87,6 +133,8 @@ const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
 const store = useInventoryStore()
 const sitesStore = useSitesStore()
+const auth = useAuthStore()
+const $q = useQuasar()
 
 const side = ref('devices')
 const unsupported = ref(false)
@@ -95,6 +143,10 @@ const selectedZoneId = ref(null)
 const selectedDeviceIds = ref([])
 const openCaseIds = ref([])
 const zoneFilter = ref('')
+const checkedIds = ref([])
+const moveOpen = ref(false)
+const moveTarget = ref(null)
+const moving = ref(false)
 
 const activeSiteId = computed(() => (sitesStore.multiSite ? siteId.value : null))
 const siteOptions = computed(() => sitesStore.activeSites.map(site => ({ label: site.name, value: site.id })))
@@ -134,7 +186,53 @@ const rows = computed(() => devicesIn(store.zones, store.devices, store.products
 function selectZone(id) {
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
+  checkedIds.value = []
   openCaseIds.value = []
+}
+
+const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))
+// Group headers only when the list spans more than one location (a whole warehouse or a rack).
+const showGroups = computed(() => groups.value.length > 1)
+const viewSelectedIds = computed(() => [...new Set([...selectedDeviceIds.value, ...checkedIds.value])])
+const zoneNameOf = row => (row.zoneId === selectedZoneId.value ? '' : relativeZoneName(store.zones, row.zoneId, selectedZoneId.value))
+
+function toggleChecked(id) {
+  checkedIds.value = checkedIds.value.includes(id) ? checkedIds.value.filter(x => x !== id) : [...checkedIds.value, id]
+}
+// A device in a case follows its case, so only the loose ones can be ticked.
+const movable = group => group.rows.filter(row => !row.inCaseId).map(row => row.id)
+function groupState(group) {
+  const ids = movable(group)
+  const n = ids.filter(id => checkedIds.value.includes(id)).length
+  return n === 0 ? false : (n === ids.length ? true : null)
+}
+function toggleGroup(group) {
+  const ids = movable(group)
+  const all = ids.every(id => checkedIds.value.includes(id))
+  const rest = checkedIds.value.filter(id => !ids.includes(id))
+  checkedIds.value = all ? rest : [...rest, ...ids]
+}
+
+// Where the ticked devices can go: any location of the site being shown.
+const moveOptions = computed(() => zoneOptions.value)
+function openMove() {
+  moveTarget.value = null
+  moveOpen.value = true
+}
+async function confirmMove() {
+  if (moveTarget.value == null || !checkedIds.value.length) return
+  moving.value = true
+  try {
+    const result = await store.bulkUpdateDevices(checkedIds.value, { location_zone_id: moveTarget.value })
+    $q.notify({ type: 'positive', message: t('inventory.warehouse3d.moved', { count: checkedIds.value.length }, checkedIds.value.length) })
+    void result
+    checkedIds.value = []
+    moveOpen.value = false
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
+  } finally {
+    moving.value = false
+  }
 }
 
 function selectDevice(row) {
@@ -166,4 +264,7 @@ watch(activeSiteId, () => selectZone(null))
 <style scoped>
 .warehouse-3d-tab__view { height: clamp(300px, 50vh, 560px); position: relative; overflow: hidden; }
 .warehouse-3d-tab__side { max-height: 520px; overflow: auto; }
+.warehouse-3d-tab__bar { background: rgba(25, 118, 210, 0.16); }
+.warehouse-3d-tab__group { background: rgba(128, 128, 128, 0.16); }
+.warehouse-3d-tab__active { background: rgba(255, 179, 0, 0.28); }
 </style>

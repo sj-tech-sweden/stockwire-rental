@@ -371,16 +371,19 @@ def test_device_map_position_is_kept_and_reset_when_it_moves(client, db_session)
     other = _zone(db, "MAP-B")
     device = _device(db, _product(db, "MAP-P"), "MAP-1", shelf)
 
-    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 40, "map_y": -25})
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 40, "map_y": -25, "map_rotation": 90})
     assert response.status_code == 200
     assert (response.json()["map_x"], response.json()["map_y"]) == (40, -25)
 
+    assert response.json()["map_rotation"] == 90
     response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"notes": "x"})
-    assert (response.json()["map_x"], response.json()["map_y"]) == (40, -25)
+    assert (response.json()["map_x"], response.json()["map_y"], response.json()["map_rotation"]) == (40, -25, 90)
 
     response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"location_zone_id": other.id})
     assert response.status_code == 200
-    assert response.json()["map_x"] is None and response.json()["map_y"] is None
+    assert response.json()["map_x"] is None and response.json()["map_y"] is None and response.json()["map_rotation"] is None
 
     response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_x": 10**7})
+    assert response.status_code == 422
+    response = client.put(f"/api/v1/inventory/devices/{device.id}", json={"map_rotation": 360})
     assert response.status_code == 422

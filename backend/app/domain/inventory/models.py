@@ -194,6 +194,8 @@ class Device(Base):
     # floor. Empty (both): the middle. Cleared when the device moves to another location.
     map_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
     map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Turn of the device about its centre in the 3D view, degrees; empty is 0.
+    map_rotation: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parent_component_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(50), default="available", index=True)
     # The job the device is scanned out to. Set and cleared only by scanning, in the

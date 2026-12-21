@@ -111,6 +111,7 @@ def move_device(
     # A spot in the old location means nothing in the new one: back to the middle.
     device.map_x = None
     device.map_y = None
+    device.map_rotation = None
     return record_movement(
         db,
         reason=reason,

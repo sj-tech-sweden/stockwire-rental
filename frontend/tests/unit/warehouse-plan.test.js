@@ -208,3 +208,17 @@ describe('textures', () => {
     expect([a(), a()]).toEqual([b(), b()])
   })
 })
+
+describe('drawPlan turned devices', () => {
+  it('turns every part of a case about its centre', () => {
+    const flat = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1)], products }))
+    const turned = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_rotation: 90 })], products }))
+    const body = plan => plan.parts.find(p => p.part === 'case-body')
+    const latch = plan => plan.parts.find(p => p.part === 'case-latch')
+    expect(body(turned).rotation).toBe(90)
+    expect(body(turned).cx).toBeCloseTo(body(flat).cx)
+    // the latch is on the front of the case: a quarter turn puts it beside the body instead of below it
+    expect(Math.abs(latch(turned).cx - body(turned).cx)).toBeGreaterThan(Math.abs(latch(turned).cy - body(turned).cy))
+    expect(latch(turned).rotation).toBe(90)
+  })
+})

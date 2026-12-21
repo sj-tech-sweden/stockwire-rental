@@ -15,6 +15,9 @@ let app
 afterEach(() => { app?.unmount(); app = null; document.body.innerHTML = ''; localStorage.clear() })
 async function flush() { for (let i = 0; i < 10; i += 1) { await Promise.resolve(); await nextTick() } }
 
+// The field reports a blur on a timer, so a real wait.
+const settle = async () => { await new Promise(resolve => setTimeout(resolve, 60)); await flush() }
+
 async function mountEditor(device, role = 'admin') {
   localStorage.setItem('sw_user', JSON.stringify({ id: 1, role }))
   const pinia = createPinia()
@@ -42,14 +45,37 @@ describe('DevicePositionEditor', () => {
     expect(el.textContent).toContain('In the middle of the location')
     el.querySelector('[data-test="nudge-right"]').click()
     await flush()
-    expect(update).toHaveBeenCalledWith(7, { map_x: 10, map_y: 0 })
+    expect(update).toHaveBeenCalledWith(7, { map_x: 10, map_y: 0, map_rotation: 0 })
+  })
+
+  it('turns the device and keeps the rotation within 0-359', async () => {
+    const { el, update } = await mountEditor({ id: 7, asset_tag: 'CASE-1', location_zone_id: 1 })
+    el.querySelector('[data-test="rotate-left"]').click()
+    await flush()
+    expect(update).toHaveBeenLastCalledWith(7, { map_x: 0, map_y: 0, map_rotation: 345 })
+  })
+
+  it('saves when focus leaves a changed field, and not when nothing changed', async () => {
+    const { el, update } = await mountEditor({ id: 7, asset_tag: 'CASE-1', location_zone_id: 1, map_x: 5, map_y: 5 })
+    const input = el.querySelector('input[data-test="position-x"]') || el.querySelector('[data-test="position-x"] input')
+    input.focus()
+    input.blur()
+    await settle()
+    expect(update).not.toHaveBeenCalled()
+    input.focus()
+    input.value = '25'
+    input.dispatchEvent(new Event('input'))
+    await flush()
+    input.blur()
+    await settle()
+    expect(update).toHaveBeenCalledWith(7, { map_x: 25, map_y: 5, map_rotation: 0 })
   })
 
   it('centres a placed device by clearing both offsets', async () => {
     const { el, update } = await mountEditor({ id: 7, asset_tag: 'CASE-1', location_zone_id: 1, map_x: 40, map_y: -20 })
     el.querySelector('[data-test="centre"]').click()
     await flush()
-    expect(update).toHaveBeenCalledWith(7, { map_x: null, map_y: null })
+    expect(update).toHaveBeenCalledWith(7, { map_x: null, map_y: null, map_rotation: null })
   })
 
   it('leaves a device in a case to its case and a viewer without controls', async () => {

@@ -98,3 +98,19 @@ describe('add dialog device filters', () => {
     expect(filterDevicesByPlace(rows, 'elsewhere').map(r => r.id)).toEqual([3])
   })
 })
+
+import { groupByZone, relativeZoneName } from '../../src/utils/warehouse-devices'
+
+describe('device list by sub-location', () => {
+  const zs = [{ id: 1, name: 'Rack', parent_id: null }, { id: 2, name: 'Shelf 1', parent_id: 1 }, { id: 3, name: 'Bin', parent_id: 2 }]
+  it('names a location relative to the one being viewed', () => {
+    expect(relativeZoneName(zs, 3, 1)).toBe('Shelf 1 / Bin')
+    expect(relativeZoneName(zs, 1, 1)).toBe('')
+    expect(relativeZoneName(zs, 3, null)).toBe('Rack / Shelf 1 / Bin')
+  })
+  it('groups rows with the viewed location first', () => {
+    const rows = [{ id: 1, zoneId: 3 }, { id: 2, zoneId: 1 }, { id: 3, zoneId: 2 }, { id: 4, zoneId: 3 }]
+    const groups = groupByZone(zs, rows, 1)
+    expect(groups.map(g => [g.zoneId, g.rows.length])).toEqual([[1, 1], [2, 1], [3, 2]])
+  })
+})

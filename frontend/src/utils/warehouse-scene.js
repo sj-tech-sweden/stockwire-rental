@@ -197,7 +197,7 @@ function layout(items, inner, floorZ) {
   return { overflow, top: z + layerHeight }
 }
 
-export const hasMapPosition = device => device?.map_x != null && device?.map_y != null
+export const hasMapPosition = device => (device?.map_x != null && device?.map_y != null) || Boolean(device?.map_rotation)
 
 // Things with no position of their own stand in the middle of the location: the block they make
 // is centred on the floor area, not pushed into its corner.
@@ -222,8 +222,14 @@ function placeManual(items, box, inner, floorZ) {
   const cy = (box.footprint.y0 + box.footprint.y1) / 2
   const clamp = (value, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(value, lo), hi))
   for (const item of items) {
-    item.x = clamp(cx + item.mapX - item.w / 2, inner.x0, inner.x1 - item.w)
-    item.y = clamp(cy + item.mapY - item.d / 2, inner.y0, inner.y1 - item.d)
+    // A turned device takes up more room along each side: keep that extent inside the floor.
+    const a = (item.rotation * Math.PI) / 180
+    const ex = Math.abs(item.w * Math.cos(a)) + Math.abs(item.d * Math.sin(a))
+    const ey = Math.abs(item.w * Math.sin(a)) + Math.abs(item.d * Math.cos(a))
+    const mx = clamp(cx + item.mapX, inner.x0 + ex / 2, inner.x1 - ex / 2)
+    const my = clamp(cy + item.mapY, inner.y0 + ey / 2, inner.y1 - ey / 2)
+    item.x = mx - item.w / 2
+    item.y = my - item.d / 2
     item.z = floorZ
   }
 }
@@ -294,7 +300,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
         manual.push({
           id: `device-${device.id}`, kind: isCase ? 'case' : 'device', zoneId, deviceId: device.id, deviceIds: [device.id, ...(inCase.get(device.id) || [])],
           productId: device.product_id, count: 1, contents: (inCase.get(device.id) || []).length, ...dims, defaulted: !known,
-          mapX: Number(device.map_x), mapY: Number(device.map_y), positioned: true,
+          mapX: Number(device.map_x ?? 0), mapY: Number(device.map_y ?? 0), rotation: Number(device.map_rotation || 0), positioned: true,
         })
         if (!known) stats.defaulted += 1
         continue
