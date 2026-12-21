@@ -157,3 +157,23 @@ describe('DevicePositionEditor', () => {
     expect(viewer.update).not.toHaveBeenCalled()
   })
 })
+
+describe('DevicePositionEditor arrows follow the camera', () => {
+  const dev = { id: 1, asset_tag: 'A', location_zone_id: 1, map_x: 0, map_y: 0, map_rotation: 0 }
+  it('moves along the plan axis nearest to the way the arrow points on screen', async () => {
+    // Orbited a quarter turn: plan X runs up the screen, plan Y to the right.
+    const { el, update } = await mountEditor(dev, 'admin', { viewAxes: { x: [0, -1], y: [1, 0] } })
+    el.querySelector('[data-test="nudge-up"]').click()
+    await settle()
+    expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({ map_x: 10, map_y: 0 }))
+    el.querySelector('[data-test="nudge-right"]').click()
+    await settle()
+    expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({ map_y: 10 }))
+  })
+  it('still follows the plan when no camera is known', async () => {
+    const { el, update } = await mountEditor(dev)
+    el.querySelector('[data-test="nudge-up"]').click()
+    await settle()
+    expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({ map_x: 0, map_y: -10 }))
+  })
+})
