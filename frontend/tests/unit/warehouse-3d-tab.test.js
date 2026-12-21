@@ -101,6 +101,26 @@ describe('Warehouse3DTab device list', () => {
     expect(el.querySelector('[data-test="bulk-bar"]').textContent).toContain('1 selected')
   })
 
+  it('selects a range with shift-click and toggles with ctrl-click', async () => {
+    const el = await mountTab({}, { role: 'admin', extra })
+    tabRef.value.$.setupState.selectZone(1)
+    await flush()
+    const click = (id, init = {}) => el.querySelector(`[data-test="device-${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }))
+    // shown in this order: A (Shelf 1), B (Shelf 2) after the rack's own C
+    click(3)
+    await flush()
+    click(2, { shiftKey: true })
+    await flush()
+    const ids = () => [...tabRef.value.$.setupState.selectedDeviceIds].sort()
+    expect(ids()).toEqual([1, 2, 3])
+    click(1, { ctrlKey: true })
+    await flush()
+    expect(ids()).toEqual([2, 3])
+    click(1) // a plain click starts over
+    await flush()
+    expect(ids()).toEqual([1])
+  })
+
   it('has no tick boxes for a viewer', async () => {
     const el = await mountTab({}, { role: 'viewer', extra })
     tabRef.value.$.setupState.selectZone(1)

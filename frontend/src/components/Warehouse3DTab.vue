@@ -198,6 +198,7 @@ const rows = computed(() => devicesIn(store.zones, store.devices, store.products
 function selectZone(id) {
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
+  anchorId.value = null
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))
@@ -246,8 +247,20 @@ async function confirmMove() {
   }
 }
 
-// Click selects just that device (click it again to clear); Ctrl/Cmd/Shift-click adds or removes it.
+// Click selects just that device (click it again to clear). Ctrl/Cmd-click adds or removes one;
+// Shift-click selects everything between the last clicked device and this one, in the order shown.
+const anchorId = ref(null)
 function selectDevice(row, event) {
+  if (event?.shiftKey && anchorId.value != null) {
+    const order = groups.value.flatMap(group => group.rows).filter(item => !item.inCaseId)
+    const from = order.findIndex(item => item.id === anchorId.value)
+    const to = order.findIndex(item => item.id === row.id)
+    if (from >= 0 && to >= 0) {
+      selectedDeviceIds.value = order.slice(Math.min(from, to), Math.max(from, to) + 1).map(item => item.id)
+      return
+    }
+  }
+  anchorId.value = row.id
   if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) {
     toggleChecked(row.id)
     return
