@@ -143,7 +143,7 @@ describe('changesFrom and the history', () => {
 })
 
 import {
-  addLevels, codeProblems, createsFrom, createZone, duplicateZone, isNew, nextCodeLike, parentFor, removeNewZone, uniqueCode,
+  placeZone, addLevels, codeProblems, createsFrom, createZone, duplicateZone, isNew, nextCodeLike, parentFor, removeNewZone, uniqueCode,
 } from '../../src/utils/layout-editor'
 
 describe('codes', () => {
@@ -247,5 +247,22 @@ describe('sending what was drawn', () => {
     const clash = new Map([[rack.id, { ...rack.draft.get(rack.id), code: 'c1' }]])
     expect(codeProblems(zs, clash)).toEqual([{ id: rack.id, problem: 'taken' }])
     expect(codeProblems(zs, new Map([[rack.id, { ...rack.draft.get(rack.id), code: '  ' }]]))).toEqual([{ id: rack.id, problem: 'empty' }])
+  })
+})
+
+describe('placing a location that has no layout', () => {
+  const bare = { id: 10, parent_id: null, zone_type: 'warehouse', pos_x: null, pos_y: null, pos_z: null, map_width: null, map_depth: null, map_height: null, rotation: 0 }
+  it('fits the box round what is inside it, with a margin, at least the usual room height', () => {
+    const inside = [zone(11, { parent_id: 10, pos_x: 200, pos_y: 300, map_width: 100, map_depth: 50, map_height: 220 }), zone(12, { parent_id: 10, pos_x: 700, pos_y: 500, map_width: 100, map_depth: 50 })]
+    expect(placeZone([bare, ...inside], new Map(), 10)).toEqual({ pos_x: 100, pos_y: 200, pos_z: 0, map_width: 800, map_depth: 450, map_height: 300, rotation: 0 })
+  })
+  it('uses the usual size of its type when nothing inside has a position', () => {
+    expect(placeZone([bare], new Map(), 10)).toMatchObject({ pos_x: 0, pos_y: 0, map_width: 500, map_depth: 400, map_height: 300 })
+  })
+  it('can then be applied, leaving what is inside where it is', () => {
+    const inside = zone(11, { parent_id: 10, pos_x: 200, pos_y: 300 })
+    const next = applyLayout([bare, inside], new Map(), 10, placeZone([bare, inside], new Map(), 10))
+    expect(next.get(10)).toMatchObject({ pos_x: 100, map_width: 300 })
+    expect(next.has(11)).toBe(false)
   })
 })

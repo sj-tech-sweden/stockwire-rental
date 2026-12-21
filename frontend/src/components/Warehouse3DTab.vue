@@ -106,6 +106,7 @@
           <LayoutEditorPanel
             v-else-if="side === 'layout'"
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
+              :unplaced="editUnplaced" @place="onPlace"
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @shape="onShape"
@@ -168,7 +169,7 @@ import DevicePositionEditor from './DevicePositionEditor.vue'
 import LayoutEditorPanel from './LayoutEditorPanel.vue'
 import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, duplicateZone,
-  handlesFor, isNew, layoutOf, mergeDraft, removeNewZone, snap,
+  handlesFor, isNew, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
   addHole, clearShape, dragVertex, parseHandle, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
@@ -220,6 +221,12 @@ const editLayout = computed(() => {
   const layout = editZone.value ? layoutOf(editZone.value) : null
   return layout && layout.pos_x != null && layout.pos_y != null && layout.map_width > 0 && layout.map_depth > 0 ? layout : null
 })
+// A selected location with no position or size cannot be drawn or dragged until it is placed.
+const editUnplaced = computed(() => editing.value && editZone.value != null && editLayout.value == null)
+function onPlace() {
+  if (selectedZoneId.value == null) return
+  onPatch(placeZone(store.zones, draft.value, selectedZoneId.value))
+}
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
 const editCanShape = computed(() => editZone.value != null && editZone.value.zone_type === 'warehouse')
 const editHoleCount = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).holes.length : 0))

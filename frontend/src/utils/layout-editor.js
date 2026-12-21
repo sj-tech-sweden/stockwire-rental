@@ -113,6 +113,52 @@ export function applyLayout(zones, draft, id, next) {
   return out
 }
 
+// --- Placing a location that has no layout yet ----------------------------------------------------
+
+// A location with no position or size (a top-level "warehouse" that only groups things, say) cannot
+// be drawn or have handles. This gives it one: the box round everything inside it that has a
+// position, with `margin` cm to spare, as high as the tallest thing inside; or, with nothing inside
+// to go by, the usual size of its type at the corner of the plan.
+export function placeZone(zones, draft, id, { margin = 100 } = {}) {
+  const all = mergeDraft(zones, draft)
+  const zone = all.find(z => z.id === id)
+  if (!zone) return {}
+  const boxes = descendantsOf(all, id).map(childId => all.find(z => z.id === childId)).filter(z => z && z.pos_x != null && z.pos_y != null && n(z.map_width) > 0 && n(z.map_depth) > 0)
+  if (!boxes.length) {
+    const sizes = NEW_ZONE_DEFAULTS[zone.zone_type] || NEW_ZONE_DEFAULTS.warehouse
+    return { pos_x: 0, pos_y: 0, pos_z: n(zone.pos_z), map_width: sizes.w, map_depth: sizes.d, map_height: sizes.h, rotation: 0 }
+  }
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  let top = 0
+  for (const box of boxes) {
+    const w = n(box.map_width)
+    const d = n(box.map_depth)
+    const c = centreOf(box)
+    const a = rad(n(box.rotation))
+    for (const [u, v] of [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]) {
+      const x = c.x + u * Math.cos(a) - v * Math.sin(a)
+      const y = c.y + u * Math.sin(a) + v * Math.cos(a)
+      x0 = Math.min(x0, x)
+      y0 = Math.min(y0, y)
+      x1 = Math.max(x1, x)
+      y1 = Math.max(y1, y)
+    }
+    top = Math.max(top, n(box.pos_z) + n(box.map_height))
+  }
+  return {
+    pos_x: Math.round(snap(x0 - margin, GRID_CM)),
+    pos_y: Math.round(snap(y0 - margin, GRID_CM)),
+    pos_z: 0,
+    map_width: Math.round(snap(x1 - x0 + 2 * margin, GRID_CM)),
+    map_depth: Math.round(snap(y1 - y0 + 2 * margin, GRID_CM)),
+    map_height: Math.max(Math.round(snap(top + 50, GRID_CM)), NEW_ZONE_DEFAULTS.warehouse.h),
+    rotation: 0,
+  }
+}
+
 // --- Handles -------------------------------------------------------------------------------
 
 // Where the drag handles of a zone stand, in plan coordinates. 'e' 'w' 'n' 's' resize an edge

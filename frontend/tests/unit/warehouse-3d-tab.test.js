@@ -286,6 +286,25 @@ describe('Warehouse3DTab layout editing', () => {
     })
   })
 
+  it('lets a top-level location with no position or size be placed round what is in it', async () => {
+    const { el, state } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    store.zones = [
+      { id: 20, name: 'Stock', code: 'STOCK', zone_type: 'warehouse', parent_id: null, pos_x: null, pos_y: null, map_width: null, map_depth: null, map_height: null, rotation: 0 },
+      zone(21, { parent_id: 20, pos_x: 300, pos_y: 300, map_width: 100, map_depth: 50 }),
+    ]
+    state.selectZone(20)
+    await flush()
+    expect(state.editHandles).toEqual([])
+    expect(el.querySelector('[data-test="place"]')).not.toBeNull()
+    state.onPlace()
+    await flush()
+    expect(state.draft.get(20)).toMatchObject({ pos_x: 200, pos_y: 200, map_width: 300, map_depth: 250 })
+    expect(state.editHandles.length).toBeGreaterThan(0)
+    expect(el.querySelector('[data-test="place"]')).toBeNull()
+  })
+
   it('shows what is wrong with the draft, live', async () => {
     const { state } = await open()
     state.onPatch({ pos_x: 5000 }) // far outside the room
