@@ -241,7 +241,7 @@ export function changesFrom(zones, draft) {
   const byId = new Map(zones.map(zone => [zone.id, zone]))
   const items = []
   for (const [id, patch] of draft) {
-    if (id < 0) continue // a new location is sent whole, see createsFrom
+    if (typeof id !== 'number' || id < 0) continue // a new location is sent whole (see createsFrom); device edits are not zones
     const saved = { ...layoutOf(byId.get(id)), map_shape: byId.get(id)?.map_shape ?? null }
     const item = { id }
     for (const [field, value] of Object.entries(patch)) {

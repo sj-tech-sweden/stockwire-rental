@@ -65,6 +65,7 @@ const props = defineProps({
   editZoneId: { type: Number, default: null },
   editHandles: { type: Array, default: () => [] },
   editBaseZ: { type: Number, default: 0 },
+  editItemId: { type: String, default: null }, // a drawn device being edited (its parts are grabbed, not the location's)
   drawing: Boolean,
   drawKind: { type: String, default: 'rect' },
   sketch: { type: Object, default: null }, // the outline being drawn: { points, hover }
@@ -188,9 +189,9 @@ onMounted(async () => {
 })
 
 function pushEdit() {
-  view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, handles: props.editHandles, baseZ: props.editBaseZ })
+  view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, itemId: props.editItemId, handles: props.editHandles, baseZ: props.editBaseZ })
 }
-watch(() => [props.editZoneId, props.editHandles, props.editBaseZ], pushEdit)
+watch(() => [props.editZoneId, props.editItemId, props.editHandles, props.editBaseZ], pushEdit)
 watch(() => [props.drawing, props.drawKind], ([on, kind]) => view.value?.setDraw(on, kind))
 function pushOverlay() {
   view.value?.setOverlay({ sketch: props.sketch, measures: props.measures })

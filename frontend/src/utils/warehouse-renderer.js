@@ -479,7 +479,9 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
       anchor = { x: handle.x, y: handle.y, z: handle.z }
     } else {
       const body = edit && raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
-      if (body && body.object.userData.zoneId === edit.zoneId) {
+      // A device being edited is grabbed by its own parts; a location by its own (not what stands in it).
+      const mine = body && (edit.itemId != null ? body.object.userData.itemId === edit.itemId : body.object.userData.zoneId === edit.zoneId && !body.object.userData.itemId)
+      if (mine) {
         id = 'body'
         anchor = { x: toScene(body.point).x, y: toScene(body.point).y, z: edit.baseZ ?? 0 }
       }

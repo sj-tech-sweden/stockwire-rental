@@ -403,3 +403,25 @@ def test_device_map_position_is_reset_whichever_path_changes_the_location(client
     db.commit()
     db.refresh(device)
     assert (device.map_x, device.map_y, device.map_rotation) == (None, None, None)
+
+
+def test_device_can_be_stacked_on_another_and_raised_and_is_reset_when_it_moves(client, db_session):
+    db = db_session
+    shelf = _zone(db, "STK-A")
+    other = _zone(db, "STK-B")
+    product = _product(db, "STK-P")
+    base = _device(db, product, "STK-1", shelf)
+    top = _device(db, product, "STK-2", shelf)
+    url = f"/api/v1/inventory/devices/{top.id}"
+
+    response = client.put(url, json={"map_z": 25, "map_on_device_id": base.id})
+    assert response.status_code == 200, response.text
+    assert (response.json()["map_z"], response.json()["map_on_device_id"]) == (25, base.id)
+
+    assert client.put(url, json={"notes": "x"}).json()["map_on_device_id"] == base.id  # kept
+    assert client.put(url, json={"map_on_device_id": top.id}).status_code == 400  # not on itself
+    assert client.put(url, json={"map_on_device_id": 987654}).status_code == 400  # a device that exists
+    assert client.put(url, json={"map_z": -1}).status_code == 422
+
+    moved = client.put(url, json={"location_zone_id": other.id}).json()
+    assert moved["map_z"] is None and moved["map_on_device_id"] is None
