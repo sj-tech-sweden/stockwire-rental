@@ -4,14 +4,14 @@ import { toJobRequirementPayload } from '../../src/utils/job-requirements'
 import { describe, expect, it } from 'vitest'
 
 const settingsPage = readFileSync(
-  resolve(process.cwd(), 'src/pages/SettingsPage.vue'),
+  resolve(process.cwd(), 'src/components/settings/SettingsCasesTab.vue'),
   'utf8',
 )
 
 describe('case settings page wiring', () => {
   it('imports every Vue composition helper it uses', () => {
     const importLine = settingsPage.match(/import \{[^}]+\} from 'vue'/)?.[0] || ''
-    expect(importLine).toContain('watch')
+    expect(importLine).toContain('onActivated')
     expect(importLine).toContain('ref')
   })
 
