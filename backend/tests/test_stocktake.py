@@ -418,10 +418,14 @@ def test_device_can_be_stacked_on_another_and_raised_and_is_reset_when_it_moves(
     assert response.status_code == 200, response.text
     assert (response.json()["map_z"], response.json()["map_on_device_id"]) == (25, base.id)
 
-    assert client.put(url, json={"notes": "x"}).json()["map_on_device_id"] == base.id  # kept
-    assert client.put(url, json={"map_on_device_id": top.id}).status_code == 400  # not on itself
-    assert client.put(url, json={"map_on_device_id": 987654}).status_code == 400  # a device that exists
-    assert client.put(url, json={"map_z": -1}).status_code == 422
+    kept = client.put(url, json={"notes": "x"}).json()
+    assert kept["map_on_device_id"] == base.id  # kept
+    result = client.put(url, json={"map_on_device_id": top.id})
+    assert result.status_code == 400  # not on itself
+    result = client.put(url, json={"map_on_device_id": 987654})
+    assert result.status_code == 400  # a device that exists
+    result = client.put(url, json={"map_z": -1})
+    assert result.status_code == 422
 
     moved = client.put(url, json={"location_zone_id": other.id}).json()
     assert moved["map_z"] is None and moved["map_on_device_id"] is None
@@ -434,13 +438,18 @@ def test_stacks_cannot_loop_and_what_stands_on_a_device_is_released_when_it_move
     product = _product(db, "LOOP-P")
     a, b, c = (_device(db, product, f"LOOP-{n}", shelf) for n in (1, 2, 3))
     put = lambda d, body: client.put(f"/api/v1/inventory/devices/{d.id}", json=body)  # noqa: E731
-    assert put(b, {"map_on_device_id": a.id}).status_code == 200  # b on a
-    assert put(c, {"map_on_device_id": b.id, "map_z": 10}).status_code == 200  # c on b on a
-    assert put(a, {"map_on_device_id": b.id}).status_code == 400  # a on b would loop
-    assert put(a, {"map_on_device_id": c.id}).status_code == 400  # and so would a on c, through b
+    result = put(b, {"map_on_device_id": a.id})
+    assert result.status_code == 200  # b on a
+    result = put(c, {"map_on_device_id": b.id, "map_z": 10})
+    assert result.status_code == 200  # c on b on a
+    result = put(a, {"map_on_device_id": b.id})
+    assert result.status_code == 400  # a on b would loop
+    result = put(a, {"map_on_device_id": c.id})
+    assert result.status_code == 400  # and so would a on c, through b
 
     # b leaves for another room: c, which stood on b, is released; b is no longer on a.
-    assert put(b, {"location_zone_id": other.id}).status_code == 200
+    result = put(b, {"location_zone_id": other.id})
+    assert result.status_code == 200
     db.expire_all()
     assert db.get(type(c), c.id).map_on_device_id is None
     assert db.get(type(c), c.id).map_z is None
@@ -450,12 +459,15 @@ def test_stacks_cannot_loop_and_what_stands_on_a_device_is_released_when_it_move
 def test_a_new_device_cannot_stand_on_a_device_that_does_not_exist(client, db_session):
     product = _product(db_session, "NEWSTK-P")
     body = {"product_id": product.id, "asset_tag": "NEWSTK-1", "map_on_device_id": 987654}
-    assert client.post("/api/v1/inventory/devices", json=body).status_code == 400
+    result = client.post("/api/v1/inventory/devices", json=body)
+    assert result.status_code == 400
 
 
 def test_layout_numbers_are_bounded(client, db_session):
     room = _zone(db_session, "BND-A")
     url = "/api/v1/inventory/zones/layout/bulk"
     for bad in ({"pos_x": 3_000_000_000}, {"map_width": -5}, {"color": "x" * 30}, {"rotation": 99999}):
-        assert client.put(url, json={"items": [{"id": room.id, **bad}]}).status_code == 422, bad
-    assert client.put(url, json={"items": [{"id": room.id, "pos_x": 500, "color": "#ff0000"}]}).status_code == 200
+        result = client.put(url, json={"items": [{"id": room.id, **bad}]})
+        assert result.status_code == 422, bad
+    result = client.put(url, json={"items": [{"id": room.id, "pos_x": 500, "color": "#ff0000"}]})
+    assert result.status_code == 200

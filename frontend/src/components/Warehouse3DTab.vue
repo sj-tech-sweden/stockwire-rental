@@ -121,7 +121,7 @@
             :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @import-dxf="dxfOpen = true" @shape="onShape"
-            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
+            :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :view-axes="viewAxes" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
           />
           </template>
           <WarehouseDataCheck

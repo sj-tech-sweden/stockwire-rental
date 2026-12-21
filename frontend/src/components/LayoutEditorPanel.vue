@@ -108,10 +108,10 @@
         </div>
       </div>
       <div class="row items-center q-gutter-xs q-mt-xs">
-        <q-btn dense flat round color="primary" icon="arrow_back" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="move-left" @click="nudge(-stepCm, 0)" />
-        <q-btn dense flat round color="primary" icon="arrow_upward" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="move-up" @click="nudge(0, -stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_downward" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="move-down" @click="nudge(0, stepCm)" />
-        <q-btn dense flat round color="primary" icon="arrow_forward" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="move-right" @click="nudge(stepCm, 0)" />
+        <q-btn dense flat round color="primary" icon="arrow_back" :aria-label="t('inventory.warehouse3d.positionLeft')" data-test="move-left" @click="nudgeWay('left')" />
+        <q-btn dense flat round color="primary" icon="arrow_upward" :aria-label="t('inventory.warehouse3d.positionBack')" data-test="move-up" @click="nudgeWay('up')" />
+        <q-btn dense flat round color="primary" icon="arrow_downward" :aria-label="t('inventory.warehouse3d.positionFront')" data-test="move-down" @click="nudgeWay('down')" />
+        <q-btn dense flat round color="primary" icon="arrow_forward" :aria-label="t('inventory.warehouse3d.positionRight')" data-test="move-right" @click="nudgeWay('right')" />
         <CalcInput v-model="step" integer live class="layout-panel__step" :label="t('inventory.warehouse3d.positionStep')" suffix="cm" data-test="step" />
         <q-btn dense flat round color="primary" icon="rotate_right" :aria-label="t('inventory.warehouse3d.rotateRight')" data-test="turn" @click="emit('patch', { rotation: ((Number(zone.rotation) || 0) + 90) % 360 })" />
       </div>
@@ -144,6 +144,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CalcInput from './CalcInput.vue'
 import { NEW_ZONE_TYPES } from '../utils/layout-editor'
+import { screenNudge } from '../utils/device-editor'
 
 // The numbers of the location being edited, with the arrows for moving it, undo and redo, and
 // what the live check says about it. Drag handles in the 3D view do the same edits; this is the
@@ -167,6 +168,8 @@ const props = defineProps({
   holeCount: { type: Number, default: 0 },
   cornerPicked: Boolean, // a corner is grabbed and can be removed
   shapeProblems: { type: Array, default: () => [] },
+  // Where the plan's X and Y run on the screen: the arrows then go the way they point on screen.
+  viewAxes: { type: Object, default: null },
   canOpenings: Boolean, // the location is a room with walls
   openings: { type: Array, default: () => [] }, // its doors, windows and openings
   placingKind: { type: String, default: null }, // the kind being placed, until a wall is clicked
@@ -211,6 +214,11 @@ function commitValue(key, value) {
   emit('patch', { [key]: whole })
 }
 
+// A location's position is in plan axes (not turned with the location), so only the camera matters.
+function nudgeWay(way) {
+  const [ux, uy] = screenNudge(way, props.viewAxes, 0)
+  nudge(ux * stepCm.value, uy * stepCm.value)
+}
 function nudge(dx, dy) {
   emit('patch', { pos_x: (Number(props.zone.pos_x) || 0) + dx, pos_y: (Number(props.zone.pos_y) || 0) + dy })
 }

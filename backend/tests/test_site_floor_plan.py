@@ -50,7 +50,8 @@ def test_setting_moving_and_removing_the_floor_plan(client, db_session):
     moved = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "x": 0}).json()
     assert moved["floor_plan"]["x"] == 0
     second = _upload(db_session, site["id"])
-    assert client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "file_id": second}).status_code == 200
+    result = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={**body, "file_id": second})
+    assert result.status_code == 200
     db_session.expire_all()
     assert db_session.get(AssetFile, first).is_deleted is True
     assert db_session.get(AssetFile, second).is_deleted is False
@@ -70,14 +71,16 @@ def test_the_image_has_to_be_uploaded_for_that_site(client, db_session):
     for file_id in (foreign, wrong_type, 999999):
         response = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id})
         assert response.status_code == 400
-    assert client.put("/api/v1/sites/999999/floor-plan", json={"file_id": 1}).status_code == 404
+    result = client.put("/api/v1/sites/999999/floor-plan", json={"file_id": 1})
+    assert result.status_code == 404
 
 
 def test_scale_and_opacity_are_validated(client, db_session):
     site = _site(client)
     file_id = _upload(db_session, site["id"])
     for bad in ({"width": 0}, {"width": -5}, {"opacity": 0}, {"opacity": 2}):
-        assert client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id, **bad}).status_code == 422
+        result = client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id, **bad})
+        assert result.status_code == 422
 
 
 def test_a_viewer_cannot_change_the_floor_plan(client, db_session):

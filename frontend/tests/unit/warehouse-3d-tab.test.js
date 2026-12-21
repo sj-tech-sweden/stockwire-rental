@@ -796,6 +796,26 @@ describe('Warehouse3DTab DXF import', () => {
 })
 
 describe('Warehouse3DTab arrows follow the camera', () => {
+  it('moves a location along the axis nearest to the way the layout arrow points on screen', async () => {
+    const el = await mountTab({}, { role: 'admin', extra: (store) => { store.zones = [zone(1, { zone_type: 'warehouse', map_width: 1000, map_depth: 800 }), zone(2, { parent_id: 1, pos_x: 100, pos_y: 100 })]; store.devices = [] } })
+    const state = tabRef.value.$.setupState
+    state.toggleEdit()
+    state.selectZone(2)
+    await flush()
+    el.querySelector('[data-test="move-up"]').click() // seen from the front: up is towards smaller y
+    await flush()
+    expect(state.draft.get(2)).toEqual({ pos_y: 90 })
+    state.viewAxes = { x: [0, -1], y: [1, 0] } // orbited a quarter turn: plan X now runs up the screen
+    await flush()
+    el.querySelector('[data-test="move-up"]').click()
+    await flush()
+    expect(state.draft.get(2)).toMatchObject({ pos_x: 110, pos_y: 90 })
+    el.querySelector('[data-test="move-right"]').click() // right on screen is now plan +y
+    await flush()
+    expect(state.draft.get(2)).toMatchObject({ pos_x: 110, pos_y: 100 })
+  })
+
+
   it('hands the view axes to the position editor, so the arrows go the way they point', async () => {
     const el = await mountTab({}, { role: 'admin', extra: (store) => { store.zones = [zone(1)]; store.devices = [{ id: 1, product_id: 1, location_zone_id: 1, status: 'available', map_x: 0, map_y: 0 }] } })
     const state = tabRef.value.$.setupState
