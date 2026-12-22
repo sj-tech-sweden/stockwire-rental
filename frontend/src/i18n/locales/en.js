@@ -2639,7 +2639,7 @@ export default {
     customFields: 'Custom fields',
     deviceCustomFields: 'Device custom fields',
     noDeviceCustomFields: 'No device custom fields defined.',
-    jobOwner: 'Owner',
+    owner: 'Owner',
     ownedBy: 'Owned by',
     ownerHint: 'Default owner for this product\'s devices',
     ownerInheritedFromProduct: 'Inherited from product',
