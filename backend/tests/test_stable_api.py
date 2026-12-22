@@ -100,7 +100,7 @@ def breaking_changes(before: dict, after: dict) -> list[str]:
                     problems.append(f"{name}: {label} {key} no longer accepts the same types")
             for key, value in new[part].items():
                 # A required field inside something new and optional is fine.
-                parent = re.split(r"[.\[]", key[::-1], maxsplit=1)[-1][::-1] if "." in key else ""
+                parent = key[:-2] if key.endswith("[]") else key.rpartition(".")[0]
                 known = not parent or parent in old[part]
                 if value["required"] and known and not old[part].get(key, {}).get("required"):
                     problems.append(f"{name}: {label} {key} is now required")
@@ -195,6 +195,8 @@ OPTIONAL = {"types": ["string"], "required": False}
         (lambda api: api["GET /x"]["request"].update(extra=FIELD), True),
         (lambda api: api["GET /x"]["request"].update(extra=OPTIONAL), False),
         (lambda api: api["GET /x"]["request"].update({"extra": OPTIONAL, "extra.part": FIELD}), False),
+        (lambda api: api["GET /x"]["request"].update({"tags": OPTIONAL, "tags[]": FIELD}), False),
+        (lambda api: api["GET /x"]["request"].update({"tags": OPTIONAL, "tags[]": FIELD, "tags[].id": FIELD}), False),
         (lambda api: api["GET /x"]["request"].pop("note"), True),
         (lambda api: api["GET /x"]["parameters"].pop("query:limit"), True),
         (lambda api: api["GET /x"]["parameters"].update({"query:site": OPTIONAL}), False),

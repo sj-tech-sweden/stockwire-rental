@@ -9,7 +9,7 @@
      <div class="row q-col-gutter-sm q-mb-md items-center">
        <div class="col-12 col-md-6">
          <div class="text-body2 ec-text-muted">{{ t('settings.about.imageTag') }}</div>
-         <div class="text-h6">{{ versionInfo.image_tag || versionInfo.version || '—' }}</div>
+         <div class="text-h6">{{ versionInfo.image_tag || versionInfo.backend_version || '—' }}</div>
        </div>
       <div class="col-12 col-md-6">
         <div class="text-body2 ec-text-muted">{{ t('settings.about.valkeyVersion') }}</div>
