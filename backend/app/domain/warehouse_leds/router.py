@@ -501,7 +501,7 @@ def clear_all_leds(
     _user: User = Depends(get_current_user),
 ) -> dict:
     controllers = db.execute(
-        select(LEDController).where(LEDController.is_active == True)
+        select(LEDController).where(LEDController.is_active.is_(True))
     ).scalars().all()
 
     cleared = 0
@@ -522,7 +522,7 @@ def identify_all_leds(
     duration = body.duration_seconds if body else 3
 
     controllers = db.execute(
-        select(LEDController).where(LEDController.is_active == True)
+        select(LEDController).where(LEDController.is_active.is_(True))
     ).scalars().all()
 
     identified = 0

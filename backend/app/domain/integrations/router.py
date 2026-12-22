@@ -447,12 +447,12 @@ async def _run_sync_job_body(job_id: str, payload: TwentySyncTrigger) -> None:
                 def progress_reporter(base_synced: int, base_failed: int):
                     """Progress is shown for the whole run, so this stage's counts start from the run's."""
 
-                    def report(counts, _remote, _result):
+                    def report(stage_counts, _remote, _result):
                         _update_job(
                             job_id,
-                            processed=counts.processed,
-                            synced=base_synced + counts.synced,
-                            failed=base_failed + counts.failed,
+                            processed=stage_counts.processed,
+                            synced=base_synced + stage_counts.synced,
+                            failed=base_failed + stage_counts.failed,
                         )
 
                     return report

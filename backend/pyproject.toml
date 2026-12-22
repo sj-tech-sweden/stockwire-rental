@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stockwire-rental-backend"
-version = "0.6.0"
+version = "0.47.0"
 description = "Stockwire Rental backend"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,7 +16,6 @@ dependencies = [
   "pydantic-settings==2.16.4",
   "pywebpush==2.5.0",
   "sqlalchemy==2.1.10",
-  "asyncpg==0.32.0",
   "psycopg[binary]==3.3.10",
   "alembic==1.20.1",
   "redis==8.2.1",
@@ -64,11 +63,13 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-# Alembic migration files expose revision metadata as module-level constants
-# that Alembic reads via introspection; they are intentionally "unused" in
-# the Python sense, so do not flag them.
+# Errors that are bugs or dead code, not questions of style. CI fails on them.
+select = ["E7", "E9", "F", "B006", "B012", "B017", "B023", "B025", "PLE"]
+# E741: "l" for a line of an order is used throughout the purchasing code.
+ignore = ["E741"]
+
 [tool.ruff.lint.per-file-ignores]
+# Alembic reads these constants itself, so they only look unused.
 "alembic/versions/*.py" = ["F841"]
-# FastAPI dependency injection via ``Depends(...)`` in signature defaults is the
-# established pattern across the codebase (and flagged as B008 by ruff).
-"app/assistant/mcp_oauth_router.py" = ["B008"]
+# Every model must be imported here for Alembic to find its table.
+"app/db/models.py" = ["F401"]
