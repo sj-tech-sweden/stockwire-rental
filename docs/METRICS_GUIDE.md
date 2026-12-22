@@ -21,13 +21,16 @@ Services that start:
 | Service | Port | Default credentials |
 |---------|------|---------------------|
 | Prometheus | `9090` | `admin` / `prometheus` |
-| Grafana | `3000` | anonymous access enabled (admin in docker logs on first run) |
+| Grafana | `3000` | anonymous access enabled (`admin` / `admin` to make changes) |
 | App (backend) | `8000` | — |
 | App (frontend) | `9000` | — |
 
 > **Note:** Prometheus web UI is protected by basic auth. Grafana dashboards are
 > visible without login (anonymous access) — to make changes you must sign in as
-> `admin` (password is printed in `docker logs grafana` on first startup).
+> `admin` with the password `admin`, and choose a new one.
+>
+> Both can only be reached from the server itself. Set `INTERNAL_BIND_ADDRESS` in
+> `infra/env/.env` to open them to the network, after you have changed the passwords.
 
 ## Prometheus Web UI Authentication
 
@@ -50,7 +53,8 @@ htpasswd -nB admin | cut -d: -f2
 docker run --rm quay.io/prometheus/bcrypt-hash -c "$(openssl passwd -5 'your-new-password')"
 ```
 
-Replace the hash in `infra/compose/prometheus-web.yml`:
+Put the new password in `infra/compose/grafana/datasources/prometheus.yml` too, or the
+dashboards stay empty. Replace the hash in `infra/compose/prometheus-web.yml`:
 
 ```yaml
 basic_auth_users:

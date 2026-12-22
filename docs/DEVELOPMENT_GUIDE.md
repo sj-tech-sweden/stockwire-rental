@@ -4,8 +4,8 @@
 
 ## Prerequisites
 
-- Docker & Docker Compose
-- Node.js 20+ (for local frontend dev)
+- Docker & Docker Compose 2.24+
+- Node.js 26 (for local frontend dev)
 - Python 3.12+ (for local backend dev)
 - Git
 
@@ -16,44 +16,45 @@
 ### Docker Development (Recommended)
 
 ```bash
-# Clone and setup
-git clone <repo-url>
+git clone https://github.com/sj-tech-sweden/stockwire-rental.git
 cd stockwire-rental
-cp infra/env/.env.example infra/env/.env
+./infra/env/generate-secrets.sh
 
-# Start all services
+# Start all services. The backend applies the database migrations when it starts.
 docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build
 
-# Run migrations
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend alembic upgrade head
-
-# Seed demo data
+# Load demo data (sign in with admin@stockwire.app / stockwire-demo)
 docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend python scripts/seed_demo.py
 ```
 
 **Services:**
-- Frontend: http://localhost:9000 (Quasar dev server with HMR)
-- Backend API: http://localhost:8000
+- Frontend: http://localhost:9000 (a production build; see [Frontend](#frontend) for live reload)
+- Backend API: http://localhost:8000 (reloads when you change the code)
 - API Docs: http://localhost:8000/docs
-- PostgreSQL: localhost:5432
-- Redis: localhost:6379
+
+The development and production compose files use the same database volume. Don't run both on one
+computer if you care about the data. PostgreSQL and Valkey are only reachable from the other
+containers. Remove the comments around `ports` in `docker-compose.dev.yml` to reach them.
 
 ### Local Development
 
 #### Backend
 
+Start PostgreSQL first, for example with the `ports` in `docker-compose.dev.yml` enabled.
+
 ```bash
 cd backend
 
 # Create virtual environment
-python3.12 -m venv .venv312
-source .venv312/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 
 # Install dependencies
 pip install -e ".[dev]"
 
-# Setup database (requires running PostgreSQL)
-export DATABASE_URL="postgresql+psycopg://stockwire_rental:stockwire_rental@localhost:5432/stockwire_rental"
+# Setup database. The host name defaults to the one in Docker.
+export POSTGRES_HOST=localhost
+export REDIS_URL=redis://localhost:6380/0
 alembic upgrade head
 
 # Run demo seed
@@ -65,14 +66,14 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 #### Frontend
 
+The dev server shows your changes at once. Stop the frontend container first, because both use
+port 9000:
+
 ```bash
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env stop frontend
 cd frontend
-
-# Install dependencies
-npm install
-
-# Start dev server (PWA mode)
-npm run dev
+npm ci
+VITE_API_BASE_URL=http://localhost:8000 npm run dev
 ```
 
 ---
@@ -518,11 +519,10 @@ npm audit fix
 
 ```bash
 # Frontend CI
-docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run test:smoke
-docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run build
+cd frontend && npm ci && npm run test:smoke && npm run build && cd ..
 
 # Backend CI
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend pytest
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend pytest
 ```
 
 ---

@@ -119,28 +119,8 @@ stockwire-rental/
 
 ## Quick Start (Docker)
 
-```bash
-# Clone repository
-git clone <repo-url>
-cd stockwire-rental
-
-# Setup environment
-cp infra/env/.env.example infra/env/.env
-
-# Start development
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build
-
-# Run migrations
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend alembic upgrade head
-
-# Seed demo data
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend python scripts/seed_demo.py
-```
-
-**Services:**
-- Frontend: http://localhost:9000 (Quasar dev server)
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
+- To run Stockwire Rental, follow the [Installation Guide](INSTALL.md).
+- To work on the code, follow the [Development Guide](DEVELOPMENT_GUIDE.md#quick-start).
 
 ## Related Documentation
 

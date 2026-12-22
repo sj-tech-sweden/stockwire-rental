@@ -7,9 +7,12 @@ Complete reference for all environment variables used by Stockwire Rental.
 ## Quick Start
 
 ```bash
-cp infra/env/.env.example infra/env/.env
-# Edit .env with your configuration
+./infra/env/generate-secrets.sh   # creates infra/env/.env
+# Edit infra/env/.env, then run the start command again
 ```
+
+The compose files pass every setting in `infra/env/.env` to the backend, except the ones they set
+themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 
 ---
 
@@ -21,8 +24,11 @@ cp infra/env/.env.example infra/env/.env
 | `APP_ENV` | `development` | Environment (`development`, `staging`, `production`) |
 | `APP_HOST` | `0.0.0.0` | Backend listen host |
 | `APP_PORT` | `8000` | Backend listen port |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Address or network of your reverse proxy. Set it, or all users behind the proxy share one sign-in limit |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` (compose: `127.0.0.1,172.16.0.0/12`) | Addresses or networks of the proxies in front of the backend. The compose default covers the frontend container and a proxy on the same server. Add a proxy on another computer, or all users behind it share one sign-in limit |
 | `CORS_ORIGINS` | `http://localhost:9000,http://localhost:3000` | Allowed CORS origins (comma-separated) |
+| `FRONTEND_BASE_URL` | `PASSWORD_RESET_BASE_URL`, else `http://localhost:9000` | Public address of the app, used in e-mails, single sign-on and links in other systems |
+| `API_BASE_URL` | *(`FRONTEND_BASE_URL`)* | Public address of the backend, only when it has its own. The browser and webhooks use it |
+| `INTERNAL_BIND_ADDRESS` | `127.0.0.1` | Compose only: address on which PostgreSQL, Valkey, Prometheus and Grafana listen |
 
 ---
 
@@ -65,7 +71,7 @@ cp infra/env/.env.example infra/env/.env
 | `API_KEY_PEPPER` | *(none)* | **REQUIRED in production** - Pepper for API key hashing |
 | `PASSWORD_PEPPER` | *(none)* | **REQUIRED in production** - Pepper for password hashing |
 | `PASSWORD_RESET_EXPIRE_MINUTES` | `15` | Password reset token expiry |
-| `PASSWORD_RESET_BASE_URL` | `http://localhost:9000` | Base URL for password reset links |
+| `PASSWORD_RESET_BASE_URL` | *(`FRONTEND_BASE_URL`)* | Base URL for password reset links, if it differs |
 
 ---
 
@@ -248,7 +254,8 @@ cp infra/env/.env.example infra/env/.env
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_API_BASE_URL` | `http://localhost:8000` | Backend API URL for frontend |
+| `VITE_API_BASE_URL` | *(empty)* | API address for the browser. Empty: the address the app was opened on, and nginx forwards to the backend |
+| `BACKEND_ORIGIN` | `METRICS_BACKEND_ORIGIN` | Where the frontend container finds the backend. The compose files set it to `http://backend:8000` |
 
 ---
 
@@ -265,8 +272,8 @@ PASSWORD_PEPPER=<random-string>
 # Database
 POSTGRES_PASSWORD=<strong-password>
 
-# CORS
-CORS_ORIGINS=https://your-domain.com
+# Address of the app
+FRONTEND_BASE_URL=https://your-domain.com
 ```
 
 ### Recommended for Production

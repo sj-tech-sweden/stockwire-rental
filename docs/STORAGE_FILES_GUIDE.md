@@ -90,9 +90,9 @@ Notes:
 - In containers, mount the resolved path (`/app/data/uploads`) to a persistent
   volume (named volume or host bind mount). Without this, uploads live in the
   ephemeral container filesystem and are lost on every redeploy.
-- The container runs as a non-root user and the storage layer creates the
-  directory with `mkdir(parents=True, exist_ok=True)`, so the volume needs no
-  manual `chown`.
+- The container runs as a non-root user (`appuser`, id 1000). A new named volume
+  gets the right owner by itself. A host bind mount, or a volume that an older
+  version filled as root, needs `chown -R 1000:1000` once.
 - Back up the volume (or use `s3`) before deleting it.
 - For a single-node or dev setup you can also point `STORAGE_LOCAL_PATH` at a
   host bind mount instead of a named volume.

@@ -34,3 +34,6 @@ frontend/package-lock.json
 
 # HireHop import output (real product data)
 backend/scripts/out/
+
+# Backups made with docs/INSTALL.md
+/backup/
