@@ -153,7 +153,7 @@
             <div class="text-subtitle2 q-mb-sm">{{ t('companies.supplierTypes') }}</div>
             <div class="row q-col-gutter-sm">
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_customer" @click="customerChosen = true" v-on="autoForm.discrete('is_customer')" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_customer" @update:model-value="customerChosen = true" v-on="autoForm.discrete('is_customer')" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
                 <q-checkbox v-model="form.is_product_supplier" v-on="autoForm.discrete('is_product_supplier')" :label="t('companies.isProductSupplier')" :disable="!authStore.canEdit" />

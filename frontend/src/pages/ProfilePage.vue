@@ -160,6 +160,7 @@
         :hide-header="compactGrid"
         :loading="loadingMyPrefs"
         hide-bottom
+        :pagination="{ rowsPerPage: 0 }"
       >
         <template #body-cell-event_type="props">
           <q-td :props="props">{{ translateEventType(props.row.event_type) }}</q-td>
@@ -247,6 +248,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -293,7 +295,7 @@ const canUseWebPush = isWebPushSupported()
 
 // Per-user notification preferences (start from company defaults)
 const loadingMyPrefs = ref(false)
-const myPrefs = ref([])
+const { myPreferences: myPrefs } = storeToRefs(notificationsStore)
 const myPrefColumns = [
   { name: 'event_type', label: t('profile.myPrefEvent'), field: 'event_type', align: 'left' },
   { name: 'email_enabled', label: t('profile.myPrefEmail'), field: 'email_enabled', align: 'center' },
@@ -316,7 +318,7 @@ function translateEventType(key) {
 async function loadMyPrefs() {
   loadingMyPrefs.value = true
   try {
-    myPrefs.value = await notificationsStore.fetchMyPreferences()
+    await notificationsStore.fetchMyPreferences()
   } catch (error) {
     console.error('Failed to load notification preferences:', error)
   } finally {
@@ -325,12 +327,11 @@ async function loadMyPrefs() {
 }
 
 async function toggleMyPref(row, field, value) {
-  row[field] = value
-  row.is_override = true
   try {
     await notificationsStore.updateMyPreference(row.event_type, {
       email_enabled: row.email_enabled,
       web_push_enabled: row.web_push_enabled,
+      [field]: value,
     })
     $q.notify({ type: 'positive', message: t('profile.myPrefUpdated') })
   } catch (error) {

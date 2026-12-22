@@ -103,6 +103,13 @@ export const useNotificationsStore = defineStore('notifications', () => {
     return myPreferences.value
   }
 
+  // The pages show the lists of this store, so a change goes into its row here. That also
+  // puts it in the offline snapshot before the server has seen it.
+  function patchRow(rows, field, key, changes) {
+    const row = rows.find(item => item[field] === key)
+    if (row) Object.assign(row, changes)
+  }
+
   // --- Mutations (offline-capable) --------------------------------------- #
 
   async function createSubscription(payload) {
@@ -142,10 +149,12 @@ export const useNotificationsStore = defineStore('notifications', () => {
   async function updateTemplate(id, payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/notifications/templates/${id}`, data: payload })
+      patchRow(templates.value, 'id', id, payload)
       await persistFetchAllSnapshot()
       return
     }
     const { data } = await api.put(`/api/v1/notifications/templates/${id}`, payload)
+    patchRow(templates.value, 'id', id, payload)
     await persistFetchAllSnapshot()
     return data
   }
@@ -165,10 +174,12 @@ export const useNotificationsStore = defineStore('notifications', () => {
   async function updatePreference(id, payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/notifications/preferences/${id}`, data: payload })
+      patchRow(preferences.value, 'id', id, payload)
       await persistFetchAllSnapshot()
       return
     }
     const { data } = await api.put(`/api/v1/notifications/preferences/${id}`, payload)
+    patchRow(preferences.value, 'id', id, payload)
     await persistFetchAllSnapshot()
     return data
   }
@@ -180,10 +191,12 @@ export const useNotificationsStore = defineStore('notifications', () => {
         url: `/api/v1/notifications/my-preferences/${eventType}`,
         data: payload,
       })
+      patchRow(myPreferences.value, 'event_type', eventType, { ...payload, is_override: true })
       await persistFetchAllSnapshot()
       return
     }
     const { data } = await api.put(`/api/v1/notifications/my-preferences/${eventType}`, payload)
+    patchRow(myPreferences.value, 'event_type', eventType, { ...payload, is_override: true })
     await persistFetchAllSnapshot()
     return data
   }
@@ -193,6 +206,11 @@ export const useNotificationsStore = defineStore('notifications', () => {
       await queueMutation({
         method: 'delete',
         url: `/api/v1/notifications/my-preferences/${eventType}`,
+      })
+      const standard = preferences.value.find(row => row.event_type === eventType)
+      patchRow(myPreferences.value, 'event_type', eventType, {
+        is_override: false,
+        ...(standard && { email_enabled: standard.email_enabled, web_push_enabled: standard.web_push_enabled }),
       })
       await persistFetchAllSnapshot()
       return

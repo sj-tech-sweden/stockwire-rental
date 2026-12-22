@@ -39,6 +39,7 @@
           dense
           :loading="loadingPrefs"
           hide-bottom
+          :pagination="{ rowsPerPage: 0 }"
         >
           <template #body-cell-email="props">
             <q-td :props="props">
@@ -129,6 +130,7 @@
           dense
           :loading="loadingTemplates"
           hide-bottom
+          :pagination="{ rowsPerPage: 0 }"
         >
           <template #body-cell-template_key="props">
             <q-td :props="props">
@@ -269,6 +271,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useNotificationsStore } from '../stores/notifications'
@@ -277,14 +280,13 @@ const { t } = useI18n()
 const $q = useQuasar()
 const notificationsStore = useNotificationsStore()
 
+const { preferences, templates } = storeToRefs(notificationsStore)
 const loadingPrefs = ref(false)
 const loadingTemplates = ref(false)
 const savingTemplate = ref(false)
 const seedingDefaults = ref(false)
 const sendingTest = ref(false)
 const testingTemplateId = ref(null)
-const preferences = ref([])
-const templates = ref([])
 const filterKey = ref(null)
 const filterRecipient = ref(null)
 const templateDialogOpen = ref(false)
@@ -387,7 +389,7 @@ function localeLabel(locale) {
 async function loadPreferences() {
   loadingPrefs.value = true
   try {
-    preferences.value = await notificationsStore.fetchPreferences()
+    await notificationsStore.fetchPreferences()
   } catch (error) {
     console.error('Failed to load preferences:', error)
   } finally {
@@ -398,7 +400,7 @@ async function loadPreferences() {
 async function loadTemplates() {
   loadingTemplates.value = true
   try {
-    templates.value = await notificationsStore.fetchTemplates()
+    await notificationsStore.fetchTemplates()
   } catch (error) {
     console.error('Failed to load templates:', error)
   } finally {
@@ -463,7 +465,6 @@ async function sendTestForTemplate(templateId) {
 async function togglePref(pref, field, value) {
   try {
     await notificationsStore.updatePreference(pref.id, { [field]: value })
-    pref[field] = value
   } catch (error) {
     console.error('Failed to update preference:', error)
   }
@@ -472,7 +473,6 @@ async function togglePref(pref, field, value) {
 async function toggleTemplateEnabled(tpl, value) {
   try {
     await notificationsStore.updateTemplate(tpl.id, { is_enabled: value })
-    tpl.is_enabled = value
   } catch (error) {
     console.error('Failed to update template:', error)
   }
