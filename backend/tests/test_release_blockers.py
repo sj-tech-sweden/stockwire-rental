@@ -422,3 +422,35 @@ async def test_new_quote_for_a_confirmed_job_reaches_twenty(client, db_session, 
     db_session.expire_all()
     await sync_engine.sync_quotes_to_twenty(db_session, None)
     assert sent == [job.id]
+
+
+@pytest.mark.parametrize(("role", "allowed"), [("viewer", False), ("manager", True)])
+def test_history_edits_need_the_editor_role(real_auth, db_session, role, allowed):
+    user = User(
+        email=f"{role}@example.com",
+        password_hash=hash_password("long-enough"),
+        full_name=role,
+        role=role,
+        is_active=True,
+    )
+    job = Job(job_code="H-1", status="confirmed")
+    db_session.add_all([user, job])
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {create_access_token(user.id, user.email, role)}"}
+
+    def post(path, body):
+        return real_auth.post(f"/api/v1/history/{path}", json=body, headers=headers)
+
+    edit = {"entity_type": "job", "entity_id": job.id, "patch": {"description": "changed"}}
+    flushed = post("flush-pending", {"edits": [edit]})
+    assert flushed.status_code == (200 if allowed else 403), flushed.text
+    db_session.refresh(job)
+    assert (job.description == "changed") is allowed
+    if not allowed:
+        for path in ("entries", "entries/1/undo", "entries/1/redo"):
+            assert post(path, {}).status_code == 403
+
+    # Quote settings are for admins only, also through this route.
+    edit = {"entity_type": "quote_settings", "entity_id": 1, "patch": {"vat_rate": 0.5}}
+    if allowed:
+        assert "Admin role required" in post("flush-pending", {"edits": [edit]}).text
