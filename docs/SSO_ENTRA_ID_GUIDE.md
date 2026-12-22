@@ -106,6 +106,7 @@ Add rows, for example:
 
 - Stockwire-Admins -> admin
 - Stockwire-Managers -> manager
+- Stockwire-Warehouse -> warehouse
 - Stockwire-Viewers -> viewer
 
 These group names must match what Entra sends in token groups claim.
