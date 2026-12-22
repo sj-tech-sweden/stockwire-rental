@@ -1066,7 +1066,7 @@ export default {
       subjectTemplate: 'Subject Template',
       textTemplate: 'Plain Text Template',
       htmlTemplate: 'HTML Template',
-      templateHelp: 'Available variables: job_code, customer_name, description, start_date, end_date, status, device_name, title, severity, maintenance_type, due_date',
+      templateHelp: 'Available variables: job_code, customer_name, description, start_date, end_date, status, device_name, title, severity, maintenance_type, due_date, crew_role',
       templateSaved: 'Template saved',
       templateDeleted: 'Template deleted',
       deleteTemplate: 'Delete Template',
@@ -1077,7 +1077,6 @@ export default {
       eventMaintenanceScheduled: 'Maintenance scheduled',
       eventDefectReported: 'Defect reported',
       eventCrewAssigned: 'Crew assigned',
-      eventInvoiceSent: 'Invoice sent',
       eventReturnFollowUpOverdue: 'Return follow-up overdue',
       recipientCustomer: 'Customer',
       recipientStaff: 'Staff',
@@ -5770,7 +5769,8 @@ export default {
             heading: 'Planning a crew for a job',
             body: [
               'On the job, add the roles and counts you need, list any required skills, and let the planner suggest members who match.',
-              'Assign people manually, confirm them so they get notified, and check certification status before the job so no one is assigned on an expired certificate.',
+              'Assign people manually and check certification status before the job so no one is assigned on an expired certificate.',
+              'Crew members with a user account get a notification when they are assigned, and when the status, dates, or place of the job change.',
             ],
           },
         ],
@@ -6336,7 +6336,7 @@ export default {
           {
             heading: 'Step 4 — Assign to a job',
             body: [
-              'Open the job, add the role and count needed, and assign the person. Confirm them so they are notified.',
+              'Open the job, add the role and count needed, and assign the person. They get a notification if their crew profile is linked to a user account.',
             ],
           },
           {
@@ -6817,7 +6817,12 @@ export default {
           {
             heading: 'Notification preferences and templates',
             body: [
-              'Choose which events send email or web push, and to whom (customer, staff, or both).',
+              'Choose which events send email or web push. The messages go to staff. Customers are not contacted.',
+              'New, changed, and completed jobs: the admins and managers. Crew on the job are also told when it is completed or its status, dates, or place change.',
+              'A changed job sends one message when nobody has changed it for two minutes, and none if the change was undone by then.',
+              'Crew assigned: the person who was assigned, if their crew profile is linked to a user account.',
+              'Defects and scheduled maintenance: the admins and managers.',
+              'You are not notified about your own changes. Everyone can choose their own notifications under Profile.',
               'Notification templates use variables (for example job_code, customer_name) so each message is filled in automatically. Load defaults or write your own.',
             ],
           },
@@ -6970,7 +6975,7 @@ export default {
           { title: 'Create the person', text: 'Open Persons and add a new person. Enter the first and last name (required), plus email and phone.' },
           { title: 'Link the company', text: 'Set the company they represent, or leave them standalone for a one-off contact.' },
           { title: 'Add skills and roles', text: 'Record their preferred roles, skills, certifications (with expiry) and rate.' },
-          { title: 'Assign to a job', text: 'Open the job, add the role and count needed, and assign the person. Confirm them so they are notified.' },
+          { title: 'Assign to a job', text: 'Open the job, add the role and count needed, and assign the person. They get a notification if their crew profile is linked to a user account.' },
           { title: 'Share the calendar', text: 'They can copy their personal calendar feed (My Calendar) to see their assignments in their own calendar app.' },
           { title: 'Clean up the practice person', text: 'Following along created a real person. To keep things tidy, delete them: on the Persons list, tap the trash/delete action on the person you made and confirm. (If you only read along, you can skip this.)' },
         ],

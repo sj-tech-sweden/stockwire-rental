@@ -29,6 +29,7 @@ from app.domain.jobs.schemas import (
     ReturnFoundRequest,
     ReturnSettings,
 )
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(prefix="/returns", tags=["returns"], dependencies=[Depends(get_current_user)])
@@ -59,11 +60,12 @@ def create_return_exception(
     current_user: User = Depends(require_warehouse),
 ) -> dict:
     job = _job_or_404(db, job_id)
-    job_returns.record_exception(db, job, payload, current_user.id)
+    exception = job_returns.record_exception(db, job, payload, current_user.id)
     db.commit()
     _announce(job.id, payload.kind)
     if payload.kind == "damaged":
         emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "device_id": payload.device_id})
+        notification_events.defect_reported(exception.defect_report_id, current_user.id)
     return job_returns.check_in_view(db, job)
 
 

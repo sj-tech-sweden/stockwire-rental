@@ -105,9 +105,11 @@ def test_incoming_update_refuses_to_go_below_picked(client, db_session, inbound)
     assert client.post(f"{url}/cancel").status_code == 409  # equipment is picked
 
 
-def test_incoming_cancel_is_idempotent_and_scoped(client, db_session, inbound):
+def test_incoming_cancel_is_idempotent_and_scoped(client, db_session, inbound, staff_notifications):
     key, job_id = inbound(2)
+    staff_notifications.clear()
     cancelled = client.post(f"/api/v1/jobs/subrentals/incoming/{key}/cancel")
+    assert len(staff_notifications) == 1  # the job changed
     assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
     db_session.expire_all()
     assert db_session.get(Job, job_id).status == "cancelled"

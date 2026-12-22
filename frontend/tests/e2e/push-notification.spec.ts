@@ -1,10 +1,14 @@
-import { expect, test } from '@playwright/test'
+import { chromium, expect, test } from '@playwright/test'
 
 import { base } from './helpers/session'
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can deliver a test push')
 
-test('a push message shows a notification', async ({ page, context }) => {
+test('a push message shows a notification', async () => {
+  // Playwright's default headless shell refuses all notifications. The full browser shows them.
+  const browser = await chromium.launch({ channel: 'chromium' })
+  const context = await browser.newContext()
+  const page = await context.newPage()
   await context.grantPermissions(['notifications'], { origin: base })
   const cdp = await context.newCDPSession(page)
   let registrationId = ''
@@ -27,4 +31,5 @@ test('a push message shows a notification', async ({ page, context }) => {
     return (await registration.getNotifications()).map(({ title, body, data }) => ({ title, body, url: data.url }))
   })
   await expect.poll(shown).toEqual([{ title: 'Return overdue: JOB-1', body: 'Two items', url: '/jobs/1' }])
+  await browser.close()
 })

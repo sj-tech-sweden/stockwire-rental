@@ -54,6 +54,7 @@ from app.domain.crew.schemas import (
 )
 from app.domain.customers.models import Person
 from app.domain.jobs.models import Job
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 from app.services.compliance_service import check_job_crew_compliance, compute_certification_status
 
@@ -853,7 +854,7 @@ def list_job_crew_assignments(job_id: int, db: Session = Depends(get_db)) -> lis
 
 
 @router.post("/assignments", response_model=JobCrewAssignmentRead, status_code=status.HTTP_201_CREATED)
-def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> JobCrewAssignmentRead:
+def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depends(get_db), editor: User = Depends(require_editor)) -> JobCrewAssignmentRead:
     req = db.get(JobCrewRequirement, payload.job_crew_requirement_id)
     if not req:
         raise HTTPException(status_code=404, detail="Crew requirement not found")
@@ -893,6 +894,7 @@ def create_crew_assignment(payload: JobCrewAssignmentCreate, db: Session = Depen
             req.hourly_rate = member.hourly_rate
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "assignment", "action": "create", "id": assignment.id})
+    notification_events.crew_assigned(assignment.id, editor.id)
     db.refresh(assignment)
     return _to_job_crew_assignment_read(db, assignment)
 

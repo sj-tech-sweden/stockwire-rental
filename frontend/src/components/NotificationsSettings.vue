@@ -307,7 +307,6 @@ const templateKeyOptions = [
   { label: t('settings.notifications.eventMaintenanceScheduled'), value: 'maintenance.scheduled' },
   { label: t('settings.notifications.eventDefectReported'), value: 'defect.reported' },
   { label: t('settings.notifications.eventCrewAssigned'), value: 'crew.assigned' },
-  { label: t('settings.notifications.eventInvoiceSent'), value: 'invoice.sent' },
   { label: t('settings.notifications.eventReturnFollowUpOverdue'), value: 'returns.follow_up_overdue' },
 ]
 
@@ -375,7 +374,6 @@ function translateKey(key) {
     'maintenance.scheduled': t('settings.notifications.eventMaintenanceScheduled'),
     'defect.reported': t('settings.notifications.eventDefectReported'),
     'crew.assigned': t('settings.notifications.eventCrewAssigned'),
-    'invoice.sent': t('settings.notifications.eventInvoiceSent'),
     'returns.follow_up_overdue': t('settings.notifications.eventReturnFollowUpOverdue'),
   }
   return map[key] || key

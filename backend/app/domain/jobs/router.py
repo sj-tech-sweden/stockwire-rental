@@ -42,6 +42,7 @@ from app.domain.partners.service import (
     url_host,
 )
 from app.domain.partners.sync import remote_sku_of
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -431,6 +432,7 @@ def create_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "accepted", "id": record.id, "job_id": job.id},
     )
+    notification_events.job_created(job.id)
     return _subrental_response(record)
 
 
@@ -788,6 +790,7 @@ def update_incoming_subrental(
             item.quantity = quantity
             if requirement is not None:
                 requirement.quantity_required = quantity
+    status_before = job.status
     if not record.items:
         record.status = "cancelled"
         job.status = "cancelled"
@@ -796,6 +799,8 @@ def update_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "update", "id": record.id, "job_id": job.id},
     )
+    if job.status != status_before:
+        notification_events.job_changed(job.id, {"status": status_before})
     return _subrental_response(record)
 
 
@@ -816,6 +821,7 @@ def cancel_incoming_subrental(
     )
     if picked:
         raise HTTPException(status_code=409, detail="Equipment has already been picked for this subrental job")
+    status_before = job.status
     record.status = "cancelled"
     job.status = "cancelled"
     db.commit()
@@ -823,6 +829,7 @@ def cancel_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "cancel", "id": record.id, "job_id": job.id},
     )
+    notification_events.job_changed(job.id, {"status": status_before})
     return _subrental_response(record)
 
 
@@ -1106,6 +1113,7 @@ def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: 
     created_total.labels(entity="job").inc()
     entities_count.labels(entity="job").inc()
     db.commit()
+    notification_events.job_created(job.id, current_user.id)
     return job
 
 
@@ -1165,6 +1173,12 @@ def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), c
     )
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
     db.commit()
+    if job.status == "completed" and previous_status != "completed":
+        notification_events.job_completed(job.id, current_user.id)
+    else:
+        current = capture_before(job, before)
+        changed = {key: value for key, value in before.items() if value != current[key]}
+        notification_events.job_changed(job.id, changed, current_user.id)
     return job
 
 

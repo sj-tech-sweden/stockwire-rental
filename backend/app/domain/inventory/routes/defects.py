@@ -38,6 +38,7 @@ from app.domain.inventory.schemas import (
     DefectTimelineEntry,
 )
 from app.domain.inventory.serializers import _hydrate_defect_report_read, _to_defect_report_read
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depends(get_current_user)])
@@ -107,6 +108,7 @@ def create_defect_report(
     db.commit()
     db.refresh(report)
     emit_realtime_event("inventory.updated", {"entity": "defect_report", "action": "create", "id": report.id, "device_id": report.device_id})
+    notification_events.defect_reported(report.id, current_user.id)
     return _to_defect_report_read(db, report)
 
 

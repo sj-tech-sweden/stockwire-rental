@@ -1066,7 +1066,7 @@ export default {
       subjectTemplate: 'Ämnesmall',
       textTemplate: 'Textmall',
       htmlTemplate: 'HTML-mall',
-      templateHelp: 'Tillgängliga variabler: job_code, customer_name, description, start_date, end_date, status, device_name, title, severity, maintenance_type, due_date',
+      templateHelp: 'Tillgängliga variabler: job_code, customer_name, description, start_date, end_date, status, device_name, title, severity, maintenance_type, due_date, crew_role',
       templateSaved: 'Mall sparad',
       templateDeleted: 'Mall borttagen',
       deleteTemplate: 'Ta bort mall',
@@ -1077,7 +1077,6 @@ export default {
       eventMaintenanceScheduled: 'Underhåll schemalagt',
       eventDefectReported: 'Defekt rapporterad',
       eventCrewAssigned: 'Personal tilldelad',
-      eventInvoiceSent: 'Faktura skickad',
       eventReturnFollowUpOverdue: 'Returuppföljning försenad',
       recipientCustomer: 'Kund',
       recipientStaff: 'Personal',
@@ -5770,7 +5769,8 @@ export default {
             heading: 'Planera personal för ett jobb',
             body: [
               'På jobbet, lägg till de roller och antal du behöver, lista eventuella erforderliga kompetenser, och låt planeraren föreslå matchande medlemmar.',
-              'Tilldela personer manuellt, bekräfta dem så att de får avisering, och kontrollera certifieringsstatus före jobbet så att ingen tilldelas på ett utgånget certifikat.',
+              'Tilldela personer manuellt och kontrollera certifieringsstatus före jobbet så att ingen tilldelas på ett utgånget certifikat.',
+              'Personal med användarkonto får en avisering när de tilldelas, och när jobbets status, datum eller plats ändras.',
             ],
           },
         ],
@@ -6336,7 +6336,7 @@ export default {
           {
             heading: 'Steg 4 — Tilldela till ett jobb',
             body: [
-              'Öppna jobbet, lägg till roll och antal som behövs, och tilldela personen. Bekräfta dem så att de får en avisering.',
+              'Öppna jobbet, lägg till roll och antal som behövs, och tilldela personen. De får en avisering om deras personalprofil är kopplad till ett användarkonto.',
             ],
           },
           {
@@ -6817,7 +6817,12 @@ export default {
           {
             heading: 'Aviseringsinställningar och mallar',
             body: [
-              'Välj vilka händelser som skickar e-post eller webbpush, och till vem (kund, personal eller båda).',
+              'Välj vilka händelser som skickar e-post eller webbpush. Meddelandena går till personalen. Kunder kontaktas inte.',
+              'Nya, ändrade och slutförda jobb: administratörer och chefer. Personal på jobbet får också veta när det slutförs eller när status, datum eller plats ändras.',
+              'Ett ändrat jobb skickar ett meddelande när ingen har ändrat det på två minuter, och inget om ändringen då har ångrats.',
+              'Tilldelad personal: den som tilldelades, om personalprofilen är kopplad till ett användarkonto.',
+              'Defekter och schemalagt underhåll: administratörer och chefer.',
+              'Du får inga aviseringar om dina egna ändringar. Alla kan välja sina egna aviseringar under Profil.',
               'Aviseringsmallar använder variabler (till exempel job_code, customer_name) så att varje meddelande fylls i automatiskt. Ladda standarder eller skriv egna.',
             ],
           },
@@ -6970,7 +6975,7 @@ export default {
           { title: 'Skapa personen', text: 'Öppna Personer och lägg till en ny person. Ange förnamn och efternamn (obligatoriskt), samt e-post och telefon.' },
           { title: 'Koppla företaget', text: 'Ställ in företaget de representerar, eller låt dem vara fristående för en engångskontakt.' },
           { title: 'Lägg till kompetenser och roller', text: 'Registrera deras föredragna roller, kompetenser, certifieringar (med utgångsdatum) och pris.' },
-          { title: 'Tilldela till ett jobb', text: 'Öppna jobbet, lägg till roll och antal som behövs, och tilldela personen. Bekräfta dem så att de får en avisering.' },
+          { title: 'Tilldela till ett jobb', text: 'Öppna jobbet, lägg till roll och antal som behövs, och tilldela personen. De får en avisering om deras personalprofil är kopplad till ett användarkonto.' },
           { title: 'Dela kalendern', text: 'De kan kopiera sin personliga kalenderfeed (Min kalender) för att se sina tilldelningar i sin egen kalenderapp.' },
           { title: 'Städa bort träningspersonen', text: 'Att följa med här skapade en riktig person. För att hålla det rent, ta bort dem: i listan Personer, tryck på papperskorgen/ta bort på personen du skapade och bekräfta. (Om du bara läste med dig, kan du hoppa över detta.)' },
         ],
