@@ -48,12 +48,16 @@ services:
     build:
       context: ../../backend
       dockerfile: Dockerfile
+    env_file:
+      - path: ../env/.env
+        required: false
     environment:
       APP_NAME: ${APP_NAME:-Stockwire Rental API}
       APP_ENV: ${APP_ENV:-development}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       API_KEY_PEPPER: ${API_KEY_PEPPER:-}
       PASSWORD_PEPPER: ${PASSWORD_PEPPER:-}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
       APP_HOST: 0.0.0.0
       INTEGRATION_ALLOW_INSECURE_DEV: ${INTEGRATION_ALLOW_INSECURE_DEV:-true}
       APP_PORT: 8000
@@ -84,7 +88,8 @@ services:
       dockerfile: Dockerfile
       target: production
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      BACKEND_ORIGIN: http://backend:8000
     ports:
       - "9000:9000"
     healthcheck:

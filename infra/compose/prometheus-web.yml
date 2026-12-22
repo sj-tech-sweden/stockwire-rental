@@ -7,4 +7,4 @@
 # Default: admin / prometheus
 
 basic_auth_users:
-  admin: $2y$10$Yg5CIfPRLsyjQRpXHk3dweyBm5Y/zNPcMYVPmlSfE4TGw0K7qC4Oe
+  admin: $2b$10$/b9wa7LvUohu4AoNnXtPxeMh/NiCNI97zV.eAU69ag8uG/RneEa56
