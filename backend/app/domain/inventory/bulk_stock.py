@@ -226,9 +226,9 @@ def out_totals(
     rows = _bulk_job_rows(db, product_ids=product_ids)
     closed: set[int] = set()
     if active_jobs_only and rows:
-        job_ids = {int(job_id) for _p, job_id, _o, _c in rows}
+        jobs_out = {int(job_id) for _p, job_id, _o, _c in rows}
         closed = set(
-            db.scalars(select(Job.id).where(Job.id.in_(job_ids), Job.status.in_(("completed", "cancelled")))).all()
+            db.scalars(select(Job.id).where(Job.id.in_(jobs_out), Job.status.in_(("completed", "cancelled")))).all()
         )
     totals: dict[int, int] = defaultdict(int)
     for product_id, job_id, out, _consumed in rows:

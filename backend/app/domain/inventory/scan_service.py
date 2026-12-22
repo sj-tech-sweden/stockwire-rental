@@ -324,8 +324,9 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
         if case_product is None or case_product.product_type != "case":
             raise ScanError(400, "Target device is not a case", "target_not_a_case")
 
-        device.case_device_id = case_device.id
+        # Move first: a refused move is recorded and committed, so nothing may be changed before it.
         movement = move_device(db, device, case_device.location_zone_id, user_id=ctx.user.id)
+        device.case_device_id = case_device.id
         db.commit()
         db.refresh(device)
         response = _scan_response(
