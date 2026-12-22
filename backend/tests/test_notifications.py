@@ -1,3 +1,15 @@
+import json
+from types import SimpleNamespace
+
+import requests
+from py_vapid import Vapid
+from pywebpush import WebPushException
+
+from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.notifications import web_push
+from app.main import app
+
+
 def test_customer_and_job_notification_toggles_are_persisted(client):
     company = client.post(
         "/api/v1/companies",
@@ -91,3 +103,85 @@ def test_push_subscription_and_dispatch_logging(client):
     logs = client.get("/api/v1/notifications/logs")
     assert logs.status_code == 200
     assert any(log["template_key"] == "daily_digest" for log in logs.json())
+
+
+ENDPOINT = "https://push.example.com/device/1"
+
+
+def _subscribe(client, endpoint=ENDPOINT):
+    # Sign in as the stored admin: the stubbed one has no row that a message could go to.
+    for dependency in (get_current_user, require_admin):
+        app.dependency_overrides.pop(dependency, None)
+    return client.post(
+        "/api/v1/notifications/subscriptions",
+        json={"endpoint": endpoint, "keys": {"p256dh": "p", "auth": "a"}, "user_agent": "pytest"},
+    )
+
+
+def _capture_push(monkeypatch, error=None):
+    sent = []
+
+    def fake_webpush(**kwargs):
+        sent.append(kwargs)
+        if error:
+            raise error
+
+    monkeypatch.setattr(web_push, "webpush", fake_webpush)
+    monkeypatch.setattr(web_push, "_validate_outbound_integration_url", lambda url, **_: url)
+    return sent
+
+
+def test_vapid_keys_are_made_once_and_match(client):
+    first = client.get("/api/v1/notifications/vapid-public-key").json()["public_key"]
+    assert client.get("/api/v1/notifications/vapid-public-key").json()["public_key"] == first
+    keys = web_push.generate_vapid_keys()
+    assert Vapid.from_string(keys["private_key"]).public_key.public_numbers()
+    assert len(keys["public_key"]) == 87
+
+
+def test_a_device_can_enable_notifications_again(client):
+    assert _subscribe(client).status_code == 201
+    assert _subscribe(client).status_code == 201
+    assert len(client.get("/api/v1/notifications/subscriptions").json()) == 1
+
+
+def test_push_endpoint_must_use_https(client):
+    assert _subscribe(client, "http://valkey:6379/").status_code == 422
+
+
+def _send_test(client):
+    assert client.post("/api/v1/notifications/seed-defaults").status_code == 200
+    assert client.post("/api/v1/notifications/test").status_code == 200
+    return next(log for log in client.get("/api/v1/notifications/logs").json() if log["channel"] == "web_push")
+
+
+def test_push_shows_the_subject_and_text(client, monkeypatch):
+    sent = _capture_push(monkeypatch)
+    _subscribe(client)
+    assert _send_test(client)["status"] == "sent"
+    message = json.loads(sent[0]["data"])
+    assert message["title"] == "New job created: TEST-001"
+    assert message["body"].startswith("Customer: Test Customer")
+    assert sent[0]["ttl"] > 0
+
+
+def test_a_dropped_device_is_removed(client, monkeypatch):
+    _capture_push(monkeypatch, WebPushException("gone", response=SimpleNamespace(status_code=410, text="")))
+    _subscribe(client)
+    assert _send_test(client)["status"] == "failed"
+    assert client.get("/api/v1/notifications/subscriptions").json() == []
+
+
+def test_an_unreachable_push_service_keeps_the_device(client, monkeypatch):
+    _capture_push(monkeypatch, requests.ConnectionError("down"))
+    _subscribe(client)
+    assert _send_test(client)["status"] == "failed"
+    assert len(client.get("/api/v1/notifications/subscriptions").json()) == 1
+
+
+def test_push_never_goes_to_an_internal_address(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(web_push, "webpush", lambda **kwargs: sent.append(kwargs))
+    _subscribe(client, "https://127.0.0.1/x")
+    assert _send_test(client)["status"] == "failed"
+    assert sent == []

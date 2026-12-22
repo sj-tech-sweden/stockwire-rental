@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
@@ -10,7 +9,6 @@ from jinja2.sandbox import SandboxedEnvironment
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.domain.customers.models import Company
 from app.domain.notifications.models import (
     NotificationLog,
@@ -18,6 +16,7 @@ from app.domain.notifications.models import (
     NotificationPreference,
     UserNotificationPreference,
 )
+from app.domain.notifications.web_push import send_to_user
 from app.domain.auth.models import User
 
 _jinja_env = SandboxedEnvironment()
@@ -331,11 +330,15 @@ def send_notification(db: Session, payload: dict[str, Any]) -> list[dict[str, An
                 results.append({"channel": ch, "status": "skipped_by_preference"})
                 continue
 
-            from app.domain.auth.models import PushSubscription
-            from pywebpush import webpush, WebPushException
-
-            subs = list(db.scalars(select(PushSubscription).where(PushSubscription.user_id == recipient_id)).all())
-            if not subs or not settings.web_push_vapid_private_key:
+            subject = _render_template(template.subject_template if template else None, context)
+            text = _render_template(template.text_template if template else None, context)
+            # Many templates repeat the subject on their first line.
+            body = text.removeprefix(subject).lstrip() if subject else text
+            message = {"title": subject or template_key, "body": body}
+            if job is not None:
+                message["url"] = f"/jobs/{job.id}"
+            sent_ok = send_to_user(db, recipient_id, message)
+            if sent_ok is None:
                 _create_log(
                     db, job_id=job_id, recipient_id=recipient_id,
                     recipient_type=recipient_type, channel=ch,
@@ -344,22 +347,6 @@ def send_notification(db: Session, payload: dict[str, Any]) -> list[dict[str, An
                 )
                 results.append({"channel": ch, "status": "skipped_by_preference"})
                 continue
-
-            text = _render_template(template.text_template if template else template_key, context)
-            payload_data = {"title": template_key, "body": text}
-
-            sent_ok = False
-            for sub in subs:
-                try:
-                    webpush(
-                        subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh_key, "auth": sub.auth_key}},
-                        data=json.dumps(payload_data),
-                        vapid_private_key=settings.web_push_vapid_private_key,
-                        vapid_claims={"sub": settings.web_push_vapid_subject},
-                    )
-                    sent_ok = True
-                except (WebPushException, ValueError) as exc:
-                    logger.warning("Web push failed for user %s: %s", recipient_id, exc)
 
             status = "sent" if sent_ok else "failed"
             _create_log(

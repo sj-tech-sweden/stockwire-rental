@@ -29,6 +29,7 @@ from app.domain.notifications.schemas import (
 )
 from app.domain.notifications.seed import seed_notification_defaults
 from app.domain.notifications.service import send_notification
+from app.domain.notifications.web_push import get_vapid_keys
 from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -38,9 +39,10 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
 @router.get("/vapid-public-key")
-def vapid_public_key() -> dict[str, str]:
-    from app.config import settings
-    return {"public_key": settings.web_push_vapid_public_key}
+def vapid_public_key(db: Session = Depends(get_db)) -> dict[str, str]:
+    public_key = get_vapid_keys(db)["public_key"]
+    db.commit()
+    return {"public_key": public_key}
 
 
 @router.get("/subscriptions")
@@ -60,19 +62,23 @@ def create_subscription(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
-    existing = db.scalar(
+    if not payload.endpoint.lower().startswith("https://"):
+        raise HTTPException(status_code=422, detail="Push endpoint must use https")
+    sub = db.scalar(
         select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)
     )
-    if existing:
-        existing.p256dh_key = payload.keys.p256dh
-        existing.auth_key = payload.keys.auth
-        existing.user_id = current_user.id
+    if sub:
+        sub.p256dh_key = payload.keys.p256dh
+        sub.auth_key = payload.keys.auth
+        sub.user_id = current_user.id
+        sub.user_agent = payload.user_agent
     else:
         sub = PushSubscription(
             user_id=current_user.id,
             endpoint=payload.endpoint,
             p256dh_key=payload.keys.p256dh,
             auth_key=payload.keys.auth,
+            user_agent=payload.user_agent,
         )
         db.add(sub)
     db.commit()

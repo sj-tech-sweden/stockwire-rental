@@ -190,8 +190,8 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `WEB_PUSH_VAPID_PUBLIC_KEY` | *(empty)* | VAPID public key for web push |
-| `WEB_PUSH_VAPID_PRIVATE_KEY` | *(empty)* | VAPID private key for web push |
+| `WEB_PUSH_VAPID_PUBLIC_KEY` | *(made by the backend)* | VAPID public key for web push. Set both keys or none |
+| `WEB_PUSH_VAPID_PRIVATE_KEY` | *(made by the backend)* | VAPID private key for web push |
 | `WEB_PUSH_VAPID_SUBJECT` | `mailto:noreply@stockwire.app` | VAPID subject (mailto or URL) |
 
 ---
