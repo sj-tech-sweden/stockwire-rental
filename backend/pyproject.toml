@@ -36,7 +36,7 @@ dependencies = [
   # (e.g. import path / tool() signature) will be fixed when we bump.
   "mcp>=2.0.0",
   "slowapi>=0.1.9",
-  "reportlab>=5,<5.2",
+  "reportlab>=5,<5.3",
   "pypdf>=7,<7.5",
 ]
 
