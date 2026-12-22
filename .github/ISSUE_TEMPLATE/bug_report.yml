@@ -1,0 +1,41 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Leave out customer data and passwords, also in pictures.
+        Write in English or Swedish.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: What did you do, what happened, and what did you expect? Pictures help.
+      placeholder: |
+        1. I open a job and select Pick list
+        2. I scan a case
+        3. The app says ..., but I expected ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The answer to `git describe --tags --always` in the stockwire-rental folder, or the tag of the images.
+      placeholder: 0.48.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Pixel 9, Chrome, installed as an app
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages
+      description: |
+        From the page, or from `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs --tail 100 backend`.
+        Remove names, addresses and secrets first.
+      render: text

@@ -5856,6 +5856,13 @@ export default {
               'Filtrera till endast försenade för att bygga en ringlista, och använd kundfiltret för att granska ett enda konto innan du skickar en påminnelse.',
             ],
           },
+          {
+            heading: 'Fakturor',
+            body: [
+              'Appen skapar inga fakturor. Skapa offerten här, skriv fakturan i ditt bokföringsprogram och markera sedan jobbet med Faktura betald när kunden har betalat.',
+              'Offerter använder en och samma momssats för hela företaget. Bokföring och momsrapporter hör hemma i bokföringsprogrammet.',
+            ],
+          },
         ],
       },
       reports: {

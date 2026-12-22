@@ -5856,6 +5856,13 @@ export default {
               'Filter to overdue only to build a call list, and use the customer filter to review a single account before sending a reminder.',
             ],
           },
+          {
+            heading: 'Invoices',
+            body: [
+              'The app doesn\'t issue invoices. Create the quote here, write the invoice in your accounting system, and then turn on Invoice paid on the job when the customer has paid.',
+              'Quotes use one VAT rate for the whole company. Bookkeeping and VAT reports belong in the accounting system.',
+            ],
+          },
         ],
       },
       reports: {

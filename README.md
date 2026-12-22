@@ -1,15 +1,48 @@
 # Stockwire Rental
 
-Rental and warehouse platform in one application with:
+Run your rental company's warehouse, jobs and crew from one app, on your own server.
 
-- FastAPI backend
-- Quasar frontend (PWA with offline-first support)
-- Separate containers
-- 12-factor operational model
+Stockwire Rental is for companies that rent out equipment, such as sound, light, video and stage
+gear. It is free and open source, works on phones and computers, and is in English and Swedish.
 
-![Dashboard](docs/screenshots/dashboard-dark.png)
+![A rack in the 3D warehouse, with the devices on its shelves](docs/screenshots/release-0.47.0/warehouse-3d-rack.png)
 
-## Quick Start
+## What you can do with it
+
+- **Know what you have and where it is.** Track single devices and counted stock, in one or several
+  warehouses, down to the shelf. See the warehouse in 3D.
+- **Bring your inventory with you.** Import it from a CSV or JSON file. Exports from HireHop are
+  recognised.
+- **See what is free.** Plan jobs with customers, venues and dates. The app shows shortages, and helps
+  you rent or buy what is missing.
+- **Pack and take back by scanning.** Use the camera of a phone, a barcode scanner or NFC. Pick lists
+  follow the order of the shelves. At return, the app shows what is missing or damaged.
+- **Keep scanning without a network.** Scans and changes are saved on the device and sent when the
+  network is back.
+- **Count your stock.** Do a stocktake with a phone, and check the differences before they are
+  applied.
+- **Look after your gear.** Report defects, plan maintenance and print labels.
+- **Plan people and transport.** Book crew by skill and certificate, and plan routes for your vehicles.
+- **Show your gear on your website.** Choose which products are public, and let your website read them
+  from the API.
+- **Follow the money.** Create quotes as PDF, and track costs and payments per job. In the app,
+  only managers and administrators see prices.
+
+You can turn off the modules you don't need.
+
+| Pick list | Return check-in |
+|---|---|
+| ![A pick list in walking order](docs/screenshots/release-0.47.0/pick-list.png) | ![Return check-in with missing and damaged items](docs/screenshots/release-0.47.0/return-check-in.png) |
+
+![Counting a shelf during a stocktake](docs/screenshots/release-0.47.0/stocktake.png)
+
+### What it doesn't do
+
+**It doesn't issue invoices.** It creates quotes, with one VAT rate for the whole company, and lets
+you mark a job as paid. Write the invoices in your accounting system, which also handles bookkeeping
+and VAT reports. There is no built-in connection to an accounting system.
+
+## Install
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or later, and Git.
 
@@ -22,45 +55,40 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up 
 
 Open http://localhost:9000 and create the administrator account. The first start takes several minutes.
 
-The [installation guide](docs/INSTALL.md) covers phones and other computers, HTTPS, updates and backups. Upgrading an existing install? Read [Upgrading](docs/RELEASE_AND_SECRETS.md#upgrading-from-0480-or-earlier) first.
+Before you use it for real work:
 
-## What It Does
+1. [Set up HTTPS](docs/HTTPS.md). Phones need it for the camera and for working without a network.
+2. [Set up backups](docs/BACKUP.md).
 
-- **Eventory Integration** - Multi-instance configuration, default endpoint handling, auto-scan
-- **Storage Abstraction** - Interchangeable `local` and `s3` backends for attachments
-- **Attachment Flows** - Wired for company, jobs, products, devices, maintenance, customers, venues
-- **Offline Queue** - Retry/flush/blocked states, conflict visibility, IndexedDB sync
-- **SSO Baseline** - OIDC/SAML provider configuration, role mapping, auto-provisioning
-- **i18n** - English + Swedish translations across inventory/settings surfaces
-- **Crew Management** - Roles, skills, certifications, job assignments
-- **Route Planning** - Vehicle management, multi-vehicle routes, Google Maps export
-- **Warehouse LEDs** - MQTT-based LED controller integration, bin highlighting
-- **Calendar Feeds** - ICS subscriptions for jobs and maintenance
-- **Custom Fields** - Dynamic fields for products, jobs, customers, venues
-- **Notification System** - Web push + email dispatch with templates
-- **Twenty CRM Integration** - Bidirectional sync
-- **ProductionPlanner Integration** - Job/project sync
-- **AI Assistant** - LLM-powered chat with tool execution
-- **Metrics** - Prometheus metrics, Grafana dashboards
-- **Realtime** - WebSocket hub for live updates
+The [installation guide](docs/INSTALL.md) has the details. Do you already run an older version? Read
+[Upgrading](docs/UPGRADING.md).
 
-## Repository Goals
+## Get help
 
-- Single source of truth for jobs, inventory, scans, finance, and analytics
-- Mobile-first operational workflows for scanning and picking
-- Pluggable integrations (Eventory multi-instance, S3-compatible storage, SSO)
-- Strict 12-factor architecture for cloud-native deployments
+- The app has a help centre, under **Help** in the menu.
+- Found a bug, or missing something? [Open an issue](https://github.com/sj-tech-sweden/stockwire-rental/issues/new/choose).
+- Found a security problem? [Report it privately](SECURITY.md), not in an issue.
 
-## What to Read First
+## Works with
 
-- **Installing**: [Installation Guide](docs/INSTALL.md)
-- **New Contributors**: [Bootstrap & Repo Structure](docs/BOOTSTRAP.md)
-- **Development Setup**: [Development Guide](docs/DEVELOPMENT_GUIDE.md)
-- **API Overview**: [API Overview](docs/API_REFERENCE.md) (also see auto-generated docs at `/docs`)
-- **Architecture**: [12-Factor Architecture](docs/ARCHITECTURE_12FACTOR.md)
-- **Frontend**: [Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md)
+Single sign-on (Microsoft Entra ID, Keycloak and others), Twenty CRM, ProductionPlanner, Eventory,
+calendar apps, S3 storage, ESPHome lights on the shelves, and other Stockwire
+Rental installs that you rent from. There is also an [API](docs/API_REFERENCE.md).
 
-## Documentation Index
+## Documentation
+
+### Operations
+
+| Document | Description |
+|----------|-------------|
+| [Installation Guide](docs/INSTALL.md) | From an empty computer to a running system |
+| [HTTPS](docs/HTTPS.md) | Caddy, nginx and other reverse proxies |
+| [Back up and restore](docs/BACKUP.md) | By hand, every night, and on a new server |
+| [Upgrading](docs/UPGRADING.md) | Move to a new version, or back |
+| [PostgreSQL Major Version Upgrade](docs/POSTGRES_UPGRADE.md) | Data-preserving database migration |
+| [Release & Secrets](docs/RELEASE_AND_SECRETS.md) | Release workflow, required secrets |
+| [Playwright Artifacts](docs/PLAYWRIGHT_ARTIFACTS.md) | E2E test artifact management |
+| [Testing Guide](docs/TESTING_GUIDE.md) | Testing strategy and best practices |
 
 ### Core Documentation
 
@@ -68,10 +96,9 @@ The [installation guide](docs/INSTALL.md) covers phones and other computers, HTT
 |----------|-------------|
 | [Bootstrap & Repo Structure](docs/BOOTSTRAP.md) | Repository orientation for new contributors |
 | [Development Guide](docs/DEVELOPMENT_GUIDE.md) | Local dev, testing, debugging workflows |
-| [API Overview](docs/API_REFERENCE.md) | API structure and patterns (see `/docs` for full reference) |
+| [API Overview](docs/API_REFERENCE.md) | API structure, patterns and which parts are stable |
 | [Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md) | Frontend structure, stores, components |
 | [Database Schema](docs/DATABASE_SCHEMA.md) | ERD overview, model relationships, migrations |
-| [PostgreSQL Major Version Upgrade](docs/POSTGRES_UPGRADE.md) | Data-preserving compose database migration |
 | [Environment Variables](docs/ENVIRONMENT_VARIABLES.md) | Complete env var reference |
 
 ### Architecture & Planning
@@ -99,6 +126,7 @@ The [installation guide](docs/INSTALL.md) covers phones and other computers, HTT
 | [Warehouse LEDs](docs/WAREHOUSE_LEDS.md) | LED controller integration |
 | [Calendar Feeds](docs/CALENDAR_FEEDS.md) | ICS calendar subscriptions |
 | [Custom Fields](docs/CUSTOM_FIELDS.md) | Dynamic field system |
+| [Reports](docs/REPORT_GENERATOR.md) | PDF and HTML documents from templates |
 | [Notifications](docs/NOTIFICATIONS.md) | Push and email notifications |
 
 ### Integration Guides
@@ -110,15 +138,7 @@ The [installation guide](docs/INSTALL.md) covers phones and other computers, HTT
 | [Keycloak SSO](docs/SSO_KEYCLOAK_GUIDE.md) | Keycloak integration |
 | [Metrics Guide](docs/METRICS_GUIDE.md) | Prometheus + Grafana monitoring |
 | [Integration field ownership](docs/INTEGRATION_FIELD_OWNERSHIP.md) | Which system owns which field in each sync |
-
-### Operations
-
-| Document | Description |
-|----------|-------------|
-| [Installation Guide](docs/INSTALL.md) | Install, HTTPS, updates, backups |
-| [Release & Secrets](docs/RELEASE_AND_SECRETS.md) | Release workflow, required secrets |
-| [Playwright Artifacts](docs/PLAYWRIGHT_ARTIFACTS.md) | E2E test artifact management |
-| [Testing Guide](docs/TESTING_GUIDE.md) | Testing strategy and best practices |
+| [MCP Server](docs/MCP_SERVER.md) | Let AI agents use the assistant's tools |
 
 ## Stack
 
@@ -147,10 +167,10 @@ docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env
 cd frontend && npm ci && npm run test:smoke
 ```
 
-## Milestone Issue Automation
+## Contributing
 
-Create first milestone issues in a GitHub repo:
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-```bash
-./scripts/create_m1_issues.sh jorblad/stockwire-rental
-```
+## License
+
+[MIT](LICENSE)
