@@ -1,5 +1,6 @@
 """Who is told about what. The messages are captured where they would reach the mail server or the push service."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,7 @@ from app.config import settings
 from app.domain.auth.models import User
 from app.domain.crew.models import CrewMember, JobCrewRequirement
 from app.domain.customers.models import Company
-from app.domain.inventory.models import Device, Product
+from app.domain.inventory.models import Device, DeviceMaintenance, Product
 from app.domain.jobs.models import Job
 from app.domain.notifications import events, service
 from app.domain.notifications.models import (
@@ -129,32 +130,46 @@ def test_small_edits_and_unchanged_values_send_nothing(world):
 def test_a_change_by_two_people_reaches_both(world):
     job_id = _create_job(world, owner=world.owner)
     world.sent()
-    events.job_changed(job_id, world.owner.id)
+    before = {"status": "confirmed"}
+    events.job_changed(job_id, before, world.owner.id)
     assert world.sent() == []
-    events.job_changed(job_id, world.owner.id)
-    events.job_changed(job_id, ACTOR)
+    events.job_changed(job_id, before, world.owner.id)
+    events.job_changed(job_id, before, ACTOR)
     assert [name for name, *_ in world.sent()] == ["owner"]
 
 
-def test_a_later_change_on_another_worker_sends_the_message(world, monkeypatch):
-    job_id = _create_job(world, owner=world.owner)
+def test_a_change_that_is_undone_in_time_sends_nothing(world):
+    job_id = _create_job(world, owner=world.owner, start_date="2027-01-02")
     world.sent()
-    latest = {}
-    fake = SimpleNamespace(set=lambda key, value, ex: latest.update({key: value}), get=latest.get)
-    monkeypatch.setattr(events, "get_valkey", lambda: fake)
-    events.job_changed(job_id, ACTOR)
-    latest[events._latest_change_key(job_id)] = "another worker"
+    _put(world, job_id, start_date="2027-01-05")
+    _put(world, job_id, start_date="2027-01-02")
     assert world.sent() == []
-    events.job_changed(job_id, ACTOR)
-    assert len(world.sent()) == 1
 
 
-def test_completing_a_job_is_not_also_an_update(world):
+def test_workers_share_the_waiting_change(world, valkey_fake, monkeypatch):
     job_id = _create_job(world, owner=world.owner)
     world.sent()
+    before = {"status": "confirmed"}
+    events.job_changed(job_id, before, ACTOR)
+    # Another worker: it has none of this process's timers and copies.
+    monkeypatch.setattr(events, "_timers", {})
+    monkeypatch.setattr(events, "_local_changes", {})
+    events.job_changed(job_id, before, world.owner.id)
+    # Both timers fire. One message goes out, and it reaches the owner, who missed the first change.
+    assert [name for name, *_ in world.sent()] == ["owner"]
+
+
+def test_completing_a_job_tells_its_crew_and_replaces_a_waiting_update(world):
+    job_id = _create_job(world, owner=world.owner)
+    _assign(world, job_id)
+    world.sent()
+    _put(world, job_id, start_date="2027-01-02")
     response = world.client.post(f"/api/v1/returns/jobs/{job_id}/close", json={"status": "completed"})
     assert response.status_code == 200, response.text
-    assert [title for _, title, _ in world.sent()] == ["Job completed: J-1"]
+    assert [(name, title) for name, title, _ in world.sent()] == [
+        ("owner", "Job completed: J-1"),
+        ("crew", "Job completed: J-1"),
+    ]
 
 
 def test_crew_with_an_account_are_told_about_their_job(world):
@@ -197,6 +212,17 @@ def test_scheduling_many_devices_makes_one_message(world):
     ]
 
 
+def test_devices_due_on_different_days_show_the_range(world):
+    rows = [
+        DeviceMaintenance(device_id=device.id, scheduled_date=day)
+        for device, day in zip(world.devices, (date(2027, 6, 1), date(2027, 3, 1), None), strict=True)
+    ]
+    world.db.add_all(rows)
+    world.db.commit()
+    events.maintenance_scheduled([row.id for row in rows], ACTOR)
+    assert world.sent()[0][2].endswith("Due: 2027-03-01 – 2027-06-01")
+
+
 def test_logged_past_maintenance_sends_nothing(world):
     response = world.client.post(
         "/api/v1/inventory/maintenance",
@@ -219,6 +245,28 @@ def test_email_goes_to_staff_only_and_only_with_a_mail_server(world, monkeypatch
     events.job_completed(job_id, ACTOR)
     world.sent()
     assert mailed == ["owner@example.com"]
+
+
+def test_names_cannot_add_markup_to_an_email(world, monkeypatch):
+    mailed = []
+    monkeypatch.setattr("app.services.email.send_email", lambda message, db=None: mailed.append(message))
+    monkeypatch.setattr(settings, "smtp_host", "mail.example.com")
+    response = world.client.post(
+        "/api/v1/inventory/defect-reports",
+        json={"device_id": world.devices[0].id, "title": "<a href='https://x.example'>Sign in</a>", "severity": "low"},
+    )
+    assert response.status_code == 200, response.text
+    world.sent()
+    assert "<a " not in mailed[0].html_body
+    assert "<a " in mailed[0].text_body
+
+
+def test_a_switched_off_template_sends_nothing(world):
+    for template in world.db.scalars(select(NotificationTemplate)):
+        template.is_enabled = False
+    world.db.commit()
+    _create_job(world)
+    assert world.sent() == []
 
 
 def test_a_switched_off_event_sends_nothing(world):

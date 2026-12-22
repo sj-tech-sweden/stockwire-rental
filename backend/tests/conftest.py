@@ -211,5 +211,6 @@ def staff_notifications(monkeypatch):
     queued = Queue()
     monkeypatch.setattr(events, "_submit", lambda *call: queued.append(call))
     monkeypatch.setattr(events, "Timer", Timer)
-    monkeypatch.setattr(events, "_pending_updates", {})
+    monkeypatch.setattr(events, "_timers", {})
+    monkeypatch.setattr(events, "_local_changes", {})
     return queued

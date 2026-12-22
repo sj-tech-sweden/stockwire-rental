@@ -20,15 +20,17 @@ from app.domain.notifications.web_push import send_to_user
 from app.domain.auth.models import User
 
 _jinja_env = SandboxedEnvironment()
+# Titles and names are typed by people, so they must not become markup in an email.
+_jinja_html_env = SandboxedEnvironment(autoescape=True)
 
 logger = logging.getLogger(__name__)
 
 
-def _render_template(value: str | None, context: dict[str, Any]) -> str:
+def _render_template(value: str | None, context: dict[str, Any], *, html: bool = False) -> str:
     if not value:
         return ""
     try:
-        return _jinja_env.from_string(value).render(**context)
+        return (_jinja_html_env if html else _jinja_env).from_string(value).render(**context)
     except Exception:
         logger.exception("Template render failed")
         return value or ""
@@ -250,6 +252,18 @@ def send_notification(db: Session, payload: dict[str, Any]) -> list[dict[str, An
         return []
 
     template = _resolve_template(db, template_key, locale)
+    if template is None and db.scalar(
+        select(NotificationTemplate.id).where(NotificationTemplate.template_key == template_key).limit(1)
+    ):
+        # An admin switched off every language of this message.
+        _create_log(
+            db, job_id=job_id, recipient_id=recipient_id,
+            recipient_type=recipient_type, channel=channel or "both",
+            template_key=template_key, locale=locale,
+            status="skipped_by_preference",
+            error_message="The template is switched off",
+        )
+        return [{"channel": channel or "both", "status": "skipped_by_preference"}]
     if template and template.recipient_type not in ("both", recipient_type):
         _create_log(
             db, job_id=job_id, recipient_id=recipient_id,
@@ -290,7 +304,7 @@ def send_notification(db: Session, payload: dict[str, Any]) -> list[dict[str, An
                 continue
 
             subject = _render_template(template.subject_template if template else None, context)
-            html = _render_template(template.html_template if template else None, context)
+            html = _render_template(template.html_template if template else None, context, html=True)
             text = _render_template(template.text_template if template else None, context)
 
             if not subject and not text:

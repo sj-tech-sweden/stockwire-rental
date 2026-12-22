@@ -6818,8 +6818,8 @@ export default {
             heading: 'Notification preferences and templates',
             body: [
               'Choose which events send email or web push. The messages go to staff. Customers are not contacted.',
-              'New, changed, and completed jobs: the admins and managers. Crew on the job are also told when its status, dates, or place change.',
-              'A changed job sends one message when nobody has changed it for two minutes.',
+              'New, changed, and completed jobs: the admins and managers. Crew on the job are also told when it is completed or its status, dates, or place change.',
+              'A changed job sends one message when nobody has changed it for two minutes, and none if the change was undone by then.',
               'Crew assigned: the person who was assigned, if their crew profile is linked to a user account.',
               'Defects and scheduled maintenance: the admins and managers.',
               'You are not notified about your own changes. Everyone can choose their own notifications under Profile.',

@@ -6818,8 +6818,8 @@ export default {
             heading: 'Aviseringsinställningar och mallar',
             body: [
               'Välj vilka händelser som skickar e-post eller webbpush. Meddelandena går till personalen. Kunder kontaktas inte.',
-              'Nya, ändrade och slutförda jobb: administratörer och chefer. Personal på jobbet får också veta när status, datum eller plats ändras.',
-              'Ett ändrat jobb skickar ett meddelande när ingen har ändrat det på två minuter.',
+              'Nya, ändrade och slutförda jobb: administratörer och chefer. Personal på jobbet får också veta när det slutförs eller när status, datum eller plats ändras.',
+              'Ett ändrat jobb skickar ett meddelande när ingen har ändrat det på två minuter, och inget om ändringen då har ångrats.',
               'Tilldelad personal: den som tilldelades, om personalprofilen är kopplad till ett användarkonto.',
               'Defekter och schemalagt underhåll: administratörer och chefer.',
               'Du får inga aviseringar om dina egna ändringar. Alla kan välja sina egna aviseringar under Profil.',

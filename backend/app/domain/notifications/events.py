@@ -11,6 +11,7 @@ the change is left out. Settings and each user's own choices are applied later, 
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Sequence
@@ -23,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.auth.models import User
+from app.domain.history.service import capture_before
 from app.domain.notifications.service import _company_default_locale, send_notification
 from app.domain.warehouse.valkey import get_valkey
 from app.services.email import resolve_smtp_config
@@ -57,32 +59,47 @@ _SWEDISH_VALUES = {
 }
 
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notify")
-_pending_lock = Lock()
-# Job id -> (timer, token, the people whose changes are waiting to be told about).
-_pending_updates: dict[int, tuple[Timer, str, set[int | None]]] = {}
+_changes_lock = Lock()
+# Job id -> the timer of its latest change in this process.
+_timers: dict[int, Timer] = {}
+# Changes that are waiting to be told about, for when there is no Valkey to share them in.
+_local_changes: dict[int, dict[str, Any]] = {}
 
 
 def job_created(job_id: int, actor_id: int | None = None) -> None:
-    _submit(_send_job_event, "job.created", job_id, {actor_id})
+    _submit(_send_job_event, "job.created", job_id, [actor_id])
 
 
 def job_completed(job_id: int, actor_id: int | None = None) -> None:
-    _submit(_send_job_event, "job.completed", job_id, {actor_id})
+    """Also drops a waiting message about earlier changes: the job is over."""
+    with _changes_lock:
+        timer = _timers.pop(job_id, None)
+        if timer is not None:
+            timer.cancel()
+        _store_change(job_id, None)
+    _submit(_send_job_event, "job.completed", job_id, [actor_id])
 
 
-def job_changed(job_id: int, actor_id: int | None = None) -> None:
-    """Tell the job's people about it once nobody has changed it for a while."""
+def job_changed(job_id: int, before: dict[str, Any], actor_id: int | None = None) -> None:
+    """Tell the job's people about it once nobody has changed it for a while.
+
+    ``before`` has the earlier values of the changed fields, as ``capture_before``
+    gives them. Nothing is sent when they are back by then.
+    """
+    before = {key: value for key, value in before.items() if key in JOB_UPDATE_FIELDS}
+    if not before:
+        return
     token = uuid.uuid4().hex
     timer = Timer(JOB_UPDATE_QUIET_SECONDS, _job_quiet, args=(job_id, token))
     timer.daemon = True
-    with _pending_lock:
-        earlier = _pending_updates.get(job_id)
-        actors = {actor_id}
+    with _changes_lock:
+        waiting = _waiting_change(job_id) or {"actors": [], "before": {}}
+        actors = waiting["actors"] if actor_id in waiting["actors"] else [*waiting["actors"], actor_id]
+        _store_change(job_id, {"token": token, "actors": actors, "before": {**before, **waiting["before"]}})
+        earlier = _timers.get(job_id)
         if earlier is not None:
-            earlier[0].cancel()
-            actors |= earlier[2]
-        _pending_updates[job_id] = (timer, token, actors)
-    _set_latest_change(job_id, token)
+            earlier.cancel()
+        _timers[job_id] = timer
     timer.start()
 
 
@@ -122,40 +139,52 @@ def _run(send: Callable[..., None], *args: Any) -> None:
 # ── Changed jobs ─────────────────────────────────────────────────────────────
 
 
-def _latest_change_key(job_id: int) -> str:
-    return f"notify:job-updated:{job_id}"
+def _change_key(job_id: int) -> str:
+    return f"notify:job-changed:{job_id}"
 
 
-def _set_latest_change(job_id: int, token: str) -> None:
+def _waiting_change(job_id: int) -> dict[str, Any] | None:
+    """The change that waits to be told about, made on this worker or another one."""
+    client = get_valkey()
+    if client is not None:
+        try:
+            raw = client.get(_change_key(job_id))
+            return json.loads(raw) if raw else None
+        except Exception:
+            logger.debug("Could not read the waiting change of job %s", job_id, exc_info=True)
+    return _local_changes.get(job_id)
+
+
+def _store_change(job_id: int, change: dict[str, Any] | None) -> None:
+    if change is None:
+        _local_changes.pop(job_id, None)
+    else:
+        _local_changes[job_id] = change
     client = get_valkey()
     if client is None:
         return
     try:
-        client.set(_latest_change_key(job_id), token, ex=JOB_UPDATE_QUIET_SECONDS * 2)
+        if change is None:
+            client.delete(_change_key(job_id))
+        else:
+            client.set(_change_key(job_id), json.dumps(change), ex=JOB_UPDATE_QUIET_SECONDS * 2)
     except Exception:
-        logger.debug("Could not share a job change with the other workers", exc_info=True)
-
-
-def _changed_on_another_worker(job_id: int, token: str) -> bool:
-    """Whether a later change reached another worker, which then sends the message."""
-    client = get_valkey()
-    if client is None:
-        return False
-    try:
-        latest = client.get(_latest_change_key(job_id))
-    except Exception:
-        return False
-    return latest is not None and latest != token
+        logger.debug("Could not share the waiting change of job %s", job_id, exc_info=True)
 
 
 def _job_quiet(job_id: int, token: str) -> None:
-    with _pending_lock:
-        pending = _pending_updates.get(job_id)
-        if pending is None or pending[1] != token:
+    with _changes_lock:
+        change = _waiting_change(job_id)
+        if change is None or change["token"] != token:
+            # Told about already, or changed again: the later change's timer sends the message.
+            # That can be on another worker, so this one's copy is no longer needed.
+            if _local_changes.get(job_id, {}).get("token") == token:
+                del _local_changes[job_id]
+                _timers.pop(job_id, None)
             return
-        del _pending_updates[job_id]
-    if not _changed_on_another_worker(job_id, token):
-        _submit(_send_job_event, "job.updated", job_id, pending[2])
+        _store_change(job_id, None)
+        _timers.pop(job_id, None)
+    _submit(_send_job_event, "job.updated", job_id, change["actors"], change["before"])
 
 
 # ── Who is told, and what ────────────────────────────────────────────────────
@@ -253,17 +282,19 @@ def _send(
             logger.exception("Could not send %s to user %s", event_type, user_id)
 
 
-def _send_job_event(db: Session, event_type: str, job_id: int, actors: set[int | None]) -> None:
+def _send_job_event(
+    db: Session, event_type: str, job_id: int, actors: list[int | None], before: dict[str, Any] | None = None
+) -> None:
     from app.domain.jobs.models import Job
 
     job = db.get(Job, job_id)
-    if job is None:
+    if job is None or (before is not None and capture_before(job, before) == before):
         return
     people = _job_people(db, job)
-    if event_type == "job.updated":
+    if event_type != "job.created":
         people = [*people, *_job_crew(db, job_id)]
     # Someone who made every change knows. With several people, each may have missed the others'.
-    recipients = [user for user in people if actors != {user.id}]
+    recipients = [user for user in people if actors != [user.id]]
     _send(db, event_type, recipients, _job_context(db, job), job_id=job_id)
 
 
@@ -301,15 +332,20 @@ def _send_defect_reported(db: Session, report_id: int, actor_id: int | None) -> 
 def _send_maintenance_scheduled(db: Session, maintenance_ids: list[int], actor_id: int | None) -> None:
     from app.domain.inventory.models import DeviceMaintenance
 
-    # The rows were made together, so the first one has the type and date of them all.
-    record = db.get(DeviceMaintenance, maintenance_ids[0])
-    if record is None:
+    records = list(
+        db.scalars(
+            select(DeviceMaintenance).where(DeviceMaintenance.id.in_(maintenance_ids)).order_by(DeviceMaintenance.id)
+        ).all()
+    )
+    if not records:
         return
-    others = len(maintenance_ids) - 1
+    # Scheduled together, so they share type and notes. The date can depend on the device.
+    record, others = records[0], len(records) - 1
+    dates = sorted({row.scheduled_date.isoformat() for row in records if row.scheduled_date})
     context = {
         "device_name": _device_name(record.device) + (f" +{others}" if others else ""),
         "maintenance_type": _label(record.maintenance_type, _company_default_locale(db)),
-        "due_date": record.scheduled_date,
+        "due_date": " – ".join(dict.fromkeys([dates[0], dates[-1]])) if dates else None,
         "description": record.notes,
     }
     _send(db, "maintenance.scheduled", [user for user in _managers(db) if user.id != actor_id], context)

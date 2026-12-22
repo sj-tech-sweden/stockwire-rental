@@ -27,7 +27,7 @@ The Notifications system provides push notifications and email dispatch for job 
 |-------|-----------|-------------|
 | `job.created` | A job is made in the app or by a partner's subrental request | The admins and managers |
 | `job.updated` | The status, dates or place of a job changed | The admins and managers, and the crew on the job |
-| `job.completed` | A job is completed | The admins and managers |
+| `job.completed` | A job is completed | The admins and managers, and the crew on the job |
 | `crew.assigned` | Someone is assigned to a job | That person, if their crew profile is linked to a user account |
 | `defect.reported` | A defect is reported, also from scanning, check-in or the assistant | The admins and managers |
 | `maintenance.scheduled` | Maintenance is scheduled; one message when many devices are scheduled together | The admins and managers |
@@ -38,9 +38,10 @@ The Notifications system provides push notifications and email dispatch for job 
   way to set an owner yet.
 - Customers are never contacted by these events.
 - Nobody is told about their own changes.
-- A changed job sends one message, when nobody has changed it for two minutes. A restart of the backend
+- A changed job sends one message, when nobody has changed it for two minutes, and none if
+  the earlier values are back by then. A restart of the backend
   within those two minutes drops the message.
-- Jobs that an integration imports or changes, and changes that are undone from the history, send nothing.
+- Jobs that an integration imports or changes send nothing.
 - Email is left out when no mail server is set up.
 - Admins switch events on and off under Settings > Notifications. Each user can override that under Profile.
 

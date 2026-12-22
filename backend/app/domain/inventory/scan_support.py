@@ -73,7 +73,7 @@ def _announce_job_started(
     )
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
-    notification_events.job_changed(job.id, user.id)
+    notification_events.job_changed(job.id, {"status": previous_status}, user.id)
 
 
 SCAN_OUT_STATUSES = {"available", "reserved"}

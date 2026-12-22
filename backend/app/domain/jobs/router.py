@@ -790,6 +790,7 @@ def update_incoming_subrental(
             item.quantity = quantity
             if requirement is not None:
                 requirement.quantity_required = quantity
+    status_before = job.status
     if not record.items:
         record.status = "cancelled"
         job.status = "cancelled"
@@ -798,6 +799,8 @@ def update_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "update", "id": record.id, "job_id": job.id},
     )
+    if job.status != status_before:
+        notification_events.job_changed(job.id, {"status": status_before})
     return _subrental_response(record)
 
 
@@ -818,6 +821,7 @@ def cancel_incoming_subrental(
     )
     if picked:
         raise HTTPException(status_code=409, detail="Equipment has already been picked for this subrental job")
+    status_before = job.status
     record.status = "cancelled"
     job.status = "cancelled"
     db.commit()
@@ -825,6 +829,7 @@ def cancel_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "cancel", "id": record.id, "job_id": job.id},
     )
+    notification_events.job_changed(job.id, {"status": status_before})
     return _subrental_response(record)
 
 
@@ -1168,12 +1173,12 @@ def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), c
     )
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
     db.commit()
-    changed = {key for key, value in capture_before(job, before).items() if value != before[key]}
     if job.status == "completed" and previous_status != "completed":
         notification_events.job_completed(job.id, current_user.id)
-        changed.discard("status")
-    if changed & notification_events.JOB_UPDATE_FIELDS:
-        notification_events.job_changed(job.id, current_user.id)
+    else:
+        current = capture_before(job, before)
+        changed = {key: value for key, value in before.items() if value != current[key]}
+        notification_events.job_changed(job.id, changed, current_user.id)
     return job
 
 
