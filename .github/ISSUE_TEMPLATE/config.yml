@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/sj-tech-sweden/stockwire-rental/security/advisories/new
+    about: Report it privately. Issues are public.
+  - name: Installation guide
+    url: https://github.com/sj-tech-sweden/stockwire-rental/blob/main/docs/INSTALL.md#if-something-doesnt-work
+    about: Solutions to common problems with the installation.

@@ -1,0 +1,94 @@
+# Upgrading
+
+Run all commands from the `stockwire-rental` folder.
+
+## Upgrade
+
+1. Read the notes below for the version you come from, and the
+   [release notes](https://github.com/sj-tech-sweden/stockwire-rental/releases) of every version in
+   between.
+2. [Make a backup](BACKUP.md#back-up-by-hand). It is the only way back.
+3. Write down the version you run, in case you need to go back to it:
+
+   ```bash
+   git describe --tags --always
+   ```
+
+4. Get the new version. Replace `X.Y.Z` with the number of the release:
+
+   ```bash
+   git fetch --tags
+   git checkout X.Y.Z
+   ```
+
+   Never choose a version that is older than the one you run. If step 3 showed something like
+   `0.47.0-20-g31fc903`, you run changes made after 0.47.0. Then wait for a release with a higher
+   number, or use `git pull` instead.
+
+5. If the PostgreSQL version in `infra/compose/docker-compose.yml` has a new first number, follow the
+   [PostgreSQL upgrade guide](POSTGRES_UPGRADE.md) before the next step. Otherwise the app starts
+   with an empty database.
+6. Build and start it:
+
+   ```bash
+   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+   ```
+
+The backend updates the database when it starts. The app can't be used during that time, usually for a few
+minutes. You can skip versions: all updates in between run in order.
+
+A new clone follows the `main` branch, which can hold changes that aren't released yet. `git pull`
+keeps it on `main`. For daily use, choose a release as in step 4.
+
+## If the upgrade fails
+
+See what went wrong first:
+
+```bash
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs --tail 100 backend
+```
+
+To go back, check out the version from step 3 with `git checkout`, and copy `backup/env` to
+`infra/env/.env`. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
+newer version has updated. After an upgrade of PostgreSQL itself, keep the new PostgreSQL version:
+put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.env`.
+
+## Notes per version
+
+### From 0.47.0 or earlier
+
+Docker Compose 2.24 or later is required.
+
+`docker-compose.yml` now runs as production and refuses to start without `JWT_SECRET_KEY`,
+`API_KEY_PEPPER` and `PASSWORD_PEPPER`. Earlier versions never passed them to the backend, so the
+install used values that are public in the source code. Do this before you start the new version:
+
+1. In `infra/env/.env`, remove `APP_ENV=development`, and remove
+   `VITE_API_BASE_URL=http://localhost:8000` if it is there.
+2. If you use API keys or linked partner instances, choose one:
+   - Create the keys and partner links again after the upgrade (recommended).
+   - Or keep the existing keys working by adding `API_KEY_PEPPER=stockwire-default-api-key-pepper`
+     before step 3. That value is public.
+3. Run `./infra/env/generate-secrets.sh`. It fills in the secrets that are missing.
+4. Look through the rest of `infra/env/.env` for old test values. Settings for single sign-on,
+   e-mail, storage, public addresses and more used to be ignored, and now take effect.
+
+What else changes:
+
+- **Everyone has to sign in again.** A password longer than 72 bytes has to be reset.
+- **Single sign-on needs HTTPS**, because sign-in cookies are now marked as secure. `localhost` is an
+  exception in most browsers. See [HTTPS](HTTPS.md).
+- **One address.** The frontend container forwards `/api` to the backend, so the app only needs port
+  9000. An install with its own API address keeps working as it is.
+- **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set
+  `INTERNAL_BIND_ADDRESS=0.0.0.0` if another computer needs them, and change their passwords first.
+- **Containers start again after a reboot.** Use `docker compose ... down` to stop them for good.
+- **Uploads.** If uploading a file fails, run the `chown` command in the
+  [installation guide](INSTALL.md#if-something-doesnt-work) once.
+
+If you run the images without this compose file, for example in Kubernetes:
+
+- Set `APP_ENV=production` and the three secrets on the backend.
+- Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and
+  `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress
+  sends `/api` to the backend, or while `API_BASE_URL` points to it.

@@ -20,32 +20,7 @@ This document describes the release workflow and the secrets required to publish
 
 Set the GitHub secrets in the repository settings under "Settings → Secrets and variables → Actions".
 
-## Upgrading from 0.48.0 or earlier
-
-These changes affect an existing Docker Compose install. Docker Compose 2.24 or later is required.
-
-- **One address.** The frontend container now forwards `/api` to the backend, so the app only needs port 9000. If `infra/env/.env` has `VITE_API_BASE_URL=http://localhost:8000`, remove that line. An install with its own API address keeps working as it is.
-- **Images without the compose file** (for example Kubernetes). Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress sends `/api` to the backend, or while `API_BASE_URL` points to it.
-- **Settings in `.env` now reach the backend.** Earlier, single sign-on, e-mail, storage, public addresses and more were ignored. Check that `infra/env/.env` has no old test values.
-- **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set `INTERNAL_BIND_ADDRESS=0.0.0.0` if another computer needs them.
-- **Containers start again after a reboot.** Use `docker compose ... down` to stop them for good.
-- **Uploads.** If uploading a file fails, run the `chown` command in the [installation guide](INSTALL.md#if-something-doesnt-work) once.
-
-## Upgrading from 0.47.0 or earlier
-
-`docker-compose.yml` now runs as production and refuses to start without `JWT_SECRET_KEY`, `API_KEY_PEPPER` and `PASSWORD_PEPPER`. Earlier versions never passed them to the backend, so the install used values that are public in the source code.
-
-1. In `infra/env/.env`, remove `APP_ENV=development`.
-2. If you use API keys or linked partner instances, choose one:
-   - Create the keys and partner links again after the upgrade (recommended).
-   - Or keep the existing keys working by adding `API_KEY_PEPPER=stockwire-default-api-key-pepper` before step 3. That value is public.
-3. Run `./infra/env/generate-secrets.sh`, then start the stack with `--env-file infra/env/.env`.
-
-Production mode marks sign-in cookies as secure, so single sign-on needs HTTPS (localhost is an exception in most browsers).
-
-Everyone has to sign in again. A password longer than 72 bytes has to be reset.
-
-If you run the images without this compose file, set the three variables yourself, and set `APP_ENV=production`.
+Upgrading an existing install is described in [Upgrading](UPGRADING.md).
 
 ## Release workflow
 
@@ -99,10 +74,10 @@ Notes:
 
 ## Files
 
-- Release workflow: [.github/workflows/release.yml](.github/workflows/release.yml)
-- Release-please config: [release-please-config.json](release-please-config.json)
-- Release-please manifest: [.release-please-manifest.json](.release-please-manifest.json)
-- Build & push workflow: [.github/workflows/docker-build-and-push.yml](.github/workflows/docker-build-and-push.yml)
+- Release workflow: [.github/workflows/release.yml](../.github/workflows/release.yml)
+- Release-please config: [release-please-config.json](../release-please-config.json)
+- Release-please manifest: [.release-please-manifest.json](../.release-please-manifest.json)
+- Build & push workflow: [.github/workflows/docker-build-and-push.yml](../.github/workflows/docker-build-and-push.yml)
 
 
 ## Local testing

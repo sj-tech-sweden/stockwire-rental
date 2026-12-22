@@ -1,0 +1,16 @@
+name: Idea
+description: Something you miss, or that could work better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to be able to do?
+      description: Describe the situation in your work, and how you solve it today. Write in English or Swedish.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How could it work?
+      description: Leave this empty if you don't know. Examples from other programs are welcome.
