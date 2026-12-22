@@ -78,6 +78,7 @@
               clickable
               v-ripple
               :to="item.to"
+              :active="isNavActive(item.to)"
               @click="onChildNavigate"
               dense
             >
@@ -97,6 +98,7 @@
               clickable
               v-ripple
               to="/"
+              :active="isNavActive('/')"
               @click="onChildNavigate"
             >
               <q-item-section avatar>
@@ -125,6 +127,7 @@
                 clickable
                 v-ripple
                 :to="child.to"
+                :active="isNavActive(child.to)"
                 @click="onChildNavigate"
               >
                 <q-item-section avatar>
@@ -142,6 +145,7 @@
               clickable
               v-ripple
               to="/activity"
+              :active="isNavActive('/activity')"
               @click="onChildNavigate"
             >
               <q-item-section avatar>
@@ -155,6 +159,7 @@
               clickable
               v-ripple
               to="/reports"
+              :active="isNavActive('/reports')"
               @click="onChildNavigate"
             >
               <q-item-section avatar>
@@ -168,6 +173,7 @@
               clickable
               v-ripple
               to="/help"
+              :active="isNavActive('/help')"
               @click="onChildNavigate"
             >
               <q-item-section avatar>
@@ -182,6 +188,7 @@
               clickable
               v-ripple
               to="/settings"
+              :active="isNavActive('/settings')"
               @click="onChildNavigate"
             >
               <q-item-section avatar>
@@ -442,6 +449,12 @@ const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
   children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite) && modulesStore.isPathOn(child.to)),
 })).filter(group => group.children.length))
+
+// Every address starts with "/", so Home is only active on its own page. The other items
+// stay active on the pages below them, such as a job under Jobs.
+function isNavActive(to) {
+  return route.path === to || (to !== '/' && route.path.startsWith(`${to}/`))
+}
 
 const allNavItems = computed(() => {
   const items = [

@@ -133,8 +133,8 @@
             readonly
             class="col"
           />
-          <q-btn flat dense icon="content_copy" color="primary" @click="copyCrewCalendarUrl" />
-          <q-btn flat dense icon="open_in_new" color="secondary" @click="openCrewCalendarUrl" />
+          <q-btn flat dense icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyCrewCalendarUrl" />
+          <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openCrewCalendarUrl" />
         </div>
       </template>
     </q-card>

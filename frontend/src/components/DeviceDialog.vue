@@ -33,7 +33,7 @@
               <q-input ref="deviceAssetTagInputRef" v-model="deviceForm.asset_tag" v-on="autoForm.typed('asset_tag')" :label="t('inventory.deviceDialog.assetTag')" outlined dense :rules="[v => !!v || t('inventory.deviceDialog.required')]">
                 <template #append>
                   <q-btn flat dense no-caps color="primary" icon="autorenew" :label="t('inventory.deviceDialog.generate')" :loading="generatingDeviceAssetTag" @click="generateDeviceAssetTag" />
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('asset_tag', t('inventory.deviceDialog.assetTag'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.openScanOptions')" @click="openDeviceFieldCapture('asset_tag', t('inventory.deviceDialog.assetTag'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -45,7 +45,7 @@
             <div class="col-12 col-md-3">
               <q-input ref="deviceSerialInputRef" v-model="deviceForm.serial_number" v-on="autoForm.typed('serial_number')" :label="t('inventory.deviceDialog.serialNumber')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('serial_number', t('inventory.deviceDialog.serialNumber'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.openScanOptions')" @click="openDeviceFieldCapture('serial_number', t('inventory.deviceDialog.serialNumber'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -54,7 +54,7 @@
             <div class="col-12 col-md-3">
               <q-input ref="deviceBarcodeInputRef" v-model="deviceForm.barcode" v-on="autoForm.typed('barcode')" :label="t('inventory.deviceDialog.barcode')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('barcode', t('inventory.deviceDialog.barcode'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.openScanOptions')" @click="openDeviceFieldCapture('barcode', t('inventory.deviceDialog.barcode'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -63,7 +63,7 @@
             <div class="col-12 col-md-3">
               <q-input ref="deviceQrCodeInputRef" v-model="deviceForm.qr_code" v-on="autoForm.typed('qr_code')" :label="t('inventory.deviceDialog.qrCode')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('qr_code', t('inventory.deviceDialog.qrCode'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.openScanOptions')" @click="openDeviceFieldCapture('qr_code', t('inventory.deviceDialog.qrCode'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -72,7 +72,7 @@
             <div class="col-12 col-md-3">
               <q-input ref="deviceRfidInputRef" v-model="deviceForm.rfid" v-on="autoForm.typed('rfid')" :label="t('inventory.deviceDialog.rfid')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('rfid', t('inventory.deviceDialog.rfid'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.openScanOptions')" @click="openDeviceFieldCapture('rfid', t('inventory.deviceDialog.rfid'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.openScanOptions') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -84,10 +84,10 @@
             <div class="col-12 col-md-4">
               <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSearch.options.value" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="locationSearch.onFilter">
                 <template #after>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openDeviceFieldCapture('location_zone_id', t('inventory.deviceDialog.location'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.scanLocation')" @click="openDeviceFieldCapture('location_zone_id', t('inventory.deviceDialog.location'))">
                     <q-tooltip>{{ t('inventory.deviceDialog.scanLocation') }}</q-tooltip>
                   </q-btn>
-                  <q-btn v-if="deviceEditing" flat dense round color="primary" icon="place" @click="locateDeviceMapOpen = true">
+                  <q-btn v-if="deviceEditing" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" @click="locateDeviceMapOpen = true">
                     <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                   </q-btn>
                 </template>

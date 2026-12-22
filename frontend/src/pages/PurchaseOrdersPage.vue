@@ -57,7 +57,7 @@
       <q-card style="width: 600px; max-width: 95vw">
         <q-card-section class="row items-center">
           <div class="text-h6 q-mr-auto">{{ t('purchasing.createCombined') }}</div>
-          <q-btn flat round icon="close" @click="combinedOpen = false" />
+          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="combinedOpen = false" />
         </q-card-section>
         <q-card-section>
           <q-select
@@ -100,7 +100,7 @@
             {{ selectedPo.po_number }}
             <q-chip color="grey-7" text-color="white" size="sm" dense>{{ selectedPo.status }}</q-chip>
           </div>
-          <q-btn flat round icon="close" @click="detailOpen = false" />
+          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="detailOpen = false" />
         </q-card-section>
 
         <q-card-section>
@@ -138,7 +138,7 @@
                   v-if="authStore.canEdit"
                   flat
                   dense
-                  icon="save"
+                  icon="save" :aria-label="t('purchasing.saveStatus')"
                   color="primary"
                   class="q-ml-xs"
                   data-tour="po-save-status"

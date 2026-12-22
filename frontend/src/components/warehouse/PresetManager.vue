@@ -36,7 +36,7 @@
       <q-card class="ec-card" style="min-width: 360px; max-width: 520px; width: 100%">
         <q-card-section class="row items-center">
           <div class="text-h6 col">{{ editingId ? t('warehouse.displays.editPresetTitle') : t('warehouse.displays.newPresetTitle') }}</div>
-          <q-btn flat dense round icon="close" @click="editorOpen = false" />
+          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="editorOpen = false" />
         </q-card-section>
         <q-card-section class="q-gutter-md">
           <q-input

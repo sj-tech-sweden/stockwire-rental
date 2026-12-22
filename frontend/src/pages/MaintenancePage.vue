@@ -115,10 +115,10 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" class="q-gutter-xs">
-            <q-btn dense flat icon="chat" color="primary" @click="toggleDefectComments(props.row)">
+            <q-btn dense flat icon="chat" :aria-label="t('maintenance.comments')" color="primary" @click="toggleDefectComments(props.row)">
               <q-badge v-if="props.row.commentCount" color="primary" floating>{{ props.row.commentCount }}</q-badge>
             </q-btn>
-            <q-btn dense flat icon="delete" color="negative" @click="deleteDefect(props.row)" />
+            <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(props.row)" />
           </q-td>
         </template>
         <template #top-row>
@@ -131,7 +131,7 @@
               </div>
               <div class="row items-center q-mt-sm">
                 <q-input v-model="newDefectComment" dense outlined type="textarea" autogrow :placeholder="t('maintenance.addComment')" class="col-grow" />
-                <q-btn dense flat icon="send" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
+                <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
               </div>
             </td>
           </tr>
@@ -171,16 +171,16 @@
                     </div>
                     <div class="row items-center q-mt-sm">
                       <q-input v-model="newDefectComment" dense outlined type="textarea" autogrow :placeholder="t('maintenance.addComment')" class="col-grow" />
-                      <q-btn dense flat icon="send" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
+                      <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
                     </div>
                   </div>
                 </div>
               </q-card-section>
               <q-card-actions align="right">
-                <q-btn dense flat icon="chat" color="primary" @click="toggleDefectComments(props.row)">
+                <q-btn dense flat icon="chat" :aria-label="t('maintenance.comments')" color="primary" @click="toggleDefectComments(props.row)">
                   <q-badge v-if="props.row.commentCount" color="primary" floating>{{ props.row.commentCount }}</q-badge>
                 </q-btn>
-                <q-btn dense flat icon="delete" color="negative" @click="deleteDefect(props.row)" />
+                <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(props.row)" />
               </q-card-actions>
             </q-card>
           </div>
@@ -249,10 +249,10 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" auto-width>
-            <q-btn v-if="props.row.status !== 'completed'" flat dense round icon="task_alt" color="positive" class="q-mr-xs" @click="completeMaintenanceRow(props.row)" />
-            <q-btn v-if="props.row.schedule_id" flat dense round icon="event_repeat" color="positive" class="q-mr-xs" @click="openEditMaintenanceSchedule(props.row)" />
-            <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click="openEditMaintenance(props.row)" />
-            <q-btn flat dense round icon="delete" color="negative" @click="deleteMaintenanceTask(props.row)" />
+            <q-btn v-if="props.row.status !== 'completed'" flat dense round icon="task_alt" :aria-label="t('inventory.complete')" color="positive" class="q-mr-xs" @click="completeMaintenanceRow(props.row)" />
+            <q-btn v-if="props.row.schedule_id" flat dense round icon="event_repeat" :aria-label="t('maintenance.editSchedule')" color="positive" class="q-mr-xs" @click="openEditMaintenanceSchedule(props.row)" />
+            <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEditMaintenance(props.row)" />
+            <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteMaintenanceTask(props.row)" />
           </q-td>
         </template>
         <template #item="props">
@@ -272,10 +272,10 @@
                 </div>
               </q-card-section>
               <q-card-actions align="right">
-                <q-btn v-if="props.row.status !== 'completed'" flat dense icon="task_alt" color="positive" @click="completeMaintenanceRow(props.row)" />
-                <q-btn v-if="props.row.schedule_id" flat dense icon="event_repeat" color="positive" @click="openEditMaintenanceSchedule(props.row)" />
-                <q-btn flat dense icon="edit" color="primary" @click="openEditMaintenance(props.row)" />
-                <q-btn flat dense icon="delete" color="negative" @click="deleteMaintenanceTask(props.row)" />
+                <q-btn v-if="props.row.status !== 'completed'" flat dense icon="task_alt" :aria-label="t('inventory.complete')" color="positive" @click="completeMaintenanceRow(props.row)" />
+                <q-btn v-if="props.row.schedule_id" flat dense icon="event_repeat" :aria-label="t('maintenance.editSchedule')" color="positive" @click="openEditMaintenanceSchedule(props.row)" />
+                <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditMaintenance(props.row)" />
+                <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteMaintenanceTask(props.row)" />
               </q-card-actions>
             </q-card>
           </div>
@@ -342,8 +342,8 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" auto-width>
-            <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click="openEditMaintenanceSchedule(props.row)" />
-            <q-btn flat dense round icon="delete" color="negative" @click="deleteSchedule(props.row)" />
+            <q-btn flat dense round icon="edit" :aria-label="t('maintenance.editSchedule')" color="primary" class="q-mr-xs" @click="openEditMaintenanceSchedule(props.row)" />
+            <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteSchedule(props.row)" />
           </q-td>
         </template>
         <template #item="props">
@@ -361,8 +361,8 @@
                 </div>
               </q-card-section>
               <q-card-actions align="right">
-                <q-btn flat dense icon="edit" color="primary" @click="openEditMaintenanceSchedule(props.row)" />
-                <q-btn flat dense icon="delete" color="negative" @click="deleteSchedule(props.row)" />
+                <q-btn flat dense icon="edit" :aria-label="t('maintenance.editSchedule')" color="primary" @click="openEditMaintenanceSchedule(props.row)" />
+                <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteSchedule(props.row)" />
               </q-card-actions>
             </q-card>
           </div>

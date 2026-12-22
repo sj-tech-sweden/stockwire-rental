@@ -311,7 +311,7 @@
             flat
             round
             dense
-            icon="done"
+            icon="done" :aria-label="t('jobs.markCompleted')"
             color="positive"
             @click="settle(props.row)"
           />
@@ -320,7 +320,7 @@
             flat
             round
             dense
-            icon="edit"
+            icon="edit" :aria-label="t('app.actions.edit')"
             color="primary"
             @click="editing = props.row; dialogOpen = true"
           />
@@ -329,7 +329,7 @@
             flat
             round
             dense
-            icon="delete"
+            icon="delete" :aria-label="t('app.actions.delete')"
             color="negative"
             @click="remove(props.row)"
           />
@@ -378,12 +378,12 @@
                 flat
                 dense
                 round
-                icon="done"
+                icon="done" :aria-label="t('jobs.markCompleted')"
                 color="positive"
                 @click="settle(props.row)"
               />
-              <q-btn flat dense round icon="edit" color="primary" @click="editing = props.row; dialogOpen = true" />
-              <q-btn flat dense round icon="delete" color="negative" @click="remove(props.row)" />
+              <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="editing = props.row; dialogOpen = true" />
+              <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="remove(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

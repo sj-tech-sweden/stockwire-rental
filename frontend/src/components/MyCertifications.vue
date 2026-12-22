@@ -41,11 +41,11 @@
           <div class="col-auto row q-gutter-xs items-center">
             <q-btn
               v-if="cert.document_url"
-              flat dense icon="download" size="sm" color="primary"
+              flat dense icon="download" :aria-label="t('reports.download')" size="sm" color="primary"
               @click="downloadDocument(cert)"
             />
-            <q-btn flat dense icon="upload" size="sm" color="secondary" @click="uploadDocument(cert)" />
-            <q-btn flat dense icon="delete" size="sm" color="negative" @click="removeCert(cert)" />
+            <q-btn flat dense icon="upload" :aria-label="t('app.actions.upload')" size="sm" color="secondary" @click="uploadDocument(cert)" />
+            <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" @click="removeCert(cert)" />
           </div>
         </div>
       </q-card>
@@ -67,7 +67,7 @@
             @filter="filterCertTypes"
           >
             <template #after>
-              <q-btn flat round dense icon="add" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
+              <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
             </template>
             <template #no-option>
               <q-item>

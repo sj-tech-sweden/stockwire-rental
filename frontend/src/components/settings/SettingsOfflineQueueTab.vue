@@ -73,7 +73,7 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat dense round icon="delete" color="negative" @click="removeOfflineQueueRow(props.row)" />
+          <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeOfflineQueueRow(props.row)" />
         </q-td>
       </template>
     </q-table>

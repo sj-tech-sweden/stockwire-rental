@@ -119,7 +119,7 @@
               >
                 <template #prepend><q-icon name="image" /></template>
                 <template #append>
-                  <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" size="sm" @click.stop="clearProductImage" />
+                  <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
                 </template>
               </q-file>
             </div>
@@ -253,7 +253,7 @@
                     <q-toggle v-model="newSupplierIsPrimary" :label="t('inventory.primary')" color="primary" />
                   </div>
                   <div class="col-6 col-md-1">
-                    <q-btn color="primary" unelevated icon="add" @click="addSupplierRow" />
+                    <q-btn color="primary" unelevated icon="add" :aria-label="t('app.actions.add')" @click="addSupplierRow" />
                   </div>
                 </div>
 
@@ -261,7 +261,7 @@
                   <q-item v-for="row in productForm.suppliers" :key="`sup-${row.supplier_id}`">
                     <q-item-section side>
                       <q-btn
-                        flat dense :icon="row.is_primary ? 'star' : 'star_border'"
+                        flat dense :icon="row.is_primary ? 'star' : 'star_border'" :aria-label="row.is_primary ? t('inventory.demoteToSecondary') : t('inventory.promoteToPrimary')"
                         :color="row.is_primary ? 'amber' : 'grey'"
                         @click="togglePrimarySupplier(row.supplier_id)"
                       >
@@ -284,7 +284,7 @@
                         </span>
                         <a v-if="row.vendor_product.product_url" :href="row.vendor_product.product_url" target="_blank" rel="noopener" class="text-caption text-primary">{{ t('inventory.openVendorLink') }}</a>
                         <q-btn v-if="modulesStore.isOn('purchasing')" flat dense size="sm" color="primary" icon="local_shipping" :label="t('inventory.reorder')" :disable="!productEditing || !row.id" @click="reorderSupplier(row)" />
-                        <q-btn flat dense size="sm" color="grey" icon="link_off" @click="unlinkVendorItem(row.supplier_id)" />
+                        <q-btn flat dense size="sm" color="grey" icon="link_off" :aria-label="t('app.actions.unlink')" @click="unlinkVendorItem(row.supplier_id)" />
                       </div>
                       <q-btn v-else-if="modulesStore.isOn('purchasing')" flat dense size="sm" color="primary" icon="link" :label="t('inventory.linkVendorItem')" @click="openVendorPicker(row.supplier_id)" />
                     </q-item-section>
@@ -297,17 +297,17 @@
                           <CalcInput live nullable v-model="editUnitCost" :min="0" :label="t('inventory.unitCost')" outlined dense style="width: 120px" />
                         </div>
                         <div class="col-auto">
-                          <q-btn flat dense icon="check" color="positive" @click="saveEditSupplier" />
-                          <q-btn flat dense icon="close" color="grey" @click="cancelEditSupplier" />
+                          <q-btn flat dense icon="check" :aria-label="t('app.actions.save')" color="positive" @click="saveEditSupplier" />
+                          <q-btn flat dense icon="close" :aria-label="t('app.actions.cancel')" color="grey" @click="cancelEditSupplier" />
                         </div>
                       </div>
                     </q-item-section>
                     <q-item-section side>
                       <div class="row items-center no-wrap">
-                        <q-btn flat dense icon="edit" color="grey" @click="startEditSupplier(row)">
+                        <q-btn flat dense icon="edit" :aria-label="t('inventory.editLeadTimeCost')" color="grey" @click="startEditSupplier(row)">
                           <q-tooltip>{{ t('inventory.editLeadTimeCost') }}</q-tooltip>
                         </q-btn>
-                        <q-btn flat dense icon="delete" color="negative" @click="removeSupplierRow(row.supplier_id)" />
+                        <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeSupplierRow(row.supplier_id)" />
                       </div>
                     </q-item-section>
                   </q-item>
@@ -372,7 +372,7 @@
                     <q-toggle v-model="newAccessoryScannable" :label="t('inventory.scan')" color="secondary" />
                   </div>
                   <div class="col-6 col-md-1">
-                    <q-btn color="primary" unelevated icon="add" @click="addAccessoryRow" />
+                    <q-btn color="primary" unelevated icon="add" :aria-label="t('app.actions.add')" @click="addAccessoryRow" />
                   </div>
                 </div>
 
@@ -383,7 +383,7 @@
                       <q-item-label caption>{{ row.required ? 'Required' : 'Optional' }} · Qty {{ row.quantity }} · {{ row.is_scannable ? 'Scannable' : 'Inspection' }}</q-item-label>
                     </q-item-section>
                     <q-item-section side>
-                      <q-btn flat dense icon="delete" color="negative" @click="removeAccessoryRow(row.accessory_product_id)" />
+                      <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeAccessoryRow(row.accessory_product_id)" />
                     </q-item-section>
                   </q-item>
                   <q-item v-if="!productForm.accessories.length">
@@ -431,7 +431,7 @@
                     <q-toggle v-model="newComponentScannable" :label="t('inventory.scan')" color="secondary" />
                   </div>
                   <div class="col-6 col-md-1">
-                    <q-btn color="primary" unelevated icon="add" @click="addComponentRow" />
+                    <q-btn color="primary" unelevated icon="add" :aria-label="t('app.actions.add')" @click="addComponentRow" />
                   </div>
                 </div>
 
@@ -442,7 +442,7 @@
                       <q-item-label caption>Qty {{ row.quantity }} · {{ row.is_scannable ? 'Scannable' : 'Inspection' }}</q-item-label>
                     </q-item-section>
                     <q-item-section side>
-                      <q-btn flat dense icon="delete" color="negative" @click="removeComponentRow(row.component_product_id)" />
+                      <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeComponentRow(row.component_product_id)" />
                     </q-item-section>
                   </q-item>
                   <q-item v-if="!productForm.components.length">
@@ -1220,7 +1220,7 @@
     <q-card style="width: 500px; max-width: 95vw">
       <q-card-section class="row items-center">
         <div class="text-h6 q-mr-auto">{{ t('inventory.reorderTo') }}</div>
-        <q-btn flat round icon="close" @click="reorderDialogOpen = false" />
+        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="reorderDialogOpen = false" />
       </q-card-section>
       <q-card-section>
         <q-option-group

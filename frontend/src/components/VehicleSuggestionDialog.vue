@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">{{ t('routePlanner.suggestVehicle') }}</div>
         <q-space />
-        <q-btn icon="close" flat round dense @click="$emit('update:modelValue', false)" />
+        <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="$emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section class="scroll" style="max-height: 65vh">

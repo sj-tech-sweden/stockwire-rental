@@ -100,9 +100,9 @@
                   <div class="text-caption text-weight-medium">{{ blockTypeLabel(block.type) }}</div>
                 </div>
                 <div class="q-gutter-xs">
-                  <q-btn flat dense icon="arrow_upward" size="xs" :disable="idx === 0" @click.stop="moveBlock(idx, -1)" />
-                  <q-btn flat dense icon="arrow_downward" size="xs" :disable="idx === flowables.length - 1" @click.stop="moveBlock(idx, 1)" />
-                  <q-btn flat dense icon="close" size="xs" color="negative" @click.stop="removeBlock(idx)" />
+                  <q-btn flat dense icon="arrow_upward" :aria-label="t('app.actions.moveUp')" size="xs" :disable="idx === 0" @click.stop="moveBlock(idx, -1)" />
+                  <q-btn flat dense icon="arrow_downward" :aria-label="t('app.actions.moveDown')" size="xs" :disable="idx === flowables.length - 1" @click.stop="moveBlock(idx, 1)" />
+                  <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" color="negative" @click.stop="removeBlock(idx)" />
                 </div>
               </div>
               <div class="block-preview text-caption q-mt-xs">
@@ -137,7 +137,7 @@
                     <q-input v-model="col.key" :label="t('reports.key')" outlined dense />
                   </div>
                   <div class="col-2">
-                    <q-btn flat dense icon="close" color="negative" size="sm" @click="removeTableColumn(idx)" />
+                    <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" color="negative" size="sm" @click="removeTableColumn(idx)" />
                   </div>
                 </div>
                 <q-select :model-value="null" :options="schemaFieldOptions" :label="t('reports.addColumn')" outlined dense emit-value map-options class="q-mb-sm" @update:model-value="(key) => { if (key) { editedBlock.columns.push({ key, label: key.split('.').pop() }); } }" />
@@ -156,7 +156,7 @@
                     <q-input v-model="field.key" :label="t('reports.key')" outlined dense />
                   </div>
                   <div class="col-2">
-                    <q-btn flat dense icon="close" color="negative" size="sm" @click="removeKeyValueField(idx)" />
+                    <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" color="negative" size="sm" @click="removeKeyValueField(idx)" />
                   </div>
                 </div>
                 <q-select :model-value="null" :options="schemaFieldOptions" :label="t('reports.addField')" outlined dense emit-value map-options class="q-mb-sm" @update:model-value="(key) => { if (key) { editedBlock.fields.push({ key, label: key.split('.').pop() }); } }" />
@@ -177,7 +177,7 @@
                     <q-input v-model="field.key" :label="t('reports.key')" outlined dense />
                   </div>
                   <div class="col-2">
-                    <q-btn flat dense icon="close" color="negative" size="sm" @click="editedBlock.fields.splice(idx, 1)" />
+                    <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" color="negative" size="sm" @click="editedBlock.fields.splice(idx, 1)" />
                   </div>
                 </div>
                 <q-btn flat dense icon="add" color="primary" :label="t('reports.addField')" @click="editedBlock.fields.push({ key: '', label: '' })" />
@@ -200,7 +200,7 @@
                       <div v-for="(child, cidx) in col" :key="cidx" class="nested-block row items-center q-pa-xs q-mb-xs cursor-pointer" @click="selectNestedBlock(idx, cidx)">
                         <q-icon :name="blockIcon(child.type)" size="xs" color="primary" class="q-mr-sm" />
                         <div class="text-caption col">{{ blockPreviewText(child) }}</div>
-                        <q-btn flat dense icon="close" size="xs" color="negative" @click.stop="removeColumnBlock(idx, cidx)" />
+                        <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" color="negative" @click.stop="removeColumnBlock(idx, cidx)" />
                       </div>
                       <div v-if="!col.length" class="text-caption text-grey-5 q-py-sm">{{ t('reports.emptyColumn') }}</div>
                     </div>

@@ -100,10 +100,10 @@
               </q-item-label>
               <q-item-label caption>
                 {{ t('inventory.infoDialogs.location') }}: {{ deviceLocationPath || device?.location || '-' }}
-                <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
+                <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
+                <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
               </q-item-label>
@@ -350,10 +350,10 @@
                   flat
                   dense
                   color="positive"
-                  icon="task_alt"
+                  icon="task_alt" :aria-label="t('inventory.complete')"
                   @click="emit('complete-maintenance', deviceInfoNextMaintenance)"
                 />
-                <q-btn flat dense color="primary" icon="edit" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
+                <q-btn flat dense color="primary" icon="edit" :aria-label="t('app.actions.edit')" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
               </div>
             </q-item-section>
           </q-item>
@@ -481,7 +481,7 @@
                   style="min-width: 110px"
                   @update:model-value="(v) => updateDefectSeverity(defect, v)"
                 />
-                <q-btn dense flat icon="delete" color="negative" @click="deleteDefect(defect)" />
+                <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(defect)" />
               </div>
               <div v-if="defect.comments?.length" class="q-mt-sm">
                 <div v-for="comment in defect.comments" :key="comment.id" class="text-caption q-py-xs">
@@ -504,7 +504,7 @@
                 <q-btn
                   dense
                   flat
-                  icon="send"
+                  icon="send" :aria-label="t('app.actions.send')"
                   color="primary"
                   :loading="defect.savingComment"
                   :disable="!defect.newComment?.trim()"

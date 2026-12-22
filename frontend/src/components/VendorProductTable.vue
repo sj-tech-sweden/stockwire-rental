@@ -236,7 +236,7 @@
             flat
             round
             dense
-            icon="info"
+            icon="info" :aria-label="t('app.actions.info')"
             color="primary"
             @click.stop="openInfo(cell.row)"
           />
@@ -267,7 +267,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ infoRow?.name || infoRow?.sku }}</div>
           <q-space />
-          <q-btn flat round dense icon="close" @click="infoDialog = false" />
+          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="infoDialog = false" />
         </q-card-section>
         <q-card-section v-if="infoRow" class="q-gutter-md">
           <div class="row q-gutter-md">

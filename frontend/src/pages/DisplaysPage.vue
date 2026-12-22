@@ -57,7 +57,7 @@
       <q-card class="ec-card" style="min-width: 340px; max-width: 480px; width: 100%">
         <q-card-section class="row items-center">
           <div class="text-h6 col">{{ t('warehouse.displays.linkTitle') }}</div>
-          <q-btn flat dense round icon="close" @click="linkOpen = false" />
+          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="linkOpen = false" />
         </q-card-section>
         <q-card-section class="q-gutter-md">
           <div class="text-body2">{{ t('warehouse.displays.linkHint') }}</div>
@@ -84,7 +84,7 @@
       <q-card class="ec-card" style="min-width: 360px; max-width: 560px; width: 100%">
         <q-card-section class="row items-center">
           <div class="text-h6 col">{{ t('warehouse.displays.editTitle') }}</div>
-          <q-btn flat dense round icon="close" @click="editOpen = false" />
+          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="editOpen = false" />
         </q-card-section>
         <q-card-section class="q-gutter-md">
           <q-input v-model="editForm.name" outlined dense :label="t('warehouse.displays.name')" />

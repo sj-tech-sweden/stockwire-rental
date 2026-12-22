@@ -165,10 +165,10 @@
             <q-item-section side top>
               <div class="row no-wrap items-center q-gutter-xs">
                 <MoveToSiteButton flat dense color="primary" size="sm" :device-id="row.id" @start="emit('update:modelValue', false)" />
-                <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" size="sm" @click="openDeviceLocate(row)">
+                <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openDeviceLocate(row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" size="sm" @click="locateDeviceLed(row.id)">
+                <q-btn v-if="warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" @click="locateDeviceLed(row.id)">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
                 <q-btn

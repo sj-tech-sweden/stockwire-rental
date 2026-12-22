@@ -37,12 +37,12 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click="openEditUser(props.row)" />
+          <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEditUser(props.row)" />
           <q-btn
             flat
             dense
             round
-            icon="delete"
+            icon="delete" :aria-label="t('app.actions.delete')"
             color="negative"
             :disable="props.row.id === authStore.me?.id"
             @click="confirmDeleteUser(props.row)"
@@ -63,11 +63,11 @@
               <div class="text-caption">{{ t('settings.auth.status') }}: {{ props.row.is_active ? t('settings.auth.active') : t('settings.auth.inactive') }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn flat dense icon="edit" color="primary" @click="openEditUser(props.row)" />
+              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditUser(props.row)" />
               <q-btn
                 flat
                 dense
-                icon="delete"
+                icon="delete" :aria-label="t('app.actions.delete')"
                 color="negative"
                 :disable="props.row.id === authStore.me?.id"
                 @click="confirmDeleteUser(props.row)"
@@ -108,7 +108,7 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat dense round icon="delete" color="negative" @click="deleteApiKey(props.row)" />
+          <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteApiKey(props.row)" />
         </q-td>
       </template>
       <template #item="props">
@@ -122,7 +122,7 @@
               <div class="text-caption ec-text-muted">Created: {{ new Date(props.row.created_at).toLocaleDateString() }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn flat dense icon="delete" color="negative" @click="deleteApiKey(props.row)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteApiKey(props.row)" />
             </q-card-actions>
           </q-card>
         </div>
@@ -179,7 +179,7 @@
         />
       </div>
       <div class="col-2 col-md-2 row items-center justify-end">
-        <q-btn flat dense round icon="delete" color="negative" @click="removeGroupRoleRow(index)" />
+        <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeGroupRoleRow(index)" />
       </div>
     </div>
     <q-btn flat dense icon="add" color="primary" :label="t('settings.sso.addGroupMapping')" class="q-mb-md" @click="addGroupRoleRow" />
@@ -196,7 +196,7 @@
         <div class="col-12 col-md-3"><q-input v-model="provider.display_name" :label="t('settings.sso.displayName')" outlined dense /></div>
         <div class="col-12 col-md-2"><q-toggle v-model="provider.enabled" :label="t('settings.sso.enabled')" color="primary" /></div>
         <div class="col-12 col-md-2"><q-toggle v-model="provider.allow_auto_create" :label="t('settings.sso.autoCreate')" color="primary" /></div>
-        <div class="col-12 col-md-2 row items-center justify-end"><q-btn flat dense round icon="delete" color="negative" @click="removeOidcProvider(index)" /></div>
+        <div class="col-12 col-md-2 row items-center justify-end"><q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeOidcProvider(index)" /></div>
       </div>
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-md-6"><q-input v-model="provider.issuer" :label="t('settings.sso.issuer')" outlined dense /></div>
@@ -226,7 +226,7 @@
         <div class="col-12 col-md-3"><q-input v-model="provider.display_name" :label="t('settings.sso.displayName')" outlined dense /></div>
         <div class="col-12 col-md-2"><q-toggle v-model="provider.enabled" :label="t('settings.sso.enabled')" color="primary" /></div>
         <div class="col-12 col-md-2"><q-toggle v-model="provider.allow_auto_create" :label="t('settings.sso.autoCreate')" color="primary" /></div>
-        <div class="col-12 col-md-2 row items-center justify-end"><q-btn flat dense round icon="delete" color="negative" @click="removeSamlProvider(index)" /></div>
+        <div class="col-12 col-md-2 row items-center justify-end"><q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeSamlProvider(index)" /></div>
       </div>
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-md-4"><q-input v-model="provider.idp_entity_id" :label="t('settings.sso.idpEntityId')" outlined dense /></div>

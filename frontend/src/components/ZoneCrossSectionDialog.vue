@@ -7,7 +7,7 @@
           <span v-if="zone?.code" class="text-caption text-grey-7 q-ml-sm">({{ zone.code }})</span>
         </div>
         <q-space />
-        <q-btn flat dense round icon="close" @click="$emit('update:modelValue', false)" />
+        <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="$emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section>
@@ -60,10 +60,10 @@
                 </div>
               </div>
               <div class="cross-section-cell-actions">
-                <q-btn flat dense round icon="visibility" size="sm" color="primary" @click.stop="$emit('zone-click', child)">
+                <q-btn flat dense round icon="visibility" :aria-label="t('inventory.viewZone')" size="sm" color="primary" @click.stop="$emit('zone-click', child)">
                   <q-tooltip>{{ t('inventory.viewZone') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round icon="edit" size="sm" color="secondary" @click.stop="$emit('edit-zone', child)">
+                <q-btn flat dense round icon="edit" :aria-label="t('inventory.editLocation')" size="sm" color="secondary" @click.stop="$emit('edit-zone', child)">
                   <q-tooltip>{{ t('inventory.editLocation') }}</q-tooltip>
                 </q-btn>
               </div>

@@ -3,7 +3,7 @@
     <q-card class="ec-card" style="min-width: 360px; max-width: 520px; width: 100%">
       <q-card-section class="row items-center">
         <div class="text-h6 col">{{ t('warehouse.layout.title') }}</div>
-        <q-btn flat dense round icon="close" @click="close" />
+        <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="close" />
       </q-card-section>
 
       <q-list separator>

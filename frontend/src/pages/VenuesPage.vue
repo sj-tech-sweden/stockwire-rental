@@ -79,8 +79,8 @@
             rel="noopener noreferrer"
             :aria-label="t('venues.openMap')"
           />
-          <q-btn flat round dense icon="edit" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
-          <q-btn flat round dense icon="delete" color="negative" @click="confirmDelete(props.row)" />
+          <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
+          <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
 
@@ -113,8 +113,8 @@
               <div class="text-caption">{{ props.row.notes || t('venues.noNotes') }}</div>
             </q-card-section>
             <q-card-actions v-if="authStore.canEdit" align="right">
-              <q-btn flat dense icon="edit" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" color="negative" @click="confirmDelete(props.row)" />
+              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

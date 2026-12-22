@@ -93,7 +93,8 @@ const routes = [
       { path: 'finance', component: () => import('../pages/FinancePage.vue') },
       { path: 'route-planner', component: () => import('../pages/RoutePlannerPage.vue') },
       { path: 'help', component: () => import('../pages/HelpPage.vue') },
-      { path: 'help/:articleId', component: () => import('../pages/HelpPage.vue') }
+      { path: 'help/:articleId', component: () => import('../pages/HelpPage.vue') },
+      { path: ':pathMatch(.*)*', component: () => import('../pages/NotFoundPage.vue') }
     ]
   }
 ]

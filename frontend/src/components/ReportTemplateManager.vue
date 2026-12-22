@@ -115,8 +115,8 @@
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
           <q-btn flat dense round icon="content_copy" color="secondary" :title="t('reports.duplicate')" @click="duplicateTemplate(props.row)" />
-          <q-btn flat dense round icon="edit" color="primary" :disable="props.row.is_builtin" @click="openDesigner(props.row)" />
-          <q-btn flat dense round icon="delete" color="negative" :disable="props.row.is_builtin" @click="confirmDelete(props.row)" />
+          <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" :disable="props.row.is_builtin" @click="openDesigner(props.row)" />
+          <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" :disable="props.row.is_builtin" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
       <template #no-data>

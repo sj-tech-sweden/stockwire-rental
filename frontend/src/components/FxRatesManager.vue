@@ -50,7 +50,7 @@
           <q-btn
             flat
             dense
-            icon="delete"
+            icon="delete" :aria-label="t('app.actions.delete')"
             color="negative"
             @click="removeRow(props.row)"
           />

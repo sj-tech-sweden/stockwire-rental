@@ -17,7 +17,7 @@
         >
           {{ skill.name }}
           <span v-if="skill.category" class="text-caption q-ml-xs">({{ skill.category }})</span>
-          <q-btn flat dense icon="close" size="xs" class="q-ml-xs" @click="removeSkill(skill)" />
+          <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" class="q-ml-xs" @click="removeSkill(skill)" />
         </q-badge>
       </div>
       <div v-else class="text-caption text-grey-7 q-mb-sm">{{ t('crew.noSkills') }}</div>
@@ -36,7 +36,7 @@
         @update:model-value="addSkill"
       >
         <template #after>
-          <q-btn flat round dense icon="add" color="primary" size="sm" @click="skillCreateDialogOpen = true" />
+          <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="skillCreateDialogOpen = true" />
         </template>
         <template #no-option>
           <q-item>

@@ -5,7 +5,7 @@
         <q-icon name="local_shipping" size="sm" class="q-mr-sm" />
         <div class="text-h6">{{ t('routePlanner.vehicles') }}</div>
         <q-space />
-        <q-btn icon="close" flat round dense @click="$emit('update:modelValue', false)" />
+        <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="$emit('update:modelValue', false)" />
       </q-card-section>
 
       <!-- Vehicle list -->
@@ -40,8 +40,8 @@
             </q-item-section>
             <q-item-section side>
               <div class="row q-gutter-xs">
-                <q-btn flat dense round icon="edit" size="sm" color="grey-7" @click="startEdit(v)" />
-                <q-btn flat dense round icon="delete" size="sm" color="negative" @click="onDeleteVehicle(v)" />
+                <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" size="sm" color="grey-7" @click="startEdit(v)" />
+                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" @click="onDeleteVehicle(v)" />
               </div>
             </q-item-section>
           </q-item>

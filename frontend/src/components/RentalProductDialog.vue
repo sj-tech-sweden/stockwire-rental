@@ -50,7 +50,7 @@
                 >
                   <template #prepend><q-icon name="image" /></template>
                   <template #append>
-                    <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" size="sm" @click.stop="clearProductImage" />
+                    <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
                   </template>
                 </q-file>
               </div>

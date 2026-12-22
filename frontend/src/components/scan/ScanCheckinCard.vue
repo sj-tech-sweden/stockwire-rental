@@ -28,10 +28,10 @@
             <div class="row items-center">
               <div class="col text-subtitle2">{{ req.product_name }}</div>
               <div class="col-auto">
-                <q-btn flat dense round color="primary" icon="place" size="sm" @click="openGlobalCheckinProductLocationMap(req)">
+                <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openGlobalCheckinProductLocationMap(req)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
+                <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.highlight')" size="sm" @click="highlightJobBins">
                   <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                 </q-btn>
               </div>
@@ -67,10 +67,10 @@
                 <div class="text-caption text-grey-6">{{ device.location_name || '' }}</div>
               </div>
               <div class="col-auto">
-                <q-btn flat dense round color="primary" icon="place" size="xs" @click="openCheckedOutDeviceLocate(device)">
+                <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="xs" @click="openCheckedOutDeviceLocate(device)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" size="xs" @click="locateDeviceLed(device.id)">
+                <q-btn v-if="warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="xs" @click="locateDeviceLed(device.id)">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
               </div>
@@ -123,7 +123,7 @@
                 <div class="row items-center">
                   <div class="col text-subtitle2">{{ props.row.product_name }}</div>
                   <div class="col-auto">
-                    <q-btn flat dense round color="primary" icon="place" size="sm" @click="openGlobalCheckinProductLocationMap(props.row)">
+                    <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openGlobalCheckinProductLocationMap(props.row)">
                       <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                     </q-btn>
                   </div>
@@ -166,7 +166,7 @@
           <q-td :props="props">
             <div v-if="productZonePath(props.row.product_id)" class="row items-center no-wrap">
               <span class="text-caption">{{ productZonePath(props.row.product_id) }}</span>
-              <q-btn flat dense round color="primary" icon="place" size="xs" class="q-ml-xs" @click="openGlobalCheckinProductLocationMap(props.row)">
+              <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="xs" class="q-ml-xs" @click="openGlobalCheckinProductLocationMap(props.row)">
                 <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
               </q-btn>
             </div>

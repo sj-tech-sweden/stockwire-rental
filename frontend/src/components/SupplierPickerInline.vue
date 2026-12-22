@@ -19,7 +19,7 @@
         />
       </div>
       <div class="col-auto">
-        <q-btn flat dense icon="add" color="primary" @click="showCreate = true">
+        <q-btn flat dense icon="add" :aria-label="t('customers.newSupplier')" color="primary" @click="showCreate = true">
           <q-tooltip>{{ t('customers.newSupplier') }}</q-tooltip>
         </q-btn>
       </div>

@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">{{ t('jobs.jobInfo') }}</div>
         <q-space />
-        <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section class="col overflow-auto q-pt-sm">
@@ -24,14 +24,14 @@
             <div class="col-12 col-md-6">
               <q-input :model-value="companyDisplayName" :label="t('jobs.customer')" outlined dense readonly @click="companyPickerOpen = true">
                 <template #append>
-                  <q-btn flat dense round icon="edit" size="sm" @click.stop="companyPickerOpen = true" />
+                  <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" size="sm" @click.stop="companyPickerOpen = true" />
                 </template>
               </q-input>
             </div>
             <div class="col-12 col-md-6">
               <q-input :model-value="venueDisplayName" :label="t('jobs.venue')" outlined dense readonly @click="venuePickerOpen = true">
                 <template #append>
-                  <q-btn flat dense round icon="edit" size="sm" @click.stop="venuePickerOpen = true" />
+                  <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" size="sm" @click.stop="venuePickerOpen = true" />
                 </template>
               </q-input>
             </div>

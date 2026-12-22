@@ -61,7 +61,7 @@
       <q-btn
         color="primary"
         round
-        icon="send"
+        icon="send" :aria-label="t('app.actions.send')"
         :disable="!inputText.trim() || isStreaming"
         :loading="isStreaming"
         @click="send"

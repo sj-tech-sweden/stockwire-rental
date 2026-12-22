@@ -94,8 +94,8 @@
 
         <template #body-cell-actions="props">
           <q-td v-if="authStore.canEdit" :props="props" auto-width>
-            <q-btn flat round dense icon="edit" color="primary" class="q-mr-xs" @click="openEditRole(props.row)" />
-            <q-btn flat round dense icon="delete" color="negative" @click="confirmDeleteRole(props.row)" />
+            <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEditRole(props.row)" />
+            <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteRole(props.row)" />
           </q-td>
         </template>
 
@@ -116,8 +116,8 @@
                 <q-badge v-if="props.row.is_default" color="grey" :label="t('crew.default')" />
               </q-card-section>
               <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="edit" color="primary" @click="openEditRole(props.row)" />
-                <q-btn flat dense round icon="delete" color="negative" @click="confirmDeleteRole(props.row)" />
+                <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditRole(props.row)" />
+                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteRole(props.row)" />
               </q-card-actions>
             </q-card>
           </div>
@@ -148,7 +148,7 @@
 
         <template #body-cell-actions="props">
           <q-td v-if="authStore.canEdit" :props="props" auto-width>
-            <q-btn flat round dense icon="delete" color="negative" @click="confirmDeleteSkill(props.row)" />
+            <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteSkill(props.row)" />
           </q-td>
         </template>
 
@@ -160,7 +160,7 @@
                 <div class="text-caption ec-text-muted">{{ props.row.category || '-' }}</div>
               </q-card-section>
               <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="delete" color="negative" @click="confirmDeleteSkill(props.row)" />
+                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteSkill(props.row)" />
               </q-card-actions>
             </q-card>
           </div>
@@ -191,7 +191,7 @@
 
         <template #body-cell-actions="props">
           <q-td v-if="authStore.canEdit" :props="props" auto-width>
-            <q-btn flat round dense icon="delete" color="negative" @click="confirmDeleteCert(props.row)" />
+            <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteCert(props.row)" />
           </q-td>
         </template>
 
@@ -203,7 +203,7 @@
                 <div class="text-caption ec-text-muted">{{ props.row.category || '-' }}</div>
               </q-card-section>
               <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="delete" color="negative" @click="confirmDeleteCert(props.row)" />
+                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteCert(props.row)" />
               </q-card-actions>
             </q-card>
           </div>
@@ -236,7 +236,7 @@
 
         <template #body-cell-actions="props">
           <q-td :props="props" auto-width>
-            <q-btn flat round dense icon="open_in_new" color="primary" @click.stop="router.push(`/crew/${props.row.id}`)" />
+            <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click.stop="router.push(`/crew/${props.row.id}`)" />
           </q-td>
         </template>
 
@@ -284,7 +284,7 @@
                 </div>
               </q-card-section>
               <q-card-actions align="right">
-                <q-btn flat dense round icon="open_in_new" color="primary" @click.stop="router.push(`/crew/${props.row.id}`)" />
+                <q-btn flat dense round icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click.stop="router.push(`/crew/${props.row.id}`)" />
               </q-card-actions>
             </q-card>
           </div>

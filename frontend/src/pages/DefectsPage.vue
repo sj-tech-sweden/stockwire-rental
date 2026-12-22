@@ -102,10 +102,10 @@
 
       <template #body-cell-actions="props">
         <q-td :props="props" class="q-gutter-xs">
-          <q-btn dense flat icon="chat" color="primary" @click="toggleComments(props.row)">
+          <q-btn dense flat icon="chat" :aria-label="t('maintenance.comments')" color="primary" @click="toggleComments(props.row)">
             <q-badge v-if="props.row.commentCount" color="primary" floating>{{ props.row.commentCount }}</q-badge>
           </q-btn>
-          <q-btn dense flat icon="delete" color="negative" @click="deleteDefect(props.row)" />
+          <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(props.row)" />
         </q-td>
       </template>
 
@@ -127,7 +127,7 @@
                 :placeholder="t('defects.addComment')"
                 class="col-grow"
               />
-              <q-btn dense flat icon="send" color="primary" :loading="savingComment" :disable="!newCommentText?.trim()" @click="addComment(expandedDefectId)" class="q-ml-xs" />
+              <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newCommentText?.trim()" @click="addComment(expandedDefectId)" class="q-ml-xs" />
             </div>
           </td>
         </tr>
@@ -202,16 +202,16 @@
                       :placeholder="t('defects.addComment')"
                       class="col-grow"
                     />
-                    <q-btn dense flat icon="send" color="primary" :loading="savingComment" :disable="!newCommentText?.trim()" @click="addComment(expandedDefectId)" class="q-ml-xs" />
+                    <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newCommentText?.trim()" @click="addComment(expandedDefectId)" class="q-ml-xs" />
                   </div>
                 </div>
               </div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn dense flat icon="chat" color="primary" @click="toggleComments(props.row)">
+              <q-btn dense flat icon="chat" :aria-label="t('maintenance.comments')" color="primary" @click="toggleComments(props.row)">
                 <q-badge v-if="props.row.commentCount" color="primary" floating>{{ props.row.commentCount }}</q-badge>
               </q-btn>
-              <q-btn dense flat icon="delete" color="negative" @click="deleteDefect(props.row)" />
+              <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

@@ -6,7 +6,7 @@
           <div class="text-h6">{{ t('settings.integrations.stockwire.mapping.title', { name: instance?.name || '' }) }}</div>
           <div class="text-caption ec-text-muted">{{ t('settings.integrations.stockwire.mapping.hint') }}</div>
         </div>
-        <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-inner-loading :showing="loading" />
@@ -123,7 +123,7 @@
             <q-item-section>{{ localLabel(mapping.local_product_id) }}</q-item-section>
             <q-item-section side>{{ remoteLabel(mapping.remote_product_sku) }}</q-item-section>
             <q-item-section side>
-              <q-btn flat dense round icon="link_off" color="negative" @click="unlink(mapping)" />
+              <q-btn flat dense round icon="link_off" :aria-label="t('app.actions.unlink')" color="negative" @click="unlink(mapping)" />
             </q-item-section>
           </q-item>
         </q-list>

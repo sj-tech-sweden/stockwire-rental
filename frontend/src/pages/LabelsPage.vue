@@ -147,7 +147,7 @@
             <div class="text-subtitle1">{{ t('labels.availableFields') }}</div>
             <div class="text-caption text-grey-7">{{ t('labels.availableFieldsHelp') }}</div>
           </q-card-section>
-          <q-card-section class="q-pt-none">
+          <q-card-section class="q-pt-none label-fields">
             <div class="text-caption text-grey-6 q-mb-xs">{{ t('labels.entityFields') }}</div>
             <div class="row q-gutter-xs q-mb-sm">
               <q-chip v-for="field in entityFieldKeys" :key="field" draggable="true" color="blue-1" text-color="blue-10" @dragstart="onFieldDragStart($event, field)">{{ field }}</q-chip>
@@ -195,7 +195,7 @@
             <div class="col-auto text-caption text-grey-7">{{ t('labels.editorPixels') }}</div>
           </q-card-section>
           <q-separator />
-          <q-card-section>
+          <q-card-section class="label-canvas-scroll">
             <div
               ref="canvasRef"
               class="label-canvas"
@@ -295,7 +295,7 @@
     </div>
 
     <q-dialog v-model="presetDialogOpen" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
+      <q-card style="width: 400px; max-width: 95vw" class="ec-card">
         <q-card-section>
           <div class="text-h6">{{ t('labels.loadPreset') }}</div>
         </q-card-section>
@@ -1394,6 +1394,19 @@ const logoImageFields = computed(() => {
 .labels-page {
   background: radial-gradient(900px 380px at 0% -10%, rgba(35, 101, 160, 0.14), transparent),
     radial-gradient(760px 360px at 100% 0%, rgba(22, 163, 74, 0.14), transparent);
+}
+
+/* A label can be wider than the screen: scroll it instead of the page. */
+.label-canvas-scroll {
+  overflow-x: auto;
+}
+
+/* The fields come before the editor when the columns are stacked; keep the editor within reach. */
+@media (max-width: 1439px) {
+  .label-fields {
+    max-height: 260px;
+    overflow-y: auto;
+  }
 }
 
 .label-canvas {

@@ -10,7 +10,7 @@
       <div class="col-12 col-md-6">
         <q-input v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" outlined dense :type="showLlmApiKey ? 'text' : 'password'" :placeholder="llmDraft.has_api_key && !llmDraft.api_key ? t('settings.secretSaved') : ''">
           <template #append>
-            <q-btn flat dense round :icon="showLlmApiKey ? 'visibility_off' : 'visibility'" @click="showLlmApiKey = !showLlmApiKey" />
+            <q-btn flat dense round :icon="showLlmApiKey ? 'visibility_off' : 'visibility'" :aria-label="t('app.actions.showOrHide')" @click="showLlmApiKey = !showLlmApiKey" />
           </template>
         </q-input>
        </div>

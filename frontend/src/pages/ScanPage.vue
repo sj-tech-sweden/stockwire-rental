@@ -130,7 +130,7 @@
             dense
             round
             size="sm"
-            icon="help_outline"
+            icon="help_outline" :aria-label="t('scan.showKeyboardShortcuts')"
             color="grey-5"
             @click="showShortcutHelp = true"
           >

@@ -91,7 +91,7 @@
       <q-card class="ec-card" style="min-width: 360px; max-width: 620px; width: 100%">
         <q-card-section class="row items-center">
           <div class="text-h6 col">{{ t('warehouse.presets.title') }}</div>
-          <q-btn flat dense round icon="close" @click="presetsOpen = false" />
+          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="presetsOpen = false" />
         </q-card-section>
         <q-card-section class="q-gutter-md">
           <div class="text-caption text-grey-7">{{ t('warehouse.presets.applyHint') }}</div>

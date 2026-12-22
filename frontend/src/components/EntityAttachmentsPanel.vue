@@ -110,14 +110,14 @@
                 <q-btn
                   flat
                   dense
-                  icon="open_in_new"
+                  icon="open_in_new" :aria-label="t('app.actions.open')"
                   color="primary"
                   @click="openFile(item)"
                 />
                 <q-btn
                   flat
                   dense
-                  icon="download"
+                  icon="download" :aria-label="t('reports.download')"
                   color="primary"
                   @click="downloadFile(item)"
                 />
@@ -125,7 +125,7 @@
                   v-if="!readOnly"
                   flat
                   dense
-                  icon="delete"
+                  icon="delete" :aria-label="t('app.actions.delete')"
                   color="negative"
                   :loading="deletingId === item.id"
                   @click="removeFile(item)"

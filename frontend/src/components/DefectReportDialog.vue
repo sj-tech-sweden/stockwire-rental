@@ -4,7 +4,7 @@
           <q-card-section class="row items-center q-pb-none">
             <div class="text-h6">{{ t('scan.defectReportDialogTitle') }}</div>
             <q-space />
-            <q-btn icon="close" flat round dense v-close-popup :disable="defectSaving" />
+            <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense v-close-popup :disable="defectSaving" />
           </q-card-section>
           <q-card-section class="q-pt-sm">
             <q-input

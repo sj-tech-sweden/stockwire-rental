@@ -22,7 +22,7 @@
           class="q-mr-sm"
           @click="fxDialog = true"
         />
-        <q-btn flat round icon="close" @click="close" />
+        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="close" />
       </q-card-section>
 
       <q-card-section>
@@ -157,7 +157,7 @@
           </template>
           <template #body-cell-actions="props">
             <q-td :props="props">
-              <q-btn flat dense icon="delete" color="negative" @click="removeManual(props.rowIndex)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeManual(props.rowIndex)" />
             </q-td>
           </template>
         </q-table>
@@ -288,7 +288,7 @@
     <q-card style="width: 700px; max-width: 95vw">
       <q-card-section class="row items-center">
         <div class="text-h6 q-mr-auto">{{ t('purchasing.fxTitle') }}</div>
-        <q-btn flat round icon="close" @click="fxDialog = false" />
+        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="fxDialog = false" />
       </q-card-section>
       <q-card-section>
         <FxRatesManager @saved="onFxSaved" />
