@@ -21,7 +21,7 @@ cd stockwire-rental
 ./infra/env/generate-secrets.sh
 
 # Start all services. The backend applies the database migrations when it starts.
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build --wait
 
 # Load demo data (sign in with admin@stockwire.app / stockwire-demo)
 docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend python scripts/seed_demo.py

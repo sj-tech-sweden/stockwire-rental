@@ -82,9 +82,9 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
       API_KEY_PEPPER: ${API_KEY_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
       PASSWORD_PEPPER: ${PASSWORD_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
-      # Proxies whose word is trusted for a user's address, so that sign-in limits count each
-      # user separately. The default covers the frontend container (Docker's own networks).
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
+      # Address of your own reverse proxy. Without it, everyone behind it shares one sign-in
+      # limit. The frontend container is always trusted (see the command below).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       APP_HOST: 0.0.0.0
       APP_PORT: 8000
       POSTGRES_HOST: postgres
@@ -106,6 +106,14 @@ services:
       PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER-prometheus}
       PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD-metrics}
       STORAGE_LOCAL_PATH: /app/data/uploads
+    command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.trusted_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # The first start prepares the database, which can take a few minutes.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 300s
     ports:
       - "8000:8000"
     volumes:
@@ -129,6 +137,8 @@ services:
       # Empty: the app calls the address it was opened on, and nginx forwards to the backend.
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
       BACKEND_ORIGIN: http://backend:8000
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+      STORAGE_MAX_UPLOAD_MB: ${STORAGE_MAX_UPLOAD_MB:-25}
       METRICS_BACKEND_ORIGIN: ${METRICS_BACKEND_ORIGIN:-http://backend:8000}
     ports:
       - "9000:9000"

@@ -24,7 +24,7 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 | `APP_ENV` | `development` | Environment (`development`, `staging`, `production`) |
 | `APP_HOST` | `0.0.0.0` | Backend listen host |
 | `APP_PORT` | `8000` | Backend listen port |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1` (compose: `127.0.0.1,172.16.0.0/12`) | Addresses or networks of the proxies in front of the backend. The compose default covers the frontend container and a proxy on the same server. Add a proxy on another computer, or all users behind it share one sign-in limit |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Addresses or networks of your reverse proxy (comma-separated). Without it, all users behind the proxy share one sign-in limit. Use `172.16.0.0/12` for a proxy on the same server as Docker Compose. The compose files always trust the frontend container |
 | `CORS_ORIGINS` | `http://localhost:9000,http://localhost:3000` | Allowed CORS origins (comma-separated) |
 | `FRONTEND_BASE_URL` | `PASSWORD_RESET_BASE_URL`, else `http://localhost:9000` | Public address of the app, used in e-mails, single sign-on and links in other systems |
 | `API_BASE_URL` | *(`FRONTEND_BASE_URL`)* | Public address of the backend, only when it has its own. The browser and webhooks use it |

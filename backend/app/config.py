@@ -118,7 +118,10 @@ class Settings(BaseSettings):
     routing_nominatim_url: str = "https://nominatim.openstreetmap.org"
     routing_timeout_seconds: float = 5.0
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False)
+    # An empty line in .env means the default, also for numbers and switches.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, env_ignore_empty=True
+    )
 
     @property
     def cors_origins_list(self) -> list[str]:

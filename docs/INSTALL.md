@@ -18,10 +18,10 @@ code itself, see the [Development Guide](DEVELOPMENT_GUIDE.md).
 git clone https://github.com/sj-tech-sweden/stockwire-rental.git
 cd stockwire-rental
 ./infra/env/generate-secrets.sh
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
 ```
 
-The first start builds the app and takes several minutes. `generate-secrets.sh` creates
+The first start builds the app and prepares the database, which takes several minutes. `generate-secrets.sh` creates
 `infra/env/.env`, which holds your settings and secrets. Keep a copy of that file somewhere safe.
 
 ## 2. Create the first account
@@ -29,9 +29,8 @@ The first start builds the app and takes several minutes. `generate-secrets.sh` 
 Open <http://localhost:9000>. The app asks you to create the administrator account. Do this right
 away: until then, anyone who can reach the address can create it.
 
-If the page says that it can't reach the server, wait a minute. The database is still being
-prepared. `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs backend`
-shows what is happening.
+If the page doesn't work, `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs backend`
+shows what is wrong.
 
 Next steps in the app:
 
@@ -64,14 +63,18 @@ rental.example.com {
 Any other reverse proxy works too. It must forward WebSockets and send the `X-Forwarded-For` and
 `X-Forwarded-Proto` headers.
 
-Then tell the app its address in `infra/env/.env`. Password reset e-mails, single sign-on, webhooks
-and links in other systems use it:
+Then add these lines to `infra/env/.env` and run the start command again:
 
 ```dotenv
 FRONTEND_BASE_URL=https://rental.example.com
+FORWARDED_ALLOW_IPS=172.16.0.0/12
 ```
 
-If the proxy runs on another computer, also add its address to `FORWARDED_ALLOW_IPS`.
+The first is used in password reset e-mails, single sign-on, webhooks and links in other systems.
+The second lets the app believe the proxy when it says which user a request comes from. Without it,
+everyone shares one limit for failed sign-ins. If the proxy runs on another computer, use the address
+of that computer instead. If your Docker networks don't start with `172.`, use the subnet that
+`docker network inspect compose_default` shows.
 
 ## Change settings
 
@@ -89,7 +92,7 @@ Make a backup first (see below), then:
 
 ```bash
 git pull
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
 ```
 
 The database is updated when the backend starts. Read
@@ -122,7 +125,7 @@ On a new server: clone the repository, copy `backup/env` to `infra/env/.env`, an
 docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait postgres
 docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T postgres \
   sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < backup/database.dump
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
 docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T backend \
   tar -xzf - -C /app/data < backup/uploads.tar.gz
 ```

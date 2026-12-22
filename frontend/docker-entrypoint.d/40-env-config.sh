@@ -42,7 +42,25 @@ proxy_to() {
   fi
 }
 
+trusted_proxies=""
+set -f
+for proxy in $(printf '%s' "${FORWARDED_ALLOW_IPS:-}" | tr ',' ' '); do
+  case "${proxy}" in
+    '*') trusted_proxies="${trusted_proxies}set_real_ip_from 0.0.0.0/0; set_real_ip_from ::/0; " ;;
+    *[!0-9a-fA-F.:/]*) echo "FORWARDED_ALLOW_IPS: ignoring '${proxy}', which is not an address" >&2 ;;
+    *) trusted_proxies="${trusted_proxies}set_real_ip_from ${proxy}; " ;;
+  esac
+done
+set +f
+
+max_upload_mb="${STORAGE_MAX_UPLOAD_MB:-25}"
+case "${max_upload_mb}" in
+  *[!0-9]*) max_upload_mb=25 ;;
+esac
+
 sed -i \
+  -e "s|__TRUSTED_PROXIES__|$(escape_sed "${trusted_proxies}")|g" \
+  -e "s|__MAX_BODY_MB__|$((max_upload_mb + 5))|g" \
   -e "s|__METRICS_PROXY__|$(escape_sed "$(proxy_to "${metrics_backend_origin}")")|g" \
   -e "s|__BACKEND_PROXY__|$(escape_sed "$(proxy_to "${backend_origin}")")|g" \
   /etc/nginx/conf.d/default.conf
