@@ -21,15 +21,14 @@ spend time on it.
 4. Run the tests:
 
    ```bash
-   cd backend && pytest
-   cd frontend && npm run test:smoke && npm run build
+   cd backend && ruff check . && pytest
+   cd frontend && npm run lint && npm run test:smoke && npm run build
    ```
-
-   Run `ruff check` on the Python files that you changed.
 5. Open a pull request and fill in the template.
 
 [AGENTS.md](AGENTS.md) has the conventions, for people as well as AI assistants. The most important:
 
+- **The stable API must not break.** `docs/API_REFERENCE.md` says which part that is. Ask first.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/), such as
   `fix(labels): keep the margins when printing`. They decide the next version number and become the
   release notes.
