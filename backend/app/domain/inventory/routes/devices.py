@@ -4,13 +4,14 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.pagination import PaginatedResponse, PaginationParams, paginate_query
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.crew.models import CrewMember
+from app.domain.customers.models import Person
 from app.domain.history.service import (
     AutoSaveMeta,
     capture_before,
@@ -147,9 +148,22 @@ def list_devices(
         jobs = db.scalars(select(Job).where(Job.id.in_(job_ids_needed))).all()
         job_cache = {j.id: {"job_code": j.job_code} for j in jobs}
 
-    results = []
-    product_cache: dict[int, Product] = {}
+    # Batch-load products and owners: the product's owner counts when a device has none
+    product_ids = {d.product_id for d in rows if d.product_id is not None}
+    product_cache: dict[int, Product] = {
+        product.id: product
+        for product in db.scalars(select(Product).where(Product.id.in_(product_ids)))
+    }
+    owner_ids = {d.owner_crew_id for d in rows} | {product.owner_crew_id for product in product_cache.values()}
+    owner_ids.discard(None)
     crew_cache: dict[int, CrewMember] = {}
+    if owner_ids:
+        owners = select(CrewMember).where(CrewMember.id.in_(owner_ids)).options(
+            selectinload(CrewMember.user), selectinload(CrewMember.person).selectinload(Person.company)
+        )
+        crew_cache = {member.id: member for member in db.scalars(owners)}
+
+    results = []
     for device in rows:
         results.append(_to_device_read(db, device, device_cache, job_cache, product_cache, crew_cache))
 

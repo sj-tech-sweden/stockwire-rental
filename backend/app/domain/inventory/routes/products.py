@@ -2,6 +2,7 @@
 
 import json
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 from typing import Any
@@ -35,9 +36,10 @@ from app.domain.history.service import (
 from app.domain.integrations.links import linked_to
 from app.domain.inventory import bulk_stock
 from app.domain.inventory.availability import (
-    accepted_subrental_quantity,
+    JobNeed,
+    accepted_subrentals,
     availability_by_site,
-    calculate_product_availability,
+    available_for_jobs,
 )
 from app.domain.inventory.inventory_rules import (
     _descendant_category_ids,
@@ -53,6 +55,7 @@ from app.domain.inventory.models import (
     ProductAccessory,
     ProductComponent,
     ProductSupplier,
+    Site,
     VendorProduct,
 )
 from app.domain.inventory.product_models import delete_stored, forget_models
@@ -82,7 +85,7 @@ from app.domain.inventory.serializers import (
     _to_product_component_read,
     _to_product_read,
 )
-from app.domain.inventory.sites import job_site_id
+from app.domain.inventory.sites import default_site, is_multi_site
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.purchasing.service import (
     _best_vendor_catalog_match,
@@ -528,63 +531,73 @@ def get_rental_shortages(db: Session = Depends(get_db)) -> list[RentalShortageRe
             quantity + max(int(requirement.quantity_required or 0), 0),
         )
 
-    shortages: list[RentalShortageRead] = []
-    for job, grouped_requirements in requirements_by_job.values():
-        if job.start_date is None or job.end_date is None:
-            continue
-        buffered_start = job.start_date - timedelta(days=pre_days)
-        buffered_end = job.end_date + timedelta(days=post_days)
-        job_site = job_site_id(db, job)
-        availability = calculate_product_availability(
-            db,
-            list(grouped_requirements),
-            buffered_start,
-            buffered_end,
-            buffers=buffers,
-            exclude_job_id=job.id,
-            site_id=job_site,
+    fallback = default_site(db)
+    fallback_id = fallback.id if fallback is not None else None
+
+    def need(job: Job, product_ids: Collection[int], site_id: int | None) -> JobNeed:
+        return JobNeed(
+            job_id=job.id,
+            product_ids=product_ids,
+            start_date=job.start_date - timedelta(days=pre_days),
+            end_date=job.end_date + timedelta(days=post_days),
+            site_id=site_id,
         )
-        elsewhere = None  # per-site figures, worked out only when this job has a shortage
-        availability_by_product = {
-            int(item["product_id"]): int(item["available_quantity"])
-            for item in availability
-        }
-        for product_id, (product, required_quantity) in grouped_requirements.items():
-            available_quantity = (
-                availability_by_product.get(product_id, 0)
-                + accepted_subrental_quantity(db, job.id, product_id)
+
+    entries = list(requirements_by_job.values())
+    available = available_for_jobs(
+        db, [need(job, list(grouped), job.site_id or fallback_id) for job, grouped in entries], buffers
+    )
+    subrented = accepted_subrentals(db, list(requirements_by_job))
+    short: list[tuple[Job, Product, int, int]] = []
+    for job, grouped in entries:
+        for product_id, (product, required_quantity) in grouped.items():
+            available_quantity = available[job.id][product_id] + subrented.get((job.id, product_id), 0)
+            if required_quantity > available_quantity:
+                short.append((job, product, required_quantity, available_quantity))
+
+    # What the other sites could send, worked out only for the shortages.
+    short_products: dict[int, tuple[Job, set[int]]] = {}
+    for job, product, *_ in short:
+        short_products.setdefault(job.id, (job, set()))[1].add(product.id)
+    elsewhere: list[tuple[Site, dict[int, dict[int, int]]]] = []
+    if short and is_multi_site(db):
+        sites = db.scalars(
+            select(Site).where(Site.is_active.is_(True)).order_by(Site.is_default.desc(), Site.name, Site.id)
+        ).all()
+        for site in sites:
+            needs = [need(job, ids, site.id) for job, ids in short_products.values()]
+            elsewhere.append((site, available_for_jobs(db, needs, buffers)))
+
+    suggestions: dict[int, list[EventoryRentalSuggestion]] = {}
+    shortages: list[RentalShortageRead] = []
+    for job, product, required_quantity, available_quantity in short:
+        if product.id not in suggestions:
+            suggestions[product.id] = _eventory_suggestions(product, eventory_products)
+        shortages.append(
+            RentalShortageRead(
+                job_id=job.id,
+                job_code=job.job_code,
+                product_id=product.id,
+                sku=product.sku,
+                name=product.name,
+                category=product.category or "",
+                required_quantity=required_quantity,
+                available_quantity=available_quantity,
+                shortage_quantity=required_quantity - available_quantity,
+                start_date=job.start_date,
+                end_date=job.end_date,
+                buffered_start_date=job.start_date - timedelta(days=pre_days),
+                buffered_end_date=job.end_date + timedelta(days=post_days),
+                eventory_suggestions=suggestions[product.id],
+                other_sites=[
+                    OtherSiteHint(
+                        site_id=site.id, site_name=site.name, available_quantity=by_job[job.id][product.id]
+                    )
+                    for site, by_job in elsewhere
+                    if site.id != (job.site_id or fallback_id) and by_job[job.id][product.id] > 0
+                ],
             )
-            shortage_quantity = max(required_quantity - available_quantity, 0)
-            if shortage_quantity == 0:
-                continue
-            if elsewhere is None:
-                elsewhere = availability_by_site(
-                    db, list(grouped_requirements), buffered_start, buffered_end, buffers=buffers, exclude_job_id=job.id
-                )
-            other_sites = [
-                OtherSiteHint(site_id=row["site_id"], site_name=row["site_name"], available_quantity=row["available_quantity"])
-                for row in elsewhere.get(product_id, [])
-                if row["site_id"] != job_site and row["available_quantity"] > 0
-            ]
-            shortages.append(
-                RentalShortageRead(
-                    job_id=job.id,
-                    job_code=job.job_code,
-                    product_id=product.id,
-                    sku=product.sku,
-                    name=product.name,
-                    category=product.category or "",
-                    required_quantity=required_quantity,
-                    available_quantity=available_quantity,
-                    shortage_quantity=shortage_quantity,
-                    start_date=job.start_date,
-                    end_date=job.end_date,
-                    buffered_start_date=buffered_start,
-                    buffered_end_date=buffered_end,
-                    eventory_suggestions=_eventory_suggestions(product, eventory_products),
-                    other_sites=other_sites,
-                )
-            )
+        )
     return shortages
 
 

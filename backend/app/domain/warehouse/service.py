@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.domain.cases.engine import build_suggestions, job_lines, reclaimable_excess
 from app.domain.cases.settings import get_case_rules, get_date_buffers
-from app.domain.inventory.availability import calculate_product_availability
+from app.domain.inventory.availability import JobNeed, available_for_jobs
 from app.domain.inventory.models import InventoryAuditLog, Product
 from app.domain.inventory.sites import job_site_id
-from app.domain.jobs.models import Job
+from app.domain.jobs.models import Job, JobRequirement
 from app.domain.warehouse.models import UserWarehousePreference
 from app.domain.warehouse.schemas import (
     WIDGET_IDS,
@@ -222,43 +222,40 @@ def _case_alerts(db: Session, jobs: list[Job], buffers: dict[str, int]) -> list[
 
 
 def _shortages(db: Session, jobs: list[Job], buffers: dict[str, int]) -> list[ShortageItem]:
-    items: list[ShortageItem] = []
-    for job in jobs[:SHORTAGE_JOB_LIMIT]:
-        requirements = [item for item in job.requirements if item.product_id is not None and int(item.quantity_required or 0) > 0]
-        if not requirements:
-            continue
-        product_ids = sorted({item.product_id for item in requirements})
-        availability = {
-            int(row["product_id"]): int(row["available_quantity"])
-            for row in calculate_product_availability(
-                db, product_ids, job.start_date, job.end_date, buffers=buffers, exclude_job_id=job.id,
-                site_id=job_site_id(db, job),
-            )
-        }
-        products = {
-            product.id: product
-            for product in db.scalars(select(Product).where(Product.id.in_(product_ids))).all()
-        }
-        for requirement in requirements:
-            needed = int(requirement.quantity_required or 0)
-            available = availability.get(requirement.product_id, 0)
-            shortfall = needed - available
-            if shortfall <= 0:
-                continue
-            product = products.get(requirement.product_id)
-            items.append(
-                ShortageItem(
-                    job_id=job.id,
-                    job_code=job.job_code,
-                    start_date=job.start_date,
-                    product_id=requirement.product_id,
-                    product_name=product.name if product else "Unknown product",
-                    needed=needed,
-                    available=available,
-                    shortfall=shortfall,
-                )
-            )
-    return items
+    needed: list[tuple[Job, JobRequirement]] = [
+        (job, item)
+        for job in jobs[:SHORTAGE_JOB_LIMIT]
+        for item in job.requirements
+        if item.product_id is not None and int(item.quantity_required or 0) > 0
+    ]
+    if not needed:
+        return []
+    product_ids_by_job: dict[int, set[int]] = {}
+    for job, item in needed:
+        product_ids_by_job.setdefault(job.id, set()).add(item.product_id)
+    needs = [
+        JobNeed(job.id, product_ids_by_job[job.id], job.start_date, job.end_date, job_site_id(db, job))
+        for job in jobs[:SHORTAGE_JOB_LIMIT]
+        if job.id in product_ids_by_job
+    ]
+    available = available_for_jobs(db, needs, buffers)
+    names = dict(
+        db.execute(select(Product.id, Product.name).where(Product.id.in_({item.product_id for _, item in needed}))).all()
+    )
+    return [
+        ShortageItem(
+            job_id=job.id,
+            job_code=job.job_code,
+            start_date=job.start_date,
+            product_id=item.product_id,
+            product_name=names.get(item.product_id, "Unknown product"),
+            needed=int(item.quantity_required),
+            available=available[job.id][item.product_id],
+            shortfall=int(item.quantity_required) - available[job.id][item.product_id],
+        )
+        for job, item in needed
+        if int(item.quantity_required) > available[job.id][item.product_id]
+    ]
 
 
 def _message_code_fields(details_json: str | None) -> dict:

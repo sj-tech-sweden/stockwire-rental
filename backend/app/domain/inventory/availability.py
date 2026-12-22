@@ -1,4 +1,6 @@
 from collections import defaultdict
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from sqlalchemy import func, or_, select
@@ -30,21 +32,23 @@ def _job_in_site(scope: SiteScope):
     return Job.site_id == scope.site_id
 
 
-def accepted_subrental_quantity(db: Session, job_id: int, product_id: int) -> int:
-    quantity = db.scalar(
-        select(func.coalesce(func.sum(PartnerSubrentalItem.quantity), 0))
-        .join(
-            PartnerSubrentalRequest,
-            PartnerSubrentalRequest.id == PartnerSubrentalItem.request_id,
-        )
+def accepted_subrentals(db: Session, job_ids: Collection[int]) -> dict[tuple[int, int], int]:
+    """Units that partners have agreed to lend, by job id and product id."""
+    rows = db.execute(
+        select(PartnerSubrentalRequest.job_id, PartnerSubrentalItem.product_id, func.sum(PartnerSubrentalItem.quantity))
+        .join(PartnerSubrentalRequest, PartnerSubrentalRequest.id == PartnerSubrentalItem.request_id)
         .where(
-            PartnerSubrentalRequest.job_id == job_id,
+            PartnerSubrentalRequest.job_id.in_(job_ids),
             PartnerSubrentalRequest.direction == "outbound",
             PartnerSubrentalRequest.status == "accepted",
-            PartnerSubrentalItem.product_id == product_id,
         )
+        .group_by(PartnerSubrentalRequest.job_id, PartnerSubrentalItem.product_id)
     )
-    return int(quantity or 0)
+    return {(job_id, product_id): int(quantity or 0) for job_id, product_id, quantity in rows}
+
+
+def accepted_subrental_quantity(db: Session, job_id: int, product_id: int) -> int:
+    return accepted_subrentals(db, [job_id]).get((job_id, product_id), 0)
 
 
 class MissingProductsError(ValueError):
@@ -53,37 +57,8 @@ class MissingProductsError(ValueError):
         super().__init__(f"Product(s) not found: {product_ids}")
 
 
-def calculate_product_availability(
-    db: Session,
-    product_ids: list[int],
-    start_date: date,
-    end_date: date,
-    buffers: dict[str, int] | None = None,
-    exclude_job_id: int | None = None,
-    site_id: int | None = None,
-) -> list[dict[str, int | date]]:
-    """Return each product's minimum available quantity (devices, or bulk units) for an inclusive date range.
-
-    With ``site_id`` (and more than one site) only that site counts: the devices and shelf
-    units located there, against the jobs supplied from it. Stock in transit is nowhere.
-
-    When ``buffers`` is provided, job windows are expanded by those pre/post-day
-    buffers before the overlap sweep, so hand-over days count as contention.
-    Existing callers remain unbuffered unless they opt in.
-    """
-    if start_date > end_date:
-        raise ValueError("start_date must be on or before end_date")
-
-    active_buffers = buffers or {}
-    pre_days = max(int(active_buffers.get("pre_days", 0)), 0)
-    post_days = max(int(active_buffers.get("post_days", 0)), 0)
-
-    scope = site_scope(db, site_id)
-    existing_ids = set(db.scalars(select(Product.id).where(Product.id.in_(product_ids))).all())
-    missing_ids = [product_id for product_id in product_ids if product_id not in existing_ids]
-    if missing_ids:
-        raise MissingProductsError(missing_ids)
-
+def _stock_totals(db: Session, product_ids: Collection[int], scope: SiteScope | None) -> dict[int, int]:
+    """Each product's usable units, whatever the dates."""
     device_counts = {
         product_id: int(quantity)
         for product_id, quantity in db.execute(
@@ -119,69 +94,177 @@ def calculate_product_availability(
             out = out_totals(db, bulk_ids, active_jobs_only=True, job_ids=site_jobs)
         for product_id in bulk_ids:
             device_counts[product_id] = on_hand.get(product_id, 0) + out.get(product_id, 0)
+    return device_counts
 
-    reservation_query = (
-        select(
-            JobRequirement.product_id,
-            Job.start_date,
-            Job.end_date,
-            JobRequirement.quantity_required,
-        )
+
+@dataclass(frozen=True)
+class _Reservation:
+    job_id: int
+    start_date: date
+    end_date: date
+    quantity: int
+
+
+def _reservations(
+    db: Session, product_ids: Collection[int], start_date: date, end_date: date, scope: SiteScope | None
+) -> dict[int, list[_Reservation]]:
+    """What active jobs that overlap the dates need, by product."""
+    query = (
+        select(JobRequirement.product_id, Job.id, Job.start_date, Job.end_date, JobRequirement.quantity_required)
         .join(JobRequirement, JobRequirement.job_id == Job.id)
         .where(
             JobRequirement.product_id.in_(product_ids),
             Job.status.notin_(["cancelled", "completed"]),
             Job.start_date.is_not(None),
             Job.end_date.is_not(None),
-            Job.start_date <= end_date + timedelta(days=pre_days),
-            Job.end_date >= start_date - timedelta(days=post_days),
+            Job.start_date <= end_date,
+            Job.end_date >= start_date,
         )
     )
     if scope is not None:
-        reservation_query = reservation_query.where(_job_in_site(scope))
-    if exclude_job_id is not None:
-        reservation_query = reservation_query.where(Job.id != exclude_job_id)
-    reservations = db.execute(reservation_query).all()
+        query = query.where(_job_in_site(scope))
+    result: dict[int, list[_Reservation]] = defaultdict(list)
+    for product_id, job_id, job_start, job_end, quantity in db.execute(query):
+        if int(quantity or 0) > 0:
+            result[product_id].append(_Reservation(job_id, job_start, job_end, int(quantity)))
+    return result
 
-    reservation_changes: dict[int, dict[date, int]] = defaultdict(lambda: defaultdict(int))
-    for product_id, job_start, job_end, quantity_required in reservations:
-        if product_id is None or job_start is None or job_end is None:
+
+def _peak_reserved(
+    reservations: Iterable[_Reservation],
+    start_date: date,
+    end_date: date,
+    pre_days: int,
+    post_days: int,
+    exclude_job_id: int | None,
+) -> int:
+    """The most units reserved on any one day of the dates."""
+    changes: dict[date, int] = defaultdict(int)
+    for item in reservations:
+        if item.job_id == exclude_job_id:
             continue
-        quantity = max(int(quantity_required or 0), 0)
-        if quantity == 0:
-            continue
-        effective_start = job_start - timedelta(days=pre_days)
-        effective_end = job_end + timedelta(days=post_days)
-        overlap_start = max(effective_start, start_date)
-        overlap_end = min(effective_end, end_date)
+        overlap_start = max(item.start_date - timedelta(days=pre_days), start_date)
+        overlap_end = min(item.end_date + timedelta(days=post_days), end_date)
         if overlap_start > overlap_end:
             continue
-        reservation_changes[product_id][overlap_start] += quantity
-        reservation_changes[product_id][overlap_end + timedelta(days=1)] -= quantity
+        changes[overlap_start] += item.quantity
+        changes[overlap_end + timedelta(days=1)] -= item.quantity
+    peak = reserved = 0
+    for day in sorted(changes):
+        reserved += changes[day]
+        peak = max(peak, reserved)
+    return peak
 
+
+def _buffer_days(buffers: dict[str, int] | None) -> tuple[int, int]:
+    active = buffers or {}
+    return max(int(active.get("pre_days", 0)), 0), max(int(active.get("post_days", 0)), 0)
+
+
+def calculate_product_availability(
+    db: Session,
+    product_ids: list[int],
+    start_date: date,
+    end_date: date,
+    buffers: dict[str, int] | None = None,
+    exclude_job_id: int | None = None,
+    site_id: int | None = None,
+) -> list[dict[str, int | date]]:
+    """Return each product's minimum available quantity (devices, or bulk units) for an inclusive date range.
+
+    With ``site_id`` (and more than one site) only that site counts: the devices and shelf
+    units located there, against the jobs supplied from it. Stock in transit is nowhere.
+
+    When ``buffers`` is provided, job windows are expanded by those pre/post-day
+    buffers before the overlap sweep, so hand-over days count as contention.
+    Existing callers remain unbuffered unless they opt in.
+    """
+    if start_date > end_date:
+        raise ValueError("start_date must be on or before end_date")
+
+    pre_days, post_days = _buffer_days(buffers)
+
+    scope = site_scope(db, site_id)
+    existing_ids = set(db.scalars(select(Product.id).where(Product.id.in_(product_ids))).all())
+    missing_ids = [product_id for product_id in product_ids if product_id not in existing_ids]
+    if missing_ids:
+        raise MissingProductsError(missing_ids)
+
+    totals = _stock_totals(db, product_ids, scope)
+    reservations = _reservations(
+        db, product_ids, start_date - timedelta(days=post_days), end_date + timedelta(days=pre_days), scope
+    )
     availability: list[dict[str, int | date]] = []
     for product_id in product_ids:
-        max_reserved_quantity = 0
-        reserved_quantity = 0
-        for change_date in sorted(reservation_changes[product_id]):
-            if change_date > end_date:
-                break
-            reserved_quantity += reservation_changes[product_id][change_date]
-            max_reserved_quantity = max(max_reserved_quantity, reserved_quantity)
-
-        total_quantity = device_counts.get(product_id, 0)
+        total = totals.get(product_id, 0)
+        reserved = _peak_reserved(
+            reservations.get(product_id, ()), start_date, end_date, pre_days, post_days, exclude_job_id
+        )
         availability.append(
             {
                 "product_id": product_id,
                 "start_date": start_date,
                 "end_date": end_date,
-                "total_quantity": total_quantity,
-                "max_reserved_quantity": max_reserved_quantity,
-                "available_quantity": max(total_quantity - max_reserved_quantity, 0),
+                "total_quantity": total,
+                "max_reserved_quantity": reserved,
+                "available_quantity": max(total - reserved, 0),
             }
         )
-
     return availability
+
+
+@dataclass(frozen=True)
+class JobNeed:
+    """What to look up for one job: its products, its dates and the site that supplies it."""
+
+    job_id: int
+    product_ids: Collection[int]
+    start_date: date
+    end_date: date
+    site_id: int | None = None
+
+
+def available_for_jobs(
+    db: Session, needs: Iterable[JobNeed], buffers: dict[str, int] | None = None
+) -> dict[int, dict[int, int]]:
+    """Units available to each job, by job id and product id, not counting its own reservations.
+
+    The same figures as ``calculate_product_availability`` for every job, but the stock and
+    the reservations are read once per site instead of once per job.
+    """
+    pre_days, post_days = _buffer_days(buffers)
+    by_site: dict[int | None, list[JobNeed]] = defaultdict(list)
+    for need in needs:
+        by_site[need.site_id].append(need)
+    result: dict[int, dict[int, int]] = {}
+    for site_id, site_needs in by_site.items():
+        scope = site_scope(db, site_id)
+        product_ids = {product_id for need in site_needs for product_id in need.product_ids}
+        totals = _stock_totals(db, product_ids, scope)
+        reservations = _reservations(
+            db,
+            product_ids,
+            min(need.start_date for need in site_needs) - timedelta(days=post_days),
+            max(need.end_date for need in site_needs) + timedelta(days=pre_days),
+            scope,
+        )
+        for need in site_needs:
+            result[need.job_id] = {
+                product_id: max(
+                    totals.get(product_id, 0)
+                    - _peak_reserved(
+                        reservations.get(product_id, ()),
+                        need.start_date,
+                        need.end_date,
+                        pre_days,
+                        post_days,
+                        need.job_id,
+                    ),
+                    0,
+                )
+                for product_id in need.product_ids
+            }
+    return result
 
 
 def availability_by_site(
