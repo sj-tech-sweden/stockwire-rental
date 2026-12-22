@@ -2,16 +2,16 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class PushSubscriptionKeys(BaseModel):
-    p256dh: str
-    auth: str
+    p256dh: str = Field(min_length=1, max_length=255)
+    auth: str = Field(min_length=1, max_length=255)
 
 
 class PushSubscriptionCreate(BaseModel):
-    endpoint: str
+    endpoint: str = Field(max_length=1000)
     keys: PushSubscriptionKeys
     user_agent: str | None = None
 

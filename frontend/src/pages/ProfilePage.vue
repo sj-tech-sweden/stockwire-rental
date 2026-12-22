@@ -247,6 +247,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 
@@ -288,7 +289,7 @@ const notificationChannelOptions = computed(() => [
 
 const crewCalendarUrl = ref('')
 const webPushStatus = ref('')
-const canUseWebPush = typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator
+const canUseWebPush = isWebPushSupported()
 
 // Per-user notification preferences (start from company defaults)
 const loadingMyPrefs = ref(false)
@@ -395,11 +396,19 @@ function applyFormFromMe() {
   }
 }
 
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  return Uint8Array.from([...rawData].map(char => char.charCodeAt(0)))
+async function receivesNotifications() {
+  try {
+    const subscription = await currentPushSubscription()
+    if (!subscription) return false
+    const [vapid, saved] = await Promise.all([
+      notificationsStore.fetchVapidPublicKey(),
+      notificationsStore.fetchSubscriptions(),
+    ])
+    return isSubscribed(subscription, vapid.public_key, saved)
+  } catch (error) {
+    console.warn('Failed to check web notifications:', error)
+    return false
+  }
 }
 
 async function enableWebNotifications() {
@@ -412,23 +421,19 @@ async function enableWebNotifications() {
     webPushStatus.value = t('profile.webNotificationsDenied')
     return
   }
-  const [{ data: vapid }, registration] = await Promise.all([
-    notificationsStore.fetchVapidPublicKey(),
-    navigator.serviceWorker.ready,
-  ])
-  if (!vapid?.public_key) {
-    webPushStatus.value = t('profile.webNotificationsUnavailable')
+  try {
+    const { public_key: publicKey } = await notificationsStore.fetchVapidPublicKey()
+    const subscription = await subscribeToPush(publicKey)
+    await notificationsStore.createSubscription({
+      endpoint: subscription.endpoint,
+      keys: subscription.toJSON().keys,
+      user_agent: navigator.userAgent,
+    })
+  } catch (error) {
+    console.error('Failed to enable web notifications:', error)
+    webPushStatus.value = t('profile.webNotificationsFailed')
     return
   }
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(vapid.public_key),
-  })
-  await notificationsStore.createSubscription({
-    endpoint: subscription.endpoint,
-    keys: subscription.toJSON().keys,
-    user_agent: navigator.userAgent,
-  })
   webPushStatus.value = t('profile.webNotificationsEnabled')
 }
 
@@ -490,10 +495,12 @@ onMounted(async () => {
   userLocale.value = setLocale(preferred)
   fetchCrewCalendarUrl()
   loadMyPrefs()
-  webPushStatus.value = canUseWebPush
-    ? (Notification.permission === 'granted'
-        ? t('profile.webNotificationsEnabled')
-        : t('profile.webNotificationsPrompt'))
-    : t('profile.webNotificationsUnavailable')
+  if (!canUseWebPush) {
+    webPushStatus.value = t('profile.webNotificationsUnavailable')
+    return
+  }
+  webPushStatus.value = await receivesNotifications()
+    ? t('profile.webNotificationsEnabled')
+    : t('profile.webNotificationsPrompt')
 })
 </script>

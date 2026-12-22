@@ -74,6 +74,17 @@ VAPID (Voluntary Application Server Identification):
 - Public key: included in frontend
 - Private key: stored on backend
 - Used to sign push requests
+- Created by the backend and kept in its database, unless both `WEB_PUSH_VAPID_*` keys are set.
+  After a change of keys, each device has to enable notifications again.
+
+### Requirements
+
+- The app must be opened over HTTPS.
+- On iPhone and iPad, the app must first be added to the Home Screen.
+- The server must be able to reach the push services of the browser makers on the internet.
+
+A device enables notifications under Profile. Signing out turns them off on that device. An admin can try it with the test button under
+Settings > Notifications. A device that no longer accepts messages is removed at the next send.
 
 ---
 
@@ -274,7 +285,7 @@ Templates support HTML and text:
 ### Environment Variables
 
 ```bash
-# Web Push
+# Web Push (optional: the backend makes its own keys)
 WEB_PUSH_VAPID_PUBLIC_KEY=BNx...
 WEB_PUSH_VAPID_PRIVATE_KEY=xxx...
 WEB_PUSH_VAPID_SUBJECT=mailto:noreply@stockwire.app

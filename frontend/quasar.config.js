@@ -78,6 +78,8 @@ export default configure(function () {
       // Quasar merges the returned options into its own (lists are added to its lists).
       extendPWAGenerateSWOptions() {
         return {
+          // Shows push messages and opens the app when someone clicks one.
+          importScripts: ['/push-handler.js'],
           // The container writes the API address to this file at start, so a device must not
           // keep the copy from its first visit.
           globIgnores: ['**/env-config.js'],

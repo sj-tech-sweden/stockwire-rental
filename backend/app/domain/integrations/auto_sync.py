@@ -652,7 +652,7 @@ def _notify_vendor_sync_failure(db, source: dict, exc: Exception) -> None:
         )
     _write_sources(db, sources)
 
-    admin = db.query(User).filter(User.is_admin.is_(True)).order_by(User.id).first()
+    admin = db.query(User).filter(User.is_admin.is_(True), User.is_active.is_(True)).order_by(User.id).first()
     if admin is None:
         return
     try:

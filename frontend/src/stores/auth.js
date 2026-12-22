@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api } from '../boot/axios'
+import { unsubscribeFromPush } from '../utils/web-push'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
 import { reconnectRealtime } from '../services/realtime/client'
@@ -91,6 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    unsubscribeFromPush().catch(() => {})
     api.post('/api/v1/auth/logout', null, _sessionHeaders()).catch(() => {})
     token.value = null
     me.value = null
