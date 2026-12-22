@@ -115,7 +115,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { useCompaniesStore } from '../stores/companies'
-import { useCustomFieldsStore } from '../stores/customFields'
 import { useAuthStore } from '../stores/auth'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import CompanyDeleteDialog from '../components/CompanyDeleteDialog.vue'
@@ -124,7 +123,6 @@ const compactGrid = useCompactGrid(1024)
 const route = useRoute()
 const router = useRouter()
 const store = useCompaniesStore()
-const customFieldsStore = useCustomFieldsStore()
 const authStore = useAuthStore()
 const { t } = useI18n()
 
@@ -188,10 +186,7 @@ async function focusCustomerFromQuery() {
 }
 
 onMounted(async () => {
-  await Promise.all([
-    store.fetchAll(),
-    customFieldsStore.fetchDefinitions('company'),
-  ])
+  await store.fetchAll()
   await focusCustomerFromQuery()
 })
 

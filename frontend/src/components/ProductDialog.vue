@@ -1530,8 +1530,10 @@ async function loadProductFieldRows(entityId) {
   try {
     const data = await customFieldsStore.fetchEntityValues('product', entityId)
     productFieldRows.value = Array.isArray(data?.values) ? data.values.map(v => ({ ...v })) : createEmptyProductFieldRows()
-  } catch {
-    createEmptyProductFieldRows()
+  } catch (error) {
+    // No rows, so that saving does not delete the stored values.
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
+    productFieldRows.value = []
   }
 }
 
@@ -2610,7 +2612,7 @@ watch(() => props.modelValue, async (open) => {
     imageCleared.value = false
     existingImageFileId.value = null
     if (!customFieldsStore.definitions.length) {
-      await customFieldsStore.fetchDefinitions('product')
+      await customFieldsStore.fetchDefinitions()
     }
     if (!companiesStore.companies.length) {
       companiesStore.fetchAll().catch(() => {})

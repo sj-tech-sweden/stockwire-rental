@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.custom_fields.models import CustomFieldDefinition, CustomFieldValue
 from app.domain.custom_fields.schemas import (
@@ -219,7 +219,7 @@ def upsert_entity_values(
     entity_id: int,
     payload: CustomFieldValuesUpsertRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_editor),
 ) -> CustomFieldValuesRead:
     _validate_entity_type(entity_type)
     _ensure_entity_exists(entity_type, entity_id, db)

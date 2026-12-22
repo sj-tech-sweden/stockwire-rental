@@ -9,7 +9,7 @@
       </div>
       <div class="col-auto row q-gutter-sm">
         <q-btn v-if="!isNewCompany && authStore.canEdit" color="negative" outline icon="delete" :label="t('companies.delete')" @click="confirmDelete" />
-        <q-btn v-if="!isNewCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
+        <q-btn v-if="currentCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
         <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewCompany ? t('companies.create') : t('app.actions.save')" :loading="saving" @click="isNewCompany ? createCompany() : saveChanges()" />
         <AutoSaveStatus v-if="!isNewCompany" :session-key="autoForm.key.value" />
         <UndoRedoBar v-if="!isNewCompany" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
@@ -283,10 +283,12 @@
       @deleted="onCompanyDeleted"
     />
 
-    <CompanyCustomFieldsDialog
+    <CustomFieldsDialog
       v-model="customFieldsDialogOpen"
-      :company-id="currentCompany?.id || null"
-      @saved="loadInfo"
+      entity-type="customer"
+      :entity-id="currentCompany?.id"
+      :title="t('customers.customFieldValues')"
+      :empty-text="t('customers.noCustomFields')"
     />
 
     <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
@@ -308,7 +310,7 @@ import { useSettingsStore } from '../stores/settings'
 import { COUNTRIES } from '../constants/countries'
 import { getTwentyCompanyUrl } from '../utils/twenty-links'
 import CompanyDeleteDialog from '../components/CompanyDeleteDialog.vue'
-import CompanyCustomFieldsDialog from '../components/CompanyCustomFieldsDialog.vue'
+import CustomFieldsDialog from '../components/CustomFieldsDialog.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'

@@ -1,17 +1,18 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="min-width: 500px; max-width: 95vw" class="ec-card">
+  <q-dialog :model-value="modelValue" :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
+    <q-card :style="isPhone ? '' : 'min-width: 500px; max-width: 95vw'" class="ec-card">
       <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ t('customers.customFieldValues') }}</div>
+        <div class="text-h6">{{ title }}</div>
         <q-space />
         <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section>
-        <div v-if="!localRows.length" class="text-caption text-grey-7">
-          {{ t('customers.noCustomFields') }}
+        <q-linear-progress v-if="loading" indeterminate />
+        <div v-else-if="!fieldRows.length" class="text-caption text-grey-7">
+          {{ emptyText }}
         </div>
-        <div v-for="field in localRows" :key="field.field_definition_id" class="q-mb-sm">
+        <div v-for="field in fieldRows" :key="field.field_definition_id" class="q-mb-sm">
           <q-input
             v-if="field.value_type === 'text'"
             v-model="field.value"
@@ -21,7 +22,7 @@
           />
           <q-input
             v-else-if="field.value_type === 'number'"
-            v-model.number="field.value"
+            v-model="field.value"
             :label="customFieldLabel(field.label)"
             type="number"
             outlined
@@ -61,36 +62,43 @@
 
       <q-card-actions align="right">
         <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="saveValues" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" :disable="loading" @click="saveValues" />
       </q-card-actions>
     </q-card>
   </q-dialog>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 
 const props = defineProps({
   modelValue: Boolean,
-  companyId: { type: Number, default: null },
-  rows: { type: Array, default: () => [] },
+  // One of CUSTOM_FIELD_ENTITY_TYPES.
+  entityType: { type: String, required: true },
+  entityId: { type: Number, default: null },
+  title: { type: String, required: true },
+  emptyText: { type: String, required: true },
 })
 
 const emit = defineEmits(['update:modelValue', 'saved'])
 
+const $q = useQuasar()
 const { t } = useI18n()
 const customFieldsStore = useCustomFieldsStore()
+const isPhone = computed(() => $q.screen.lt.md)
 
-const localRows = ref([])
+const fieldRows = ref([])
+const loading = ref(false)
 const saving = ref(false)
 
-const booleanOptions = [
+const booleanOptions = computed(() => [
   { label: t('common.true'), value: 'true' },
   { label: t('common.false'), value: 'false' },
-]
+])
 
 function customFieldLabel(label) {
   return translateMaybePrefillCustomFieldLabel(label, t)
@@ -100,54 +108,45 @@ function customFieldOption(option) {
   return translateMaybePrefillCustomFieldOption(option, t)
 }
 
-function createEmptyFieldRows() {
-  const defs = (customFieldsStore.definitions || []).filter(def => def.entity_type === 'company' && def.is_active !== false)
-  return defs.map(def => ({
-    field_definition_id: def.id,
-    label: def.label,
-    value_type: def.value_type,
-    options: def.options || [],
-    value: null,
-  }))
+function showError(error) {
+  $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
 }
 
+// Counts the openings, to ignore an answer that arrives after another record was opened.
+let opening = 0
+
 async function loadFieldRows() {
-  if (!props.companyId) {
-    localRows.value = props.rows.length ? props.rows.map(r => ({ ...r })) : createEmptyFieldRows()
-    return
-  }
+  const current = ++opening
+  fieldRows.value = []
+  loading.value = true
   try {
-    const data = await customFieldsStore.fetchEntityValues('company', props.companyId)
-    localRows.value = Array.isArray(data?.values) ? data.values.map(v => ({ ...v })) : createEmptyFieldRows()
-  } catch {
-    localRows.value = createEmptyFieldRows()
+    const data = await customFieldsStore.fetchEntityValues(props.entityType, props.entityId)
+    if (current === opening) fieldRows.value = data.values.map(row => ({ ...row }))
+  } catch (error) {
+    if (current !== opening) return
+    // Never show empty fields instead: saving them would delete the stored values.
+    showError(error)
+    emit('update:modelValue', false)
+  } finally {
+    if (current === opening) loading.value = false
   }
 }
 
 async function saveValues() {
-  if (!props.companyId) {
-    emit('update:modelValue', false)
-    return
-  }
   saving.value = true
   try {
-    await customFieldsStore.saveEntityValues('company', props.companyId, localRows.value.map(row => ({
-      field_definition_id: row.field_definition_id,
-      value: row.value,
-    })))
-    emit('saved', localRows.value.map(r => ({ ...r })))
+    await customFieldsStore.saveEntityValues(props.entityType, props.entityId, fieldRows.value)
+    emit('saved')
     emit('update:modelValue', false)
+  } catch (error) {
+    showError(error)
   } finally {
     saving.value = false
   }
 }
 
-watch(() => props.modelValue, async (open) => {
-  if (open) {
-    if (!customFieldsStore.definitions.length) {
-      await customFieldsStore.fetchDefinitions('company')
-    }
-    await loadFieldRows()
-  }
+watch(() => props.modelValue, (open) => {
+  if (open) loadFieldRows()
+  else opening += 1
 })
 </script>

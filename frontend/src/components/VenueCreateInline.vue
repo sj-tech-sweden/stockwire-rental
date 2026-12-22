@@ -105,6 +105,7 @@ const booleanValueOptions = computed(() => [
   { label: t('common.false'), value: 'false' },
 ])
 
+const fieldsLoaded = ref(false)
 const fieldRows = ref([])
 
 function customFieldLabel(label) {
@@ -116,27 +117,39 @@ function customFieldOption(option) {
 }
 
 function createEmptyFieldRows() {
-  const defs = (customFieldsStore.definitions || []).filter(def => def.entity_type === 'venue' && def.is_active !== false)
+  const defs = customFieldsStore.definitions.filter(def => def.entity_type === 'venue' && def.is_active !== false)
   return defs.map(def => ({
     field_definition_id: def.id,
     label: def.label,
     value_type: def.value_type,
     options: def.options || [],
+    is_required: def.is_required,
     value: null,
   }))
 }
 
 async function loadFieldRows() {
-  if (!customFieldsStore.definitions.length) {
-    await customFieldsStore.fetchDefinitions('venue')
+  try {
+    await customFieldsStore.fetchDefinitions()
+    fieldRows.value = createEmptyFieldRows()
+    fieldsLoaded.value = true
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
   }
-  fieldRows.value = createEmptyFieldRows()
 }
 
 async function save() {
   const name = draft.value.name?.trim()
   if (!name) {
     $q.notify({ type: 'warning', message: t('login.required') })
+    return
+  }
+  // Without the fields nobody can tell whether a required one is missing.
+  if (!fieldsLoaded.value) await loadFieldRows()
+  if (!fieldsLoaded.value) return
+  const missing = fieldRows.value.find(row => row.is_required && (row.value == null || row.value === ''))
+  if (missing) {
+    $q.notify({ type: 'warning', message: `${customFieldLabel(missing.label)}: ${t('login.required')}` })
     return
   }
   saving.value = true
@@ -147,11 +160,11 @@ async function save() {
       city: draft.value.city?.trim() || null,
       notes: draft.value.notes?.trim() || null,
     })
-    if (fieldRows.value.length) {
-      await customFieldsStore.saveEntityValues('venue', data.id, fieldRows.value.map(row => ({
-        field_definition_id: row.field_definition_id,
-        value: row.value,
-      })))
+    try {
+      if (fieldRows.value.length) await customFieldsStore.saveEntityValues('venue', data.id, fieldRows.value)
+    } catch (error) {
+      // It is created all the same. Keeping the form open would create it twice.
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
     }
     await venuesStore.fetchAll()
     $q.notify({ type: 'positive', message: t('venues.createdNotice') })

@@ -194,9 +194,12 @@
     :device="deviceEditing"
   />
 
-  <DeviceCustomFieldsDialog
+  <CustomFieldsDialog
     v-model="deviceCustomFieldsOpen"
-    :device-id="deviceEditing?.id || null"
+    entity-type="device"
+    :entity-id="deviceEditing?.id"
+    :title="t('inventory.deviceCustomFields')"
+    :empty-text="t('inventory.noDeviceCustomFields')"
   />
 
   <template v-if="deviceEditing?.id">
@@ -230,7 +233,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
-import DeviceCustomFieldsDialog from './DeviceCustomFieldsDialog.vue'
+import CustomFieldsDialog from './CustomFieldsDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
 import { useAuthStore } from '../stores/auth'
 

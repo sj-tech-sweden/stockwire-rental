@@ -160,7 +160,7 @@
       :job-id="job?.id || null"
       @saved="onRequirementsSaved"
     />
-    <JobCustomFieldsDialog v-model="customFieldsDialogOpen" :job-id="job?.id || null" @saved="reloadFieldRows" />
+    <CustomFieldsDialog v-model="customFieldsDialogOpen" entity-type="job" :entity-id="job?.id" :title="t('jobs.customFieldValues')" :empty-text="t('jobs.noJobCustomFields')" @saved="reloadFieldRows" />
   </q-dialog>
 </template>
 
@@ -182,7 +182,7 @@ import CompanyPickerDialog from './CompanyPickerDialog.vue'
 import VenuePickerDialog from './VenuePickerDialog.vue'
 import JobProductRequirementDialog from './JobProductRequirementDialog.vue'
 import JobRentalRequirementDialog from './JobRentalRequirementDialog.vue'
-import JobCustomFieldsDialog from './JobCustomFieldsDialog.vue'
+import CustomFieldsDialog from './CustomFieldsDialog.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
 import { isRentalProduct } from '../utils/job-requirements'
 import { isOnline } from '../services/offline/orbitSync'

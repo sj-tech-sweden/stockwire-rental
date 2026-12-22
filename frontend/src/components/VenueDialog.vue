@@ -283,15 +283,18 @@ function createEmptyVenueFieldRows() {
 }
 
 async function loadVenueFieldRows(entityId) {
-  if (!entityId) {
-    venueFieldRows.value = createEmptyVenueFieldRows()
-    return
-  }
   try {
+    if (!entityId) {
+      if (!customFieldsStore.definitions.length) await customFieldsStore.fetchDefinitions()
+      venueFieldRows.value = createEmptyVenueFieldRows()
+      return
+    }
     const data = await customFieldsStore.fetchEntityValues('venue', entityId)
     venueFieldRows.value = Array.isArray(data?.values) ? data.values.map(value => ({ ...value })) : createEmptyVenueFieldRows()
-  } catch {
-    venueFieldRows.value = createEmptyVenueFieldRows()
+  } catch (error) {
+    // No rows, so that saving does not delete the stored values.
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
+    venueFieldRows.value = []
   }
 }
 

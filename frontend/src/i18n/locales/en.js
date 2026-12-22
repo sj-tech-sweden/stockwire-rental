@@ -6463,7 +6463,7 @@ export default {
           {
             heading: 'Using custom fields',
             body: [
-              'Once defined, the field appears on the relevant entity so staff can fill it in.',
+              'Once defined, the field appears on the relevant entity so admins and managers can fill it in.',
               'Select-type fields use a comma-separated list of options. Custom fields surface in filters, reports, and labels where supported.',
             ],
           },

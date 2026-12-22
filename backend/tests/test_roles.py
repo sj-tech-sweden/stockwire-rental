@@ -405,3 +405,20 @@ def test_receiving_refuses_an_asset_tag_that_is_in_use(as_role, gear, db_session
     assert receive("NEW-1", "NEW-2").status_code == 200
     db_session.expire_all()
     assert db_session.query(Device).filter_by(asset_tag="NEW-2").one().serial_number == "S-NEW-2"
+
+
+@pytest.mark.parametrize(("role", "status"), [("manager", 200), ("warehouse", 403), ("viewer", 403)])
+def test_managers_can_fill_in_custom_fields_but_not_define_them(as_role, db_session, role, status):
+    company = Company(name="Acme")
+    db_session.add(company)
+    db_session.commit()
+    definitions = "/custom-fields/definitions"
+    field = {"entity_type": "customer", "key": "segment", "label": "Segment"}
+    field_id = as_role("admin", "post", definitions, json=field).json()["id"]
+    assert as_role(role, "post", definitions, json={**field, "key": "x"}).status_code == 403
+
+    url = f"/custom-fields/values/customer/{company.id}"
+    values = {"values": [{"field_definition_id": field_id, "value": "Theatre"}]}
+    assert as_role(role, "put", url, json=values).status_code == status
+    saved = as_role(role, "get", url).json()["values"][0]["value"]
+    assert saved == ("Theatre" if status == 200 else None)
