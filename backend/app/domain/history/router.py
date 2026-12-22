@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -450,7 +451,14 @@ def _apply_direction(
     else:
         before = {k: v.get("before") for k, v in (entry.changes_json or {}).items()}
         after = {k: v.get("after") for k, v in (entry.changes_json or {}).items()}
-        _apply_patch(db, entry.entity_type, entry.entity_id, before if undo else after, actor, meta)
+        try:
+            _apply_patch(db, entry.entity_type, entry.entity_id, before if undo else after, actor, meta)
+        except ValidationError as exc:
+            # The old value was saved before a rule that now refuses it.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The earlier value is no longer allowed",
+            ) from exc
 
     entry.state = "undone" if undo else "applied"
     db.flush()

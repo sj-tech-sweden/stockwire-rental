@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { Notify } from 'quasar'
 import { reactive, ref } from 'vue'
 
 import { api } from '../boot/axios'
@@ -230,6 +231,11 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     }
   }
 
+  // Pending fields the editor cannot save yet (such as an end date before the start date).
+  function heldFields(config, session) {
+    return (config.heldFields?.() || []).filter(field => session.pending[field])
+  }
+
   async function flush(key, reason = 'manual') {
     const session = sessions[key]
     const config = configs.get(key)
@@ -252,8 +258,15 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     }
 
     clearTimer(key)
-    const fields = Object.keys(session.pending)
-    const collection = { ...session.pending }
+    const held = heldFields(config, session)
+    if (reason === 'navigation' || reason === 'unmount') {
+      // The editor is going away and its error with it: these edits must not turn up later.
+      for (const field of held) delete session.pending[field]
+      if (!Object.keys(session.pending).length) session.status = 'saved'
+    }
+    const fields = Object.keys(session.pending).filter(field => !held.includes(field))
+    if (!fields.length) return { ok: true, skipped: true, waiting: held.length > 0 }
+    const collection = Object.fromEntries(fields.map(field => [field, session.pending[field]]))
     const patch = config.toPatch ? config.toPatch(collection) : Object.fromEntries(
       fields.map((field) => [field, collection[field].value])
     )
@@ -264,7 +277,7 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
 
     const task = (async () => {
       try {
-        const result = await config.save(patch, meta)
+        const result = await config.save(patch, meta, config.entityId)
         // A field edited while the request was in flight is newer than this
         // patch: keep it pending and never write the stale value back.
         const stableFields = fields.filter(field => (
@@ -291,6 +304,8 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
       } catch (error) {
         session.status = 'error'
         session.error = error?.response?.data?.detail || error?.message || 'Save failed'
+        // The status only says that saving failed, with the reason in a hover text.
+        if (error?.inputRefused) Notify.create({ type: 'negative', message: session.error })
         return { ok: false, error: session.error }
       } finally {
         session.busy = false
@@ -428,9 +443,11 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
     const edits = []
     for (const [key, session] of Object.entries(sessions)) {
       const config = configs.get(key)
-      const fields = Object.keys(session.pending || {})
-      if (!config || !fields.length) continue
-      const collection = session.pending
+      if (!config) continue
+      const held = heldFields(config, session)
+      const fields = Object.keys(session.pending || {}).filter(field => !held.includes(field))
+      if (!fields.length) continue
+      const collection = Object.fromEntries(fields.map(field => [field, session.pending[field]]))
       const patch = config.toPatch ? config.toPatch(collection) : Object.fromEntries(
         fields.map((field) => [field, collection[field].value])
       )

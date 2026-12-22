@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.domain.shared_schemas import NonNegative
+
 
 class CrewRoleBase(BaseModel):
     name: str
@@ -16,7 +18,8 @@ class CrewRoleBase(BaseModel):
 
 
 class CrewRoleCreate(CrewRoleBase):
-    pass
+    default_hourly_rate: NonNegative | None = None
+    default_daily_rate: NonNegative | None = None
 
 
 class CrewRoleUpdate(BaseModel):
@@ -24,8 +27,8 @@ class CrewRoleUpdate(BaseModel):
     description: str | None = None
     is_default: bool | None = None
     sort_order: int | None = None
-    default_hourly_rate: Decimal | None = None
-    default_daily_rate: Decimal | None = None
+    default_hourly_rate: NonNegative | None = None
+    default_daily_rate: NonNegative | None = None
 
 
 class CrewRoleRead(CrewRoleBase):
@@ -83,6 +86,8 @@ class CrewMemberBase(BaseModel):
 
 
 class CrewMemberCreate(CrewMemberBase):
+    hourly_rate: NonNegative | None = None
+    daily_rate: NonNegative | None = None
     skill_ids: list[int] = Field(default_factory=list)
     certification_items: list[CrewMemberCertificationItem] = Field(default_factory=list)
     preferred_role_ids: list[int] = Field(default_factory=list)
@@ -98,8 +103,8 @@ class CrewMemberUpdate(BaseModel):
     user_id: int | None = None
     supplier_id: int | None = None
     person_id: int | None = None
-    hourly_rate: Decimal | None = None
-    daily_rate: Decimal | None = None
+    hourly_rate: NonNegative | None = None
+    daily_rate: NonNegative | None = None
     notes: str | None = None
     is_active: bool | None = None
     skill_ids: list[int] | None = None
@@ -176,7 +181,8 @@ class JobCrewRequirementBase(BaseModel):
 
 
 class JobCrewRequirementCreate(JobCrewRequirementBase):
-    pass
+    hourly_rate: NonNegative | None = None
+    daily_rate: NonNegative | None = None
 
 
 class JobCrewRequirementUpdate(BaseModel):
@@ -184,8 +190,8 @@ class JobCrewRequirementUpdate(BaseModel):
     custom_role_name: str | None = None
     quantity: int | None = None
     skill_ids: list[int] | None = None
-    hourly_rate: Decimal | None = None
-    daily_rate: Decimal | None = None
+    hourly_rate: NonNegative | None = None
+    daily_rate: NonNegative | None = None
     rate_basis: str | None = None
     hours: Decimal | None = None
     days: Decimal | None = None
@@ -199,8 +205,8 @@ class JobCrewRequirementBulkItem(BaseModel):
     custom_role_name: str | None = None
     quantity: int = 1
     skill_ids: list[int] = Field(default_factory=list)
-    hourly_rate: Decimal | None = None
-    daily_rate: Decimal | None = None
+    hourly_rate: NonNegative | None = None
+    daily_rate: NonNegative | None = None
     rate_basis: str = "hourly"
     hours: Decimal | None = None
     days: Decimal | None = None

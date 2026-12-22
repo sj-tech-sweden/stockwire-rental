@@ -4,6 +4,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.router import api_router
 from app.config import settings, validate_jwt_secret
@@ -12,6 +13,7 @@ from app.db.request_limit import DatabaseRequestLimitMiddleware
 from app.db.session import MAX_CONCURRENT_DB_REQUESTS, engine
 from app.domain.auth.finance_access import FinanceRedactionMiddleware
 from app.domain.auth.security import validate_api_key_pepper, validate_password_pepper
+from app.domain.input_errors import integrity_error_handler
 from app.domain.inventory.scan_errors import ScanError, scan_error_handler
 from app.domain.integrations.auto_sync import start_twenty_auto_sync, stop_twenty_auto_sync
 from app.domain.warehouse_leds.mqtt_client import start_mqtt_client, stop_mqtt_client
@@ -47,6 +49,7 @@ app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(ScanError, scan_error_handler)
+app.add_exception_handler(IntegrityError, integrity_error_handler)
 
 # ---------------------------------------------------------------------------
 # CORS (restricted methods and headers)

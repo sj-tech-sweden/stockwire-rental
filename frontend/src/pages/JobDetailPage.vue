@@ -329,7 +329,7 @@
                 <q-input ref="startDateRef" v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('jobs.startDate')" type="date" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" />
+                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" :error="datesWrong" :error-message="t('inputErrors.datesReversed')" hide-bottom-space />
               </div>
             </div>
 
@@ -889,6 +889,7 @@ import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
+import { datesReversed } from '../utils/api-errors'
 import { getTwentyJobUrl } from '../utils/twenty-links'
 import JobLinkedRecords from '../components/JobLinkedRecords.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
@@ -1005,8 +1006,13 @@ const autoForm = useAutoSaveForm({
   toPatch: (collection) => buildAutoSavePatch(collection),
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
-  save: (patch, meta) => jobsStore.updateJob(currentJobId.value, patch, { meta }),
+  // A new job is saved by its Create button.
+  canSave: () => !isNewJob.value,
+  // Dates that are the wrong way round wait; the end date shows why.
+  heldFields: () => (datesWrong.value ? ['start_date', 'end_date'] : []),
+  save: (patch, meta, id) => jobsStore.updateJob(id, patch, { meta }),
   accept: (patch) => {
+    movedEnd = null
     autoBaseline.value = { ...autoBaseline.value, ...patch }
     form.value = { ...form.value, ...patch }
     isDirty.value = false
@@ -1014,6 +1020,11 @@ const autoForm = useAutoSaveForm({
   applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
   onHistoryApplied: () => { isDirty.value = false },
 })
+
+// The end date that a later start date pushed along, and where it was pushed to. A date field
+// passes through other dates while someone types, so the push has to be taken back again.
+let movedEnd = null
+const datesWrong = computed(() => datesReversed(normalizeDate(form.value.start_date), normalizeDate(form.value.end_date)))
 
 function buildAutoSavePatch(collection) {
   const patch = {}
@@ -1754,14 +1765,15 @@ watch(() => form.value.start_date, (startDate) => {
     form.value.start_date = normalizedStart
   }
 
-  const normalizedEnd = normalizeDate(form.value.end_date)
-  if (!normalizedEnd || dateSortKey(normalizedEnd) < dateSortKey(normalizedStart)) {
-    form.value.end_date = normalizedStart
-    return
-  }
-
-  if (form.value.end_date !== normalizedEnd) {
-    form.value.end_date = normalizedEnd
+  const shownEnd = normalizeDate(form.value.end_date)
+  const chosenEnd = movedEnd && movedEnd.to === shownEnd ? movedEnd.from : shownEnd
+  const tooEarly = !chosenEnd || dateSortKey(chosenEnd) < dateSortKey(normalizedStart)
+  const nextEnd = tooEarly ? normalizedStart : chosenEnd
+  movedEnd = tooEarly ? { from: chosenEnd, to: nextEnd } : null
+  if (form.value.end_date !== nextEnd) form.value.end_date = nextEnd
+  // Moved along with a start date someone just changed: save the two together.
+  if (nextEnd !== shownEnd && autoForm.session.value?.pending?.start_date) {
+    autoForm.markDirty('end_date', nextEnd, 'typed', 'end_date')
   }
 })
 
@@ -2010,6 +2022,7 @@ function syncFromJob(job) {
     return
   }
 
+  movedEnd = null
   form.value = {
     job_code: job.job_code ?? '',
     status: job.status ?? 'draft',
@@ -2122,7 +2135,7 @@ async function createJob() {
   if (!authStore.canEdit) return
 
   const valid = await formRef.value?.validate()
-  if (!valid) return
+  if (!valid || datesWrong.value) return
 
   saving.value = true
   try {
@@ -2154,7 +2167,7 @@ async function createJob() {
     await router.replace(`/jobs/${savedJob.id}`)
   } catch (err) {
     console.error('Failed to create job:', err)
-    $q.notify({ type: 'negative', message: t('jobs.createFailed') || 'Failed to create job' })
+    $q.notify({ type: 'negative', message: err?.response ? formatApiError(err) : t('jobs.createFailed') })
   } finally {
     saving.value = false
   }

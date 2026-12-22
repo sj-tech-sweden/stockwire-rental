@@ -1,10 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { Notify } from 'quasar'
 import { createApp } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getMock = vi.fn()
 const postMock = vi.fn()
 
+vi.mock('quasar', () => ({ Notify: { create: vi.fn() } }))
 vi.mock('../../src/boot/axios', () => ({
   api: {
     get: (...args) => getMock(...args),
@@ -111,6 +113,36 @@ describe('auto-save store', () => {
     const result = await store.flush(key)
     expect(result.ok).toBe(true)
     expect(store.getSession(key).status).toBe('saved')
+  })
+
+  it('says why when the server refuses the value, but not when saving just fails', async () => {
+    const store = useAutoSaveStore()
+    const save = vi.fn().mockRejectedValueOnce(new Error('Network Error')).mockRejectedValue(
+      Object.assign(new Error('409'), { inputRefused: true, response: { data: { detail: 'Job code is already in use' } } })
+    )
+    const key = register(store, { save })
+    store.markDirty(key, 'status', 'confirmed', 'typed')
+    await store.flush(key)
+    expect(Notify.create).not.toHaveBeenCalled()
+    await store.flush(key)
+    expect(Notify.create).toHaveBeenCalledWith({ type: 'negative', message: 'Job code is already in use' })
+  })
+
+  it('saves the other fields while some are held back, and forgets the held ones on leaving', async () => {
+    const store = useAutoSaveStore()
+    const save = vi.fn().mockResolvedValue({ id: 1 })
+    const key = register(store, { entityId: 7, save, heldFields: () => ['end_date'] })
+    store.markDirty(key, 'end_date', '2026-05-01')
+    expect(await store.flush(key)).toMatchObject({ skipped: true, waiting: true })
+    store.markDirty(key, 'notes', 'new')
+    await store.flush(key)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0]).toEqual({ notes: 'new' })
+    expect(save.mock.calls[0][2]).toBe(7)
+    expect(Object.keys(store.getSession(key).pending)).toEqual(['end_date'])
+    await store.flush(key, 'unmount')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(store.getSession(key)).toMatchObject({ pending: {}, status: 'saved' })
   })
 
   it('does not drop a newer edit made while a save is in flight', async () => {
