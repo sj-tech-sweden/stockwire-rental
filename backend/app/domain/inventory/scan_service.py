@@ -69,6 +69,7 @@ from app.domain.inventory.scan_support import (
 from app.domain.inventory.schemas import InventoryScanRequest, InventoryScanResponse, ScanCandidate
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 RENTAL_SCAN_ACTIONS = {"rental_receive", "rental_job_out", "rental_job_in", "rental_return_supplier"}
@@ -397,11 +398,13 @@ def _handle_maintenance(ctx: ScanContext) -> InventoryScanResponse:
     else:
         record_data["scheduled_date"] = date.today()
 
-    db.add(DeviceMaintenance(**record_data))
+    record = DeviceMaintenance(**record_data)
+    db.add(record)
     db.commit()
     response = _scan_response(ctx.action, device, ctx.product, "Maintenance scheduled", message_code="maintenance_scheduled")
     ctx.audit(response)
     db.commit()
+    notification_events.maintenance_scheduled([record.id], ctx.user.id)
     return response
 
 
@@ -431,6 +434,7 @@ def _handle_report_defect(ctx: ScanContext) -> InventoryScanResponse:
     response = _scan_response(ctx.action, device, ctx.product, "Defect reported", message_code="defect_reported")
     ctx.audit(response, details={"defect_report_id": report.id})
     db.commit()
+    notification_events.defect_reported(report.id, ctx.user.id)
     return response
 
 

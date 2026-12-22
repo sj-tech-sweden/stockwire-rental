@@ -1,9 +1,9 @@
 """Seed default notification templates and preferences."""
 
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import delete, text
 
-from app.domain.notifications.models import NotificationTemplate, NotificationPreference
+from app.domain.notifications.models import NotificationPreference, NotificationTemplate, UserNotificationPreference
 
 DEFAULT_TEMPLATES = [
     {
@@ -87,6 +87,22 @@ DEFAULT_TEMPLATES = [
         "text_template": "Defekt rapporterad: {{ device_name }}\nTitel: {{ title }}\nAllvarlighetsgrad: {{ severity | default('Medium') }}",
     },
     {
+        "template_key": "crew.assigned",
+        "locale": "en",
+        "recipient_type": "staff",
+        "subject_template": "You are on job {{ job_code }}",
+        "html_template": "<h2>You are on job {{ job_code }}</h2>{% if crew_role %}<p>Role: {{ crew_role }}</p>{% endif %}<p>Customer: {{ customer_name | default('N/A') }}</p><p>Start: {{ start_date | default('N/A') }}</p><p>End: {{ end_date | default('N/A') }}</p>",
+        "text_template": "You are on job {{ job_code }}{% if crew_role %}\nRole: {{ crew_role }}{% endif %}\nCustomer: {{ customer_name | default('N/A') }}\nStart: {{ start_date | default('N/A') }}\nEnd: {{ end_date | default('N/A') }}",
+    },
+    {
+        "template_key": "crew.assigned",
+        "locale": "sv",
+        "recipient_type": "staff",
+        "subject_template": "Du är inbokad på jobb {{ job_code }}",
+        "html_template": "<h2>Du är inbokad på jobb {{ job_code }}</h2>{% if crew_role %}<p>Roll: {{ crew_role }}</p>{% endif %}<p>Kund: {{ customer_name | default('Ej angiven') }}</p><p>Start: {{ start_date | default('Ej angiven') }}</p><p>Slut: {{ end_date | default('Ej angiven') }}</p>",
+        "text_template": "Du är inbokad på jobb {{ job_code }}{% if crew_role %}\nRoll: {{ crew_role }}{% endif %}\nKund: {{ customer_name | default('Ej angiven') }}\nStart: {{ start_date | default('Ej angiven') }}\nSlut: {{ end_date | default('Ej angiven') }}",
+    },
+    {
         "template_key": "vendor_catalog_sync_failed",
         "locale": "en",
         "recipient_type": "staff",
@@ -127,10 +143,12 @@ DEFAULT_PREFERENCES = [
     {"event_type": "maintenance.scheduled", "label": "Maintenance scheduled", "description": "When maintenance is scheduled"},
     {"event_type": "defect.reported", "label": "Defect reported", "description": "When a defect is reported"},
     {"event_type": "crew.assigned", "label": "Crew assigned", "description": "When crew is assigned to a job"},
-    {"event_type": "invoice.sent", "label": "Invoice sent", "description": "When an invoice is sent"},
     {"event_type": "returns.follow_up_overdue", "label": "Return follow-up overdue", "description": "When missing or expected-later gear has not come back after the set number of days"},
     {"event_type": "vendor_catalog_sync_failed", "label": "Vendor catalog sync failed", "description": "When a scheduled vendor-catalog auto-sync fails"},
 ]
+
+# Listed in Settings by earlier versions, although the app never sends an invoice.
+REMOVED_EVENT_TYPES = ("invoice.sent",)
 
 
 def seed_notification_defaults(db: Session) -> dict[str, int]:
@@ -170,6 +188,9 @@ def seed_notification_defaults(db: Session) -> dict[str, int]:
         if not existing:
             db.add(NotificationPreference(**pref_data))
             preferences_added += 1
+
+    for model in (NotificationPreference, UserNotificationPreference):
+        db.execute(delete(model).where(model.event_type.in_(REMOVED_EVENT_TYPES)))
 
     db.commit()
     return {

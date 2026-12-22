@@ -21,6 +21,7 @@ from app.domain.inventory.schemas import (
 )
 from app.domain.inventory.serializers import _build_lookup_details
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 CLOSED_JOB_STATUSES = {"cancelled", "completed"}
@@ -72,6 +73,7 @@ def _announce_job_started(
     )
     db.commit()
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
+    notification_events.job_changed(job.id, user.id)
 
 
 SCAN_OUT_STATUSES = {"available", "reserved"}

@@ -177,3 +177,39 @@ def realtime_events(monkeypatch):
         if name.startswith("app.") and hasattr(module, "emit_realtime_event"):
             monkeypatch.setattr(module, "emit_realtime_event", capture)
     return events
+
+
+@pytest.fixture(autouse=True)
+def staff_notifications(monkeypatch):
+    """Keep staff notifications off the thread pool: the tests share one SQLite connection.
+
+    They are collected, not sent. ``send_all()`` sends them, waiting job changes included.
+    """
+    from app.domain.notifications import events
+
+
+    class Timer:
+        def __init__(self, _seconds, function, args):
+            self.call = (function, args)
+            self.cancelled = False
+
+        def start(self):
+            queued.append(self)
+
+        def cancel(self):
+            self.cancelled = True
+
+    class Queue(list):
+        def send_all(self):
+            while self:
+                item = self.pop(0)
+                if not isinstance(item, Timer):
+                    events._run(*item)
+                elif not item.cancelled:
+                    item.call[0](*item.call[1])
+
+    queued = Queue()
+    monkeypatch.setattr(events, "_submit", lambda *call: queued.append(call))
+    monkeypatch.setattr(events, "Timer", Timer)
+    monkeypatch.setattr(events, "_pending_updates", {})
+    return queued

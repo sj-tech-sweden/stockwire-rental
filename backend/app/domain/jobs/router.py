@@ -42,6 +42,7 @@ from app.domain.partners.service import (
     url_host,
 )
 from app.domain.partners.sync import remote_sku_of
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -431,6 +432,7 @@ def create_incoming_subrental(
         "jobs.updated",
         {"entity": "subrental_request", "action": "accepted", "id": record.id, "job_id": job.id},
     )
+    notification_events.job_created(job.id)
     return _subrental_response(record)
 
 
@@ -1106,6 +1108,7 @@ def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: 
     created_total.labels(entity="job").inc()
     entities_count.labels(entity="job").inc()
     db.commit()
+    notification_events.job_created(job.id, current_user.id)
     return job
 
 
@@ -1165,6 +1168,12 @@ def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), c
     )
     emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job.id})
     db.commit()
+    changed = {key for key, value in capture_before(job, before).items() if value != before[key]}
+    if job.status == "completed" and previous_status != "completed":
+        notification_events.job_completed(job.id, current_user.id)
+        changed.discard("status")
+    if changed & notification_events.JOB_UPDATE_FIELDS:
+        notification_events.job_changed(job.id, current_user.id)
     return job
 
 

@@ -30,6 +30,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.inventory.movements import set_device_status
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 PRODUCT_TYPES = ["equipment", "accessory", "consumable", "case", "bundle", "rental"]
@@ -933,6 +934,7 @@ def _flag_damaged_device(args: dict, db: Session) -> dict:
     db.commit()
     db.refresh(defect)
     emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
+    notification_events.defect_reported(defect.id)
     return {
         "success": True,
         "defect_report_id": defect.id,

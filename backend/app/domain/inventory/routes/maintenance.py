@@ -46,6 +46,7 @@ from app.domain.inventory.schemas import (
     MaintenanceScheduleUpdate,
 )
 from app.domain.inventory.serializers import _to_maintenance_read, _to_schedule_read
+from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depends(get_current_user)])
@@ -77,7 +78,7 @@ def list_maintenance_for_device(device_id: int, db: Session = Depends(get_db)) -
 
 
 @router.post("/maintenance", response_model=DeviceMaintenanceRead)
-def create_maintenance(payload: DeviceMaintenanceCreate, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> DeviceMaintenanceRead:
+def create_maintenance(payload: DeviceMaintenanceCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)) -> DeviceMaintenanceRead:
     data = payload.model_dump()
     _validate_maintenance_payload(db, data)
 
@@ -89,6 +90,8 @@ def create_maintenance(payload: DeviceMaintenanceCreate, db: Session = Depends(g
     db.commit()
     db.refresh(record)
     emit_realtime_event("inventory.updated", {"entity": "maintenance", "action": "create", "id": record.id, "device_id": record.device_id})
+    if record.status == "scheduled":
+        notification_events.maintenance_scheduled([record.id], current_user.id)
     return _to_maintenance_read(db, record)
 
 
@@ -204,7 +207,7 @@ def bulk_delete_maintenance(
 def bulk_schedule_maintenance(
     payload: MaintenanceBulkScheduleRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    current_user: User = Depends(require_editor),
 ) -> list[DeviceMaintenanceRead]:
     _validate_maintenance_type(payload.maintenance_type)
     _validate_maintenance_interval_mode(payload.interval_mode)
@@ -260,6 +263,7 @@ def bulk_schedule_maintenance(
         "inventory.updated",
         {"entity": "maintenance", "action": "bulk_schedule", "count": len(created)},
     )
+    notification_events.maintenance_scheduled([record.id for record in created], current_user.id)
     return [_to_maintenance_read(db, record) for record in created]
 
 
