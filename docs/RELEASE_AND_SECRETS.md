@@ -25,6 +25,7 @@ Set the GitHub secrets in the repository settings under "Settings → Secrets an
 These changes affect an existing Docker Compose install. Docker Compose 2.24 or later is required.
 
 - **One address.** The frontend container now forwards `/api` to the backend, so the app only needs port 9000. If `infra/env/.env` has `VITE_API_BASE_URL=http://localhost:8000`, remove that line. An install with its own API address keeps working as it is.
+- **Images without the compose file** (for example Kubernetes). Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress sends `/api` to the backend, or while `API_BASE_URL` points to it.
 - **Settings in `.env` now reach the backend.** Earlier, single sign-on, e-mail, storage, public addresses and more were ignored. Check that `infra/env/.env` has no old test values.
 - **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set `INTERNAL_BIND_ADDRESS=0.0.0.0` if another computer needs them.
 - **Containers start again after a reboot.** Use `docker compose ... down` to stop them for good.
