@@ -1,6 +1,6 @@
 from ipaddress import ip_address, ip_network
 
-from app.trusted_proxies import trusted_proxies
+from app.allowed_proxies import allowed_proxies
 
 # A container on 172.18.0.0/16 with the gateway 172.18.0.1.
 ROUTES = """Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
@@ -14,7 +14,7 @@ def is_trusted(trusted: str, address: str) -> bool:
 
 
 def test_trusts_containers_on_the_own_network_but_not_the_gateway():
-    trusted = trusted_proxies("", ROUTES)
+    trusted = allowed_proxies("", ROUTES)
     assert is_trusted(trusted, "127.0.0.1")
     assert is_trusted(trusted, "172.18.0.5")
     assert is_trusted(trusted, "172.18.255.254")
@@ -23,11 +23,11 @@ def test_trusts_containers_on_the_own_network_but_not_the_gateway():
 
 
 def test_adds_the_configured_proxy():
-    trusted = trusted_proxies("10.0.0.5", ROUTES)
+    trusted = allowed_proxies("10.0.0.5", ROUTES)
     assert is_trusted(trusted, "10.0.0.5")
     assert is_trusted(trusted, "172.18.0.5")
 
 
 def test_keeps_the_wildcard_and_works_without_routes():
-    assert trusted_proxies("*", ROUTES) == "*"
-    assert trusted_proxies("", "") == "127.0.0.1"
+    assert allowed_proxies("*", ROUTES) == "*"
+    assert allowed_proxies("", "") == "127.0.0.1"

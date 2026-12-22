@@ -41,7 +41,7 @@ def container_networks(route_table: str) -> list[ipaddress.IPv4Network]:
     return sorted(networks)
 
 
-def trusted_proxies(configured: str, route_table: str) -> str:
+def allowed_proxies(configured: str, route_table: str) -> str:
     configured = configured.strip()
     if configured == "*":
         return configured
@@ -54,4 +54,4 @@ if __name__ == "__main__":
         routes = Path("/proc/net/route").read_text()
     except OSError:
         routes = ""
-    print(trusted_proxies(os.getenv("FORWARDED_ALLOW_IPS", ""), routes))
+    print(allowed_proxies(os.getenv("FORWARDED_ALLOW_IPS", ""), routes))

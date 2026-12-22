@@ -106,7 +106,7 @@ services:
       PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER-prometheus}
       PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD-metrics}
       STORAGE_LOCAL_PATH: /app/data/uploads
-    command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.trusted_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.allowed_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000"
     # The first start prepares the database, which can take a few minutes.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4)"]
