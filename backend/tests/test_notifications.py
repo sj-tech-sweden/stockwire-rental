@@ -1,6 +1,8 @@
 import json
+import socket
 from types import SimpleNamespace
 
+import pytest
 import requests
 from py_vapid import Vapid
 from pywebpush import WebPushException
@@ -185,3 +187,25 @@ def test_push_never_goes_to_an_internal_address(client, monkeypatch):
     _subscribe(client, "https://127.0.0.1/x")
     assert _send_test(client)["status"] == "failed"
     assert sent == []
+
+
+def test_the_connected_address_is_checked_again():
+    server = socket.create_server(("127.0.0.1", 0))
+    try:
+        with pytest.raises(OSError, match="disallowed network address"):
+            web_push.push_session().get(f"https://127.0.0.1:{server.getsockname()[1]}/", timeout=2)
+    finally:
+        server.close()
+
+
+def test_long_messages_fit_in_a_push():
+    text = web_push._shorten("å" * 5000, web_push.MAX_BODY_BYTES)
+    assert text.endswith("å…")
+    assert len(text.encode()) <= web_push.MAX_BODY_BYTES
+
+
+def test_empty_push_keys_are_refused(client):
+    response = client.post(
+        "/api/v1/notifications/subscriptions", json={"endpoint": ENDPOINT, "keys": {"p256dh": "", "auth": "a"}}
+    )
+    assert response.status_code == 422

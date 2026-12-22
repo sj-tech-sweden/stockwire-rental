@@ -247,7 +247,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { currentPushSubscription, isWebPushSupported, subscribeToPush } from '../utils/web-push'
+import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 
@@ -396,6 +396,21 @@ function applyFormFromMe() {
   }
 }
 
+async function receivesNotifications() {
+  try {
+    const subscription = await currentPushSubscription()
+    if (!subscription) return false
+    const [vapid, saved] = await Promise.all([
+      notificationsStore.fetchVapidPublicKey(),
+      notificationsStore.fetchSubscriptions(),
+    ])
+    return isSubscribed(subscription, vapid.public_key, saved)
+  } catch (error) {
+    console.warn('Failed to check web notifications:', error)
+    return false
+  }
+}
+
 async function enableWebNotifications() {
   if (!canUseWebPush) {
     webPushStatus.value = t('profile.webNotificationsUnavailable')
@@ -484,7 +499,8 @@ onMounted(async () => {
     webPushStatus.value = t('profile.webNotificationsUnavailable')
     return
   }
-  const subscribed = await currentPushSubscription().catch(() => null)
-  webPushStatus.value = subscribed ? t('profile.webNotificationsEnabled') : t('profile.webNotificationsPrompt')
+  webPushStatus.value = await receivesNotifications()
+    ? t('profile.webNotificationsEnabled')
+    : t('profile.webNotificationsPrompt')
 })
 </script>

@@ -18,6 +18,25 @@ export async function currentPushSubscription() {
   return (await registration?.pushManager.getSubscription()) || null
 }
 
+function usesKey(subscription, publicKey) {
+  const expected = toBytes(publicKey)
+  const used = new Uint8Array(subscription.options?.applicationServerKey || [])
+  return used.length === expected.length && used.every((byte, index) => byte === expected[index])
+}
+
+/** Whether the server can reach this browser for the signed-in user. */
+export function isSubscribed(subscription, publicKey, serverSubscriptions) {
+  return Boolean(subscription)
+    && usesKey(subscription, publicKey)
+    && serverSubscriptions.some(({ endpoint }) => endpoint === subscription.endpoint)
+}
+
+/** Stop messages for this browser, so that the next user does not see them. */
+export async function unsubscribeFromPush() {
+  const subscription = await currentPushSubscription()
+  await subscription?.unsubscribe()
+}
+
 /** Subscribe this browser. Throws when the browser or its push service refuses. */
 export async function subscribeToPush(publicKey) {
   const registration = await navigator.serviceWorker.getRegistration()
@@ -25,15 +44,11 @@ export async function subscribeToPush(publicKey) {
   if (!registration) throw new Error('No service worker is registered')
   await navigator.serviceWorker.ready
 
-  const applicationServerKey = toBytes(publicKey)
   const existing = await registration.pushManager.getSubscription()
   if (existing) {
-    const usedKey = new Uint8Array(existing.options?.applicationServerKey || [])
-    if (usedKey.length === applicationServerKey.length && usedKey.every((byte, i) => byte === applicationServerKey[i])) {
-      return existing
-    }
+    if (usesKey(existing, publicKey)) return existing
     // Made with another server key, for example before a new installation.
     await existing.unsubscribe()
   }
-  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(publicKey) })
 }

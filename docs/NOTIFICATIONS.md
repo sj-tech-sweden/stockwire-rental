@@ -83,7 +83,7 @@ VAPID (Voluntary Application Server Identification):
 - On iPhone and iPad, the app must first be added to the Home Screen.
 - The server must be able to reach the push services of the browser makers on the internet.
 
-A device enables notifications under Profile. An admin can try it with the test button under
+A device enables notifications under Profile. Signing out turns them off on that device. An admin can try it with the test button under
 Settings > Notifications. A device that no longer accepts messages is removed at the next send.
 
 ---
