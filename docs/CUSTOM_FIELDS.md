@@ -7,7 +7,8 @@
 Custom Fields allow users to add custom data fields to products, jobs, customers, and venues without code changes.
 
 **Frontend:** Settings → Custom Fields  
-**Backend:** `/api/v1/custom-fields/*`
+**Backend:** `/api/v1/custom-fields/*`  
+**Permissions:** Admins define the fields. Admins and managers fill them in.
 
 ---
 

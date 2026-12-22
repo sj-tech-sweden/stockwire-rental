@@ -136,7 +136,7 @@ Dialogs are the primary UI pattern for CRUD operations. Most data entry happens 
 - `JobInfoDialog` - View job details
 - `JobDeleteDialog` - Confirm job deletion
 - `JobPickerDialog` - Select existing job
-- `JobCustomFieldsDialog` - Manage job custom fields
+- `CustomFieldsDialog` - Fill in the custom fields of a job, company or device
 - `JobProductRequirementDialog` - Add product requirements
 - `JobRentalRequirementDialog` - Add rental requirements
 

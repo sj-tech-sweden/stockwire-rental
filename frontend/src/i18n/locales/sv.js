@@ -6463,7 +6463,7 @@ export default {
           {
             heading: 'Använda anpassade fält',
             body: [
-              'När de är definierade visas fältet på den aktuella entiteten så att personal kan fylla i det.',
+              'När de är definierade visas fältet på den aktuella entiteten så att administratörer och ansvariga kan fylla i det.',
               'Urvalsfält använder en kommaseparerad lista med alternativ. Anpassade fält syns i filter, rapporter och etiketter där det stöds.',
             ],
           },

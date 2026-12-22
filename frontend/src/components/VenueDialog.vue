@@ -291,7 +291,8 @@ async function loadVenueFieldRows(entityId) {
     const data = await customFieldsStore.fetchEntityValues('venue', entityId)
     venueFieldRows.value = Array.isArray(data?.values) ? data.values.map(value => ({ ...value })) : createEmptyVenueFieldRows()
   } catch {
-    venueFieldRows.value = createEmptyVenueFieldRows()
+    // No rows, so that saving does not delete the stored values.
+    venueFieldRows.value = []
   }
 }
 

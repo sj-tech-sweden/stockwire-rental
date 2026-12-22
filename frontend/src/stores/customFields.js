@@ -92,7 +92,12 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
     return data
   }
 
-  async function saveEntityValues(entityType, entityId, values) {
+  async function saveEntityValues(entityType, entityId, rows) {
+    // The server takes text only, also for number fields.
+    const values = rows.map(({ field_definition_id, value }) => ({
+      field_definition_id,
+      value: value == null ? null : String(value),
+    }))
     if (!isOnline()) {
       await queueMutation({
         method: 'put',

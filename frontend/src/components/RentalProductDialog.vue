@@ -362,7 +362,8 @@ async function loadFieldRows(entityId) {
     const data = await customFieldsStore.fetchEntityValues('product', entityId)
     fieldRows.value = Array.isArray(data?.values) ? data.values.map(value => ({ ...value })) : createEmptyFieldRows()
   } catch {
-    fieldRows.value = createEmptyFieldRows()
+    // No rows, so that saving does not delete the stored values.
+    fieldRows.value = []
   }
 }
 

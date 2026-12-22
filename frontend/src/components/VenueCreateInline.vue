@@ -122,6 +122,7 @@ function createEmptyFieldRows() {
     label: def.label,
     value_type: def.value_type,
     options: def.options || [],
+    is_required: def.is_required,
     value: null,
   }))
 }
@@ -139,6 +140,11 @@ async function save() {
     $q.notify({ type: 'warning', message: t('login.required') })
     return
   }
+  const missing = fieldRows.value.find(row => row.is_required && (row.value == null || row.value === ''))
+  if (missing) {
+    $q.notify({ type: 'warning', message: `${customFieldLabel(missing.label)}: ${t('login.required')}` })
+    return
+  }
   saving.value = true
   try {
     const { data } = await api.post('/api/v1/venues', {
@@ -147,11 +153,11 @@ async function save() {
       city: draft.value.city?.trim() || null,
       notes: draft.value.notes?.trim() || null,
     })
-    if (fieldRows.value.length) {
-      await customFieldsStore.saveEntityValues('venue', data.id, fieldRows.value.map(row => ({
-        field_definition_id: row.field_definition_id,
-        value: row.value,
-      })))
+    try {
+      if (fieldRows.value.length) await customFieldsStore.saveEntityValues('venue', data.id, fieldRows.value)
+    } catch (error) {
+      // It is created all the same. Keeping the form open would create it twice.
+      $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
     }
     await venuesStore.fetchAll()
     $q.notify({ type: 'positive', message: t('venues.createdNotice') })
