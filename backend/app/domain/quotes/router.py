@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
@@ -104,8 +105,9 @@ def generate_quote(job_id: int, db: Session = Depends(get_db)) -> Response:
     # Only a draft moves on; a new quote for a confirmed or running job must not set it back.
     if job.status == "draft":
         job.status = "quotation"
-        db.commit()
-        emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
+    job.quote_generated_at = datetime.now(UTC)
+    db.commit()
+    emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
 
     return Response(
         content=pdf_bytes,

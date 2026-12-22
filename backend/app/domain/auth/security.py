@@ -76,42 +76,44 @@ def create_access_token(user_id: int, email: str, role: str) -> str:
 
 
 def decode_token(token: str) -> dict:
-    """Decode an access token. Single-purpose tokens (password reset links) are refused."""
+    """Decode an access token. Single-purpose tokens, such as reset links, are refused."""
     claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     if claims.get("purpose"):
         raise jwt.InvalidTokenError("Not an access token")
     return claims
 
 
-_PASSWORD_RESET_PURPOSE = "password_reset"
+PASSWORD_RESET = "password_reset"
+MCP_SESSION = "mcp_session"
 
 
 def _password_fingerprint(password_hash: str) -> str:
-    """Changes whenever the password does, which makes a reset link work only once."""
     return hmac.new(
         settings.jwt_secret_key.encode("utf-8"), password_hash.encode("utf-8"), hashlib.sha256
     ).hexdigest()
 
 
-def create_password_reset_token(user_id: int, password_hash: str) -> str:
+def create_single_purpose_token(purpose: str, user_id: int, password_hash: str, *, minutes: int) -> str:
+    """Sign a token that works for one purpose, and only until the user's password changes."""
     payload = {
         "sub": str(user_id),
-        "purpose": _PASSWORD_RESET_PURPOSE,
+        "purpose": purpose,
         "pwd": _password_fingerprint(password_hash),
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=settings.password_reset_expire_minutes),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_password_reset_token(token: str) -> dict:
+def decode_single_purpose_token(purpose: str, token: str) -> dict:
+    """Decode the token. The caller must also check ``token_matches_password``."""
     claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-    if claims.get("purpose") != _PASSWORD_RESET_PURPOSE:
-        raise jwt.InvalidTokenError("Not a password reset token")
+    if claims.get("purpose") != purpose or not str(claims.get("sub") or "").isdigit():
+        raise jwt.InvalidTokenError(f"Not a {purpose} token")
     return claims
 
 
-def password_reset_token_is_current(claims: dict, password_hash: str) -> bool:
-    """False once the password was changed after the link was sent."""
+def token_matches_password(claims: dict, password_hash: str) -> bool:
+    """False once the password was changed after the token was made."""
     return hmac.compare_digest(str(claims.get("pwd") or ""), _password_fingerprint(password_hash))
 
 

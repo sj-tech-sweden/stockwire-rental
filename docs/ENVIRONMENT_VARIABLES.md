@@ -21,6 +21,7 @@ cp infra/env/.env.example infra/env/.env
 | `APP_ENV` | `development` | Environment (`development`, `staging`, `production`) |
 | `APP_HOST` | `0.0.0.0` | Backend listen host |
 | `APP_PORT` | `8000` | Backend listen port |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Address or network of your reverse proxy. Set it, or all users behind the proxy share one sign-in limit |
 | `CORS_ORIGINS` | `http://localhost:9000,http://localhost:3000` | Allowed CORS origins (comma-separated) |
 
 ---

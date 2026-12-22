@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 logger = logging.getLogger(__name__)
@@ -296,6 +296,10 @@ def delete_company(company_id: int, db: Session = Depends(get_db), current_user:
     for job in jobs:
         job.company_id = None
         job.contact_person_id = None
+
+    # Keep the contacts, without a company. Deleting the company would delete them too.
+    db.execute(update(Person).where(Person.company_id == company_id).values(company_id=None))
+    db.expire(company, ["persons"])
 
     db.delete(company)
     record_activity(

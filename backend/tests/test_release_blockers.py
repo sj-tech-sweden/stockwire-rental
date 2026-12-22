@@ -3,6 +3,7 @@
 import importlib.util
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import jwt
@@ -11,11 +12,19 @@ import sqlalchemy as sa
 from slowapi import Limiter
 
 from app import config
+from app.assistant.mcp_oauth_models import McpAuthCode
 from app.config import settings
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User, UserSession
-from app.domain.auth.security import create_password_reset_token, hash_password, verify_password
-from app.domain.customers.models import Company
+from app.domain.auth.security import (
+    MCP_SESSION,
+    PASSWORD_RESET,
+    create_access_token,
+    create_single_purpose_token,
+    hash_password,
+    verify_password,
+)
+from app.domain.customers.models import Company, Person
 from app.domain.inventory.models import Product, ProductSupplier
 from app.domain.jobs.models import Job
 from app.main import app
@@ -33,6 +42,10 @@ def real_auth(client):
 
 def _login(client, email, password):
     return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+
+
+def _reset_token(user: User) -> str:
+    return create_single_purpose_token(PASSWORD_RESET, user.id, user.password_hash, minutes=15)
 
 
 def _admin(db_session) -> User:
@@ -91,7 +104,7 @@ def test_editing_a_user_without_a_password_keeps_it(client):
 
 def test_reset_link_works_once_and_is_not_a_login(real_auth, db_session):
     user = _admin(db_session)
-    token = create_password_reset_token(user.id, user.password_hash)
+    token = _reset_token(user)
     assert (
         real_auth.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code
         == 401
@@ -119,7 +132,7 @@ def test_access_token_cannot_reset_a_password(client):
 def test_password_reset_ends_sessions(real_auth, db_session):
     refresh = _login(real_auth, **ADMIN).json()["refresh_token"]
     user = _admin(db_session)
-    token = create_password_reset_token(user.id, user.password_hash)
+    token = _reset_token(user)
     real_auth.post(
         "/api/v1/auth/reset-password", json={"token": token, "new_password": "brand-new-pass"}
     )
@@ -296,3 +309,116 @@ def test_demo_seed_creates_a_working_login(test_engine, client, db_session):
     assert response.status_code == 200, response.text
     assert response.json()["user"]["role"] == "admin"
     assert db_session.scalar(sa.select(sa.func.count()).select_from(Job)) == 1
+
+
+def test_editing_a_user_keeps_first_and_last_name(client, db_session):
+    admin = _admin(db_session)
+    admin.first_name, admin.last_name, admin.full_name = "Anna", "Berg", "Anna Berg"
+    db_session.commit()
+
+    def edit(full_name):
+        body = {"email": ADMIN["email"], "role": "admin", "full_name": full_name}
+        user = client.put(f"/api/v1/auth/users/{admin.id}", json=body).json()
+        return user["first_name"], user["last_name"], user["full_name"]
+
+    assert edit("Anna Berg") == ("Anna", "Berg", "Anna Berg")
+    assert edit("Anna af Berg") == ("Anna", "af Berg", "Anna af Berg")
+
+
+def test_admin_changing_own_password_in_settings_stays_signed_in(real_auth, db_session):
+    session = _login(real_auth, **ADMIN).json()
+    real_auth.cookies.clear()
+    headers = {
+        "Authorization": f"Bearer {session['access_token']}",
+        "X-Refresh-Token": session["refresh_token"],
+    }
+    body = {"email": ADMIN["email"], "role": "admin", "password": "brand-new-pass"}
+    changed = real_auth.put(
+        f"/api/v1/auth/users/{_admin(db_session).id}", json=body, headers=headers
+    )
+    assert changed.status_code == 200, changed.text
+    kept = real_auth.post(
+        "/api/v1/auth/refresh", headers={"X-Refresh-Token": session["refresh_token"]}
+    )
+    assert kept.status_code == 200
+
+
+def _authorize(client, token):
+    registered = client.post(
+        "/oauth/register", json={"redirect_uris": ["http://localhost:9999/cb"]}
+    ).json()
+    client.cookies.clear()
+    return client.get(
+        "/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": registered["client_id"],
+            "redirect_uri": "http://localhost:9999/cb",
+            "code_challenge": "x" * 43,
+            "code_challenge_method": "S256",
+        },
+        headers={"Cookie": f"mcp_session={token}"},
+        follow_redirects=False,
+    )
+
+
+def test_password_change_closes_the_mcp_sign_in(real_auth, db_session):
+    user = _admin(db_session)
+    session = create_single_purpose_token(MCP_SESSION, user.id, user.password_hash, minutes=15)
+    # An ordinary access token is not a session for this flow.
+    assert (
+        _authorize(real_auth, create_access_token(user.id, user.email, user.role)).status_code
+        == 200
+    )
+    assert _authorize(real_auth, session).status_code in {302, 303}
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(McpAuthCode)) == 1
+
+    reset = {"token": _reset_token(user), "new_password": "brand-new-pass"}
+    assert real_auth.post("/api/v1/auth/reset-password", json=reset).status_code == 204
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(McpAuthCode)) == 0
+    assert _authorize(real_auth, session).status_code == 200
+
+
+def test_deleting_a_company_keeps_its_contacts(client, db_session):
+    company = Company(name="Crew AB")
+    db_session.add(company)
+    db_session.flush()
+    person = Person(first_name="Anna", last_name="Berg", company_id=company.id)
+    db_session.add(person)
+    db_session.commit()
+    company_id, person_id = company.id, person.id
+    assert client.delete(f"/api/v1/companies/{company_id}").status_code == 204
+    db_session.expire_all()
+    assert db_session.get(Company, company_id) is None
+    assert db_session.get(Person, person_id).company_id is None
+
+
+@pytest.mark.asyncio
+async def test_new_quote_for_a_confirmed_job_reaches_twenty(client, db_session, monkeypatch):
+    from app.domain.integrations import sync_engine
+    from app.domain.integrations.links import remember_link
+
+    job = Job(job_code="Q-TW", status="confirmed")
+    db_session.add(job)
+    db_session.flush()
+    remember_link(db_session, "job", job, "twenty", "opp-1")
+    db_session.commit()
+    sent = []
+
+    async def push(db, _client, synced, **_):
+        sent.append(synced.id)
+        synced.quote_synced_at = datetime.now(UTC).replace(
+            tzinfo=None
+        )  # SQLite returns naive times
+        db.commit()
+        return {"synced": True}
+
+    monkeypatch.setattr(sync_engine, "sync_quote_to_twenty", push)
+    await sync_engine.sync_quotes_to_twenty(db_session, None)
+    assert sent == []
+    assert client.post(f"/api/v1/quotes/jobs/{job.id}/generate").status_code == 200
+    db_session.expire_all()
+    await sync_engine.sync_quotes_to_twenty(db_session, None)
+    db_session.expire_all()
+    await sync_engine.sync_quotes_to_twenty(db_session, None)
+    assert sent == [job.id]

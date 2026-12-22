@@ -40,6 +40,8 @@ class Job(PrimaryExternalLink, Base):
 
     external_origin: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
+    # Last time someone made a quote for the job; newer than quote_synced_at means Twenty has an old one.
+    quote_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     quote_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Bumped on every ORM update; the Twenty outbound sync reads only records changed since its last run.
     updated_at: Mapped[datetime] = mapped_column(

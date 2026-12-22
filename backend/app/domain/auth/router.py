@@ -35,15 +35,16 @@ from app.domain.auth.schemas import (
     UserUpdate,
 )
 from app.domain.auth.security import (
+    PASSWORD_RESET,
     compute_refresh_token_hash,
     create_access_token,
-    create_password_reset_token,
-    decode_password_reset_token,
+    create_single_purpose_token,
+    decode_single_purpose_token,
     generate_refresh_token,
     hash_api_key,
     hash_api_key_lookup,
     hash_password,
-    password_reset_token_is_current,
+    token_matches_password,
     verify_password,
 )
 from app.domain.auth.sso import (
@@ -69,6 +70,19 @@ def _derive_full_name(first_name: str, last_name: str, fallback_full_name: str =
     """Derive full_name from first_name and last_name, with fallback."""
     combined = f"{first_name} {last_name}".strip()
     return combined if combined else fallback_full_name
+
+
+def _update_names(user: User, payload: UserUpdate | UserSelfUpdate) -> None:
+    """Update the names from a form that may send only the full name."""
+    first_name, last_name = payload.first_name.strip(), payload.last_name.strip()
+    full_name = payload.full_name.strip()
+    if first_name or last_name:
+        user.first_name = first_name or user.first_name
+        user.last_name = last_name or user.last_name
+        user.full_name = _derive_full_name(user.first_name, user.last_name)
+    elif full_name and full_name != user.full_name:
+        user.first_name, _, user.last_name = full_name.partition(" ")
+        user.full_name = full_name
 
 
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
@@ -151,16 +165,20 @@ def _create_refresh_session(db: Session, user: User) -> str:
     return refresh_token
 
 
-def _end_user_sessions(db: Session, user_id: int, keep_refresh_tokens: tuple[str | None, ...] = ()) -> None:
-    """Sign a user out everywhere, except in sessions using ``keep_refresh_tokens``. Does not commit.
+def _end_user_sessions(db: Session, user_id: int, keep_session_of: Request | None = None) -> None:
+    """Sign a user out everywhere, except in the session that sent ``keep_session_of``. Does not commit.
 
     Access tokens already handed out stay valid until they expire (minutes).
     """
-    from app.assistant.mcp_oauth_models import McpRefreshToken
+    from app.assistant.mcp_oauth_models import McpAuthCode, McpRefreshToken
 
-    keep = [compute_refresh_token_hash(token) for token in keep_refresh_tokens if token]
+    tokens: list[str | None] = []
+    if keep_session_of is not None:
+        tokens = [keep_session_of.headers.get("X-Refresh-Token"), keep_session_of.cookies.get("refresh_token")]
+    keep = [compute_refresh_token_hash(token) for token in tokens if token]
     db.execute(delete(UserSession).where(UserSession.user_id == user_id, UserSession.session_id.not_in(keep)))
     db.execute(delete(McpRefreshToken).where(McpRefreshToken.user_id == user_id))
+    db.execute(delete(McpAuthCode).where(McpAuthCode.user_id == user_id))
 
 
 def _ensure_another_admin(db: Session, user: User) -> None:
@@ -429,7 +447,9 @@ def forgot_password(
     if user is None:
         return
 
-    reset_token = create_password_reset_token(user.id, user.password_hash)
+    reset_token = create_single_purpose_token(
+        PASSWORD_RESET, user.id, user.password_hash, minutes=settings.password_reset_expire_minutes
+    )
     reset_url = f"{settings.password_reset_base_url}/reset-password/{reset_token}"
 
     try:
@@ -495,14 +515,14 @@ def reset_password(
 ) -> None:
     invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
     try:
-        claims = decode_password_reset_token(payload.token)
+        claims = decode_single_purpose_token(PASSWORD_RESET, payload.token)
         user_id = int(claims["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+    except jwt.PyJWTError:
         raise invalid from None
 
     # Locked so that two uses of the same link cannot both pass the check.
     user = db.get(User, user_id, with_for_update=True)
-    if user is None or not password_reset_token_is_current(claims, user.password_hash):
+    if user is None or not token_matches_password(claims, user.password_hash):
         raise invalid
 
     user.password_hash = hash_password(payload.new_password)
@@ -608,25 +628,13 @@ def update_me(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
     current_user.email = normalized_email
-    current_user.first_name = str(payload.first_name or "").strip() or current_user.first_name
-    current_user.last_name = str(payload.last_name or "").strip() or current_user.last_name
-    current_user.full_name = _derive_full_name(
-        current_user.first_name, current_user.last_name,
-        str(payload.full_name or "").strip() or current_user.full_name,
-    )
+    _update_names(current_user, payload)
     current_user.notification_channel = payload.notification_channel
 
     if payload.password:
         current_user.password_hash = hash_password(payload.password)
         # Sign out everywhere else; the caller sends its refresh token to stay signed in.
-        _end_user_sessions(
-            db,
-            current_user.id,
-            keep_refresh_tokens=(
-                request.headers.get("X-Refresh-Token"),
-                request.cookies.get("refresh_token"),
-            ),
-        )
+        _end_user_sessions(db, current_user.id, keep_session_of=request)
 
     db.add(current_user)
     db.commit()
@@ -693,8 +701,9 @@ def get_user(
 def update_user(
     user_id: int,
     payload: UserUpdate,
+    request: Request,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
 ) -> User:
     user = db.get(User, user_id)
     if user is None:
@@ -712,10 +721,8 @@ def update_user(
     user.email = normalized_email
     if payload.password:
         user.password_hash = hash_password(payload.password)
-        _end_user_sessions(db, user.id)
-    user.first_name = payload.first_name.strip()
-    user.last_name = payload.last_name.strip()
-    user.full_name = _derive_full_name(user.first_name, user.last_name, payload.full_name)
+        _end_user_sessions(db, user.id, keep_session_of=request if user.id == current_user.id else None)
+    _update_names(user, payload)
     user.role = payload.role
     user.is_active = payload.is_active
     user.is_admin = payload.role == "admin"

@@ -54,7 +54,14 @@ from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.models import User
 from app.domain.auth.schemas import SSOProviderSummary
-from app.domain.auth.security import create_access_token, decode_token, verify_password
+from app.domain.auth.security import (
+    MCP_SESSION,
+    create_access_token,
+    create_single_purpose_token,
+    decode_single_purpose_token,
+    token_matches_password,
+    verify_password,
+)
 from app.domain.auth.sso import (
     build_oidc_authorize_url,
     claims_to_identity,
@@ -240,12 +247,10 @@ async def oauth_authorize(
     user_id: int | None = None
     if session_token:
         try:
-            payload = decode_token(session_token)
-            uid = int(payload["sub"]) if str(payload.get("sub", "")).isdigit() else None
-            if uid is not None:
-                user = db.get(User, uid)
-                if user is not None and user.is_active:
-                    user_id = uid
+            claims = decode_single_purpose_token(MCP_SESSION, session_token)
+            user = db.get(User, int(claims["sub"]))
+            if user is not None and user.is_active and token_matches_password(claims, user.password_hash):
+                user_id = user.id
         except jwt.PyJWTError:
             # Malformed / expired session cookie — treat as unauthenticated.
             user_id = None
@@ -386,11 +391,13 @@ async def oauth_revoke(request: Request, db: Session = Depends(get_db)) -> Respo
 # ---------------------------------------------------------------------------
 
 
-def _set_mcp_session_cookie(response: Response, token: str) -> None:
+def _set_mcp_session_cookie(response: Response, user: User) -> None:
     """Issue the short-lived session cookie that authorizes the MCP flow."""
     response.set_cookie(
         key=SESSION_COOKIE,
-        value=token,
+        value=create_single_purpose_token(
+            MCP_SESSION, user.id, user.password_hash, minutes=SESSION_MAX_AGE // 60
+        ),
         httponly=True,
         secure=not _is_dev(),
         samesite="lax",
@@ -493,9 +500,8 @@ async def oauth_login(
     if user is None or not user.is_active or not verify_password(password, user.password_hash):
         return _login_page(next_url=next_url, error="invalid", db=db)
 
-    token = create_access_token(user.id, user.email, user.role)
     response = RedirectResponse(url=_safe_next(next_url), status_code=302)
-    _set_mcp_session_cookie(response, token)
+    _set_mcp_session_cookie(response, user)
     return response
 
 
@@ -610,9 +616,8 @@ async def oauth_sso_oidc_callback(
         runtime=runtime,
     )
 
-    token = create_access_token(user.id, user.email, user.role)
     response = RedirectResponse(url=safe_next, status_code=302)
-    _set_mcp_session_cookie(response, token)
+    _set_mcp_session_cookie(response, user)
     response.delete_cookie("oidc_state", path="/oauth")
     return response
 
@@ -676,7 +681,6 @@ async def oauth_sso_saml_callback(
         runtime=runtime,
     )
 
-    token = create_access_token(user.id, user.email, user.role)
     response = RedirectResponse(url=safe_next, status_code=302)
-    _set_mcp_session_cookie(response, token)
+    _set_mcp_session_cookie(response, user)
     return response
