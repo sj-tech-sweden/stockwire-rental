@@ -3113,6 +3113,7 @@ export default {
       problem_picture: 'The pictures in the model have to be PNG or JPEG',
       problem_picture_large: 'A picture in the model is larger than 2048 pixels',
       problem_triangles: 'The model is too detailed (at most 50,000 triangles). Simplify it and try again.',
+      problem_skeleton: 'The model has a skeleton. Apply its pose and export it without the armature.',
       problem_empty: 'There is nothing to draw in that model',
       base_box: 'Plain box',
       base_flight_case: 'Flight case',

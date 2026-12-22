@@ -71,7 +71,7 @@ const canEdit = computed(() => (props.scope === 'product' ? auth.canEdit : auth.
 const INHERIT = ''
 const UPLOADED = ':file' // not a name a base model can have
 const MAX_FILE_BYTES = 5 * 1024 * 1024
-const PROBLEMS = new Set(['invalid', 'large', 'external', 'extension', 'picture', 'picture_large', 'triangles', 'empty'])
+const PROBLEMS = new Set(['invalid', 'large', 'external', 'extension', 'picture', 'picture_large', 'triangles', 'empty', 'skeleton'])
 
 const input = ref(null)
 const busy = ref(false)

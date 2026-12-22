@@ -15,6 +15,9 @@ const FINISH = {
 }
 const FLAT = 1e-6
 
+// Shiny metal only mirrors its surroundings, and there are none here: past this it would turn black.
+const MAX_METALNESS = 0.45
+
 // How big an uploaded model is drawn: `size` is the model's own bounding box and `room` the item's
 // (both [across, up, deep]). Contain keeps the model's shape and fits it inside; stretch fills the room.
 export function fitScale(size, room, fit) {
@@ -118,6 +121,7 @@ export function createModelLibrary(THREE, { mergeGeometries, textureFor, loadMod
         material: (role) => {
           if (!roles.has(role)) {
             const material = look(node.material.clone(), role)
+            if (material.metalness > MAX_METALNESS) material.metalness = MAX_METALNESS
             if (mirrored) material.side = THREE.DoubleSide // a mirrored part is inside out
             roles.set(role, material)
           }

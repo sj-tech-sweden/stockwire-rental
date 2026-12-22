@@ -298,8 +298,12 @@ export function drawPlan(scene, {
   return { parts, shown: items.length, total, opacityOf: role => ROLE_OPACITY[role] ?? 1 }
 }
 
+const PREVIEW_MIN_CM = 40
 // One model on its own, for the preview where it is chosen: drawn by the same code as the warehouse.
-export function previewPlan(draw, size) {
+export function previewPlan(draw, realSize) {
+  // The camera cannot come closer than a few centimetres, so something tiny is shown enlarged.
+  const scale = Math.max(1, PREVIEW_MIN_CM / Math.max(realSize.w, realSize.d, realSize.h))
+  const size = { w: realSize.w * scale, d: realSize.d * scale, h: realSize.h * scale }
   const item = { id: 'preview', x: 0, y: 0, z: 0, ...size, productId: 3 }
   const fields = { itemId: 'preview', deviceIds: [], role: 'solid', part: 'device', color: hue(3) }
   const radius = Math.hypot(size.w, size.d, size.h) / 2

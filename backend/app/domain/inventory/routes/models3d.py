@@ -89,9 +89,9 @@ def _find(db: Session, scope: str, ref: str) -> ProductModel | None:
     return db.scalar(select(ProductModel).where(ProductModel.scope == scope, ProductModel.ref == ref))
 
 
-def _commit(db: Session) -> None:
+def _save(db: Session, *, commit: bool = True) -> None:
     try:
-        db.commit()
+        db.commit() if commit else db.flush()
     except IntegrityError:  # two people chose the first model for the same thing at once
         db.rollback()
         raise HTTPException(status_code=409, detail="Someone else just changed this 3D model, try again") from None
@@ -134,7 +134,7 @@ def set_product_model(
         row.base_model = payload.base_model
     row.fit = payload.fit
     row.turn = payload.turn
-    _commit(db)
+    _save(db)
     delete_stored([retired])
     db.refresh(row)
     _changed("set", scope, ref)
@@ -181,11 +181,11 @@ async def upload_product_model(
             created_by_user_id=user.id,
         )
         db.add(asset)
-        db.flush()
+        _save(db, commit=False)  # for its id
         row.base_model = None
         row.file_id = asset.id
         row.triangles = info.triangles
-        _commit(db)
+        _save(db)
     except Exception:
         db.rollback()
         storage.delete(storage_key=key)  # nothing points at it

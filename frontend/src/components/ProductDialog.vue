@@ -218,9 +218,9 @@
             <div class="col-12 col-md-3" />
 
             <div v-if="productEditing?.id > 0" class="col-12 q-mt-sm">
-              <q-expansion-item icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="product-model">
+              <q-expansion-item v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="product-model">
                 <div class="q-pa-sm">
-                  <ProductModelField scope="product" :ref-id="productEditing.id" :product="productForm" />
+                  <ProductModelField v-if="modelExpanded" scope="product" :ref-id="productEditing.id" :product="productForm" />
                 </div>
               </q-expansion-item>
             </div>
@@ -1431,6 +1431,7 @@ const newComponentScannable = ref(false)
 // ── Association mode (create accessory/component without losing parent edits) ──
 const associationMode = ref(null) // null | { purpose, savedForm, savedEditing, savedImageFile }
 
+const modelExpanded = ref(false) // the preview loads the 3D code, so only once asked for
 const suppliersExpanded = ref(true)
 
 const reorderDialogOpen = ref(false)

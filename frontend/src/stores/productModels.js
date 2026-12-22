@@ -14,6 +14,8 @@ const urlFor = (scope, ref) => `/api/v1/inventory/models/${scope}/${encodeURICom
 export const useProductModelsStore = defineStore('productModels', () => {
   const models = ref([])
   const loaded = ref(false)
+  const connections = ref(0) // goes up when the server is back: time to try failed files again
+  let fromDevice = false // showing the copy kept on this device, not what the server has now
   const index = computed(() => indexModels(models.value))
 
   const find = (scope, id) => index.value.get(modelKey(scope, id)) || null
@@ -36,6 +38,7 @@ export const useProductModelsStore = defineStore('productModels', () => {
       const { data } = await api.get('/api/v1/inventory/models')
       models.value = Array.isArray(data) ? data : []
       loaded.value = true
+      fromDevice = false
       await persist()
       await dropUnusedFiles()
     } catch (error) {
@@ -45,6 +48,7 @@ export const useProductModelsStore = defineStore('productModels', () => {
       if (!Array.isArray(cached)) throw error
       models.value = cached
       loaded.value = true
+      fromDevice = true
     }
   }
 
@@ -54,6 +58,12 @@ export const useProductModelsStore = defineStore('productModels', () => {
     if (loaded.value) return Promise.resolve()
     loading ||= fetchAll().finally(() => { loading = null })
     return loading
+  }
+
+  // The realtime connection is up. `missed` says events may have been lost while it was down.
+  async function onConnected(missed) {
+    if (loaded.value && (missed || fromDevice)) await fetchAll().catch(() => {})
+    connections.value += 1
   }
 
   // settings: { base_model, fit, turn }. Without a base_model it changes how the uploaded model is drawn.
@@ -125,5 +135,5 @@ export const useProductModelsStore = defineStore('productModels', () => {
     return data
   }
 
-  return { models, loaded, index, find, fetchAll, ensureLoaded, setModel, removeModel, uploadModel, loadFile }
+  return { models, loaded, connections, index, onConnected, find, fetchAll, ensureLoaded, setModel, removeModel, uploadModel, loadFile }
 })

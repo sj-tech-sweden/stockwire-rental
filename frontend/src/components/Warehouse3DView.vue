@@ -169,14 +169,13 @@ function frame(animate) {
   view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds), animate)
 }
 
-const retryModels = () => view.value?.retryModels()
+watch(() => modelsStore.connections, () => view.value?.retryModels())
 
 onMounted(async () => {
   if (!webglSupported()) {
     emit('unsupported')
     return
   }
-  window.addEventListener('online', retryModels)
   // Without the list of models everything is still drawn, as boxes and flight cases.
   modelsStore.ensureLoaded().catch(() => {})
   try {
@@ -261,7 +260,6 @@ watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => {
 
 onBeforeUnmount(() => {
   unmounted = true
-  window.removeEventListener('online', retryModels)
   view.value?.dispose()
 })
 </script>

@@ -3113,6 +3113,7 @@ export default {
       problem_picture: 'Bilderna i modellen måste vara PNG eller JPEG',
       problem_picture_large: 'En bild i modellen är större än 2048 pixlar',
       problem_triangles: 'Modellen är för detaljerad (högst 50 000 trianglar). Förenkla den och försök igen.',
+      problem_skeleton: 'Modellen har ett skelett. Verkställ dess pose och exportera den utan armaturen.',
       problem_empty: 'Det finns inget att rita i modellen',
       base_box: 'Enkel låda',
       base_flight_case: 'Flightcase',

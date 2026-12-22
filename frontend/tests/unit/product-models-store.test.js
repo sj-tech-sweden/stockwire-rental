@@ -45,6 +45,21 @@ describe('product models store', () => {
     expect(again.models).toEqual([speaker])
   })
 
+  it('asks the server again once connected after starting from the copy on the device', async () => {
+    h.snapshots.set('productModels.fetchAll', [speaker])
+    h.api.get.mockRejectedValueOnce(new Error('offline'))
+    const store = useProductModelsStore()
+    await store.ensureLoaded()
+    expect(store.models).toEqual([speaker])
+    await store.onConnected(false)
+    expect(store.models).toHaveLength(2)
+    expect(store.connections).toBe(1)
+    await store.onConnected(false) // up to date: nothing to ask
+    expect(h.api.get).toHaveBeenCalledTimes(2)
+    await store.onConnected(true)
+    expect(h.api.get).toHaveBeenCalledTimes(3)
+  })
+
   it('queues choosing, adjusting and removing while offline and shows them at once', async () => {
     const store = useProductModelsStore()
     await store.fetchAll()

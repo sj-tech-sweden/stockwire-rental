@@ -486,12 +486,12 @@ export default ({ store }) => {
     if (topic === 'realtime.connected') {
       setBackendReachable(true)
       void flushQueue()
+      void productModelsStore.onConnected(Boolean(event?.payload?.reconnected))
       // Scans flushed now emit packing.updated, which refreshes the lists again.
       void packingStore.reconnectPickLists()
     }
     if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       refreshInventory()
-      if (productModelsStore.loaded) void productModelsStore.fetchAll().catch(() => {})
       refreshJobs()
       refreshCaseSuggestions()
       refreshWarehouse()

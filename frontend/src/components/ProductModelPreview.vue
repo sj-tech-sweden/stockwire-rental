@@ -46,7 +46,9 @@ onMounted(async () => {
   } catch { /* no preview: choosing still works */ }
 })
 watch(() => JSON.stringify(props.size), () => show(true))
-watch(() => props.draw, () => { failed.value = false; show(false) })
+watch(() => props.draw?.fileId, () => { failed.value = false }) // before drawing, which may report it as failed
+watch(() => props.draw, () => show(false))
+watch(() => modelsStore.connections, () => view?.retryModels())
 onBeforeUnmount(() => {
   unmounted = true
   view?.dispose()

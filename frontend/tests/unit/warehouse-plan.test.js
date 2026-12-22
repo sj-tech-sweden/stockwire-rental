@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildWarehouseScene, framingFor } from '../../src/utils/warehouse-scene'
-import { drawPlan, HIGHLIGHT_COLOR } from '../../src/utils/warehouse-plan'
+import { drawPlan, previewPlan, HIGHLIGHT_COLOR } from '../../src/utils/warehouse-plan'
 import { TYPE_COLORS } from '../../src/utils/zone-colors'
 
 const zone = (id, over = {}) => ({
@@ -179,6 +179,13 @@ describe('drawPlan models', () => {
 
   it('draws a case as a plain box when that was chosen', () => {
     expect(bodies(drawPlan(scene, { products, modelFor: () => null }))['device-3']).toMatchObject({ kind: 'box', part: 'case-body' })
+  })
+})
+
+describe('previewPlan', () => {
+  it('shows a tiny thing enlarged, in its own proportions, and a big one as it is', () => {
+    expect(previewPlan(null, { w: 2, d: 1, h: 2 }).plan.parts[0]).toMatchObject({ kind: 'box', sx: 40, sy: 20, sz: 40 })
+    expect(previewPlan({ base: 'speaker' }, { w: 60, d: 30, h: 90 }).plan.parts[0]).toMatchObject({ kind: 'model', base: 'speaker', sx: 60, sy: 30, sz: 90 })
   })
 })
 

@@ -12,6 +12,7 @@ from app.domain.auth.models import User
 from app.domain.inventory import model_files
 from app.domain.inventory.model_files import ModelProblem, inspect_model
 from app.domain.inventory.models import InventoryCategory, Product, ProductModel
+from app.domain.inventory.routes import models3d
 from app.domain.storage.models import AssetFile
 from app.main import app
 
@@ -88,6 +89,7 @@ def test_counts_triangles_once_for_every_node_that_draws_them():
         glb(nodes=[{"mesh": 7}]),
         glb(nodes=[{"mesh": 0, "children": [0]}]),
         glb(meshes="nonsense"),
+        glb(accessors=[{"count": float("inf")}]),
         b"glTF" + struct.pack("<II", 2, 20) + struct.pack("<II", 0, 0x4E4F534A),
     ],
 )
@@ -100,7 +102,10 @@ def test_refuses_files_that_fetch_something_or_need_a_decoder():
     assert problem_of(glb(images=[{"uri": "wood.png"}])) == "external"
     assert problem_of(glb(extensionsRequired=["KHR_draco_mesh_compression"])) == "extension"
     assert inspect_model(glb(extensionsRequired=["KHR_materials_unlit"])).triangles == 1
-    assert inspect_model(glb(extensionsUsed=["KHR_draco_mesh_compression"])).triangles == 1
+    assert inspect_model(glb(extensionsUsed=["EXT_meshopt_compression"])).triangles == 1
+    # The browser's loader wants a Draco decoder as soon as the file mentions it.
+    assert problem_of(glb(extensionsUsed=["KHR_draco_mesh_compression"])) == "extension"
+    assert problem_of(glb(nodes=[{"mesh": 0, "skin": 0}], skins=[{"joints": [0]}])) == "skeleton"
 
 
 def test_limits_detail_and_picture_size(monkeypatch):
@@ -196,6 +201,17 @@ def test_a_refused_file_changes_nothing(client, product, local_storage):
     assert response.json()["detail"]["code"] == "invalid"
     assert client.get(URL).json()[0]["base_model"] == "speaker"
     assert stored(local_storage) == []
+
+
+def test_two_first_choices_at_once_give_a_conflict(client, product, monkeypatch, local_storage):
+    first = client.put(f"{URL}/product/{product.id}", json={"base_model": "speaker"})
+    assert first.status_code == 200
+    monkeypatch.setattr(models3d, "_find", lambda *_: None)  # as seen by a request that looked just before
+    uploaded = upload(client, "product", product.id)
+    assert uploaded.status_code == 409
+    assert stored(local_storage) == []
+    chosen = client.put(f"{URL}/product/{product.id}", json={"base_model": "truss"})
+    assert chosen.status_code == 409
 
 
 def test_what_it_is_for_has_to_exist(client, product):

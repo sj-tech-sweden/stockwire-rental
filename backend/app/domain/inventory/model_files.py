@@ -19,7 +19,7 @@ _MAGIC = b"glTF"
 _CHUNK_JSON = 0x4E4F534A
 _CHUNK_BIN = 0x004E4942
 # Extensions the 3D view can read without extra decoders. Others are fine when a file only *uses*
-# them, not when it *requires* them.
+# them, not when it *requires* them; Draco fails in the browser either way.
 _READABLE_REQUIRED = {"KHR_mesh_quantization", "KHR_texture_transform", "KHR_lights_punctual"}
 _READABLE_PREFIX = "KHR_materials_"
 _TRIANGLES, _STRIP, _FAN = 4, 5, 6
@@ -78,6 +78,8 @@ def _check_extensions(document: dict) -> None:
     for name in document.get("extensionsRequired", []):
         if name not in _READABLE_REQUIRED and not str(name).startswith(_READABLE_PREFIX):
             raise ModelProblem("extension", f"The model needs {name}, which is not supported. Export it without compression")
+    if "KHR_draco_mesh_compression" in document.get("extensionsUsed", []):
+        raise ModelProblem("extension", "The model uses Draco compression, which is not supported. Export it without compression")
 
 
 def _check_accessors(document: dict) -> None:
@@ -116,6 +118,8 @@ def _count_triangles(document: dict) -> int:
             raise _invalid()
         seen.add(index)
         node = nodes[index]
+        if "skin" in node:  # its shape depends on a skeleton, which instances in the 3D view do not have
+            raise ModelProblem("skeleton", "The model has a skeleton. Apply its pose and export it without the armature")
         if "mesh" in node:
             total += per_mesh[node["mesh"]]
         queue.extend(node.get("children", []))
@@ -172,7 +176,7 @@ def inspect_model(payload: bytes) -> ModelInfo:
         triangles = _count_triangles(document)
     except ModelProblem:
         raise
-    except (LookupError, TypeError, ValueError, AttributeError, RecursionError, struct.error) as exc:
+    except (LookupError, TypeError, ValueError, OverflowError, AttributeError, RecursionError, struct.error) as exc:
         raise _invalid() from exc
     if triangles <= 0:
         raise ModelProblem("empty", "The model has nothing to draw")
