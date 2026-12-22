@@ -21,6 +21,31 @@ The Notifications system provides push notifications and email dispatch for job 
 
 ---
 
+## Which events send a message
+
+| Event | Sent when | Who gets it |
+|-------|-----------|-------------|
+| `job.created` | A job is made in the app or by a partner's subrental request | The admins and managers |
+| `job.updated` | The status, dates or place of a job changed | The admins and managers, and the crew on the job |
+| `job.completed` | A job is completed | The admins and managers |
+| `crew.assigned` | Someone is assigned to a job | That person, if their crew profile is linked to a user account |
+| `defect.reported` | A defect is reported, also from scanning, check-in or the assistant | The admins and managers |
+| `maintenance.scheduled` | Maintenance is scheduled; one message when many devices are scheduled together | The admins and managers |
+| `returns.follow_up_overdue` | Gear is missing or late for the set number of days | The admins |
+| `vendor_catalog_sync_failed` | The scheduled sync of a vendor catalog fails | The admins |
+
+- A job with an owner (`jobs.owner_id`) tells the owner instead of the admins and managers. The app has no
+  way to set an owner yet.
+- Customers are never contacted by these events.
+- Nobody is told about their own changes.
+- A changed job sends one message, when nobody has changed it for two minutes. A restart of the backend
+  within those two minutes drops the message.
+- Jobs that an integration imports or changes, and changes that are undone from the history, send nothing.
+- Email is left out when no mail server is set up.
+- Admins switch events on and off under Settings > Notifications. Each user can override that under Profile.
+
+---
+
 ## Concepts
 
 ### Push Subscriptions
@@ -224,32 +249,15 @@ Templates support HTML and text:
 
 ## Template Variables
 
-### Job Variables
+| Variable | Events |
+|----------|--------|
+| `{{job_code}}`, `{{customer_name}}`, `{{description}}`, `{{status}}`, `{{start_date}}`, `{{end_date}}` | Jobs and crew |
+| `{{crew_role}}` | Crew |
+| `{{device_name}}` | Defects and maintenance |
+| `{{title}}`, `{{severity}}`, `{{description}}` | Defects |
+| `{{maintenance_type}}`, `{{due_date}}`, `{{description}}` | Maintenance |
 
-| Variable | Description |
-|----------|-------------|
-| `{{job_code}}` | Job code |
-| `{{job_title}}` | Job title |
-| `{{job_status}}` | Job status |
-| `{{start_date}}` | Start date |
-| `{{end_date}}` | End date |
-| `{{job_url}}` | Link to job |
-
-### User Variables
-
-| Variable | Description |
-|----------|-------------|
-| `{{user_name}}` | User's name |
-| `{{user_email}}` | User's email |
-| `{{role}}` | User's role |
-
-### Entity Variables
-
-| Variable | Description |
-|----------|-------------|
-| `{{entity_type}}` | Entity type |
-| `{{entity_name}}` | Entity name |
-| `{{entity_url}}` | Link to entity |
+A variable without a value is left out, so `{{ customer_name | default('N/A') }}` works.
 
 ---
 
@@ -262,8 +270,8 @@ Templates support HTML and text:
    - Assignment created
 
 2. **System triggers notification**
-   - Event: `job_assignment`
-   - Template: "Job Assigned"
+   - Event: `crew.assigned`
+   - Template: `crew.assigned`
    - Recipient: Assigned crew member
 
 3. **Notification sent**
@@ -312,7 +320,6 @@ RESEND_API_KEY=re_xxxxx
 
 - No SMS notifications
 - No in-app notification center
-- No notification preferences per event type
 - No notification batching/digest
 - No notification scheduling
 - No notification priority levels
