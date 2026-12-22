@@ -25,6 +25,7 @@ class JobBase(BaseModel):
     notes: str | None = None
     company_id: int | None = None
     contact_person_id: int | None = None
+    owner_id: int | None = None
 
 
 # Sources this app writes itself (Twenty sync, partner subrentals); an API client may
@@ -82,6 +83,7 @@ class JobUpdate(JobExternalLinkFields):
     notes: str | None = None
     company_id: int | None = None
     contact_person_id: int | None = None
+    owner_id: int | None = None
 
 
 class JobExternalLinkRead(BaseModel):

@@ -227,6 +227,7 @@
                   clearable
                   use-input
                   fill-input
+                  hide-selected
                   input-debounce="0"
                   emit-value
                   map-options
@@ -250,6 +251,7 @@
                   clearable
                   use-input
                   fill-input
+                  hide-selected
                   input-debounce="0"
                   emit-value
                   map-options
@@ -274,6 +276,7 @@
                   clearable
                   use-input
                   fill-input
+                  hide-selected
                   input-debounce="0"
                   emit-value
                   map-options
@@ -287,6 +290,9 @@
               </div>
               <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
                 <JobSiteSelect v-model="form.site_id" v-on="autoForm.discrete('site_id')" :disable="!authStore.canEdit" />
+              </div>
+              <div class="col-12 col-md-6">
+                <JobOwnerSelect v-model="form.owner_id" v-on="autoForm.discrete('owner_id')" :disable="!authStore.canEdit" />
               </div>
             </div>
 
@@ -868,6 +874,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { usePersonsStore } from '../stores/persons'
 import { useVenuesStore } from '../stores/venues'
 import { useSitesStore } from '../stores/sites'
+import JobOwnerSelect from '../components/JobOwnerSelect.vue'
 import JobSiteSelect from '../components/JobSiteSelect.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
@@ -1399,6 +1406,7 @@ function emptyForm() {
     description: '',
     company_id: null,
     contact_person_id: null,
+    owner_id: null,
     venue_id: null,
     site_id: null,
     venue_name: '',
@@ -2009,6 +2017,7 @@ function syncFromJob(job) {
     company_id: job.company_id ?? null,
     company_name: job.company_name ?? '',
     contact_person_id: job.contact_person_id ?? null,
+    owner_id: job.owner_id ?? null,
     venue_id: job.venue_id ?? null,
     site_id: job.site_id ?? null,
     venue_name: job.venue_name ?? '',

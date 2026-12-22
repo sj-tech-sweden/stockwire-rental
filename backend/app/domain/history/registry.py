@@ -36,6 +36,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "company_id": "company",
         "company_name": "company name",
         "contact_person_id": "contact person",
+        "owner_id": "owner",
         "venue_id": "venue",
         "venue_name": "venue name",
         "project_id": "project",

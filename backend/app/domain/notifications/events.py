@@ -36,7 +36,7 @@ JOB_UPDATE_QUIET_SECONDS = 120
 
 # Changes to these fields matter to the people on a job. Notes, prices and the rest do not.
 JOB_UPDATE_FIELDS = frozenset(
-    {"status", "start_date", "end_date", "venue_id", "venue_name", "location_in_venue"}
+    {"status", "start_date", "end_date", "venue_id", "venue_name", "location_in_venue", "owner_id"}
 )
 
 _SWEDISH_VALUES = {
@@ -199,7 +199,7 @@ def _managers(db: Session) -> list[User]:
 
 
 def _job_people(db: Session, job: Any) -> list[User]:
-    """The job's owner, or the admins and managers when it has none (nothing sets an owner yet)."""
+    """The job's owner, or the admins and managers when it has none."""
     owner = db.get(User, job.owner_id) if job.owner_id else None
     return [owner] if owner is not None and owner.is_active else _managers(db)
 
@@ -288,10 +288,18 @@ def _send_job_event(
     from app.domain.jobs.models import Job
 
     job = db.get(Job, job_id)
-    if job is None or (before is not None and capture_before(job, before) == before):
+    if job is None:
+        return
+    before = before or {}
+    changed = {key for key, value in capture_before(job, before).items() if value != before[key]}
+    if event_type == "job.updated" and not changed:
         return
     people = _job_people(db, job)
-    if event_type != "job.created":
+    if "owner_id" in changed and before["owner_id"]:
+        earlier_owner = db.get(User, before["owner_id"])
+        people += [earlier_owner] if earlier_owner is not None and earlier_owner.is_active else []
+    # A new owner is no news to the crew.
+    if event_type != "job.created" and changed != {"owner_id"}:
         people = [*people, *_job_crew(db, job_id)]
     # Someone who made every change knows. With several people, each may have missed the others'.
     recipients = [user for user in people if actors != [user.id]]

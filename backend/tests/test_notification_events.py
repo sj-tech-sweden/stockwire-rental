@@ -11,7 +11,6 @@ from app.domain.auth.models import User
 from app.domain.crew.models import CrewMember, JobCrewRequirement
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, DeviceMaintenance, Product
-from app.domain.jobs.models import Job
 from app.domain.notifications import events, service
 from app.domain.notifications.models import (
     NotificationPreference,
@@ -63,13 +62,11 @@ def world(client, db_session, staff_notifications, monkeypatch):
 
 
 def _create_job(world, owner=None, **data):
-    response = world.client.post("/api/v1/jobs", json={"job_code": "J-1", **data})
+    owner_id = owner.id if owner is not None else None
+    response = world.client.post("/api/v1/jobs", json={"job_code": "J-1", "owner_id": owner_id, **data})
     assert response.status_code == 200, response.text
-    job_id = response.json()["id"]
-    if owner is not None:
-        world.db.get(Job, job_id).owner_id = owner.id
-        world.db.commit()
-    return job_id
+    assert response.json()["owner_id"] == owner_id
+    return response.json()["id"]
 
 
 def _put(world, job_id, **data):
@@ -98,6 +95,31 @@ def test_the_owner_is_told_about_a_new_job(world):
 def test_managers_are_told_when_a_job_has_no_owner(world):
     _create_job(world)
     assert [name for name, *_ in world.sent()] == ["manager"]
+
+
+def test_a_new_owner_is_told_instead_of_the_managers(world):
+    job_id = _create_job(world)
+    world.sent()
+    _put(world, job_id, owner_id=world.owner.id)
+    assert [name for name, *_ in world.sent()] == ["owner"]
+
+
+def test_handing_a_job_over_tells_both_owners_but_not_the_crew(world):
+    job_id = _create_job(world, owner=world.owner)
+    _assign(world, job_id)
+    world.sent()
+    _put(world, job_id, owner_id=world.manager.id)
+    assert [name for name, *_ in world.sent()] == ["manager", "owner"]
+
+
+def test_the_owner_must_be_a_user(world):
+    assert world.client.post("/api/v1/jobs", json={"job_code": "J-1", "owner_id": 123456}).status_code == 404
+
+
+def test_deleting_the_owner_keeps_the_job(world):
+    job_id = _create_job(world, owner=world.owner)
+    assert world.client.delete(f"/api/v1/auth/users/{world.owner.id}").status_code == 204
+    assert world.client.get(f"/api/v1/jobs/{job_id}").json()["owner_id"] is None
 
 
 def test_nobody_is_told_about_their_own_job(world):
