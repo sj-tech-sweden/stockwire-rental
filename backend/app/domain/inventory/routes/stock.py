@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_warehouse
 from app.domain.auth.models import User
 from app.domain.customers.models import Company
 from app.domain.inventory import bulk_stock
@@ -103,7 +103,7 @@ def receive_bulk_stock(
     product_id: int,
     payload: BulkReceiveRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> ProductStockRead:
     """Put units of a bulk product into stock without a purchase order (e.g. stock you already had)."""
     product = _bulk_product_or_404(db, product_id, lock=True)
@@ -118,7 +118,7 @@ def count_bulk_stock(
     product_id: int,
     payload: BulkCountRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> ProductStockRead:
     """Set the units in one location to what was counted on the shelf."""
     product = _bulk_product_or_404(db, product_id, lock=True)
@@ -134,7 +134,7 @@ def move_bulk_stock(
     product_id: int,
     payload: BulkMoveRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> ProductStockRead:
     product = _bulk_product_or_404(db, product_id, lock=True)
     bulk_stock.move(db, product, payload.quantity, payload.from_zone_id, payload.to_zone_id, user_id=current_user.id)
@@ -156,7 +156,7 @@ def return_job_consumables(
     job_id: int,
     payload: ConsumableReturnRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> ConsumableReturnResult:
     """Count consumables back in from a job, also after it is completed.
 

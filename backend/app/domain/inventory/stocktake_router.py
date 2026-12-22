@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
+from app.domain.auth.finance_access import report_amounts
 from app.domain.auth.models import User
 from app.domain.inventory import stocktake
 from app.domain.inventory.models import Device, Product, StocktakeSession
@@ -30,7 +31,11 @@ from app.domain.inventory.stocktake_schemas import (
 )
 from app.domain.realtime.events import emit_realtime_event
 
-router = APIRouter(prefix="/stocktakes", tags=["stocktakes"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/stocktakes",
+    tags=["stocktakes"],
+    dependencies=[Depends(get_current_user), Depends(report_amounts)],
+)
 
 
 def _session_or_404(db: Session, session_id: int, *, lock: bool = False) -> StocktakeSession:
@@ -80,7 +85,7 @@ def shrinkage(
 def create_stocktake(
     payload: StocktakeCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     session = stocktake.create_session(
         db,
@@ -106,7 +111,7 @@ def scan_stocktake(
     session_id: int,
     payload: StocktakeScanRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     """Count a scanned code: a device (a case counts its contents too) or, with a
     quantity, a bulk product."""
@@ -123,7 +128,7 @@ def count_stocktake_device(
     session_id: int,
     payload: StocktakeDeviceCount,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     """Count a device by id (a phone that matched the scan offline sends this)."""
     session = _session_or_404(db, session_id, lock=True)
@@ -141,7 +146,7 @@ def uncount_stocktake_device(
     session_id: int,
     device_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     session = _session_or_404(db, session_id, lock=True)
     stocktake.uncount_device(db, session, device_id)
@@ -155,7 +160,7 @@ def count_stocktake_quantity(
     session_id: int,
     payload: StocktakeBulkCount,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     """Set the counted units of a bulk product in a zone (entering it again replaces it)."""
     session = _session_or_404(db, session_id, lock=True)
@@ -174,7 +179,7 @@ def count_stocktake_quantity(
 def submit_stocktake(
     session_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     session = _session_or_404(db, session_id, lock=True)
     stocktake.submit(db, session, user_id=current_user.id)
@@ -187,7 +192,7 @@ def submit_stocktake(
 def reopen_stocktake(
     session_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     session = _session_or_404(db, session_id, lock=True)
     stocktake.reopen(db, session)

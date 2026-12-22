@@ -338,6 +338,7 @@ export default {
       idleStock: {
         title: 'Idle stock',
         summary: 'Not out on a job for {months} months, worth {value}',
+        summaryNoValue: 'Not out on a job for {months} months',
         empty: 'Everything has been out recently.',
         days: '{days} days',
       },
@@ -730,6 +731,7 @@ export default {
     create: 'Create',
     delete: 'Delete',
     edit: 'Edit',
+    warehouse: 'Warehouse',
     viewer: 'Viewer',
     manager: 'Manager',
     admin: 'Admin',
@@ -1080,6 +1082,7 @@ export default {
       role: 'Role',
       roleAdmin: 'Admin',
       roleManager: 'Manager',
+      roleWarehouse: 'Warehouse',
       roleViewer: 'Viewer',
       deleteUserPrompt: 'Delete {name}?',
       apiKeys: 'Service API Keys',
@@ -1868,6 +1871,10 @@ export default {
     noLinkedRecord: 'Save this record first, then upload attachments.',
     noLinkedRecordReadOnly: 'No linked record for attachments yet.',
     category: 'Category',
+    categoryHint: 'Only admins and managers can open quotes, invoices, receipts and purchase orders.',
+    categoryQuote: 'Quote',
+    categoryInvoice: 'Invoice',
+    categoryPurchaseOrder: 'Purchase order',
     chooseFile: 'Choose file',
     upload: 'Upload',
     general: 'general',
@@ -3841,6 +3848,7 @@ export default {
     visibilityOwnerOnly: 'Owner only',
     roleAdmin: 'Admin',
     roleManager: 'Manager',
+    roleWarehouse: 'Warehouse',
     roleViewer: 'Viewer',
     kindFieldText: 'Field Text',
     kindStaticText: 'Static Text',
@@ -5004,7 +5012,7 @@ export default {
             heading: 'Set up the basics',
             body: [
               'On your first day, open Settings and fill in your Company profile (name, logo, currency, tax number) so documents and invoices look right.',
-              'Ask an Admin to add your account and assign the right role — Admin, Manager, or Viewer — and, if you use Microsoft Entra ID, sign in with SSO.',
+              'Ask an Admin to add your account and assign the right role — Admin, Manager, Warehouse, or Viewer — and, if you use Microsoft Entra ID, sign in with SSO.',
             ],
           },
           {
@@ -6333,8 +6341,8 @@ export default {
           {
             heading: 'Users and roles',
             body: [
-              'Create user accounts and assign a role: Admin, Manager, or Viewer. The role controls what each person can see and change.',
-              'Admins manage the system; Managers run day-to-day operations; Viewers can browse but not edit.',
+              'Create user accounts and assign a role: Admin, Manager, Warehouse, or Viewer. The role controls what each person can see and change.',
+              'Admins manage the system; Managers run day-to-day operations; Warehouse staff scan, pack, receive, count and check in gear, but cannot change prices, products or jobs; Viewers can browse but not edit. Only Admins and Managers see prices, costs and the Finance page.',
         'Viewers can still use Warehouse LEDs to locate gear, but cannot Receive goods or change Purchase orders.',
             ],
           },
@@ -6577,7 +6585,7 @@ export default {
           {
             heading: 'Group to role mapping',
             body: [
-              'Map Entra groups to app roles (Admin, Manager, Viewer) so access stays in step with your directory.',
+              'Map Entra groups to app roles (Admin, Manager, Warehouse, Viewer) so access stays in step with your directory.',
               'Enable Sync roles on login to keep role changes in Entra reflected in Stockwire Rental.',
             ],
           },

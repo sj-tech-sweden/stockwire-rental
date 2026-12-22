@@ -7,7 +7,8 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
+from app.domain.auth.finance_access import can_see_finances, is_finance_file_category
 from app.domain.auth.models import User
 from app.domain.inventory.models import Product, Site
 from app.domain.realtime.events import emit_realtime_event
@@ -19,6 +20,8 @@ from app.domain.storage.service import StorageService
 router = APIRouter(prefix="/storage", tags=["storage"])
 
 ALLOWED_ENTITY_TYPES = {"company", "job", "product", "device", "maintenance", "defect_report", "crew_certification", "letterhead", "site"}
+# What warehouse staff may attach photos and documents to.
+WAREHOUSE_UPLOAD_TYPES = {"device", "maintenance", "defect_report"}
 COMPANY_PROFILE_KEY = "company.profile"
 LOGO_VARIANT_TO_FIELD = {
     "default": "logo_file_id",
@@ -27,6 +30,13 @@ LOGO_VARIANT_TO_FIELD = {
     "dark-wide": "logo_dark_wide_file_id",
     "dark-small": "logo_dark_small_file_id",
 }
+
+
+def _may_open(file_row: AssetFile, user: User) -> bool:
+    """Files about money, and reports made by someone else, are only for those who may see amounts."""
+    if can_see_finances(user) or file_row.created_by_user_id == user.id:
+        return True
+    return file_row.entity_type != "report" and not is_finance_file_category(file_row.category)
 
 
 def _to_schema(file_row: AssetFile) -> AssetFileRead:
@@ -219,10 +229,11 @@ async def upload_file(
     entity_id: int | None = Form(default=None),
     category: str | None = Form(default=None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_warehouse),
 ) -> AssetFileRead:
     entity_type, entity_id = _validate_entity(entity_type, entity_id)
+    if current_user.role == "warehouse" and entity_type not in WAREHOUSE_UPLOAD_TYPES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Editor role required")
     if entity_type == "site" and db.get(Site, entity_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found")
 
@@ -268,7 +279,7 @@ def list_files(
     entity_id: int | None = None,
     category: str | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> list[AssetFileRead]:
     stmt: Select[tuple[AssetFile]] = select(AssetFile).where(AssetFile.is_deleted.is_(False))
     if entity_type:
@@ -282,21 +293,21 @@ def list_files(
         stmt = stmt.where(AssetFile.category == category.strip().lower())
 
     rows = db.execute(stmt.order_by(AssetFile.created_at.desc())).scalars().all()
-    return [_to_schema(r) for r in rows]
+    return [_to_schema(r) for r in rows if _may_open(r, current_user)]
 
 
 @router.get("/files/{file_id}", response_model=AssetFileRead)
-def get_file_meta(file_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> AssetFileRead:
+def get_file_meta(file_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> AssetFileRead:
     row = db.get(AssetFile, file_id)
-    if not row or row.is_deleted:
+    if not row or row.is_deleted or not _may_open(row, user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     return _to_schema(row)
 
 
 @router.get("/files/{file_id}/download")
-def download_file(file_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def download_file(file_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     row = db.get(AssetFile, file_id)
-    if not row or row.is_deleted:
+    if not row or row.is_deleted or not _may_open(row, user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     storage = StorageService()

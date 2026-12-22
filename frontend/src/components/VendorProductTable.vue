@@ -342,6 +342,10 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
+import { useAuthStore } from '../stores/auth'
+import { columnsFor } from '../utils/finance-access'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   vendorId: { type: Number, default: null },
@@ -454,7 +458,7 @@ const visibleColumns = ref(
   [...detailDefaults, ...(props.selectable ? ['select'] : [])],
 )
 
-const columns = [
+const columns = columnsFor([
   { name: 'sku', label: t('vendorCatalog.sku'), field: 'sku', align: 'left', sortable: true },
   { name: 'vendorItemNumber', label: t('vendorCatalog.vendorItemNumber'), field: 'vendor_item_number', align: 'left', sortable: true },
   { name: 'supplierItemNumber', label: t('vendorCatalog.supplierItemNumber'), field: 'supplier_item_number', align: 'left', sortable: true },
@@ -479,10 +483,10 @@ const columns = [
   { name: 'is_active', label: t('vendorCatalog.active'), field: 'is_active', align: 'center' },
   { name: 'info', label: '', field: 'id', align: 'center' },
   { name: 'select', label: '', field: 'select', align: 'right' },
-]
+], authStore.canSeeFinances)
 
 // Columns for a merged cluster card: every supplier that sells the same item.
-const mergeColumns = [
+const mergeColumns = columnsFor([
   { name: 'vendor', label: t('vendorCatalog.vendor'), field: 'vendor_name', align: 'left' },
   { name: 'reference', label: t('vendorCatalog.reference'), field: 'reference', align: 'left' },
   { name: 'unit_cost', label: t('vendorCatalog.unitCost'), field: 'unit_cost', align: 'right' },
@@ -491,7 +495,7 @@ const mergeColumns = [
   { name: 'availability', label: t('vendorCatalog.availability'), field: 'availability', align: 'left' },
   { name: 'expected_delivery_date', label: t('vendorCatalog.expectedDelivery'), field: 'expected_delivery_date', align: 'left' },
   { name: 'productUrl', label: t('vendorCatalog.viewOnWebshop'), field: 'product_url', align: 'center' },
-]
+], authStore.canSeeFinances)
 
 function memberReference(m) {
   return m.sku || m.external_reference || m.supplier_item_number || m.vendor_item_number || ''

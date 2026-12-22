@@ -36,6 +36,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.assistant.mcp_oauth import get_mcp_claims
 from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool
 from app.db.session import SessionLocal
+from app.domain.auth.finance_access import FINANCE_ROLES, redact
 
 # MCPServer (the v2 high-level API; the old ``FastMCP`` was renamed) is imported
 # lazily so the shared tool specs (``iter_mcp_specs``) stay importable for unit
@@ -97,7 +98,7 @@ def iter_mcp_specs(readonly: bool | None = None) -> list[dict[str, Any]]:
     return specs
 
 
-def _build_handler(spec: dict[str, Any]):
+def _build_handler(spec: dict[str, Any], trusted: bool = False):
     """Create a callable that proxies an assistant tool through a DB session."""
     tool_name = spec["name"]
     params = spec["parameters"] or {"type": "object", "properties": {}}
@@ -138,6 +139,8 @@ def _build_handler(spec: dict[str, Any]):
             return json.dumps({"error": f"Database connection failed: {exc}"})
         try:
             result = execute_tool(tool_name, kwargs, db)
+            if not trusted and (get_mcp_claims() or {}).get("role") not in FINANCE_ROLES:
+                result = redact(result)
         except SQLAlchemyError as exc:  # execute_tool normally catches, but be safe
             result = {"error": f"Database error: {exc}"}
         finally:
@@ -155,12 +158,16 @@ def build_server(
     name: str = "stockwire-assistant",
     token_verifier: Any = None,
     auth: Any = None,
+    trusted: bool = False,
 ) -> "MCPServer":
     """Construct the MCPServer and register every shared assistant tool.
 
     When ``token_verifier`` (and matching ``auth`` settings) are provided the
     streamable-HTTP endpoint is protected: only requests bearing a valid access
     token are accepted. This is how the server is mounted inside FastAPI.
+
+    ``trusted`` is for stdio, where the caller is whoever started the process and there is
+    no token: amounts are then shown. Without it, a caller with no role sees no amounts.
     """
     if not _MCP_AVAILABLE:
         raise RuntimeError(
@@ -170,7 +177,7 @@ def build_server(
     server = MCPServer(name, token_verifier=token_verifier, auth=auth)
     for spec in iter_mcp_specs():
         server.tool(name=spec["name"], description=spec.get("description", ""))(
-            _build_handler(spec)
+            _build_handler(spec, trusted=trusted)
         )
     return server
 
@@ -182,8 +189,8 @@ mcp = build_server() if _MCP_AVAILABLE else None
 
 def main() -> None:
     """Entry point: ``python -m app.assistant.mcp_server``."""
-    server = build_server()
     transport = os.getenv("STOCKWIRE_MCP_TRANSPORT", "stdio").lower()
+    server = build_server(trusted=transport == "stdio")
     if transport == "stdio":
         server.run(transport="stdio")
         return

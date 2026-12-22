@@ -10,6 +10,7 @@ from app.config import settings, validate_jwt_secret
 from app.domain.integrations.twenty_webhook import router as twenty_webhook_router  # noqa: F401
 from app.db.request_limit import DatabaseRequestLimitMiddleware
 from app.db.session import MAX_CONCURRENT_DB_REQUESTS, engine
+from app.domain.auth.finance_access import FinanceRedactionMiddleware
 from app.domain.auth.security import validate_api_key_pepper, validate_password_pepper
 from app.domain.inventory.scan_errors import ScanError, scan_error_handler
 from app.domain.integrations.auto_sync import start_twenty_auto_sync, stop_twenty_auto_sync
@@ -50,6 +51,7 @@ app.add_exception_handler(ScanError, scan_error_handler)
 # ---------------------------------------------------------------------------
 # CORS (restricted methods and headers)
 # ---------------------------------------------------------------------------
+app.add_middleware(FinanceRedactionMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

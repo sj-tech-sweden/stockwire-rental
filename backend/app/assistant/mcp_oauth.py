@@ -222,7 +222,8 @@ class StockwireTokenVerifier(TokenVerifier):
         claims = {
             "sub": str(sub),
             "email": payload.get("email"),
-            "role": payload.get("role"),
+            # From the database: the role may have changed since the token was made.
+            "role": user.role,
             "scopes": payload.get("scopes") or [SCOPE],
         }
         MCP_AUTH_CLAIMS.set(claims)

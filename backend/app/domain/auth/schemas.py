@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, EmailStr, StringConstraints
 
-VALID_ROLES = {"admin", "manager", "viewer"}
+VALID_ROLES = {"admin", "manager", "warehouse", "viewer"}
 
 # Checked when a password is set, not at login, so older shorter passwords keep working.
 NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
@@ -37,7 +37,7 @@ class UserCreate(BaseModel):
     last_name: str = ""
     full_name: str = ""
     is_active: bool = True
-    role: Literal["admin", "manager", "viewer"] = "viewer"
+    role: Literal["admin", "manager", "warehouse", "viewer"] = "viewer"
     notification_channel: Literal["email", "web_push", "both", "none"] = "both"
 
 

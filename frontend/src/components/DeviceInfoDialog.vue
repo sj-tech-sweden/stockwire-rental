@@ -109,7 +109,7 @@
               </q-item-label>
               <q-item-label caption>
                 {{ t('inventory.infoDialogs.purchase') }}:
-                {{ device?.purchase_price == null ? '-' : formatMoney(device.purchase_price) }}
+                {{ !authStore.canSeeFinances || device?.purchase_price == null ? '-' : formatMoney(device.purchase_price) }}
                 <template v-if="device?.purchased_from">
                   {{ t('inventory.infoDialogs.from') }} {{ device.purchased_from }}
                 </template>
@@ -122,7 +122,7 @@
                 {{ t('inventory.infoDialogs.retirement') }}: {{ device?.retirement_date || '-' }} · {{ t('inventory.infoDialogs.reason') }}: {{ device?.retirement_reason || '-' }}
               </q-item-label>
               <q-item-label caption>
-                {{ t('inventory.infoDialogs.sold') }}: {{ device?.sold_price == null ? '-' : formatMoney(device?.sold_price) }}
+                {{ t('inventory.infoDialogs.sold') }}: {{ !authStore.canSeeFinances || device?.sold_price == null ? '-' : formatMoney(device?.sold_price) }}
                 <template v-if="device?.sold_date">
                   {{ t('inventory.infoDialogs.at') }} {{ device.sold_date }}
                 </template>
@@ -160,7 +160,7 @@
               <q-item-label caption>
                 {{ t('inventory.infoDialogs.brand') }}: {{ deviceInfoProduct?.brand || '-' }} · {{ t('inventory.infoDialogs.manufacturer') }}: {{ deviceInfoProduct?.manufacturer || '-' }}
               </q-item-label>
-              <q-item-label caption>
+              <q-item-label v-if="authStore.canSeeFinances" caption>
                 {{ t('inventory.infoDialogs.dailyRate') }}: {{ formatMoney(deviceInfoProduct?.daily_rate) }}
               </q-item-label>
               <q-item-label caption v-if="deviceInfoProduct?.suppliers?.length">
@@ -169,7 +169,7 @@
               <q-item-label caption v-else>
                 {{ t('inventory.infoDialogs.supplier') }}: {{ deviceInfoProduct?.supplier_name || '-' }}
               </q-item-label>
-              <q-item-label caption>
+              <q-item-label v-if="authStore.canSeeFinances" caption>
                 {{ t('inventory.infoDialogs.replacementCost') }}: {{ formatMoney(deviceInfoProduct?.replace_cost) }}
               </q-item-label>
               <q-item-label caption v-if="deviceInfoProduct?.is_rental_product">
@@ -582,6 +582,9 @@ import { useProductImage } from '../composables/useProductImage'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

@@ -20,7 +20,8 @@ def _parse_dt(value: str) -> datetime | None:
             return None
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
+from app.domain.auth.finance_access import can_see_finances, require_finance
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -212,7 +213,7 @@ def list_purchase_orders(
 def preview_purchase_orders(
     req: PreviewPORequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_editor),
 ) -> dict:
     """Show proposed lines with alternative suppliers before building POs."""
     return purchasing.preview_purchase_lines(
@@ -355,15 +356,19 @@ def update_purchase_order(
 @router.post(
     "/purchase-orders/{po_id}/receive",
     response_model=PurchaseOrderRead,
-    dependencies=[Depends(require_editor)],
 )
 def receive_purchase_order(
     po_id: int,
     req: ReceivePORequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(require_warehouse),
 ) -> PurchaseOrder:
     """Receive ordered items: increments stock and creates device records."""
+    if not can_see_finances(current_user):
+        # The price of a new device comes from the order, not from someone who cannot see it.
+        for line in req.lines:
+            for device in line.devices or []:
+                device.purchase_price = None
     try:
         po = purchasing.receive_po(db, po_id, req.lines)
     except ValueError as exc:
@@ -530,7 +535,7 @@ def purchase_order_pdf(
     po_id: int,
     language: str = "en",
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_finance),
 ) -> Response:
     po = db.get(PurchaseOrder, po_id)
     if po is None:

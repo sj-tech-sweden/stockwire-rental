@@ -38,7 +38,7 @@
                 {{ t('receiving.qty') }}: {{ line.qty }} ·
                 {{ t('receiving.received') }}: {{ line.received_qty }} ·
                 {{ t('receiving.remaining') }}: {{ line.remaining }}
-                <span v-if="line.currency"> · {{ line.unit_cost }} {{ line.currency }}</span>
+                <span v-if="authStore.canSeeFinances && line.currency"> · {{ line.unit_cost }} {{ line.currency }}</span>
               </q-item-label>
             </q-item-section>
             <q-item-section side>
@@ -101,7 +101,7 @@
                   {{ t('receiving.qty') }}: {{ line.qty }} ·
                   {{ t('receiving.received') }}: {{ line.received_qty }} ·
                   {{ t('receiving.remaining') }}: {{ line.remaining }}
-                  <span v-if="line.currency"> · {{ line.unit_cost }} {{ line.currency }}</span>
+                  <span v-if="authStore.canSeeFinances && line.currency"> · {{ line.unit_cost }} {{ line.currency }}</span>
                 </q-item-label>
               </q-item-section>
               <q-item-section side>
@@ -204,15 +204,19 @@
             </q-list>
           </template>
 
-          <!-- Device line: full device create dialog per unit -->
+          <!-- Device line: the units are created when receiving is finished -->
           <template v-else>
-            <div class="row q-mt-sm">
-              <q-btn
-                color="primary"
-                icon="add"
-                :label="t('receiving.addDevice')"
-                @click="openDeviceDialog"
-              />
+            <div class="row q-col-gutter-sm items-center q-mt-sm">
+              <q-input v-model="deviceDraft.asset_tag" class="col-12 col-sm" dense outlined :label="t('receiving.assetTag')" data-test="unit-asset-tag" @keyup.enter="addDevice" />
+              <q-input v-model="deviceDraft.serial_number" class="col-12 col-sm" dense outlined :label="t('receiving.serialNumber')" data-test="unit-serial" @keyup.enter="addDevice">
+                <template #append>
+                  <q-btn flat round dense icon="qr_code_scanner" :aria-label="t('receiving.scanSerialBtn')" @click="scanOpen = true" />
+                </template>
+              </q-input>
+              <q-select v-model="deviceDraft.condition" class="col-12 col-sm-3" dense outlined emit-value map-options :options="conditionOptions" :label="t('receiving.condition')" />
+              <div class="col-auto">
+                <q-btn color="primary" icon="add" :label="t('receiving.addDevice')" :disable="!canAddDevice" data-test="unit-add" @click="addDevice" />
+              </div>
             </div>
             <q-list bordered separator class="q-mt-md" v-if="createdDevices.length">
               <q-item-label header>{{ t('receiving.pendingDevices') }} ({{ createdDevices.length }})</q-item-label>
@@ -245,7 +249,6 @@
     </q-dialog>
 
     <FieldScanDialog v-model="scanOpen" :field-label="t('receiving.serialNumber')" @captured="onSerialCaptured" />
-    <DeviceDialog v-model="deviceDialogOpen" :device="devicePrefill" @saved="onDeviceSaved" />
   </q-page>
 </template>
 
@@ -257,11 +260,12 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useInventoryStore } from '../stores/inventory'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
-import DeviceDialog from '../components/DeviceDialog.vue'
+import { useAuthStore } from '../stores/auth'
 
 const { t } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
+const authStore = useAuthStore()
 const route = useRoute()
 
 const mode = ref('po')
@@ -281,8 +285,7 @@ const serialInput = ref('')
 const scanOpen = ref(false)
 const saleSerials = ref([])
 const createdDevices = ref([])
-const deviceDialogOpen = ref(false)
-const devicePrefill = ref(null)
+const deviceDraft = ref(emptyDevice())
 const submitting = ref(false)
 const receiveQtyInput = ref(0)
 const bulkZoneId = ref(null)
@@ -419,7 +422,7 @@ function resetDialogState() {
   bulkZoneId.value = null
   saleSerials.value = []
   createdDevices.value = []
-  devicePrefill.value = null
+  deviceDraft.value = emptyDevice()
 }
 
 function addSaleSerial() {
@@ -430,24 +433,33 @@ function addSaleSerial() {
 }
 
 function onSerialCaptured(value) {
+  if (activeLine.value?.creates_device) {
+    deviceDraft.value.serial_number = value
+    return
+  }
   serialInput.value = value
   addSaleSerial()
 }
 
-function openDeviceDialog() {
-  devicePrefill.value = {
-    product_id: activeLine.value?.product_id ?? null,
-    purchase_price: activeLine.value?.unit_cost ?? null,
-  }
-  deviceDialogOpen.value = true
+function emptyDevice() {
+  return { asset_tag: '', serial_number: '', condition: 'good' }
 }
 
-function onDeviceSaved(device) {
-  createdDevices.value.push({
-    asset_tag: device?.asset_tag || null,
-    serial_number: device?.serial_number || null,
-    condition: device?.condition || 'good',
-  })
+const canAddDevice = computed(() => {
+  const tag = deviceDraft.value.asset_tag.trim()
+  return Boolean(tag || deviceDraft.value.serial_number.trim())
+    && createdDevices.value.length < (activeLine.value?.remaining || 0)
+    && !(tag && createdDevices.value.some(device => device.asset_tag === tag))
+})
+
+function addDevice() {
+  if (!canAddDevice.value) return
+  createdDevices.value = [...createdDevices.value, {
+    asset_tag: deviceDraft.value.asset_tag.trim() || null,
+    serial_number: deviceDraft.value.serial_number.trim() || null,
+    condition: deviceDraft.value.condition,
+  }]
+  deviceDraft.value = emptyDevice()
 }
 
 async function submitReceive() {

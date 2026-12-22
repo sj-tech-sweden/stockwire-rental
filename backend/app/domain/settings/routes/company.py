@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.clock import utcnow
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin, require_editor
+from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_warehouse
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -275,7 +275,7 @@ def update_label_template(
     template_id: str,
     payload: LabelTemplateUpsert,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> LabelTemplateRead:
     setting = _get_or_create_setting(db, LABEL_TEMPLATES_KEY, [])
     templates = _parse_label_templates(setting.value_json)
@@ -312,7 +312,7 @@ def update_label_template(
 def delete_label_template(
     template_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict[str, bool]:
     setting = _get_or_create_setting(db, LABEL_TEMPLATES_KEY, [])
     templates = _parse_label_templates(setting.value_json)
@@ -368,7 +368,7 @@ def _normalize_label_template_payload(
     clean_roles: list[str] = []
     for role in payload.edit_roles or []:
         value = str(role or "").strip().lower()
-        if value not in {"admin", "manager", "viewer"}:
+        if value not in {"admin", "manager", "warehouse", "viewer"}:
             continue
         if value in clean_roles:
             continue

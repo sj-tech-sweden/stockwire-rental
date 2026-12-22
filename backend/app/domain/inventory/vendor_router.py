@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.integrations import sync_log
 from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.finance_access import can_see_finances
+from app.domain.auth.models import User
 
 # Register the web scraper importer plugins so they appear in
 # /vendor-catalog/plugins. Importing the plugin classes triggers their
@@ -90,6 +92,7 @@ def list_vendor_products(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     response: Response = None,
+    current_user: User = Depends(get_current_user),
 ) -> list[VendorProduct]:
     """List vendor products with server-side filtering, sorting and pagination.
 
@@ -121,7 +124,9 @@ def list_vendor_products(
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     sort_col = getattr(VendorProduct, sort_by, None)
-    if sort_col is None or sort_by not in _SORTABLE:
+    # The order would give away the prices that are left out of the answer.
+    hidden = sort_by == "unit_cost" and not can_see_finances(current_user)
+    if sort_col is None or sort_by not in _SORTABLE or hidden:
         sort_col = VendorProduct.name
     direction = sort_col.desc() if sort_dir == "desc" else sort_col.asc()
     items = db.scalars(stmt.order_by(direction).limit(limit).offset(offset)).all()

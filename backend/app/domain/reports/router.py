@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.finance_access import can_see_finances
 from app.domain.auth.models import User
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.reports.models import GeneratedReportLog, Letterhead, ReportTemplate
@@ -371,6 +372,7 @@ def preview_template(
     date_to: str | None = None,
     idle_months: int | None = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Render template preview (returns the flowable JSON with resolved context).
 
@@ -381,7 +383,7 @@ def preview_template(
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    pdf_service = PDFService(db)
+    pdf_service = PDFService(db, hide_finances=not can_see_finances(current_user))
     params = {"date_from": date_from, "date_to": date_to, "idle_months": idle_months}
     context = pdf_service.resolve_context(entity_type, entity_id or 1, params)
     context["now"] = date.today().isoformat()
@@ -407,7 +409,7 @@ def generate_report(
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    pdf_service = PDFService(db)
+    pdf_service = PDFService(db, hide_finances=not can_see_finances(current_user))
     fmt = payload.format or "pdf"
 
     try:
@@ -497,14 +499,14 @@ def generate_report(
 def preview_report(
     payload: ReportGenerateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Response:
     """Generate a report preview without persisting it. Returns the file bytes directly."""
     template = db.get(ReportTemplate, payload.template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    pdf_service = PDFService(db)
+    pdf_service = PDFService(db, hide_finances=not can_see_finances(current_user))
     fmt = payload.format or "pdf"
 
     try:

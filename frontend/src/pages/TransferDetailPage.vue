@@ -23,7 +23,7 @@
         <span v-if="transfer._pending?.length"> · {{ transfer._pending.map(p => `${t(`transfers.pending.${p.action}`)} ${p.code}`).join(', ') }}</span>
       </q-banner>
 
-      <div v-if="canEdit && canChange && isSaved" class="row q-gutter-sm q-mb-md">
+      <div v-if="canHandle && canChange && isSaved" class="row q-gutter-sm q-mb-md">
         <q-btn outline color="primary" icon="edit" :label="t('transfers.edit')" data-test="transfer-edit" @click="editOpen = true" />
         <q-btn
           color="primary"
@@ -36,6 +36,7 @@
           @click="run('ship', () => store.ship(transfer.id), t('transfers.shipped'))"
         />
         <q-btn
+          v-if="canManage"
           flat
           color="negative"
           icon="cancel"
@@ -45,7 +46,7 @@
         />
       </div>
 
-      <div v-if="canEdit && inTransit" class="row q-gutter-sm q-mb-md">
+      <div v-if="canManage && inTransit" class="row q-gutter-sm q-mb-md">
         <q-btn
           v-if="nothingArrived"
           outline
@@ -67,7 +68,7 @@
       </div>
 
       <!-- Scan a device: pack it while the transfer is open, receive it once it is on its way. -->
-      <q-card v-if="canEdit && isSaved && (canChange || inTransit)" flat bordered class="q-pa-md q-mb-md">
+      <q-card v-if="canHandle && isSaved && (canChange || inTransit)" flat bordered class="q-pa-md q-mb-md">
         <div class="text-subtitle2 q-mb-xs">{{ inTransit ? t('transfers.receiveDevices') : t('transfers.packDevices') }}</div>
         <div class="row q-col-gutter-sm items-end">
           <div v-if="inTransit" class="col-12 col-sm-5">
@@ -120,7 +121,7 @@
             <th class="text-right">{{ t('transfers.packed') }}</th>
             <th class="text-right">{{ t('transfers.receivedColumn') }}</th>
             <th v-if="anyLost" class="text-right">{{ t('transfers.lostColumn') }}</th>
-            <th v-if="canEdit" class="text-left">{{ t('transfers.bulkAction') }}</th>
+            <th v-if="canHandle" class="text-left">{{ t('transfers.bulkAction') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -130,7 +131,7 @@
             <td class="text-right">{{ line.packed_quantity }}</td>
             <td class="text-right">{{ line.received_quantity }}</td>
             <td v-if="anyLost" class="text-right">{{ line.lost_quantity || 0 }}</td>
-            <td v-if="canEdit">
+            <td v-if="canHandle">
               <div v-if="isBulk(line.product_id) && (canChange || inTransit) && isSaved" class="row items-center q-gutter-xs no-wrap">
                 <CalcInput live integer
                   v-model="bulkQuantity[line.product_id]"
@@ -257,7 +258,8 @@ const bulkQuantity = ref({})
 const bulkZone = ref({})
 
 const transfer = computed(() => store.byId(route.params.id))
-const canEdit = computed(() => authStore.canEdit)
+const canHandle = computed(() => authStore.canScan)
+const canManage = computed(() => authStore.canEdit)
 const canChange = computed(() => ['draft', 'packing'].includes(transfer.value?.status))
 // A transfer made offline has a temporary id until it is synced; no step can be taken on it before that.
 const isSaved = computed(() => transfer.value?.id > 0)

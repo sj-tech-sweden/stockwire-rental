@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -93,7 +93,7 @@ def list_defect_reports(
 def create_defect_report(
     payload: DefectReportCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> DefectReportRead:
     data = payload.model_dump()
     _normalize_defect_report_text_fields(data)
@@ -199,7 +199,7 @@ def create_defect_comment(
     report_id: int,
     payload: DefectCommentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> DefectCommentRead:
     _get_defect_report_or_404(db, report_id)
     comment_text = payload.comment.strip()

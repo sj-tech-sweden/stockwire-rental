@@ -87,6 +87,7 @@ cp infra/env/.env.example infra/env/.env
 {
   "Stockwire-Admins": "admin",
   "Stockwire-Managers": "manager",
+  "Stockwire-Warehouse": "warehouse",
   "Stockwire-Viewers": "viewer"
 }
 ```

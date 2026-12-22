@@ -40,7 +40,7 @@
             <q-item-section>
               <q-item-label>ID: {{ product?.id || '-' }} · {{ t('inventory.infoDialogs.supplier') }}: <template v-if="product?.suppliers?.length">{{ product.suppliers.map(s => supplierNameById(s.supplier_id)).join(', ') }}</template><template v-else>{{ product?.supplier_name || '-' }}</template></q-item-label>
               <q-item-label caption>
-                {{ t('inventory.category') }}: {{ product?.category || '-' }} · {{ t('inventory.supplierPrice') }}: {{ formatMoney(product?.rental_price) }} · {{ t('inventory.clientPrice') }}: {{ formatMoney(product?.daily_rate) }}
+                {{ t('inventory.category') }}: {{ product?.category || '-' }}<template v-if="authStore.canSeeFinances"> · {{ t('inventory.supplierPrice') }}: {{ formatMoney(product?.rental_price) }} · {{ t('inventory.clientPrice') }}: {{ formatMoney(product?.daily_rate) }}</template>
               </q-item-label>
               <q-item-label caption>
                 {{ t('inventory.eventorySource') }}: {{ product?.external_source || '-' }} · {{ t('inventory.eventoryLink') }}: {{ eventoryInstanceLabelById(product?.external_reference) }}
@@ -118,6 +118,9 @@ import { useJobsStore } from '../stores/jobs'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import { useProductImage } from '../composables/useProductImage'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   modelValue: Boolean,

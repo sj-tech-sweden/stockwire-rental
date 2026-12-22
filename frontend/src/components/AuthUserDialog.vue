@@ -94,6 +94,7 @@ const form = ref(emptyForm())
 const roleOptions = [
   { label: t('users.admin'), value: 'admin' },
   { label: t('users.manager'), value: 'manager' },
+  { label: t('users.warehouse'), value: 'warehouse' },
   { label: t('users.viewer'), value: 'viewer' },
 ]
 

@@ -721,7 +721,7 @@ class LabelTemplateUpsert(BaseModel):
     # instead of defaulting back to landscape and forcing a manual toggle.
     wide_label: bool = False
     visibility: Literal["all", "admin", "owner"] = "all"
-    edit_roles: list[Literal["admin", "manager", "viewer"]] = Field(default_factory=lambda: ["admin", "manager"])
+    edit_roles: list[Literal["admin", "manager", "warehouse", "viewer"]] = Field(default_factory=lambda: ["admin", "manager"])
     canvas: LabelTemplateCanvas = Field(default_factory=LabelTemplateCanvas)
     elements: list[LabelTemplateElement] = Field(default_factory=list)
 

@@ -10,9 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user
+from app.domain.auth.finance_access import report_amounts, require_finance
 from app.domain.reports import warehouse
 
-router = APIRouter(prefix="/reports/warehouse", tags=["reports"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/reports/warehouse",
+    tags=["reports"],
+    dependencies=[Depends(get_current_user), Depends(report_amounts)],
+)
 
 
 @router.get("/utilisation")
@@ -25,7 +30,7 @@ def utilisation(
     return warehouse.utilisation_report(db, warehouse.resolve_period(date_from, date_to), product_id=product_id)
 
 
-@router.get("/payback")
+@router.get("/payback", dependencies=[Depends(require_finance)])
 def payback(
     date_from: date | None = None,
     date_to: date | None = None,

@@ -27,9 +27,14 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => !!token.value)
   const isAdmin = computed(() => me.value?.role === 'admin')
   const isManager = computed(() => me.value?.role === 'manager')
+  const isWarehouse = computed(() => me.value?.role === 'warehouse')
   const isViewer = computed(() => me.value?.role === 'viewer')
   const canManageSettings = computed(() => isAdmin.value)
   const canEdit = computed(() => isAdmin.value || isManager.value)
+  // Scanning, packing, receiving, counting and check-in (require_warehouse on the server).
+  const canScan = computed(() => canEdit.value || isWarehouse.value)
+  // Prices, costs and invoices (finance_access.py on the server).
+  const canSeeFinances = computed(() => canEdit.value)
 
   // Restore Authorization header on page reload
   if (token.value) {
@@ -298,9 +303,12 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isAdmin,
     isManager,
+    isWarehouse,
     isViewer,
     canManageSettings,
     canEdit,
+    canScan,
+    canSeeFinances,
     _setToken,
     _setUser,
     getRefreshToken,

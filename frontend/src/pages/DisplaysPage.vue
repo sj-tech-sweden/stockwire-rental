@@ -6,7 +6,7 @@
         <div class="text-caption text-grey-7">{{ t('warehouse.displays.subtitle') }}</div>
       </div>
       <div class="col-auto row q-gutter-sm">
-        <q-btn unelevated color="primary" icon="add" :label="t('warehouse.displays.link')" @click="openLink()" />
+        <q-btn v-if="authStore.canEdit" unelevated color="primary" icon="add" :label="t('warehouse.displays.link')" @click="openLink()" />
       </div>
     </div>
 
@@ -42,11 +42,12 @@
             emit-value
             map-options
             clearable
+            :disable="!authStore.canEdit"
             @update:model-value="assignPreset(display, $event)"
           />
           <div class="row q-gutter-sm q-mt-sm">
-            <q-btn flat color="primary" icon="tune" :label="t('warehouse.displays.edit')" @click="openEdit(display)" />
-            <q-btn flat color="negative" icon="link_off" :label="t('warehouse.displays.revoke')" @click="confirmRevoke(display)" />
+            <q-btn v-if="authStore.canEdit" flat color="primary" icon="tune" :label="t('warehouse.displays.edit')" @click="openEdit(display)" />
+            <q-btn v-if="authStore.canEdit" flat color="negative" icon="link_off" :label="t('warehouse.displays.revoke')" @click="confirmRevoke(display)" />
           </div>
         </q-card>
       </div>
@@ -128,6 +129,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import { subscribeRealtime } from '../services/realtime/client'
+import { useAuthStore } from '../stores/auth'
 import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useDisplaysStore } from '../stores/displays'
 import { useJobsStore } from '../stores/jobs'
@@ -138,6 +140,7 @@ const { t } = useI18n()
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const store = useDisplaysStore()
 const presetsStore = useDashboardPresetsStore()
 const jobsStore = useJobsStore()

@@ -1326,6 +1326,11 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
         supplier_name = comp.name if comp else None
 
     requested = {int(item.line_id): item for item in items}
+    tags = [spec.asset_tag for item in items for spec in item.devices or [] if spec.asset_tag]
+    taken = set(db.scalars(select(Device.asset_tag).where(Device.asset_tag.in_(tags)))) if tags else set()
+    taken |= {tag for tag in tags if tags.count(tag) > 1}
+    if taken:
+        raise ValueError(f"Asset tag already in use: {', '.join(sorted(taken))}")
     today = datetime.now(UTC).date()
     for line in po.lines:
         if line.id not in requested:

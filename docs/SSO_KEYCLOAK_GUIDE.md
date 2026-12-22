@@ -25,7 +25,7 @@ On successful SSO login, Stockwire applies:
 
 2. Role resolution:
 - groups from token/assertion are matched against Group to Role Mapping
-- highest role wins: admin > manager > viewer
+- highest role wins: admin > manager > warehouse > viewer
 - if no mapping, Default role is used
 
 3. Auto-provisioning:

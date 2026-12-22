@@ -169,7 +169,7 @@
           <q-separator class="q-my-md" />
           <div class="text-subtitle2 q-mb-sm">{{ t('inventory.commercialAndMaintenance') }}</div>
           <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-4">
+            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4">
               <CalcInput live nullable
                 v-model="productForm.daily_rate"
                 v-on="autoForm.typed('daily_rate')"
@@ -180,7 +180,7 @@
                 dense
               />
             </div>
-            <div class="col-12 col-md-4">
+            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4">
               <CalcInput live nullable
                 v-model="productForm.replace_cost"
                 v-on="autoForm.typed('replace_cost')"
@@ -1347,6 +1347,9 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   modelValue: Boolean,

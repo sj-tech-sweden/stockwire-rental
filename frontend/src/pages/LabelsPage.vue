@@ -26,7 +26,7 @@
       <div class="col-12 col-md-2">
         <q-select v-model="templateVisibility" :options="visibilityOptions" :label="t('labels.visibility')" data-tour="labels-visibility" outlined dense emit-value map-options />
       </div>
-      <div class="col-auto">
+      <div v-if="canSaveTemplate" class="col-auto">
         <q-btn color="primary" icon="save" :label="t('labels.save')" unelevated @click="saveTemplate" />
       </div>
       <div class="col-auto">
@@ -35,7 +35,7 @@
       <div class="col-auto">
         <q-btn color="secondary" icon="auto_awesome" :label="t('labels.loadPreset')" unelevated @click="presetDialogOpen = true" />
       </div>
-      <div class="col-auto" v-if="selectedTemplateId && canEditSelectedTemplate">
+      <div class="col-auto" v-if="selectedTemplateId && canSaveTemplate">
         <q-btn color="negative" icon="delete" :label="t('labels.delete')" data-tour="labels-delete-template" flat @click="deleteTemplate" />
       </div>
       <div class="col-auto">
@@ -440,6 +440,7 @@ const visibilityOptions = computed(() => [
 const editRoleOptions = computed(() => [
   { label: t('labels.roleAdmin'), value: 'admin' },
   { label: t('labels.roleManager'), value: 'manager' },
+  { label: t('labels.roleWarehouse'), value: 'warehouse' },
   { label: t('labels.roleViewer'), value: 'viewer' },
 ])
 const elementKindOptions = computed(() => [
@@ -466,6 +467,9 @@ const canEditSelectedTemplate = computed(() => {
   const roles = Array.isArray(selected.edit_roles) ? selected.edit_roles.map(v => String(v || '').toLowerCase()) : []
   return roles.includes(meRole)
 })
+
+// A new template needs a manager; a shared one can be saved by the roles it lists.
+const canSaveTemplate = computed(() => (selectedTemplateId.value ? authStore.canScan && canEditSelectedTemplate.value : authStore.canEdit))
 
 const selectedElement = computed(() => templateElements.value.find(item => item.id === selectedElementId.value) || null)
 

@@ -58,7 +58,7 @@
             <div class="row q-gutter-xs no-wrap">
               <q-btn flat dense no-caps color="primary" icon="assignment_return" :label="t('returns.openCheckIn')" :to="`/check-in/${row.job_id}`" />
               <q-btn
-                v-if="authStore.canEdit && row.kind === 'missing' && !row.device_id"
+                v-if="authStore.canScan && row.kind === 'missing' && !row.device_id"
                 flat dense no-caps color="positive" icon="search"
                 :label="t('returns.markFound')"
                 @click="askFound(row)"

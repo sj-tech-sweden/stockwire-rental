@@ -27,8 +27,8 @@ from app.domain.auth.security import hash_password
 from app.domain.settings.models import AppSetting
 
 
-VALID_ROLES = {"admin", "manager", "viewer"}
-_ROLE_PRIORITY = {"admin": 3, "manager": 2, "viewer": 1}
+VALID_ROLES = {"admin", "manager", "warehouse", "viewer"}
+_ROLE_PRIORITY = {"admin": 4, "manager": 3, "warehouse": 2, "viewer": 1}
 SSO_SETTINGS_KEY = "auth.sso"
 
 # State expiry: 5 minutes

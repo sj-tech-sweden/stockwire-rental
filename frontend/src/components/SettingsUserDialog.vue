@@ -72,6 +72,7 @@ const userEditing = ref(null)
 const roleOptions = computed(() => [
   { label: t('settings.auth.roleAdmin'), value: 'admin' },
   { label: t('settings.auth.roleManager'), value: 'manager' },
+  { label: t('settings.auth.roleWarehouse'), value: 'warehouse' },
   { label: t('settings.auth.roleViewer'), value: 'viewer' },
 ])
 

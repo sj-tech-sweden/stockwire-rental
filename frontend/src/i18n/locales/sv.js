@@ -338,6 +338,7 @@ export default {
       idleStock: {
         title: 'Oanvänt lager',
         summary: 'Inte ute på jobb på {months} månader, värt {value}',
+        summaryNoValue: 'Inte ute på jobb på {months} månader',
         empty: 'Allt har varit ute nyligen.',
         days: '{days} dagar',
       },
@@ -730,6 +731,7 @@ export default {
     create: 'Skapa',
     delete: 'Ta bort',
     edit: 'Redigera',
+    warehouse: 'Lager',
     viewer: 'Läsare',
     manager: 'Manager',
     admin: 'Admin',
@@ -1080,6 +1082,7 @@ export default {
       role: 'Roll',
       roleAdmin: 'Admin',
       roleManager: 'Manager',
+      roleWarehouse: 'Lager',
       roleViewer: 'Visare',
       deleteUserPrompt: 'Ta bort {name}?',
       apiKeys: 'Service-API-nycklar',
@@ -1868,6 +1871,10 @@ export default {
     noLinkedRecord: 'Spara posten först och ladda sedan upp bilagor.',
     noLinkedRecordReadOnly: 'Ingen länkad post för bilagor ännu.',
     category: 'Kategori',
+    categoryHint: 'Bara administratörer och chefer kan öppna offerter, fakturor, kvitton och inköpsordrar.',
+    categoryQuote: 'Offert',
+    categoryInvoice: 'Faktura',
+    categoryPurchaseOrder: 'Inköpsorder',
     chooseFile: 'Välj fil',
     upload: 'Ladda upp',
     general: 'allmänt',
@@ -3841,6 +3848,7 @@ export default {
     visibilityOwnerOnly: 'Endast ägare',
     roleAdmin: 'Admin',
     roleManager: 'Manager',
+    roleWarehouse: 'Lager',
     roleViewer: 'Läsare',
     kindFieldText: 'Fälttext',
     kindStaticText: 'Statisk text',
@@ -5004,7 +5012,7 @@ export default {
             heading: 'Ställ in grunderna',
             body: [
               'Första dagen, öppna Inställningar och fyll i din företagsprofil (namn, logotyp, valuta, momsnummer) så att dokument och fakturor ser rätt ut.',
-              'Be en Admin lägga till ditt konto och tilldela rätt roll — Admin, Manager eller Viewer — och, om du använder Microsoft Entra ID, logga in med SSO.',
+              'Be en Admin lägga till ditt konto och tilldela rätt roll — Admin, Manager, Lager eller Viewer — och, om du använder Microsoft Entra ID, logga in med SSO.',
             ],
           },
           {
@@ -6333,8 +6341,8 @@ export default {
           {
             heading: 'Användare och roller',
             body: [
-              'Skapa användarkonton och tilldela en roll: Admin, Manager eller Viewer. Rollen styr vad varje person kan se och ändra.',
-              'Admins hanterar systemet; Managers sköter den dagliga driften; Viewers kan bläddra men inte redigera.',
+              'Skapa användarkonton och tilldela en roll: Admin, Manager, Lager eller Viewer. Rollen styr vad varje person kan se och ändra.',
+              'Admins hanterar systemet; Managers sköter den dagliga driften; Lager kan skanna, packa, ta emot, inventera och checka in utrustning, men inte ändra priser, produkter eller jobb; Viewers kan bläddra men inte redigera. Bara Admins och Managers ser priser, kostnader och sidan Ekonomi.',
         'Viewers kan fortfarande använda Lager-LED för att hitta utrustning, men kan inte Ta emot gods eller ändra Inköpsordrar.',
             ],
           },
@@ -6577,7 +6585,7 @@ export default {
           {
             heading: 'Grupp-till-roll-mappning',
             body: [
-              'Mappa Entra-grupper till approller (Admin, Manager, Viewer) så att åtkomsten hålls i fas med din katalog.',
+              'Mappa Entra-grupper till approller (Admin, Manager, Lager, Viewer) så att åtkomsten hålls i fas med din katalog.',
               'Aktivera Synkronisera roller vid inloggning för att hålla rolländringar i Entra återspegterade i Stockwire Rental.',
             ],
           },
