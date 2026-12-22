@@ -78,6 +78,12 @@ def test_more_rows_take_no_more_queries(client, db_session, count_queries, url):
     assert response.status_code == 200 and response.json()
 
 
+def test_a_job_with_its_dates_reversed_still_competes_for_gear(client, db_session):
+    [first, *_], [product_id, *_] = _add_stock_and_jobs(db_session, "D", 2)
+    need = JobNeed(0, [product_id], first.start_date + timedelta(days=1), first.start_date)
+    assert available_for_jobs(db_session, [need])[0][product_id] == 1
+
+
 def test_many_jobs_at_once_get_the_same_figures_as_one_by_one(client, db_session):
     jobs, product_ids = _add_stock_and_jobs(db_session, "C", 9)
     together = available_for_jobs(

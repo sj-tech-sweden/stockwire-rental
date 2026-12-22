@@ -223,6 +223,11 @@ class JobNeed:
     end_date: date
     site_id: int | None = None
 
+    @property
+    def days(self) -> tuple[date, date]:
+        """First and last day. A job saved with its dates the wrong way round still needs its gear."""
+        return min(self.start_date, self.end_date), max(self.start_date, self.end_date)
+
 
 def available_for_jobs(
     db: Session, needs: Iterable[JobNeed], buffers: dict[str, int] | None = None
@@ -244,8 +249,8 @@ def available_for_jobs(
         reservations = _reservations(
             db,
             product_ids,
-            min(need.start_date for need in site_needs) - timedelta(days=post_days),
-            max(need.end_date for need in site_needs) + timedelta(days=pre_days),
+            min(need.days[0] for need in site_needs) - timedelta(days=post_days),
+            max(need.days[1] for need in site_needs) + timedelta(days=pre_days),
             scope,
         )
         for need in site_needs:
@@ -254,8 +259,7 @@ def available_for_jobs(
                     totals.get(product_id, 0)
                     - _peak_reserved(
                         reservations.get(product_id, ()),
-                        need.start_date,
-                        need.end_date,
+                        *need.days,
                         pre_days,
                         post_days,
                         need.job_id,

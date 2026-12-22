@@ -56,6 +56,31 @@ describe('long lists', () => {
     expect(await fetchAllPages('/x')).toEqual(rows)
   })
 
+  it('reads on when the list grows past its last page', async () => {
+    let total = 1000
+    get.mockImplementation((url, { params: { skip, limit } }) => {
+      const list = rows.slice(0, total)
+      total += 1
+      return Promise.resolve({ data: { items: list.slice(skip, skip + limit), total: list.length, has_more: skip + limit < list.length } })
+    })
+    expect((await fetchAllPages('/x')).length).toBeGreaterThan(1000)
+  })
+
+  it('loads at most three pages at a time, for all lists together', async () => {
+    let open = 0
+    let most = 0
+    get.mockImplementation(async (url, options) => {
+      open += 1
+      most = Math.max(most, open)
+      await new Promise(resolve => setTimeout(resolve, 1))
+      open -= 1
+      return serve(url, options)
+    })
+    const lists = await Promise.all(['/a', '/b', '/c', '/d'].map(url => fetchAllPages(url)))
+    expect(lists).toEqual([rows, rows, rows, rows])
+    expect(most).toBe(3)
+  })
+
   it('sends the filter with every page', async () => {
     await usePersonsStore().fetchAll({ company_id: 7 })
     expect(get.mock.calls).toHaveLength(3)
