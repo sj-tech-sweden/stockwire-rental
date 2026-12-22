@@ -166,7 +166,8 @@ def test_changing_own_password_keeps_only_this_session(real_auth, db_session):
 def test_last_admin_cannot_be_removed(client, db_session):
     admin_id = _admin(db_session).id
     url = f"/api/v1/auth/users/{admin_id}"
-    assert client.delete(url).status_code == 409
+    deleted = client.delete(url)
+    assert deleted.status_code == 409
     assert client.put(url, json={"email": ADMIN["email"], "role": "viewer"}).status_code == 409
     assert (
         client.put(
@@ -189,11 +190,13 @@ def test_last_admin_cannot_be_removed(client, db_session):
         "is_active": False,
     }
     second_id = client.post("/api/v1/auth/users", json=second).json()["id"]
-    assert client.delete(url).status_code == 409
+    deleted = client.delete(url)
+    assert deleted.status_code == 409
     client.put(
         f"/api/v1/auth/users/{second_id}", json={**second, "password": "", "is_active": True}
     )
-    assert client.delete(url).status_code == 204
+    deleted = client.delete(url)
+    assert deleted.status_code == 204
 
 
 def test_mcp_login_is_rate_limited(client, monkeypatch):
@@ -254,8 +257,10 @@ def test_supplier_info_and_company_delete(client, db_session):
     info = client.get(f"/api/v1/companies/{supplier.id}/info")
     assert info.status_code == 200, info.text
     assert "Speaker" in info.text
-    assert client.delete(f"/api/v1/companies/{supplier.id}").status_code == 409
-    assert client.delete(f"/api/v1/companies/{unused.id}").status_code == 204
+    deleted = client.delete(f"/api/v1/companies/{supplier.id}")
+    assert deleted.status_code == 409
+    deleted = client.delete(f"/api/v1/companies/{unused.id}")
+    assert deleted.status_code == 204
 
 
 @pytest.mark.parametrize(
@@ -387,7 +392,8 @@ def test_deleting_a_company_keeps_its_contacts(client, db_session):
     db_session.add(person)
     db_session.commit()
     company_id, person_id = company.id, person.id
-    assert client.delete(f"/api/v1/companies/{company_id}").status_code == 204
+    deleted = client.delete(f"/api/v1/companies/{company_id}")
+    assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(Company, company_id) is None
     assert db_session.get(Person, person_id).company_id is None
