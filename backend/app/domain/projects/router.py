@@ -45,7 +45,7 @@ def list_projects(
     db: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
 ) -> PaginatedResponse[ProjectRead]:
-    stmt = select(Project).order_by(Project.created_at.desc())
+    stmt = select(Project).order_by(Project.created_at.desc(), Project.id.desc())
     items, total = paginate_query(db, stmt, pagination.skip, pagination.limit)
     return PaginatedResponse(
         items=items,

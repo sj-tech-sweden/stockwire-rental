@@ -15,6 +15,7 @@ import {
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 import { mergeById } from '../utils/merge-by-id'
 
 export const JOB_STATUSES = [
@@ -113,11 +114,11 @@ export const useJobsStore = defineStore('jobs', () => {
   async function fetchAll() {
     loading.value = true
     try {
-      let jobsRes
+      let allJobs
       let reqRes
       try {
-        [jobsRes, reqRes] = await Promise.all([
-          api.get('/api/v1/jobs'),
+        [allJobs, reqRes] = await Promise.all([
+          fetchAllPages('/api/v1/jobs'),
           api.get('/api/v1/jobs/requirements')
         ])
       } catch (error) {
@@ -137,7 +138,7 @@ export const useJobsStore = defineStore('jobs', () => {
         }
         throw error
       }
-      jobs.value = jobsRes.data?.items ?? jobsRes.data
+      jobs.value = allJobs
       requirements.value = reqRes.data
       hydrated = true
       fetchSource.value = 'live'

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 
 export const useCompaniesStore = defineStore('companies', () => {
   const companies = ref([])
@@ -32,8 +33,7 @@ export const useCompaniesStore = defineStore('companies', () => {
   async function fetchAll(params = {}) {
     loading.value = true
     try {
-      const { data } = await api.get('/api/v1/companies', { params })
-      companies.value = data?.items ?? data
+      companies.value = await fetchAllPages('/api/v1/companies', params)
       await cacheSnapshot('companies.fetchAll', companies.value)
     } catch (error) {
       if (!isOnline()) {

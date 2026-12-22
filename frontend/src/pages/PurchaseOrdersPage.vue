@@ -234,7 +234,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
-import { api } from '../boot/axios'
 import { date as qdate } from 'quasar'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useAuthStore } from '../stores/auth'
@@ -245,6 +244,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 import { columnsFor } from '../utils/finance-access'
 
 const { t, locale } = useI18n()
@@ -342,13 +342,6 @@ async function onLineSaved() {
   }
 }
 
-function asList(resp) {
-  if (Array.isArray(resp)) return resp
-  if (resp && Array.isArray(resp.items)) return resp.items
-  if (resp && resp.data && Array.isArray(resp.data)) return resp.data
-  return []
-}
-
 const jobOptions = computed(() =>
   jobs.value.map((j) => ({ label: `${j.job_code || j.code || j.id}`, value: j.id }))
 )
@@ -429,8 +422,7 @@ async function loadOrders() {
 
 async function loadJobs() {
   try {
-    const { data } = await api.get('/api/v1/jobs')
-    jobs.value = asList(data)
+    jobs.value = await fetchAllPages('/api/v1/jobs')
   } catch {
     jobs.value = []
   }

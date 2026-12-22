@@ -10,6 +10,7 @@ import {
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 import { mergeById } from '../utils/merge-by-id'
 import { applyStockChangeLocally } from '../utils/bulk-stock'
 
@@ -116,29 +117,14 @@ export const useInventoryStore = defineStore('inventory', () => {
     return true
   }
 
-  async function fetchAllPaginated(url) {
-    const PAGE_SIZE = 100
-    let skip = 0
-    const allItems = []
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const { data } = await api.get(url, { params: { skip, limit: PAGE_SIZE } })
-      const items = data?.items ?? (Array.isArray(data) ? data : [])
-      allItems.push(...items)
-      if (!data?.has_more || items.length < PAGE_SIZE) break
-      skip += PAGE_SIZE
-    }
-    return allItems
-  }
-
   async function fetchAll() {
     loading.value = true
     try {
       let results
       try {
         results = await Promise.all([
-          fetchAllPaginated('/api/v1/inventory/products'),
-          fetchAllPaginated('/api/v1/inventory/devices'),
+          fetchAllPages('/api/v1/inventory/products'),
+          fetchAllPages('/api/v1/inventory/devices'),
           api.get('/api/v1/inventory/zones'),
           api.get('/api/v1/inventory/zones/tree'),
           api.get('/api/v1/inventory/categories'),
