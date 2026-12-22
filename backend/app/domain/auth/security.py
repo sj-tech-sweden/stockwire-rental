@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
 import os
 import secrets
 
@@ -75,7 +76,43 @@ def create_access_token(user_id: int, email: str, role: str) -> str:
 
 
 def decode_token(token: str) -> dict:
-    return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    """Decode an access token. Single-purpose tokens (password reset links) are refused."""
+    claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    if claims.get("purpose"):
+        raise jwt.InvalidTokenError("Not an access token")
+    return claims
+
+
+_PASSWORD_RESET_PURPOSE = "password_reset"
+
+
+def _password_fingerprint(password_hash: str) -> str:
+    """Changes whenever the password does, which makes a reset link work only once."""
+    return hmac.new(
+        settings.jwt_secret_key.encode("utf-8"), password_hash.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
+def create_password_reset_token(user_id: int, password_hash: str) -> str:
+    payload = {
+        "sub": str(user_id),
+        "purpose": _PASSWORD_RESET_PURPOSE,
+        "pwd": _password_fingerprint(password_hash),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=settings.password_reset_expire_minutes),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_password_reset_token(token: str) -> dict:
+    claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    if claims.get("purpose") != _PASSWORD_RESET_PURPOSE:
+        raise jwt.InvalidTokenError("Not a password reset token")
+    return claims
+
+
+def password_reset_token_is_current(claims: dict, password_hash: str) -> bool:
+    """False once the password was changed after the link was sent."""
+    return hmac.compare_digest(str(claims.get("pwd") or ""), _password_fingerprint(password_hash))
 
 
 def _get_api_key_pepper() -> str:

@@ -1,9 +1,12 @@
 import json
+import logging
 import os
 import secrets
 from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -209,6 +212,13 @@ def validate_jwt_secret() -> None:
 
     app_env = (os.getenv("APP_ENV") or "development").strip().lower()
     if app_env in {"development", "test"}:
+        if settings.jwt_secret_key.strip() in {"", _JWT_SECRET_PLACEHOLDER}:
+            # The placeholder is public, so anyone could sign an admin token with it (or with no key).
+            settings.jwt_secret_key = generate_jwt_secret()
+            logger.warning(
+                "JWT_SECRET_KEY is not set: using a random key until the next restart. "
+                "Set JWT_SECRET_KEY on any server that other people can reach."
+            )
         return
     if not raw or raw == _JWT_SECRET_PLACEHOLDER:
         raise RuntimeError(

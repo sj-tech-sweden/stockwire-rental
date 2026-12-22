@@ -30,6 +30,8 @@ from urllib.parse import parse_qsl, quote, urlencode, urlparse
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,6 +50,7 @@ from app.assistant.mcp_oauth import (
     revoke_refresh_token,
 )
 from app.assistant.mcp_oauth_models import McpOAuthClient
+from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.models import User
 from app.domain.auth.schemas import SSOProviderSummary
@@ -66,6 +69,8 @@ from app.domain.auth.sso import (
 )
 
 router = APIRouter()
+
+limiter = Limiter(key_func=get_remote_address, enabled=settings.app_env != "test")
 
 SESSION_COOKIE = "mcp_session"
 SESSION_MAX_AGE = 900  # 15 minutes — covers the interactive login -> authorize step
@@ -469,6 +474,7 @@ def _login_page(*, next_url: str, error: str | None, db: Session) -> HTMLRespons
 
 
 @router.api_route("/oauth/login", methods=["GET", "POST"])
+@limiter.limit("5/minute", methods=["POST"])
 async def oauth_login(
     request: Request,
     response: Response,

@@ -182,7 +182,9 @@ export const useAuthStore = defineStore('auth', () => {
       password: String(payload?.password || '').trim() || null,
       notification_channel: String(payload?.notification_channel || me.value?.notification_channel || 'both'),
     }
-    const { data } = await api.put('/api/v1/auth/me', body)
+    // Changing the password signs out every other session; the refresh token says which one is ours.
+    const config = _refreshToken ? { headers: { 'X-Refresh-Token': _refreshToken } } : {}
+    const { data } = await api.put('/api/v1/auth/me', body, config)
     me.value = data || null
     localStorage.setItem('sw_user', JSON.stringify(me.value))
     return me.value

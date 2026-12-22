@@ -522,7 +522,7 @@ docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run
 docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run build
 
 # Backend CI
-docker compose -f infra/compose/docker-compose.yml run --rm backend pytest
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend pytest
 ```
 
 ---

@@ -15,7 +15,10 @@
             outlined
             dense
             class="q-mb-sm"
-            :rules="userEditing ? [] : [v => !!v || t('login.required')]"
+            :rules="[
+              v => !!v || !!userEditing || t('login.required'),
+              v => !v || v.length >= 8 || t('resetPassword.minLength'),
+            ]"
           />
           <q-select
             v-model="form.role"

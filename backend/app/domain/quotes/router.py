@@ -70,7 +70,7 @@ def update_quotes_settings_endpoint(
 
 @router.post("/jobs/{job_id}/generate", dependencies=[Depends(require_editor)])
 def generate_quote(job_id: int, db: Session = Depends(get_db)) -> Response:
-    """Generate the quote PDF for a job and mark the job as a quotation."""
+    """Generate the quote PDF for a job and mark a draft job as a quotation."""
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -101,9 +101,11 @@ def generate_quote(job_id: int, db: Session = Depends(get_db)) -> Response:
     if not pdf_bytes or len(pdf_bytes) < 10:
         raise HTTPException(status_code=500, detail="Generated quote is empty.")
 
-    job.status = "quotation"
-    db.commit()
-    emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
+    # Only a draft moves on; a new quote for a confirmed or running job must not set it back.
+    if job.status == "draft":
+        job.status = "quotation"
+        db.commit()
+        emit_realtime_event("jobs.updated", {"entity": "job", "action": "update", "id": job_id})
 
     return Response(
         content=pdf_bytes,

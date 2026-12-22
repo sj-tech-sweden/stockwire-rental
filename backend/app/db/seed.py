@@ -16,7 +16,10 @@ from app.db.models import (
     Venue,
     Zone,
 )
-from app.db.session import SessionLocal
+from app.domain.auth.security import hash_password
+
+DEMO_ADMIN_EMAIL = "admin@stockwire.app"
+DEMO_ADMIN_PASSWORD = "stockwire-demo"
 
 
 def _ensure_category(db, name: str, parent_id: int | None = None) -> InventoryCategory:
@@ -33,6 +36,9 @@ def _ensure_category(db, name: str, parent_id: int | None = None) -> InventoryCa
 
 
 def seed_demo_data() -> None:
+    # Imported here so that tests can point it at their own database.
+    from app.db.session import SessionLocal
+
     with SessionLocal() as db:
         # Seed report templates independently (always runs)
         from app.domain.reports.seed import seed_report_templates
@@ -42,9 +48,12 @@ def seed_demo_data() -> None:
             return
 
         admin = User(
-            email="admin@stockwire.test",
-            password_hash="change-me",
+            email=DEMO_ADMIN_EMAIL,
+            password_hash=hash_password(DEMO_ADMIN_PASSWORD),
+            first_name="Stockwire",
+            last_name="Admin",
             full_name="Stockwire Admin",
+            role="admin",
             is_active=True,
             is_admin=True,
         )

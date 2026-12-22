@@ -49,7 +49,7 @@ cp infra/env/.env.example infra/env/.env
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `JWT_SECRET_KEY` | `change-me-in-production-use-a-long-random-string` | **REQUIRED in production** - JWT signing secret |
+| `JWT_SECRET_KEY` | *(random at each start in development)* | **REQUIRED in production** - JWT signing secret |
 | `JWT_ALGORITHM` | `HS256` | JWT signing algorithm |
 | `JWT_EXPIRE_HOURS` | `8` | Session expiry hours |
 | `JWT_ACCESS_EXPIRE_MINUTES` | `15` | Access token expiry minutes |
@@ -294,7 +294,7 @@ SSO_AUTO_CREATE_USERS=false
 ### Development
 
 - Default values work for local Docker development
-- `JWT_SECRET_KEY` can use the default (not secure, but OK for dev)
+- `JWT_SECRET_KEY` can be left unset: the backend makes a random key at each start, so everyone gets a new access token after a restart
 - `STORAGE_BACKEND=local` is fine for single-node dev
 
 ### Staging

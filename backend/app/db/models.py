@@ -1,3 +1,4 @@
+from app.assistant.mcp_oauth_models import McpAuthCode, McpOAuthClient, McpRefreshToken
 from app.domain.audit.models import ActivityLog
 from app.domain.auth.models import PushSubscription, User
 from app.domain.calendar_feeds.models import CalendarFeed
@@ -54,6 +55,7 @@ from app.domain.jobs.models import (
 )
 from app.domain.partners.models import PartnerInvite
 from app.domain.notifications.models import NotificationLog, NotificationPreference, NotificationTemplate, UserNotificationPreference
+from app.domain.projects.models import Project
 from app.domain.purchasing.models import (
     PurchaseDraft,
     PurchaseDraftLine,
@@ -91,6 +93,7 @@ __all__ = [
     "Company",
     "Person",
     "Venue",
+    "Project",
     "CustomFieldDefinition",
     "CustomFieldValue",
     "Job",
@@ -135,4 +138,7 @@ __all__ = [
     "PurchaseDraftLine",
     "PurchaseOrder",
     "PurchaseOrderLine",
+    "McpAuthCode",
+    "McpOAuthClient",
+    "McpRefreshToken",
 ]

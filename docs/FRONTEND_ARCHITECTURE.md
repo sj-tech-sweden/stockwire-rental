@@ -442,7 +442,7 @@ npm run build  # Generates dist/ with PWA assets
 The frontend is served via nginx in production:
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml up frontend
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up frontend
 ```
 
 ---

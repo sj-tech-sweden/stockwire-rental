@@ -74,10 +74,10 @@ script that `pg_upgrade` leaves in the volume root.
 ## Verify
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml exec postgres \
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec postgres \
   psql -U "${POSTGRES_USER:-stockwire_rental}" -d "${POSTGRES_DB:-stockwire_rental}" \
   -c 'select version();'
-docker compose -f infra/compose/docker-compose.yml exec postgres \
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec postgres \
   psql -U "${POSTGRES_USER:-stockwire_rental}" -d "${POSTGRES_DB:-stockwire_rental}" \
   -c '\dt'
 ```
@@ -86,7 +86,7 @@ docker compose -f infra/compose/docker-compose.yml exec postgres \
 them once after the upgrade:
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml exec postgres \
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec postgres \
   vacuumdb -U "${POSTGRES_USER:-stockwire_rental}" -d "${POSTGRES_DB:-stockwire_rental}" --analyze-in-stages
 ```
 

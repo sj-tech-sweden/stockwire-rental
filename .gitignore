@@ -31,3 +31,6 @@ infra/env/.env
 # OS
 .DS_Store
 frontend/package-lock.json
+
+# HireHop import output (real product data)
+backend/scripts/out/
