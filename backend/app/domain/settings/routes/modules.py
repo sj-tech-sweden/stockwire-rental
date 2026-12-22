@@ -10,6 +10,7 @@ from typing import Literal, get_args
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -61,6 +62,20 @@ def get_modules(db: Session = Depends(get_db)) -> dict:
     return {"disabled": _stored(db.scalar(select(AppSetting).where(AppSetting.key == MODULES_KEY)))}
 
 
+def _locked_setting(db: Session) -> AppSetting:
+    query = select(AppSetting).where(AppSetting.key == MODULES_KEY).with_for_update()
+    setting = db.scalar(query)
+    if setting is None:
+        try:
+            db.add(AppSetting(key=MODULES_KEY, value_json="[]"))
+            db.commit()
+        except IntegrityError:
+            # Someone else made the first change at the same moment.
+            db.rollback()
+        setting = db.scalars(query).one()
+    return setting
+
+
 # One module at a time, so two admins (or a change queued offline) do not undo each other.
 @router.put("/modules/{module}", response_model=ModulesRead)
 def update_module(
@@ -69,18 +84,13 @@ def update_module(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> dict:
-    setting = db.scalar(
-        select(AppSetting).where(AppSetting.key == MODULES_KEY).with_for_update()
-    )
+    setting = _locked_setting(db)
     names = set(_stored(setting))
     if payload.enabled:
         names.discard(module)
     else:
         names.add(module)
     disabled = _in_order(list(names))
-    if setting is None:
-        setting = AppSetting(key=MODULES_KEY)
-        db.add(setting)
     setting.value_json = json.dumps(disabled)
     db.commit()
     emit_realtime_event("settings.updated", {"entity": "modules", "action": "update"})

@@ -7,7 +7,7 @@
       </q-card-section>
 
       <q-list separator>
-        <q-item v-for="(item, index) in draft" v-show="modulesStore.isOn(moduleForWidget(item.id))" :key="item.id">
+        <q-item v-for="(item, index) in draft" v-show="isShown(item)" :key="item.id">
           <q-item-section avatar>
             <q-toggle :model-value="item.visible" dense @update:model-value="setVisible(index, $event)" />
           </q-item-section>
@@ -28,8 +28,8 @@
           </q-item-section>
           <q-item-section side>
             <div class="row no-wrap">
-              <q-btn flat dense round icon="arrow_upward" :disable="index === 0" :aria-label="t('warehouse.layout.moveUp')" @click="move(index, -1)" />
-              <q-btn flat dense round icon="arrow_downward" :disable="index === draft.length - 1" :aria-label="t('warehouse.layout.moveDown')" @click="move(index, 1)" />
+              <q-btn flat dense round icon="arrow_upward" :disable="neighbour(index, -1) < 0" :aria-label="t('warehouse.layout.moveUp')" @click="move(index, -1)" />
+              <q-btn flat dense round icon="arrow_downward" :disable="neighbour(index, 1) < 0" :aria-label="t('warehouse.layout.moveDown')" @click="move(index, 1)" />
             </div>
           </q-item-section>
         </q-item>
@@ -94,8 +94,21 @@ function setSpan(index, value) {
   draft.value[index] = { ...draft.value[index], span: value }
 }
 
+// Widgets of a module that is turned off keep their place in the layout, but are not listed.
+function isShown(item) {
+  return modulesStore.isOn(moduleForWidget(item.id))
+}
+
+// The nearest listed row in that direction, or -1.
+function neighbour(index, delta) {
+  let next = index + delta
+  while (draft.value[next] && !isShown(draft.value[next])) next += delta
+  return draft.value[next] ? next : -1
+}
+
 function move(index, delta) {
-  draft.value = moveLayoutItem(draft.value, index, delta)
+  const target = neighbour(index, delta)
+  if (target >= 0) draft.value = moveLayoutItem(draft.value, index, target - index)
 }
 
 function resetDraft() {
