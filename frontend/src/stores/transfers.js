@@ -139,7 +139,8 @@ export const useTransfersStore = defineStore('transfers', () => {
     if (!isOnline()) {
       const current = byId(id)
       if (current) replace({ ...optimistic(current), _offline_queued: true })
-      await queueMutation({ method: 'post', url, data: body })
+      // In order: a shipment must not overtake the packing scans before it.
+      await queueMutation({ method: 'post', url, data: body, ordered: true })
       await persist()
       return byId(id)
     }

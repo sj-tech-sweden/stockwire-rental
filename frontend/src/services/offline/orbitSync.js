@@ -382,11 +382,15 @@ const SCAN_URLS = [/^\/api\/v1\/inventory\/scan\/process$/, /^\/api\/v1\/warehou
 // another phone) is set aside instead of holding up the queue behind it.
 const STOCKTAKE_COUNT_URL = /^\/api\/v1\/stocktakes\/\d+\/(scan|devices|devices\/\d+|quantities)$/
 
+// So are the steps of a transfer order: packing into one that was shipped or
+// cancelled in the meantime will never succeed.
+const TRANSFER_STEP_URL = /^\/api\/v1\/transfers\/\d+\/(pack|receive|ship|cancel|close-short)$/
+
 export function isScanMutation(mutation) {
   const method = String(mutation?.method || '').toLowerCase()
   const url = String(mutation?.url || '')
   if (STOCKTAKE_COUNT_URL.test(url)) return ['post', 'put', 'delete'].includes(method)
-  return method === 'post' && SCAN_URLS.some(pattern => pattern.test(url))
+  return method === 'post' && [...SCAN_URLS, TRANSFER_STEP_URL].some(pattern => pattern.test(url))
 }
 
 // A client error the same request will always get again. Not: no response,

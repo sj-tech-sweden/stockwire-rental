@@ -82,7 +82,7 @@ async function mountPage(transfer, locale = 'en') {
       { path: '/transfers/:id', component: (await import('../../src/pages/TransferDetailPage.vue')).default },
     ],
   })
-  router.push('/transfers/5')
+  router.push(`/transfers/${transfer.id}`)
   await router.isReady()
   const i18n = createI18n({ legacy: false, locale, messages: { en, sv } })
   const el = document.createElement('div')
@@ -108,6 +108,14 @@ beforeEach(() => {
 })
 
 describe('transfer detail page', () => {
+  it('offers no steps on a transfer made offline until it has been synced', async () => {
+    await mountPage({ ...base, id: -7, code: null, _offline_queued: true })
+    expect(document.querySelectorAll('[data-test="transfer-line"]')).toHaveLength(2)
+    for (const name of ['transfer-edit', 'transfer-ship', 'transfer-cancel', 'transfer-scan-input', 'transfer-bulk-submit']) {
+      expect(document.querySelector(`[data-test="${name}"]`)).toBeNull()
+    }
+  })
+
   it('shows the lines with their progress and the status', async () => {
     const el = await mountPage(base)
     expect(el.querySelector('[data-test="transfer-status"]').textContent).toContain('Draft')
