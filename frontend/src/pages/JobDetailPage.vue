@@ -329,7 +329,7 @@
                 <q-input ref="startDateRef" v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('jobs.startDate')" type="date" outlined dense :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" />
+                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" :error="datesWrong" :error-message="t('inputErrors.datesReversed')" hide-bottom-space />
               </div>
             </div>
 
@@ -889,6 +889,7 @@ import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
+import { datesReversed } from '../utils/api-errors'
 import { getTwentyJobUrl } from '../utils/twenty-links'
 import JobLinkedRecords from '../components/JobLinkedRecords.vue'
 import { translateMaybePrefillCustomFieldLabel } from '../i18n/prefillContent'
@@ -1005,6 +1006,9 @@ const autoForm = useAutoSaveForm({
   toPatch: (collection) => buildAutoSavePatch(collection),
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
+  // A new job is saved by its Create button. Dates that are the wrong way round wait too;
+  // the end date shows why.
+  canSave: () => !isNewJob.value && (!datesWrong.value || !datesPending()),
   save: (patch, meta) => jobsStore.updateJob(currentJobId.value, patch, { meta }),
   accept: (patch) => {
     autoBaseline.value = { ...autoBaseline.value, ...patch }
@@ -1014,6 +1018,13 @@ const autoForm = useAutoSaveForm({
   applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
   onHistoryApplied: () => { isDirty.value = false },
 })
+
+const datesWrong = computed(() => datesReversed(normalizeDate(form.value.start_date), normalizeDate(form.value.end_date)))
+
+function datesPending() {
+  const pending = autoForm.session.value?.pending || {}
+  return 'start_date' in pending || 'end_date' in pending
+}
 
 function buildAutoSavePatch(collection) {
   const patch = {}
@@ -1757,6 +1768,10 @@ watch(() => form.value.start_date, (startDate) => {
   const normalizedEnd = normalizeDate(form.value.end_date)
   if (!normalizedEnd || dateSortKey(normalizedEnd) < dateSortKey(normalizedStart)) {
     form.value.end_date = normalizedStart
+    // Moved along with a start date someone just changed: save the two together.
+    if (autoForm.session.value?.pending?.start_date) {
+      autoForm.markDirty('end_date', normalizedStart, 'typed', 'end_date')
+    }
     return
   }
 
@@ -2122,7 +2137,7 @@ async function createJob() {
   if (!authStore.canEdit) return
 
   const valid = await formRef.value?.validate()
-  if (!valid) return
+  if (!valid || datesWrong.value) return
 
   saving.value = true
   try {
@@ -2154,7 +2169,7 @@ async function createJob() {
     await router.replace(`/jobs/${savedJob.id}`)
   } catch (err) {
     console.error('Failed to create job:', err)
-    $q.notify({ type: 'negative', message: t('jobs.createFailed') || 'Failed to create job' })
+    $q.notify({ type: 'negative', message: err?.response ? formatApiError(err) : t('jobs.createFailed') })
   } finally {
     saving.value = false
   }

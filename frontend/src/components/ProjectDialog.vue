@@ -75,7 +75,7 @@
               <q-input v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('projects.startDate')" type="date" outlined dense />
             </div>
             <div class="col-12 col-md-6">
-              <q-input v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" type="date" outlined dense />
+              <q-input v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" type="date" outlined dense :error="datesReversed(form.start_date, form.end_date)" :error-message="t('inputErrors.datesReversed')" hide-bottom-space />
             </div>
           </div>
 
@@ -146,6 +146,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { datesReversed } from '../utils/api-errors'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -187,6 +188,8 @@ const autoForm = useAutoSaveForm({
   baseline: () => autoBaseline.value,
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
+  // Wait with dates that are the wrong way round; the end date shows why.
+  canSave: () => !datesPending() || !datesReversed(form.value.start_date, form.value.end_date),
   save: (patch, meta) => {
     if (!props.project?.id) return Promise.resolve(null)
     return projectsStore.updateProject(props.project.id, patch, { meta })
@@ -197,6 +200,11 @@ const autoForm = useAutoSaveForm({
   },
   applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
 })
+
+function datesPending() {
+  const pending = autoForm.session.value?.pending || {}
+  return 'start_date' in pending || 'end_date' in pending
+}
 
 function requestUndo(entry) {
   if (!entry) return
@@ -310,7 +318,7 @@ watch(() => props.modelValue, (open) => {
 
 async function saveProject() {
   const valid = await formRef.value.validate()
-  if (!valid) return
+  if (!valid || datesReversed(form.value.start_date, form.value.end_date)) return
   if (props.project?.id) await autoForm.flush('manual-save')
   saving.value = true
   try {

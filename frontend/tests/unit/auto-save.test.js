@@ -1,10 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { Notify } from 'quasar'
 import { createApp } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getMock = vi.fn()
 const postMock = vi.fn()
 
+vi.mock('quasar', () => ({ Notify: { create: vi.fn() } }))
 vi.mock('../../src/boot/axios', () => ({
   api: {
     get: (...args) => getMock(...args),
@@ -111,6 +113,19 @@ describe('auto-save store', () => {
     const result = await store.flush(key)
     expect(result.ok).toBe(true)
     expect(store.getSession(key).status).toBe('saved')
+  })
+
+  it('says why when the server refuses the value, but not when saving just fails', async () => {
+    const store = useAutoSaveStore()
+    const save = vi.fn().mockRejectedValueOnce(new Error('Network Error')).mockRejectedValue(
+      Object.assign(new Error('409'), { inputRefused: true, response: { data: { detail: 'Job code is already in use' } } })
+    )
+    const key = register(store, { save })
+    store.markDirty(key, 'status', 'confirmed', 'typed')
+    await store.flush(key)
+    expect(Notify.create).not.toHaveBeenCalled()
+    await store.flush(key)
+    expect(Notify.create).toHaveBeenCalledWith({ type: 'negative', message: 'Job code is already in use' })
   })
 
   it('does not drop a newer edit made while a save is in flight', async () => {

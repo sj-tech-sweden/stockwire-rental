@@ -108,6 +108,14 @@ export default {
     loading: 'Loading...',
     legacy: 'Legacy',
   },
+  inputErrors: {
+    value: 'This value',
+    taken: '{field} is already in use. Choose another one.',
+    tooLow: '{field} must be {min} or more.',
+    missing: '{field} is required.',
+    datesReversed: 'The end date is before the start date.',
+    invalidStatus: 'That status does not exist.',
+  },
   autosave: {
     unsaved: 'Unsaved changes',
     saving: 'Saving…',
@@ -5114,7 +5122,7 @@ export default {
             heading: 'Job fields',
             body: [
               'Job code is the job’s unique reference. Status (Draft, Confirmed, In progress, Completed, Cancelled) moves it through its lifecycle.',
-              'Customer, Venue, and Project connect the job to the right people and place, while Start date and End date set the rental period.',
+              'Customer, Venue, and Project connect the job to the right people and place, while Start date and End date set the rental period. The end date cannot be before the start date.',
               'Sales price is what you charge, and Invoice paid marks whether the customer has settled. Product requirements list what must be pulled.',
             ],
           },

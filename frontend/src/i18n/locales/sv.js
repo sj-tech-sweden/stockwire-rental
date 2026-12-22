@@ -108,6 +108,14 @@ export default {
     loading: 'Laddar...',
     legacy: 'Legacy',
   },
+  inputErrors: {
+    value: 'Värdet',
+    taken: '{field} används redan. Välj en annan.',
+    tooLow: '{field} måste vara {min} eller mer.',
+    missing: '{field} måste fyllas i.',
+    datesReversed: 'Slutdatumet är före startdatumet.',
+    invalidStatus: 'Den statusen finns inte.',
+  },
   autosave: {
     unsaved: 'Osparade ändringar',
     saving: 'Sparar…',
@@ -5114,7 +5122,7 @@ export default {
             heading: 'Jobbfält',
             body: [
               'Jobbkod är jobbets unika referens. Status (Utkast, Bekräftad, Pågående, Slutfört, Avbruten) för det genom livscykeln.',
-              'Kund, Plats och Projekt kopplar jobbet till rätt personer och plats, medan Startdatum och Slutdatum sätter hyresperioden.',
+              'Kund, Plats och Projekt kopplar jobbet till rätt personer och plats, medan Startdatum och Slutdatum sätter hyresperioden. Slutdatumet kan inte ligga före startdatumet.',
               'Försäljningspris är vad du tar betalt, och Faktura betald markerar om kunden har reglerat. Produktbehov listar vad som måste plockas.',
             ],
           },

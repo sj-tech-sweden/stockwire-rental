@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { Notify } from 'quasar'
 import { reactive, ref } from 'vue'
 
 import { api } from '../boot/axios'
@@ -291,6 +292,8 @@ export const useAutoSaveStore = defineStore('autoSave', () => {
       } catch (error) {
         session.status = 'error'
         session.error = error?.response?.data?.detail || error?.message || 'Save failed'
+        // The status only says that saving failed, with the reason in a hover text.
+        if (error?.inputRefused) Notify.create({ type: 'negative', message: session.error })
         return { ok: false, error: session.error }
       } finally {
         session.busy = false

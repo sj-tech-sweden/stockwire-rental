@@ -1,5 +1,7 @@
 import axios from 'axios'
 import { Notify } from 'quasar'
+import { i18n } from '../i18n'
+import { withReadableDetail } from '../utils/api-errors'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useAuthStore } from '../stores/auth'
 import { reconnectRealtime } from '../services/realtime/client'
@@ -10,6 +12,11 @@ export const api = axios.create({
   baseURL: apiBaseUrl,
   timeout: 30000
 })
+
+// Turn the server's input errors into text in the user's language, once for every screen.
+function installErrorTextInterceptor() {
+  api.interceptors.response.use(response => response, error => Promise.reject(withReadableDetail(i18n.global.t, error)))
+}
 
 let interceptorInstalled = false
 let isRefreshing = false
@@ -230,6 +237,7 @@ function setupProactiveRefresh() {
 
 export default ({ app }) => {
   installUnauthorizedInterceptor()
+  installErrorTextInterceptor()
   setupProactiveRefresh()
   app.config.globalProperties.$api = api
 }
