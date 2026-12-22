@@ -212,7 +212,7 @@
           <q-card-section class="q-pt-none">
             <template v-if="info.jobs?.length">
               <q-list bordered separator class="rounded-borders">
-                <q-item v-for="job in info.jobs" :key="`job-${job.id}`" clickable @click="router.push(`/jobs/${job.id}`)">
+                <q-item v-for="job in shownJobs" :key="`job-${job.id}`" clickable @click="router.push(`/jobs/${job.id}`)">
                   <q-item-section>
                     <q-item-label>{{ job.job_code }}</q-item-label>
                     <q-item-label caption>
@@ -230,6 +230,15 @@
                   </q-item-section>
                 </q-item>
               </q-list>
+              <q-btn
+                v-if="shownJobs.length < info.jobs.length"
+                flat
+                no-caps
+                color="primary"
+                class="full-width q-mt-sm"
+                :label="t('companies.showAllLinkedJobs', { count: info.jobs.length })"
+                @click="showAllJobs = true"
+              />
             </template>
             <div v-else class="ec-empty-state">
               <q-icon name="work" size="32px" class="ec-empty-state__icon" />
@@ -339,6 +348,13 @@ const pageLoading = ref(false)
 const saving = ref(false)
 const formRef = ref(null)
 const info = ref(null)
+// A company can have hundreds of jobs. They come newest first.
+const FIRST_JOBS = 20
+const showAllJobs = ref(false)
+const shownJobs = computed(() => {
+  const jobs = info.value?.jobs || []
+  return showAllJobs.value ? jobs : jobs.slice(0, FIRST_JOBS)
+})
 const deleteDialogOpen = ref(false)
 const customFieldsDialogOpen = ref(false)
 const twentyConfig = ref(null)

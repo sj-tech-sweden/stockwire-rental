@@ -570,6 +570,7 @@ export default {
     preferredLanguage: 'Önskat språk',
     linkedPersons: 'Kopplat personer',
     linkedJobs: 'Kopplat jobb',
+    showAllLinkedJobs: 'Visa alla {count} jobb',
     linkedCrew: 'Kopplad personal',
     noPersons: 'Inga personer kopplade till detta företag.',
     noLinkedJobs: 'Inga kopplade jobb.',
