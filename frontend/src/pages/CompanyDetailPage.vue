@@ -153,7 +153,7 @@
             <div class="text-subtitle2 q-mb-sm">{{ t('companies.supplierTypes') }}</div>
             <div class="row q-col-gutter-sm">
               <div class="col-6 col-md-3">
-                <q-checkbox v-model="form.is_customer" v-on="autoForm.discrete('is_customer')" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
+                <q-checkbox v-model="form.is_customer" @click="customerChosen = true" v-on="autoForm.discrete('is_customer')" :label="t('companies.isCustomer')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-6 col-md-3">
                 <q-checkbox v-model="form.is_product_supplier" v-on="autoForm.discrete('is_product_supplier')" :label="t('companies.isProductSupplier')" :disable="!authStore.canEdit" />
@@ -190,7 +190,7 @@
                     <q-item-label caption v-if="person.phone">{{ person.phone }}</q-item-label>
                   </q-item-section>
                   <q-item-section side>
-                    <q-btn flat round dense icon="open_in_new" size="sm" color="primary" @click.stop="router.push(`/persons/${person.id}`)" />
+                    <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" size="sm" color="primary" @click.stop="router.push(`/persons/${person.id}`)" />
                   </q-item-section>
                 </q-item>
               </q-list>
@@ -225,7 +225,7 @@
                   <q-item-section side>
                     <div class="row items-center no-wrap q-gutter-xs">
                       <q-badge :color="statusColor(job.status)" :label="statusLabel(job.status)" />
-                      <q-btn flat round dense icon="open_in_new" size="sm" color="primary" @click.stop="router.push(`/jobs/${job.id}`)" />
+                      <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" size="sm" color="primary" @click.stop="router.push(`/jobs/${job.id}`)" />
                     </div>
                   </q-item-section>
                 </q-item>
@@ -272,7 +272,7 @@
                     </q-item-label>
                   </q-item-section>
                   <q-item-section side>
-                    <q-btn flat round dense icon="edit" size="sm" color="primary" @click.stop="router.push(`/crew/${cm.id}`)" />
+                    <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" size="sm" color="primary" @click.stop="router.push(`/crew/${cm.id}`)" />
                   </q-item-section>
                 </q-item>
               </q-list>
@@ -307,7 +307,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -373,6 +373,9 @@ const currentCompany = computed(() => {
 })
 const twentyCompanyUrl = computed(() => getTwentyCompanyUrl(currentCompany.value, twentyConfig.value))
 
+const SUPPLIER_TYPES = ['product_supplier', 'rental_supplier', 'crew_supplier']
+const startsAsSupplier = computed(() => SUPPLIER_TYPES.includes(route.query.type))
+
 const emptyForm = () => ({
   name: '',
   address: '',
@@ -380,15 +383,26 @@ const emptyForm = () => ({
   postal_code: '',
   country: settingsStore.companyProfile?.default_country || '',
   notes: '',
-  is_customer: true,
-  is_product_supplier: false,
-  is_rental_supplier: false,
-  is_crew_supplier: false,
+  // "New company" on a supplier tab brings that type along (?type=rental_supplier).
+  is_customer: !startsAsSupplier.value,
+  is_product_supplier: route.query.type === 'product_supplier',
+  is_rental_supplier: route.query.type === 'rental_supplier',
+  is_crew_supplier: route.query.type === 'crew_supplier',
   email_notifications_enabled: true,
   preferred_language: 'en',
 })
 
 const form = ref(emptyForm())
+
+// A new company starts as a customer. Ticking its first supplier type takes that back, unless
+// someone ticked or unticked Customer themselves.
+const customerChosen = ref(false)
+watch(
+  () => SUPPLIER_TYPES.some(type => form.value[`is_${type}`]),
+  (isSupplier) => {
+    if (isNewCompany.value && !customerChosen.value) form.value.is_customer = !isSupplier
+  },
+)
 
 function formatDate(value) {
   if (!value) return '-'

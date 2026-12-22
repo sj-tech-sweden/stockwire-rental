@@ -64,6 +64,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     } finally {
       loading.value = false
     }
+    return preferences.value
   }
 
   async function fetchTemplates() {
@@ -81,6 +82,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     } finally {
       loading.value = false
     }
+    return templates.value
   }
 
   async function fetchMyPreferences() {
@@ -98,6 +100,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     } finally {
       loading.value = false
     }
+    return myPreferences.value
   }
 
   // --- Mutations (offline-capable) --------------------------------------- #

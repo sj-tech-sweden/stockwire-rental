@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">{{ t('jobs.selectCustomer') }}</div>
         <q-space />
-        <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section>

@@ -3065,3 +3065,14 @@ def test_clone_product_returns_404_for_missing_source(client):
     resp = client.post("/api/v1/inventory/products/999999/clone")
     assert resp.status_code == 404
 
+
+
+def test_a_new_supplier_is_not_a_customer_unless_asked(client):
+    def is_customer(**fields):
+        response = client.post("/api/v1/companies", json={"name": "Default Type Ltd", **fields})
+        assert response.status_code == 200, response.text
+        return response.json()["is_customer"]
+
+    assert is_customer() is True
+    assert is_customer(is_product_supplier=True) is False
+    assert is_customer(is_product_supplier=True, is_customer=True) is True
