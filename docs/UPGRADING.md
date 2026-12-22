@@ -21,6 +21,10 @@ Run all commands from the `stockwire-rental` folder.
    git checkout X.Y.Z
    ```
 
+   Never choose a version that is older than the one you run. If step 3 showed something like
+   `0.47.0-20-g31fc903`, you run changes made after 0.47.0. Then wait for a release with a higher
+   number, or use `git pull` instead.
+
 5. If the PostgreSQL version in `infra/compose/docker-compose.yml` has a new first number, follow the
    [PostgreSQL upgrade guide](POSTGRES_UPGRADE.md) before the next step. Otherwise the app starts
    with an empty database.
@@ -44,8 +48,8 @@ See what went wrong first:
 docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs --tail 100 backend
 ```
 
-To go back, check out the version from step 3 with `git checkout`, and then
-[restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
+To go back, check out the version from step 3 with `git checkout`, and copy `backup/env` to
+`infra/env/.env`. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
 newer version has updated. After an upgrade of PostgreSQL itself, keep the new PostgreSQL version:
 put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.env`.
 

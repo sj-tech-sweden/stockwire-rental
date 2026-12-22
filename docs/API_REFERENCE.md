@@ -26,20 +26,22 @@ http://localhost:9000/api/v1
 From version 1.0.0, we keep these parts working for all 1.x versions. A change that breaks them
 needs a new major version, such as 2.0.0.
 
-| Stable | Paths under `/api/v1` |
-|--------|-----------------------|
+| Stable | Paths under `/api/v1`, with all their methods |
+|--------|-----------------------------------------------|
 | Signing in and API keys | `/auth/login`, `/auth/refresh`, `/auth/me`, the `X-API-Key` header |
-| Products and devices | `/inventory/products`, `/inventory/devices`, and one of them by id |
-| Jobs and their requirements | `/jobs`, `/jobs/{job_id}`, `/jobs/{job_id}/requirements` |
-| Companies, persons, venues and projects | `/companies`, `/persons`, `/venues`, `/projects`, and one of them by id |
-| Public catalog, for your website | `/public/products`, and one of them by id |
+| Products and devices | `/inventory/products`, `/inventory/products/{product_id}`, `/inventory/devices`, `/inventory/devices/{device_id}` |
+| Jobs | `/jobs`, `/jobs/{job_id}` |
+| What a job needs | `/jobs/requirements`, `/jobs/requirements/{requirement_id}`, `/jobs/{job_id}/requirements` |
+| Companies, persons, venues and projects | `/companies`, `/companies/{company_id}`, `/persons`, `/persons/{person_id}`, `/venues`, `/venues/{venue_id}`, `/projects`, `/projects/{project_id}` |
+| Public catalog, for your website | `/public/products`, `/public/products/{product_id}` |
 | Calendar feeds | `/calendar/{token}/feed.ics` |
-| Partner installs | `/partner/*` |
+| Renting between installs | `/partner/*`, `/jobs/subrentals/*` |
 | Health checks | `/health/live`, `/health/ready` |
 
 Stable means that we don't remove or rename these paths, their fields or their parameters, and don't
 make an optional field required. We may add paths, optional fields and new values, such as a new job
-status, in any version. So ignore fields and values that you don't know.
+status, in any version. So ignore fields and values that you don't know. Not every path has every
+method: `/docs` shows which ones exist.
 
 **Everything else is experimental**, also when it appears in `/docs`. It serves the app itself and can
 change in any version. This includes the `/bootstrap` paths, scanning, packing, stocktakes, reports,

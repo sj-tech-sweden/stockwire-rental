@@ -56,6 +56,7 @@ the whole `Caddyfile`:
 
 ```text
 rental.example.com {
+    respond /metrics 404
     reverse_proxy localhost:9000
 }
 ```
@@ -92,6 +93,9 @@ All settings are listed in [Environment Variables](ENVIRONMENT_VARIABLES.md).
   the firewall of your router or hosting provider. Docker opens its ports past `ufw`.
 - The database, Valkey, Prometheus and Grafana can only be reached from the server itself. Leave
   `INTERNAL_BIND_ADDRESS` alone unless you have changed their passwords.
+- `/metrics` has a known default password. Block it in the reverse proxy, as in the
+  [HTTPS guide](HTTPS.md), or set your own `PROMETHEUS_METRICS_PASSWORD` in `infra/env/.env` and in
+  `infra/compose/prometheus.yml`.
 - The MQTT broker for LED controllers accepts anyone who can reach port 1883.
 - Prometheus and Grafana are optional. See the [Metrics Guide](METRICS_GUIDE.md).
 

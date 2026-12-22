@@ -48,7 +48,9 @@ mkdir -p "$target.part"
 
 "${compose[@]}" exec -T postgres \
   sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$target.part/database.dump"
-"${compose[@]}" exec -T backend tar -czf - -C /app/data uploads > "$target.part/uploads.tar.gz"
+# tar answers 1 when someone uploads a file at the same time. The archive is still good.
+"${compose[@]}" exec -T backend \
+  sh -c 'tar -czf - -C /app/data uploads || [ $? -eq 1 ]' > "$target.part/uploads.tar.gz"
 cp infra/env/.env "$target.part/env"
 
 # The name only loses ".part" when everything worked. Old backups are removed after that.
@@ -82,7 +84,8 @@ commands expect the three files in `backup/`.
    ```
 
    Use the version that the backup was made with, or a later one. An older version can't read the
-   database of a newer one.
+   database of a newer one. For a later version, follow the
+   [notes per version](UPGRADING.md#notes-per-version) now, before you go on.
 
 2. Stop the app and put an empty database in place:
 

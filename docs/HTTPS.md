@@ -14,7 +14,8 @@ This guide assumes that Stockwire Rental already runs. See the [installation gui
 - Accept uploads of 25 MB, or more if you raise `STORAGE_MAX_UPLOAD_MB`.
 - Pass long answers on as they arrive, without collecting them first.
 
-Caddy does all of this by itself. With other proxies, check each point.
+Caddy does all of this by itself. With other proxies, check each point. Also block `/metrics`, as in
+the examples.
 
 ## Before you start
 
@@ -29,11 +30,13 @@ If the app must not be reachable from the internet, see [Only on your own networ
 
 ```text
 rental.example.com {
+    respond /metrics 404
     reverse_proxy localhost:9000
 }
 ```
 
-Caddy gets the certificate and renews it.
+Caddy gets the certificate and renews it. The second line keeps the measurements for Prometheus, which
+have a known default password, away from the internet.
 
 ## nginx
 
@@ -60,6 +63,11 @@ server {
 
     # A little above STORAGE_MAX_UPLOAD_MB (25). The default of nginx is 1 MB.
     client_max_body_size 30m;
+
+    # Measurements for Prometheus. They have a known default password.
+    location = /metrics {
+        return 404;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:9000;
