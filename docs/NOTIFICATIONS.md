@@ -26,7 +26,7 @@ The Notifications system provides push notifications and email dispatch for job 
 | Event | Sent when | Who gets it |
 |-------|-----------|-------------|
 | `job.created` | A job is made in the app or by a partner's subrental request | The admins and managers |
-| `job.updated` | The status, dates or place of a job changed | The admins and managers, and the crew on the job |
+| `job.updated` | The status, dates, place or owner of a job changed | The admins and managers, and the crew on the job |
 | `job.completed` | A job is completed | The admins and managers, and the crew on the job |
 | `crew.assigned` | Someone is assigned to a job | That person, if their crew profile is linked to a user account |
 | `defect.reported` | A defect is reported, also from scanning, check-in or the assistant | The admins and managers |
@@ -34,8 +34,8 @@ The Notifications system provides push notifications and email dispatch for job 
 | `returns.follow_up_overdue` | Gear is missing or late for the set number of days | The admins |
 | `vendor_catalog_sync_failed` | The scheduled sync of a vendor catalog fails | The admins |
 
-- A job with an owner (`jobs.owner_id`) tells the owner instead of the admins and managers. The app has no
-  way to set an owner yet.
+- A job with an owner (`jobs.owner_id`) tells the owner instead of the admins and managers. Choose
+  the owner on the job page. An owner whose account is inactive counts as none.
 - Customers are never contacted by these events.
 - Nobody is told about their own changes.
 - A changed job sends one message, when nobody has changed it for two minutes, and none if

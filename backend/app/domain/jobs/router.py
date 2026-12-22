@@ -1320,6 +1320,9 @@ def _prepare_job_payload(data: dict, db: Session) -> dict:
             if project is None:
                 raise HTTPException(status_code=404, detail="Project not found")
 
+    if prepared.get("owner_id") is not None and db.get(User, prepared["owner_id"]) is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
     if "venue_id" in prepared:
         venue_id = prepared["venue_id"]
         if venue_id is not None:

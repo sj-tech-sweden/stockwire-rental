@@ -36,7 +36,7 @@ JOB_UPDATE_QUIET_SECONDS = 120
 
 # Changes to these fields matter to the people on a job. Notes, prices and the rest do not.
 JOB_UPDATE_FIELDS = frozenset(
-    {"status", "start_date", "end_date", "venue_id", "venue_name", "location_in_venue"}
+    {"status", "start_date", "end_date", "venue_id", "venue_name", "location_in_venue", "owner_id"}
 )
 
 _SWEDISH_VALUES = {
@@ -199,7 +199,7 @@ def _managers(db: Session) -> list[User]:
 
 
 def _job_people(db: Session, job: Any) -> list[User]:
-    """The job's owner, or the admins and managers when it has none (nothing sets an owner yet)."""
+    """The job's owner, or the admins and managers when it has none."""
     owner = db.get(User, job.owner_id) if job.owner_id else None
     return [owner] if owner is not None and owner.is_active else _managers(db)
 
