@@ -2,6 +2,7 @@
 import json
 
 from app.domain.history.models import EntityEditHistory
+from app.domain.inventory.models import Product
 from app.domain.jobs.models import Job, JobRequirement
 
 
@@ -115,9 +116,12 @@ def test_undo_rejects_stale_revision(client, db_session):
 
 def test_undo_redo_of_requirement_line_create_and_delete(client, db_session):
     job = _create_job(db_session, "HIST-LINE")
+    product = Product(sku="HIST-LINE", name="Speaker")
+    db_session.add(product)
+    db_session.commit()
     created = client.post(
         "/api/v1/jobs/requirements",
-        json={"job_id": job.id, "product_id": 1, "quantity_required": 2},
+        json={"job_id": job.id, "product_id": product.id, "quantity_required": 2},
         headers=_meta(clientEditId="line-create", action="create"),
     )
     assert created.status_code == 200, created.text
@@ -191,7 +195,7 @@ def test_flush_pending_applies_patches(client, db_session):
 
 
 def test_an_api_key_edit_is_recorded_without_a_user_id(client, db_session):
-    """An API key (e.g. Stagewire's sync) acts as a stand-in user with id 0 that is not in ``users``.
+    """An API key (e.g. Stagewire's sync) acts as a stand-in user without an id that is not in ``users``.
     Its history row must carry no user id, or Postgres rejects the foreign key and the update is a
     500 (regression: Stagewire could add requirements but every quantity update failed)."""
     from types import SimpleNamespace
@@ -212,7 +216,7 @@ def test_an_api_key_edit_is_recorded_without_a_user_id(client, db_session):
     key_user = _api_key_user(
         APIKey(name="stagewire-2", scope="full"), SimpleNamespace(url=SimpleNamespace(path="/api/v1/jobs"))
     )
-    assert key_user.id == 0
+    assert key_user.id is None
     previous = app.dependency_overrides[get_current_user]
     app.dependency_overrides[get_current_user] = lambda: key_user
     try:
