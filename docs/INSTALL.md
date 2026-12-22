@@ -52,16 +52,13 @@ Browsers allow the following only over HTTPS (or on `localhost`):
 
 So set up HTTPS before the warehouse starts to use the app. You need a domain name that points to
 the server, and a reverse proxy. With [Caddy](https://caddyserver.com/) on the same server, this is
-the whole `Caddyfile`. Caddy gets the certificate itself:
+the whole `Caddyfile`:
 
 ```text
 rental.example.com {
     reverse_proxy localhost:9000
 }
 ```
-
-Any other reverse proxy works too. It must forward WebSockets and send the `X-Forwarded-For` and
-`X-Forwarded-Proto` headers.
 
 Then add these lines to `infra/env/.env` and run the start command again:
 
@@ -70,11 +67,8 @@ FRONTEND_BASE_URL=https://rental.example.com
 FORWARDED_ALLOW_IPS=172.16.0.0/12
 ```
 
-The first is used in password reset e-mails, single sign-on, webhooks and links in other systems.
-The second lets the app believe the proxy when it says which user a request comes from. Without it,
-everyone shares one limit for failed sign-ins. If the proxy runs on another computer, use the address
-of that computer instead. If your Docker networks don't start with `172.`, use the subnet that
-`docker network inspect compose_default` shows.
+The [HTTPS guide](HTTPS.md) explains these settings. It also covers nginx, a proxy on another
+computer, and a server that isn't on the internet.
 
 ## Change settings
 
@@ -86,51 +80,11 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up 
 
 All settings are listed in [Environment Variables](ENVIRONMENT_VARIABLES.md).
 
-## Update
+## Update and back up
 
-Make a backup first (see below), then:
-
-```bash
-git pull
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
-```
-
-The database is updated when the backend starts. Read
-[Upgrading](RELEASE_AND_SECRETS.md#upgrading-from-0480-or-earlier) before you update from an older
-version, and the [PostgreSQL upgrade guide](POSTGRES_UPGRADE.md) when the PostgreSQL version in the
-compose file has changed.
-
-## Back up
-
-A backup is three files: the database, the uploaded files and `infra/env/.env`.
-
-```bash
-mkdir -p backup
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T postgres \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > backup/database.dump
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T backend \
-  tar -czf - -C /app/data uploads > backup/uploads.tar.gz
-cp infra/env/.env backup/env
-```
-
-Store the files on another computer. They hold passwords and customer data.
-
-If you use S3 for files (`STORAGE_BACKEND=s3`), back up the bucket instead of the uploads folder.
-
-### Restore
-
-On a new server: clone the repository, copy `backup/env` to `infra/env/.env`, and run:
-
-```bash
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait postgres
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T postgres \
-  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < backup/database.dump
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T backend \
-  tar -xzf - -C /app/data < backup/uploads.tar.gz
-```
-
-Restoring over an existing install replaces its data.
+- [Upgrading](UPGRADING.md) explains how to move to a new version, and back if something goes wrong.
+- [Back up and restore](BACKUP.md) has the commands, and a script that makes a backup every night.
+  Set it up before you put real data in the app.
 
 ## Before you open it to the internet
 
