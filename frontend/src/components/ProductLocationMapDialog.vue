@@ -5,7 +5,7 @@
         <q-icon name="inventory_2" size="24px" color="primary" class="q-mr-sm" />
         <div class="text-h6">{{ t('inventory.productLocationMap.title') }}</div>
         <q-space />
-        <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
       </q-card-section>
       <q-card-section v-if="product" class="q-pt-none shrink-0">
         <div class="q-mb-sm">

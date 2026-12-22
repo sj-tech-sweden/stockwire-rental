@@ -57,9 +57,9 @@
             <template v-if="authStore.canEdit">
             <q-btn dense flat icon="visibility" @click="previewSource(props.row)" :aria-label="t('vendorCatalog.preview')" />
             <q-btn dense flat icon="cloud_download" color="primary" @click="runSource(props.row)" :aria-label="t('vendorCatalog.run')" />
-            <q-btn dense flat icon="edit" @click="openEdit(props.row)" />
+            <q-btn dense flat icon="edit" :aria-label="t('app.actions.edit')" @click="openEdit(props.row)" />
             <q-btn dense flat icon="delete_sweep" color="amber-8" :aria-label="t('vendorCatalog.deleteProductsFromSource')" @click="deleteSourceProducts(props.row)" />
-            <q-btn dense flat icon="delete" color="negative" @click="deleteSource(props.row)" />
+            <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteSource(props.row)" />
             </template>
           </q-td>
         </template>
@@ -82,7 +82,7 @@
             {{ form.id ? t('vendorCatalog.editSource') : t('vendorCatalog.addSource') }}
           </div>
           <q-space />
-          <q-btn flat round dense icon="close" @click="dialogOpen = false" />
+          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="dialogOpen = false" />
         </q-card-section>
 
         <q-card-section class="q-gutter-md">
@@ -191,7 +191,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ t('vendorCatalog.browseCategories') }}</div>
           <q-space />
-          <q-btn flat round dense icon="close" @click="categoryBrowserOpen = false" />
+          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="categoryBrowserOpen = false" />
         </q-card-section>
         <q-card-section class="q-gutter-sm">
           <div class="row items-end q-gutter-sm">
@@ -243,7 +243,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ t('vendorCatalog.preview') }}</div>
           <q-space />
-          <q-btn flat round dense icon="close" @click="previewOpen = false" />
+          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="previewOpen = false" />
         </q-card-section>
         <q-card-section>
           <div class="text-caption q-mb-sm">{{ t('vendorCatalog.records') }}: {{ previewRecords.length }}</div>

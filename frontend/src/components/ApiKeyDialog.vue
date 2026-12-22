@@ -10,8 +10,8 @@
           <div class="col">
             <q-input v-model="form.raw_key" :label="t('settings.auth.rawKey')" outlined dense :hint="t('settings.auth.rawKeyHint')" />
           </div>
-          <q-btn dense flat icon="autorenew" color="primary" @click="generateKey" class="q-mt-md" />
-          <q-btn dense flat icon="content_copy" color="primary" @click="copyKey" class="q-mt-md" />
+          <q-btn dense flat icon="autorenew" :aria-label="t('jobs.generate')" color="primary" @click="generateKey" class="q-mt-md" />
+          <q-btn dense flat icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyKey" class="q-mt-md" />
         </div>
         <q-toggle v-model="form.is_admin" :label="t('settings.auth.adminKey')" color="primary" />
       </q-card-section>

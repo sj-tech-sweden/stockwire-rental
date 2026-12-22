@@ -150,10 +150,10 @@
                       <div class="col-auto">
                         <q-badge v-if="props.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-mr-xs" />
                         <q-badge v-else color="warning" text-color="white" :label="t('jobs.inspection')" class="q-mr-xs" />
-                        <q-btn flat dense round color="primary" icon="place" size="sm" @click="openWorkflowProductLocationMap(props.row)">
+                        <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openWorkflowProductLocationMap(props.row)">
                           <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                         </q-btn>
-                        <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="sm" @click="highlightJobBins">
+                        <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.highlight')" size="sm" @click="highlightJobBins">
                           <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                         </q-btn>
                       </div>
@@ -261,10 +261,10 @@
                       {{ place.label }}<span v-if="productLocationCount(props.row.product_id) > 1" class="text-weight-bold"> ×{{ place.count }}</span>
                     </span>
                   </div>
-                  <q-btn flat dense round color="primary" icon="place" size="xs" class="q-ml-xs" @click="openWorkflowProductLocationMap(props.row)">
+                  <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="xs" class="q-ml-xs" @click="openWorkflowProductLocationMap(props.row)">
                     <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                   </q-btn>
-                  <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" size="xs" class="q-ml-xs" @click="highlightJobBins">
+                  <q-btn v-if="warehouseLedsStore.hasLeds" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.highlight')" size="xs" class="q-ml-xs" @click="highlightJobBins">
                     <q-tooltip>{{ t('warehouseLeds.actions.highlight') }} bins</q-tooltip>
                   </q-btn>
                 </div>

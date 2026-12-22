@@ -48,8 +48,8 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click="openEditField(props.row)" />
-          <q-btn flat dense round icon="delete" color="negative" @click="deleteField(props.row)" />
+          <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEditField(props.row)" />
+          <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteField(props.row)" />
         </q-td>
       </template>
       <template #item="props">
@@ -67,8 +67,8 @@
               <div class="text-caption" v-if="(props.row.options || []).length">{{ t('settings.customFields.options') }}: {{ formatCustomFieldOptions(props.row.options) }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn flat dense icon="edit" color="primary" @click="openEditField(props.row)" />
-              <q-btn flat dense icon="delete" color="negative" @click="deleteField(props.row)" />
+              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditField(props.row)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteField(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

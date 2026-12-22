@@ -33,7 +33,7 @@
             :hint="t('settings.integrations.stockwire.pairing.codeHint', { expires: expiresLabel })"
           >
             <template #append>
-              <q-btn flat dense round icon="content_copy" @click="copyCode" />
+              <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyCode" />
             </template>
           </q-input>
         </template>

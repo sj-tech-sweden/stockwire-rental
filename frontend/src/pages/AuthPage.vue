@@ -50,13 +50,13 @@
         <q-td :props="props" auto-width>
           <q-btn
             v-if="store.isAdmin"
-            flat round dense icon="edit" color="primary"
+            flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary"
             class="q-mr-xs"
             @click="openEdit(props.row)"
           />
           <q-btn
             v-if="store.isAdmin && props.row.id !== store.me?.id"
-            flat round dense icon="delete" color="negative"
+            flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative"
             @click="confirmDelete(props.row)"
           />
         </q-td>
@@ -76,10 +76,10 @@
               <div class="text-caption">{{ t('settings.auth.status') }}: {{ props.row.is_active ? t('settings.auth.active') : t('settings.auth.inactive') }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn v-if="store.isAdmin" flat dense icon="edit" color="primary" @click="openEdit(props.row)" />
+              <q-btn v-if="store.isAdmin" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
               <q-btn
                 v-if="store.isAdmin && props.row.id !== store.me?.id"
-                flat dense icon="delete" color="negative"
+                flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative"
                 @click="confirmDelete(props.row)"
               />
             </q-card-actions>

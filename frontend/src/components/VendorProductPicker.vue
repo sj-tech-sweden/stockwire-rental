@@ -8,7 +8,7 @@
       <q-card-section class="row items-center">
         <div class="text-h6">{{ title || t('vendorCatalog.selectVendorItem') }}</div>
         <q-space />
-        <q-btn flat round dense icon="close" @click="emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section class="q-pt-none">

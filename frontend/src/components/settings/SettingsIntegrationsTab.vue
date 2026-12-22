@@ -41,7 +41,7 @@
         </div>
         <div class="col-12 col-md-4 row items-center justify-end">
           <q-toggle v-model="instance.enabled" :label="t('settings.sso.enabled')" color="primary" class="q-mr-sm" />
-          <q-btn flat dense icon="delete" color="negative" :disable="integrationsDraft.eventory_instances.length <= 1" @click="removeEventoryInstance(index)" />
+          <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" :disable="integrationsDraft.eventory_instances.length <= 1" @click="removeEventoryInstance(index)" />
         </div>
       </div>
       <div class="row q-col-gutter-sm q-mb-sm">
@@ -445,7 +445,7 @@
         </div>
         <div class="col-12 col-md-4 row items-center justify-end">
           <q-toggle v-model="instance.enabled" :label="t('settings.sso.enabled')" color="primary" class="q-mr-sm" />
-          <q-btn flat dense icon="delete" color="negative" @click="removeStockwireInstance(index)" />
+          <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeStockwireInstance(index)" />
         </div>
       </div>
       <div class="row q-col-gutter-sm q-mb-sm">
@@ -550,7 +550,7 @@
             />
           </div>
           <div class="col-2 col-md-2">
-            <q-btn flat dense round icon="delete" color="negative" @click="removeStockwireProductMapping(instance, mappingIndex)" />
+            <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeStockwireProductMapping(instance, mappingIndex)" />
           </div>
         </div>
         <q-btn
@@ -639,7 +639,7 @@
                   flat
                   dense
                   round
-                  icon="search"
+                  icon="search" :aria-label="t('app.actions.search')"
                   :loading="stockwireSearchLoading[instance.id]"
                   @click="instance.api_url ? searchStockwireCustomers(instance.id, stockwireSearchQuery[instance.id]) : $q.notify({ type: 'warning', message: t('settings.integrations.stockwire.noApiUrl') })"
                 />

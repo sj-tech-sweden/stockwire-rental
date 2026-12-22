@@ -4,7 +4,7 @@
       <q-card-section class="row items-center">
         <div class="text-h6">{{ t('autosave.historyTitle') }}</div>
         <q-space />
-        <q-btn flat round dense icon="close" v-close-popup />
+        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" v-close-popup />
       </q-card-section>
       <q-separator />
       <q-card-section class="q-pa-none scroll">

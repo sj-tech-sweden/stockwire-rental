@@ -5,7 +5,7 @@
         <div class="text-h6 q-mr-auto">{{ t('purchasing.editLine') }}</div>
         <AutoSaveStatus :session-key="autoForm.key.value" />
         <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
-        <q-btn flat round icon="close" @click="close" />
+        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="close" />
       </q-card-section>
 
       <q-card-section class="q-gutter-md">

@@ -592,6 +592,18 @@ body.body--dark .ec-card .q-table tbody td {
 /* ── Design system utilities ─────────────────────────────────────────────── */
 
 /* Page title */
+/* The title keeps its own width, and the buttons next to it wrap below it on a phone. */
+.ec-page-title.col {
+  flex: 1 0 auto;
+  width: auto;
+  max-width: 100%;
+  padding-right: 12px;
+}
+
+.row:has(> .ec-page-title.col) {
+  row-gap: 8px;
+}
+
 .ec-page-title {
   font-family: var(--ec-font-heading);
   font-size: 1.5rem;

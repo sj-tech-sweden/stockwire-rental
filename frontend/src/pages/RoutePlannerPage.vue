@@ -95,9 +95,9 @@
                 <q-item-section side>
                   <div class="row items-center q-gutter-xs">
                     <q-badge :color="statusColor(route.status)" :label="t(`routePlanner.${route.status}`)" />
-                    <q-btn flat dense round icon="map" size="sm" color="grey-7" @click.stop="quickOpenMaps(route.id)" />
-                    <q-btn flat dense round icon="inventory_2" size="sm" color="grey-7" @click.stop="quickOpenPackList(route)" />
-                    <q-btn flat dense round icon="delete" size="sm" color="negative" data-tour="route-delete" @click.stop="quickDeleteRoute(route)" />
+                    <q-btn flat dense round icon="map" :aria-label="t('routePlanner.openInMaps')" size="sm" color="grey-7" @click.stop="quickOpenMaps(route.id)" />
+                    <q-btn flat dense round icon="inventory_2" :aria-label="t('routePlanner.packingList')" size="sm" color="grey-7" @click.stop="quickOpenPackList(route)" />
+                    <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" data-tour="route-delete" @click.stop="quickDeleteRoute(route)" />
                   </div>
                 </q-item-section>
               </q-item>
@@ -429,9 +429,9 @@
                     <div class="row q-gutter-xs items-center">
                       <q-btn flat dense round icon="open_in_new" size="sm" color="primary" @click.stop="openJob(stop.job_id)" :title="t('routePlanner.openJob')" />
                       <q-btn flat dense round icon="qr_code_scanner" size="sm" color="positive" @click.stop="scanStopJob(stop.job_id)" :title="t('routePlanner.scanThisJob')" />
-                      <q-btn flat dense round icon="arrow_upward" size="sm" color="grey-7" @click="moveStopUp(stop.id)" />
-                      <q-btn flat dense round icon="arrow_downward" size="sm" color="grey-7" @click="moveStopDown(stop.id)" />
-                      <q-btn flat dense round icon="delete" size="sm" color="negative" @click="onRemoveStop(stop.id)" />
+                      <q-btn flat dense round icon="arrow_upward" :aria-label="t('app.actions.moveUp')" size="sm" color="grey-7" @click="moveStopUp(stop.id)" />
+                      <q-btn flat dense round icon="arrow_downward" :aria-label="t('app.actions.moveDown')" size="sm" color="grey-7" @click="moveStopDown(stop.id)" />
+                      <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" @click="onRemoveStop(stop.id)" />
                     </div>
                   </q-item-section>
                 </q-item>

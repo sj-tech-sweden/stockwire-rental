@@ -35,10 +35,10 @@
 
             <template #body-cell-actions="props">
               <q-td :props="props" auto-width>
-                <q-btn flat round dense icon="edit" color="primary" @click="openEditController(props.row)" />
-                <q-btn flat round dense icon="settings" color="secondary" @click="openControllerZones(props.row)" />
-                <q-btn flat round dense icon="download" color="info" @click="downloadYaml(props.row)" />
-                <q-btn flat round dense icon="delete" color="negative" @click="confirmDeleteController(props.row)" />
+                <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditController(props.row)" />
+                <q-btn flat round dense icon="settings" :aria-label="t('warehouseLeds.assignZones')" color="secondary" @click="openControllerZones(props.row)" />
+                <q-btn flat round dense icon="download" :aria-label="t('reports.download')" color="info" @click="downloadYaml(props.row)" />
+                <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteController(props.row)" />
               </q-td>
             </template>
           </q-table>
@@ -72,8 +72,8 @@
 
             <template #body-cell-actions="props">
               <q-td :props="props" auto-width>
-                <q-btn flat round dense icon="edit" color="primary" @click="openEditMapping(props.row)" />
-                <q-btn flat round dense icon="delete" color="negative" @click="confirmDeleteMapping(props.row)" />
+                <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditMapping(props.row)" />
+                <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteMapping(props.row)" />
               </q-td>
             </template>
           </q-table>
@@ -151,7 +151,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ editingController ? t('warehouseLeds.editController') : t('warehouseLeds.newController') }}</div>
           <q-space />
-          <q-btn icon="close" flat round dense @click="controllerDialogOpen = false" />
+          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="controllerDialogOpen = false" />
         </q-card-section>
         <q-card-section>
           <q-input v-model="controllerForm.controller_id" :label="t('warehouseLeds.form.controllerId')" outlined :disable="!!editingController" class="q-mb-sm" />
@@ -174,7 +174,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ editingMapping ? t('warehouseLeds.editMapping') : t('warehouseLeds.newMapping') }}</div>
           <q-space />
-          <q-btn icon="close" flat round dense @click="mappingDialogOpen = false" />
+          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="mappingDialogOpen = false" />
         </q-card-section>
         <q-card-section>
           <q-select v-model="mappingForm.controller_id" :options="controllers" option-label="controller_id" option-value="id" :label="t('warehouseLeds.form.controller')" outlined emit-value map-options class="q-mb-sm" />
@@ -197,7 +197,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ t('warehouseLeds.assignZones') }}</div>
           <q-space />
-          <q-btn icon="close" flat round dense @click="zoneDialogOpen = false" />
+          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="zoneDialogOpen = false" />
         </q-card-section>
         <q-card-section>
           <div class="text-caption q-mb-sm">{{ t('warehouseLeds.zoneAssignDesc') }}</div>

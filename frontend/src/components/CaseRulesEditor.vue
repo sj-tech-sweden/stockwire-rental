@@ -84,9 +84,9 @@
       </div>
       <div class="col-12 col-md-2 row items-center q-gutter-xs">
         <q-toggle v-model="rule.enabled" :label="t('cases.enabled')" dense />
-        <q-btn flat dense round size="sm" icon="arrow_upward" :disable="index === 0" @click="move(index, -1)" />
-        <q-btn flat dense round size="sm" icon="arrow_downward" :disable="index === rows.length - 1" @click="move(index, 1)" />
-        <q-btn flat dense round size="sm" icon="delete" color="negative" @click="remove(index)" />
+        <q-btn flat dense round size="sm" icon="arrow_upward" :aria-label="t('app.actions.moveUp')" :disable="index === 0" @click="move(index, -1)" />
+        <q-btn flat dense round size="sm" icon="arrow_downward" :aria-label="t('app.actions.moveDown')" :disable="index === rows.length - 1" @click="move(index, 1)" />
+        <q-btn flat dense round size="sm" icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="remove(index)" />
       </div>
     </div>
 

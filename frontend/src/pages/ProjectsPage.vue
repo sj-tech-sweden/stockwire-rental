@@ -109,7 +109,7 @@
 
       <template #body-cell-actions="props">
         <q-td v-if="authStore.canEdit" :props="props" auto-width>
-          <q-btn flat round dense icon="add" color="positive" class="q-mr-xs" @click="openNewJob(props.row)" />
+          <q-btn flat round dense icon="add" :aria-label="t('jobs.newJob')" color="positive" class="q-mr-xs" @click="openNewJob(props.row)" />
           <q-btn
             v-if="productionplannerEnabled"
             flat
@@ -133,8 +133,8 @@
             @click="openProductionPlanner(props.row.productionplanner_project_id)"
             :label="t('jobs.openInPP')"
           />
-          <q-btn flat round dense icon="edit" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
-          <q-btn flat round dense icon="delete" color="negative" @click="confirmDelete(props.row)" />
+          <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
+          <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
 
@@ -155,7 +155,7 @@
               <div class="text-caption">{{ t('projects.created') }}: {{ props.row.created_at ? formatDate(props.row.created_at) : '-' }}</div>
             </q-card-section>
             <q-card-actions v-if="authStore.canEdit" align="right">
-              <q-btn flat dense icon="add" color="positive" class="q-mr-xs" @click="openNewJob(props.row)" />
+              <q-btn flat dense icon="add" :aria-label="t('jobs.newJob')" color="positive" class="q-mr-xs" @click="openNewJob(props.row)" />
               <q-btn
                 v-if="productionplannerEnabled"
                 flat
@@ -181,8 +181,8 @@
               >
                 <q-tooltip>{{ t('jobs.openInProductionPlanner') }}</q-tooltip>
               </q-btn>
-              <q-btn flat dense icon="edit" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" color="negative" @click="confirmDelete(props.row)" />
+              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

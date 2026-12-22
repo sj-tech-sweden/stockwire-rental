@@ -126,7 +126,7 @@
         <q-card-section class="row items-center">
           <div class="text-h6">{{ t('receiving.receive') }}</div>
           <q-space />
-          <q-btn flat round dense icon="close" @click="receiveDialog = false" />
+          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="receiveDialog = false" />
         </q-card-section>
 
         <q-card-section v-if="activeLine">
@@ -198,7 +198,7 @@
               <q-item v-for="(s, i) in saleSerials" :key="i">
                 <q-item-section>{{ s }}</q-item-section>
                 <q-item-section side>
-                  <q-btn flat round dense icon="delete" color="negative" @click="saleSerials.splice(i, 1)" />
+                  <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="saleSerials.splice(i, 1)" />
                 </q-item-section>
               </q-item>
             </q-list>
@@ -228,7 +228,7 @@
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side>
-                  <q-btn flat round dense icon="delete" color="negative" @click="createdDevices.splice(i, 1)" />
+                  <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="createdDevices.splice(i, 1)" />
                 </q-item-section>
               </q-item>
             </q-list>

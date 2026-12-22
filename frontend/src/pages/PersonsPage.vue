@@ -53,8 +53,8 @@
 
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat round dense :icon="authStore.canEdit ? 'edit' : 'info'" color="primary" @click="openDetail(props.row)" />
-          <q-btn v-if="authStore.canEdit" flat round dense icon="delete" color="negative" class="q-ml-xs" data-tour="person-delete" @click="confirmDelete(props.row)" />
+          <q-btn flat round dense :icon="authStore.canEdit ? 'edit' : 'info'" :aria-label="t(authStore.canEdit ? 'app.actions.edit' : 'app.actions.info')" color="primary" @click="openDetail(props.row)" />
+          <q-btn v-if="authStore.canEdit" flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" class="q-ml-xs" data-tour="person-delete" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
 
@@ -87,8 +87,8 @@
               <div class="text-caption">{{ t('persons.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString() : '—' }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn flat dense :icon="authStore.canEdit ? 'edit' : 'info'" color="primary" @click="openDetail(props.row)" />
-              <q-btn v-if="authStore.canEdit" flat dense icon="delete" color="negative" class="q-ml-xs" @click="confirmDelete(props.row)" />
+              <q-btn flat dense :icon="authStore.canEdit ? 'edit' : 'info'" :aria-label="t(authStore.canEdit ? 'app.actions.edit' : 'app.actions.info')" color="primary" @click="openDetail(props.row)" />
+              <q-btn v-if="authStore.canEdit" flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" class="q-ml-xs" @click="confirmDelete(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

@@ -20,11 +20,11 @@
       />
       <template v-if="editMode">
         <q-separator vertical class="q-mx-xs" />
-        <q-btn flat dense icon="straighten" :color="measureMode ? 'positive' : undefined" @click="toggleMeasureMode" size="sm">
+        <q-btn flat dense icon="straighten" :aria-label="'Measure distance'" :color="measureMode ? 'positive' : undefined" @click="toggleMeasureMode" size="sm">
           <q-tooltip>Measure distance</q-tooltip>
         </q-btn>
         <q-separator vertical class="q-mx-xs" />
-        <q-btn flat dense :icon="snapToGrid ? 'grid_on' : 'grid_off'" :color="snapToGrid ? 'warning' : undefined" @click="snapToGrid = !snapToGrid" size="sm">
+        <q-btn flat dense :icon="snapToGrid ? 'grid_on' : 'grid_off'" :aria-label="snapToGrid ? 'Snap to grid' : 'Grid snapping off'" :color="snapToGrid ? 'warning' : undefined" @click="snapToGrid = !snapToGrid" size="sm">
           <q-tooltip>{{ snapToGrid ? 'Snap to grid' : 'Grid snapping off' }}</q-tooltip>
         </q-btn>
         <CalcInput v-if="snapToGrid" live integer v-model="gridSizeCm" :min="1" :max="100" suffix="cm"
@@ -71,12 +71,12 @@
           </q-list>
         </q-btn-dropdown>
       </template>
-      <q-btn flat dense icon="zoom_in" @click="zoomIn" :disable="scale >= 3"><q-tooltip>{{ t('inventory.zoomIn') }}</q-tooltip></q-btn>
-      <q-btn flat dense icon="zoom_out" @click="zoomOut" :disable="scale <= 0.3"><q-tooltip>{{ t('inventory.zoomOut') }}</q-tooltip></q-btn>
-      <q-btn flat dense icon="restart_alt" @click="resetView"><q-tooltip>{{ t('inventory.resetView') }}</q-tooltip></q-btn>
+      <q-btn flat dense icon="zoom_in" :aria-label="t('inventory.zoomIn')" @click="zoomIn" :disable="scale >= 3"><q-tooltip>{{ t('inventory.zoomIn') }}</q-tooltip></q-btn>
+      <q-btn flat dense icon="zoom_out" :aria-label="t('inventory.zoomOut')" @click="zoomOut" :disable="scale <= 0.3"><q-tooltip>{{ t('inventory.zoomOut') }}</q-tooltip></q-btn>
+      <q-btn flat dense icon="restart_alt" :aria-label="t('inventory.resetView')" @click="resetView"><q-tooltip>{{ t('inventory.resetView') }}</q-tooltip></q-btn>
     </div>
     <div v-if="breadcrumb.length > 0" class="breadcrumb-bar row items-center q-mb-xs q-gutter-xs" style="flex-shrink: 0">
-      <q-btn flat dense no-caps icon="home" size="sm" color="primary" @click="$emit('drill-up', null)" />
+      <q-btn flat dense no-caps icon="home" :aria-label="t('app.nav.home')" size="sm" color="primary" @click="$emit('drill-up', null)" />
       <template v-for="(crumb, idx) in breadcrumb" :key="crumb.id">
         <q-icon name="chevron_right" size="xs" class="text-grey-5" />
         <q-btn

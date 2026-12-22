@@ -180,7 +180,7 @@
                   :rules="[v => !!v || t('common.required')]"
                 >
                   <template #append>
-                    <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="autorenew" :loading="generatingJobCode" @click="generateJobCode(true)" />
+                    <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="autorenew" :aria-label="t('jobs.generate')" :loading="generatingJobCode" @click="generateJobCode(true)" />
                   </template>
                 </q-input>
               </div>
@@ -235,7 +235,7 @@
                   @filter="filterCompanyOptions"
                 >
                   <template #after>
-                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="companyCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('companies.newCompany')" color="primary" size="sm" @click="companyCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -259,7 +259,7 @@
                   @filter="filterPersonOptions"
                 >
                   <template #after>
-                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="personCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('persons.newPerson')" color="primary" size="sm" @click="personCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -284,7 +284,7 @@
                   @filter="filterVenueOptions"
                 >
                   <template #after>
-                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('venues.newVenue')" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -727,8 +727,8 @@
                   <q-tooltip>{{ t('app.offlineQueueHint') }}</q-tooltip>
                 </q-icon>
                 <div v-else class="row items-center no-wrap">
-                  <q-btn v-if="row.quantity_assigned < row.quantity" flat dense icon="person_add" color="primary" class="q-mr-xs" @click="openCrewAssignment(row.id)" />
-                  <q-btn flat dense icon="delete" color="negative" @click="deleteCrewRequirement(row)" />
+                  <q-btn v-if="row.quantity_assigned < row.quantity" flat dense icon="person_add" :aria-label="t('crew.assignMember')" color="primary" class="q-mr-xs" @click="openCrewAssignment(row.id)" />
+                  <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteCrewRequirement(row)" />
                 </div>
               </q-item-section>
             </q-item>
@@ -748,7 +748,7 @@
                   <q-icon v-if="a.id < 0" name="cloud_upload" color="grey-6" size="sm">
                     <q-tooltip>{{ t('app.offlineQueueHint') }}</q-tooltip>
                   </q-icon>
-                  <q-btn v-else flat dense icon="person_remove" color="negative" @click="unassignCrew(a)" />
+                  <q-btn v-else flat dense icon="person_remove" :aria-label="t('app.actions.remove')" color="negative" @click="unassignCrew(a)" />
                 </q-item-section>
               </q-item>
             </q-list>
@@ -764,7 +764,7 @@
 
     <!-- Floating create button on mobile for new jobs (existing jobs auto-save) -->
     <q-page-sticky v-if="isPhone && authStore.canEdit && isNewJob" position="bottom-right" :offset="[18, 18]">
-      <q-btn fab icon="save" color="primary" :loading="saving" @click="createJob()" />
+      <q-btn fab icon="save" :aria-label="t('app.actions.save')" color="primary" :loading="saving" @click="createJob()" />
     </q-page-sticky>
 
     <JobProductRequirementDialog
@@ -809,7 +809,7 @@
       <q-card style="width: 800px; max-width: 95vw">
         <q-card-section class="row items-center">
           <div class="text-h6 q-mr-auto">{{ t('purchasing.addToPo') }}</div>
-          <q-btn flat round icon="close" @click="addToPoOpen = false" />
+          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="addToPoOpen = false" />
         </q-card-section>
         <q-card-section>
           <q-table

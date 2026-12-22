@@ -28,11 +28,11 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
-          <q-btn flat dense round icon="content_copy" color="primary" class="q-mr-xs" @click="copyUrl(props.row)" />
-          <q-btn flat dense round icon="open_in_new" color="secondary" class="q-mr-xs" @click="openFeed(props.row)" />
-          <q-btn flat dense round icon="vpn_key" color="warning" class="q-mr-xs" @click="confirmRegenerateToken(props.row)" />
-          <q-btn flat dense round icon="edit" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
-          <q-btn flat dense round icon="delete" color="negative" @click="confirmDelete(props.row)" />
+          <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" class="q-mr-xs" @click="copyUrl(props.row)" />
+          <q-btn flat dense round icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" class="q-mr-xs" @click="openFeed(props.row)" />
+          <q-btn flat dense round icon="vpn_key" :aria-label="t('settings.calendarFeeds.regenerateToken')" color="warning" class="q-mr-xs" @click="confirmRegenerateToken(props.row)" />
+          <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
+          <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
       <template #item="props">
@@ -46,11 +46,11 @@
               <div class="text-caption ec-text-muted">{{ props.row.token }}</div>
             </q-card-section>
             <q-card-actions align="right">
-              <q-btn flat dense icon="content_copy" color="primary" @click="copyUrl(props.row)" />
-              <q-btn flat dense icon="open_in_new" color="secondary" @click="openFeed(props.row)" />
-              <q-btn flat dense icon="vpn_key" color="warning" @click="confirmRegenerateToken(props.row)" />
-              <q-btn flat dense icon="edit" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" color="negative" @click="confirmDelete(props.row)" />
+              <q-btn flat dense icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyUrl(props.row)" />
+              <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openFeed(props.row)" />
+              <q-btn flat dense icon="vpn_key" :aria-label="t('settings.calendarFeeds.regenerateToken')" color="warning" @click="confirmRegenerateToken(props.row)" />
+              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
+              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
             </q-card-actions>
           </q-card>
         </div>

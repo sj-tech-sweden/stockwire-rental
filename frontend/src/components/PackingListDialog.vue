@@ -5,7 +5,7 @@
         <q-icon name="inventory_2" size="sm" class="q-mr-sm" />
         <div class="text-h6">{{ t('routePlanner.packingList') }}</div>
         <q-space />
-        <q-btn icon="close" flat round dense @click="$emit('update:modelValue', false)" />
+        <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="$emit('update:modelValue', false)" />
       </q-card-section>
 
       <q-card-section v-if="packingList" class="scroll" style="max-height: 65vh">

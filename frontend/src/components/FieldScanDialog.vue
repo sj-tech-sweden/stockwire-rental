@@ -25,7 +25,7 @@
           <div class="col-12">
             <q-input ref="captureInputRef" v-model="captureValue" :label="t('inventory.scannerKeyboardInput')" outlined dense @keyup.enter="applyValue">
               <template #append>
-                <q-btn flat dense round color="primary" icon="check" @click="applyValue" />
+                <q-btn flat dense round color="primary" icon="check" :aria-label="t('app.actions.apply')" @click="applyValue" />
               </template>
             </q-input>
           </div>

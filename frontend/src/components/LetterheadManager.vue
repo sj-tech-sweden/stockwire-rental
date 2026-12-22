@@ -29,8 +29,8 @@
           <div class="row q-gutter-xs items-center">
             <q-badge v-if="lh.is_default" color="positive" :label="t('reports.default')" />
             <q-btn v-if="!lh.is_default" flat dense icon="star" color="amber" :aria-label="t('reports.setAsDefault')" @click="setDefault(lh)" />
-            <q-btn flat dense icon="tune" color="secondary" @click="openCalibrator(lh)" />
-            <q-btn flat dense icon="delete" color="negative" @click="confirmDelete(lh)" />
+            <q-btn flat dense icon="tune" :aria-label="t('app.actions.adjust')" color="secondary" @click="openCalibrator(lh)" />
+            <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(lh)" />
           </div>
         </q-item-section>
       </q-item>
@@ -75,7 +75,7 @@
         <q-card-section class="q-py-sm q-px-md" style="flex-shrink: 0">
           <div class="row items-center justify-between">
             <div class="text-subtitle1">{{ t('reports.marginCalibrator') }} — {{ calibratorLetterhead?.name }}</div>
-            <q-btn flat dense round icon="close" @click="showCalibrator = false" />
+            <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="showCalibrator = false" />
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none col" style="flex: 1; min-height: 0; overflow: hidden">

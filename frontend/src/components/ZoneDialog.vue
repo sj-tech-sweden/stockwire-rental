@@ -140,7 +140,7 @@
             <div class="col-12 col-md-4">
               <q-input ref="barcodeInputRef" v-model="form.barcode" :label="t('inventory.barcode')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openScanDialog('barcode', t('inventory.barcode'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.scanBarcode')" @click="openScanDialog('barcode', t('inventory.barcode'))">
                     <q-tooltip>{{ t('inventory.scanBarcode') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -149,7 +149,7 @@
             <div class="col-12 col-md-4">
               <q-input ref="qrCodeInputRef" v-model="form.qr_code" :label="t('inventory.qrCode')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="qr_code_scanner" @click="openScanDialog('qr_code', t('inventory.qrCode'))">
+                  <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.scanQr')" @click="openScanDialog('qr_code', t('inventory.qrCode'))">
                     <q-tooltip>{{ t('inventory.scanQr') }}</q-tooltip>
                   </q-btn>
                 </template>
@@ -158,7 +158,7 @@
             <div class="col-12 col-md-4">
               <q-input ref="rfidInputRef" v-model="form.rfid" :label="t('inventory.zoneRfid')" outlined dense>
                 <template #append>
-                  <q-btn flat dense round color="positive" icon="nfc" @click="openScanDialog('rfid', t('inventory.zoneRfid'))">
+                  <q-btn flat dense round color="positive" icon="nfc" :aria-label="t('inventory.scanRfid')" @click="openScanDialog('rfid', t('inventory.zoneRfid'))">
                     <q-tooltip>{{ t('inventory.scanRfid') }}</q-tooltip>
                   </q-btn>
                 </template>

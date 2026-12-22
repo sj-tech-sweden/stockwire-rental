@@ -6,13 +6,13 @@
       </div>
       <div class="col-auto row items-center q-gutter-sm" v-if="authStore.canEdit">
         <AutoSaveStatus :session-key="quoteKey" />
-        <q-btn flat dense round size="sm" icon="undo" color="primary" :disable="!nextUndo" @click="requestUndo">
+        <q-btn flat dense round size="sm" icon="undo" :aria-label="t('autosave.undo')" color="primary" :disable="!nextUndo" @click="requestUndo">
           <q-tooltip v-if="nextUndo">{{ t('autosave.undo') }}: {{ nextUndo.summary }}</q-tooltip>
         </q-btn>
-        <q-btn flat dense round size="sm" icon="redo" color="primary" :disable="!nextRedo" @click="requestRedo">
+        <q-btn flat dense round size="sm" icon="redo" :aria-label="t('autosave.redo')" color="primary" :disable="!nextRedo" @click="requestRedo">
           <q-tooltip v-if="nextRedo">{{ t('autosave.redo') }}: {{ nextRedo.summary }}</q-tooltip>
         </q-btn>
-        <q-btn flat dense round size="sm" icon="history" color="primary" @click="historyOpen = true">
+        <q-btn flat dense round size="sm" icon="history" :aria-label="t('autosave.history')" color="primary" @click="historyOpen = true">
           <q-tooltip>{{ t('autosave.history') }}</q-tooltip>
         </q-btn>
         <!-- Generating a quote moves the job to "quotation", so it is editor-only (#953). -->

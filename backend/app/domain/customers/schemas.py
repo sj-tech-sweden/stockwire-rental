@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 # ============================================================================
@@ -28,7 +28,14 @@ class CompanyBase(BaseModel):
 
 
 class CompanyCreate(CompanyBase):
-    pass
+    @model_validator(mode="after")
+    def _supplier_is_no_customer(self):
+        """A company created as a supplier is only a customer when the request says so."""
+        if "is_customer" not in self.model_fields_set:
+            self.is_customer = not (
+                self.is_product_supplier or self.is_rental_supplier or self.is_crew_supplier
+            )
+        return self
 
 
 class CompanyUpdate(BaseModel):
