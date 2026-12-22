@@ -147,7 +147,7 @@ async function saveValues() {
 watch(() => props.modelValue, async (open) => {
   if (open) {
     if (!customFieldsStore.definitions.length) {
-      await customFieldsStore.fetchFieldDefinitions()
+      await customFieldsStore.fetchDefinitions('job')
     }
     await loadFieldRows()
   }

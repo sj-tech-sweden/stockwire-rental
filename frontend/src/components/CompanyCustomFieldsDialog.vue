@@ -101,7 +101,7 @@ function customFieldOption(option) {
 }
 
 function createEmptyFieldRows() {
-  const defs = (customFieldsStore.definitions || []).filter(def => def.entity_type === 'company' && def.is_active !== false)
+  const defs = (customFieldsStore.definitions || []).filter(def => def.entity_type === 'customer' && def.is_active !== false)
   return defs.map(def => ({
     field_definition_id: def.id,
     label: def.label,
@@ -117,7 +117,7 @@ async function loadFieldRows() {
     return
   }
   try {
-    const data = await customFieldsStore.fetchEntityValues('company', props.companyId)
+    const data = await customFieldsStore.fetchEntityValues('customer', props.companyId)
     localRows.value = Array.isArray(data?.values) ? data.values.map(v => ({ ...v })) : createEmptyFieldRows()
   } catch {
     localRows.value = createEmptyFieldRows()
@@ -131,7 +131,7 @@ async function saveValues() {
   }
   saving.value = true
   try {
-    await customFieldsStore.saveEntityValues('company', props.companyId, localRows.value.map(row => ({
+    await customFieldsStore.saveEntityValues('customer', props.companyId, localRows.value.map(row => ({
       field_definition_id: row.field_definition_id,
       value: row.value,
     })))
@@ -145,7 +145,7 @@ async function saveValues() {
 watch(() => props.modelValue, async (open) => {
   if (open) {
     if (!customFieldsStore.definitions.length) {
-      await customFieldsStore.fetchDefinitions('company')
+      await customFieldsStore.fetchDefinitions('customer')
     }
     await loadFieldRows()
   }

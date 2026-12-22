@@ -105,6 +105,7 @@ const booleanValueOptions = computed(() => [
   { label: t('common.false'), value: 'false' },
 ])
 
+const definitions = ref([])
 const fieldRows = ref([])
 
 function customFieldLabel(label) {
@@ -116,8 +117,7 @@ function customFieldOption(option) {
 }
 
 function createEmptyFieldRows() {
-  const defs = (customFieldsStore.definitions || []).filter(def => def.entity_type === 'company' && def.is_active !== false)
-  return defs.map(def => ({
+  return definitions.value.filter(def => def.is_active !== false).map(def => ({
     field_definition_id: def.id,
     label: def.label,
     value_type: def.value_type,
@@ -127,9 +127,9 @@ function createEmptyFieldRows() {
 }
 
 async function loadFieldRows() {
-  if (!customFieldsStore.definitions.length) {
-    await customFieldsStore.fetchDefinitions('company')
-  }
+  // Not read from the store: the project dialog loads the fields of a company and a
+  // venue at the same time, and the store keeps only one of the lists.
+  definitions.value = await customFieldsStore.fetchDefinitions('customer')
   fieldRows.value = createEmptyFieldRows()
 }
 
@@ -148,7 +148,7 @@ async function save() {
       notes: draft.value.notes?.trim() || null,
     })
     if (fieldRows.value.length) {
-      await customFieldsStore.saveEntityValues('company', data.id, fieldRows.value.map(row => ({
+      await customFieldsStore.saveEntityValues('customer', data.id, fieldRows.value.map(row => ({
         field_definition_id: row.field_definition_id,
         value: row.value,
       })))

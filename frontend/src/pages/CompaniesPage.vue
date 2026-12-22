@@ -190,7 +190,7 @@ async function focusCustomerFromQuery() {
 onMounted(async () => {
   await Promise.all([
     store.fetchAll(),
-    customFieldsStore.fetchDefinitions('company'),
+    customFieldsStore.fetchDefinitions('customer'),
   ])
   await focusCustomerFromQuery()
 })
