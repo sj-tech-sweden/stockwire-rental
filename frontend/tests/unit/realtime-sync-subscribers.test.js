@@ -32,6 +32,7 @@ vi.mock('../../src/stores/crew', () => ({ useCrewStore: () => fakeStore('crew') 
 vi.mock('../../src/stores/inventory', () => ({ useInventoryStore: () => fakeStore('inventory') }))
 vi.mock('../../src/stores/productModels', () => ({ useProductModelsStore: () => fakeStore('productModels') }))
 vi.mock('../../src/stores/sites', () => ({ useSitesStore: () => fakeStore('sites') }))
+vi.mock('../../src/stores/modules', () => ({ useModulesStore: () => fakeStore('modules') }))
 vi.mock('../../src/stores/transfers', () => ({ useTransfersStore: () => fakeStore('transfers') }))
 vi.mock('../../src/stores/jobs', () => ({ useJobsStore: () => fakeStore('jobs') }))
 vi.mock('../../src/stores/purchasing', () => ({ usePurchasingStore: () => fakeStore('purchasing') }))
@@ -119,6 +120,11 @@ describe('realtime subscribers (#956)', () => {
     await emit('settings.updated', { entity: 'twenty' })
     expect(store('settings').fetchIntegrations).toHaveBeenCalledTimes(1)
     expect(store('settings').fetchTwentyConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides or shows a module on every open screen when an admin switches it', async () => {
+    await emit('settings.updated', { entity: 'modules', action: 'update' })
+    expect(store('modules').fetch).toHaveBeenCalledTimes(1)
   })
 
   it('skips admin-only settings for other roles', async () => {

@@ -1,6 +1,6 @@
 <template>
   <div class="pick-list" :class="{ 'pick-list--large': large }">
-    <div v-if="lightable" class="row items-center q-gutter-sm q-mb-sm">
+    <div v-if="lightable && modulesStore.isOn('leds')" class="row items-center q-gutter-sm q-mb-sm">
       <span class="pick-list__label">{{ t('warehouse.packing.lightsLabel') }}</span>
       <PickLightToggle :model-value="lightCount" @update:model-value="value => emit('update:lightCount', value)" />
     </div>
@@ -42,6 +42,7 @@
 import { useI18n } from 'vue-i18n'
 
 import PickLightToggle from './PickLightToggle.vue'
+import { useModulesStore } from '../../stores/modules'
 
 defineProps({
   pickList: { type: Object, default: null },
@@ -52,6 +53,7 @@ defineProps({
 const emit = defineEmits(['update:lightCount'])
 
 const { t } = useI18n()
+const modulesStore = useModulesStore()
 </script>
 
 <style scoped>

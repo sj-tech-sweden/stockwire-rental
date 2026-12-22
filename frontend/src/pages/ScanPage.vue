@@ -15,7 +15,7 @@
             <q-btn flat dense color="negative" icon="link_off" :label="t('scan.packingUnlink')" @click="unlinkPacking" />
           </div>
         </div>
-        <div v-if="packingLink.mode !== 'return'" class="row items-center q-gutter-sm q-mt-sm">
+        <div v-if="packingLink.mode !== 'return' && modulesStore.isOn('leds')" class="row items-center q-gutter-sm q-mt-sm">
           <span class="text-subtitle2">{{ t('warehouse.packing.lightsLabel') }}</span>
           <PickLightToggle :model-value="packing.lightCount" @update:model-value="packing.setLightCount" />
         </div>
@@ -475,6 +475,7 @@ import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue'
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
+import { useModulesStore } from '../stores/modules'
 import PickList from '../components/warehouse/PickList.vue'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { SCAN_PAGE_KEY } from '../components/scan/scanPageContext'
@@ -495,6 +496,7 @@ warehouseLedsStore.ensureLoaded()
 const caseSuggestionsStore = useCaseSuggestionsStore()
 const $q = useQuasar()
 const { t } = useI18n()
+const modulesStore = useModulesStore()
 const route = useRoute()
 const router = useRouter()
 

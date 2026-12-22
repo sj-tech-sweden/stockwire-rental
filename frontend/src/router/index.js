@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { isChunkLoadError, reloadForStaleChunk } from '../utils/chunk-reload'
 import MainLayout from '../layouts/MainLayout.vue'
 import AuthLayout from '../layouts/AuthLayout.vue'
@@ -141,6 +142,8 @@ router.beforeEach(async (to, from) => {
   if (to.path.startsWith('/finance') && !authStore.canSeeFinances) {
     return '/jobs'
   }
+
+  if (!await useModulesStore().checkPath(to.path)) return '/'
 
   // Receiving goods changes stock, so viewers cannot do it (#953).
   if (to.path.startsWith('/receive') && !authStore.canScan) {

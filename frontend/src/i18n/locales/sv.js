@@ -955,6 +955,7 @@ export default {
     secretSaved: 'Sparad (lämna tom för att behålla)',
     tabs: {
       auth: 'Autentisering',
+      modules: 'Moduler',
       company: 'Företag',
       customFields: 'Anpassade fält',
       inventory: 'Lager',
@@ -969,6 +970,46 @@ export default {
       fxRates: 'Valutakurser',
       syncLog: 'Synklogg',
       sites: 'Lagerställen',
+    },
+    modules: {
+      title: 'Moduler',
+      intro: 'Stäng av det ni inte använder. Det försvinner från menyn och sidorna, men ingenting tas bort och integrationerna fortsätter att fungera. Lager, jobb, skanning, underhåll, företag, personer och platser är alltid på.',
+      purchasing: {
+        name: 'Inköp',
+        hint: 'Inköpsordrar, mottagning av varor och leverantörskatalogen.',
+      },
+      stocktake: {
+        name: 'Inventering',
+        hint: 'Räkna lagret och rätta skillnader.',
+      },
+      labels: {
+        name: 'Etiketter',
+        hint: 'Skapa och skriv ut etiketter med streckkod eller QR-kod.',
+      },
+      leds: {
+        name: 'Lager-LED',
+        hint: 'Lampor på hyllorna som visar var utrustningen finns.',
+      },
+      projects: {
+        name: 'Projekt',
+        hint: 'Samla jobb som hör ihop.',
+      },
+      crew: {
+        name: 'Personal',
+        hint: 'Medarbetare, deras kompetenser och vem som arbetar på vilket jobb.',
+      },
+      routes: {
+        name: 'Ruttschemaläggare',
+        hint: 'Planera fordon och stopp för leveranser och hämtningar.',
+      },
+      finance: {
+        name: 'Ekonomi',
+        hint: 'Transaktioner och summor för intäkter och kostnader.',
+      },
+      displays: {
+        name: 'Skärmar',
+        hint: 'Skärmar på väggen som visar lagerpanelen.',
+      },
     },
     syncLog: {
       title: 'Synkloggen',
@@ -6380,6 +6421,28 @@ export default {
             body: [
               'Håll din företagsadress, telefon, kontakt-e-post och webbplats uppdaterade.',
               'Dessa uppgifter visas på dokument och ekonomiskappar, så noggrannhet är viktigt för fakturering och varumärke.',
+            ],
+          },
+        ],
+      },
+      settingsModules: {
+        title: 'Moduler',
+        summary: 'Stäng av de delar av appen som ni inte använder.',
+        group: 'settings',
+        parent: 'settings',
+        sections: [
+          {
+            heading: 'Slå på eller stäng av en modul',
+            body: [
+              'Öppna Inställningar och sedan Moduler. En administratör kan slå på eller stänga av varje modul, och ändringen når alla direkt.',
+              'Inköp, Inventering, Etiketter, Lager-LED, Projekt, Personal, Ruttschemaläggare, Ekonomi och Skärmar kan stängas av. Resten av appen är alltid på.',
+            ],
+          },
+          {
+            heading: 'Vad händer med uppgifterna',
+            body: [
+              'Ingenting tas bort. Slå på modulen igen så är allt tillbaka.',
+              'En avstängd modul döljs bara i appen. Integrationer och API:t kan fortfarande läsa och ändra uppgifterna, så det här är inget sätt att begränsa åtkomst. Använd roller för det.',
             ],
           },
         ],

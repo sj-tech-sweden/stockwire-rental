@@ -7,7 +7,7 @@
       </q-card-section>
 
       <q-list separator>
-        <q-item v-for="(item, index) in draft" :key="item.id">
+        <q-item v-for="(item, index) in draft" v-show="modulesStore.isOn(moduleForWidget(item.id))" :key="item.id">
           <q-item-section avatar>
             <q-toggle :model-value="item.visible" dense @update:model-value="setVisible(index, $event)" />
           </q-item-section>
@@ -50,6 +50,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useModulesStore } from '../../stores/modules'
+import { moduleForWidget } from '../../utils/modules'
 import { DEFAULT_LAYOUT, moveLayoutItem, SPAN_OPTIONS } from '../../utils/warehouse-dashboard'
 
 const props = defineProps({
@@ -60,6 +62,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'save'])
 const { t } = useI18n()
 
+const modulesStore = useModulesStore()
 const draft = ref([])
 
 const spanOptions = computed(() => SPAN_OPTIONS.map(value => ({

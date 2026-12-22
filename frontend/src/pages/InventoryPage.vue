@@ -118,7 +118,7 @@
 
         <div v-if="selectedProducts.length" class="row items-center q-gutter-sm q-mb-sm">
           <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedProducts.length })" />
-          <q-btn :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('product', selectedProducts)" />
+          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('product', selectedProducts)" />
           <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditProducts" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteProducts" />
           <q-btn flat :label="t('scan.clear')" @click="selectedProducts = []" />
@@ -609,7 +609,7 @@
 
         <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
           <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedDevices.length })" />
-          <q-btn :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('device', selectedDevices)" />
+          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('device', selectedDevices)" />
           <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditDevices" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteDevices" />
           <q-btn flat :label="t('scan.clear')" @click="selectedDevices = []" />
@@ -746,7 +746,7 @@
             v-if="authStore.canEdit && selectedLocationIds.length >= 1 && selectedLocationZones.every(z => z.zone_type === 'rack' || z.zone_type === 'shelf')"
             color="secondary" icon="auto_awesome" :label="t('inventory.generateShelves')" unelevated @click="openGenerateShelvesFromTree"
           />
-          <q-btn :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('location', selectedLocationIds)" />
+          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('location', selectedLocationIds)" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="bulkDeleteDialogOpen = true" />
           <q-btn flat :label="t('scan.clear')" @click="selectedLocationIds = []" />
         </div>
@@ -1098,6 +1098,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { useCompactGrid } from '../composables/useCompactGrid'
@@ -1167,6 +1168,7 @@ const caseSuggestionsStore = useCaseSuggestionsStore()
 const crewStore = useCrewStore()
 // Viewers can browse; editing categories and locations is editor-only (#953).
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
 const compactGrid = useCompactGrid(1024)
 
