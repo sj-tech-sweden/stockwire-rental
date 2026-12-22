@@ -82,12 +82,8 @@ from app.services.productionplanner import (
     batch_task_labels,
 )
 from app.domain.integrations.eventory.connector import EventoryConnector
-from app.domain.settings.router import (
-    _parse_integrations,
-    _validate_outbound_integration_url,
-    _open_outbound_integration_request,
-    INTEGRATIONS_KEY,
-)
+from app.domain.settings.outbound import _open_outbound_integration_request, _validate_outbound_integration_url
+from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations
 from app.config import settings
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
@@ -1325,7 +1321,7 @@ def _prepare_job_payload(data: dict, db: Session) -> dict:
 
 async def _get_productionplanner_client(db: Session) -> ProductionPlannerClient | None:
     """Get ProductionPlanner client configured from database settings."""
-    from app.domain.settings.router import _get_or_create_setting, DEFAULT_INTEGRATIONS
+    from app.domain.settings.store import _get_or_create_setting, DEFAULT_INTEGRATIONS
     setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
     parsed = _parse_integrations(setting.value_json)
     pp_config = parsed.get("productionplanner", {}) if isinstance(parsed, dict) else {}

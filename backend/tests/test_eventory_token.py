@@ -7,28 +7,21 @@ from urllib.request import Request
 import pytest
 from fastapi import HTTPException
 
-import app.domain.settings.router as settings_router
+import app.domain.settings.outbound as settings_outbound
 from app.domain.integrations.eventory.client import fetch_token
-from app.domain.settings.router import (
-    _ensure_public_response_peer,
-    _is_public_http_url,
-    _is_same_origin_url,
-    _url_origin,
-    _validate_outbound_api_url,
-)
 
 
 def test_url_origin_invalid_port_non_numeric():
-    assert _url_origin("https://host:abc") is None
+    assert settings_outbound._url_origin("https://host:abc") is None
 
 
 def test_url_origin_invalid_port_out_of_range():
-    assert _url_origin("https://host:99999") is None
+    assert settings_outbound._url_origin("https://host:99999") is None
 
 
 def test_url_origin_valid():
-    assert _url_origin("https://api.example.com") == ("https", "api.example.com", 443)
-    assert _url_origin("http://api.example.com:8080") == ("http", "api.example.com", 8080)
+    assert settings_outbound._url_origin("https://api.example.com") == ("https", "api.example.com", 443)
+    assert settings_outbound._url_origin("http://api.example.com:8080") == ("http", "api.example.com", 8080)
 
 
 def test_fetch_eventory_token_rejects_http_api_url():
@@ -51,8 +44,8 @@ def test_fetch_eventory_token_ignores_token_endpoint(monkeypatch):
         calls.append(req.full_url)
         raise URLError("connection refused")
 
-    monkeypatch.setattr(settings_router, "_is_public_http_url", lambda *_args, **_kwargs: True)
-    monkeypatch.setattr(settings_router, "_open_outbound_integration_request", _fake_open)
+    monkeypatch.setattr(settings_outbound, "_is_public_http_url", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(settings_outbound, "_open_outbound_integration_request", _fake_open)
 
     with pytest.raises(HTTPException):
         fetch_token(
@@ -68,7 +61,7 @@ def test_fetch_eventory_token_ignores_token_endpoint(monkeypatch):
 
 def test_default_candidates_are_same_origin():
     api_url = "https://api.example.com/v1"
-    origin = _url_origin(api_url)
+    origin = settings_outbound._url_origin(api_url)
     assert origin is not None
     candidates = [
         urljoin(api_url.rstrip("/") + "/", "login-json"),
@@ -76,13 +69,13 @@ def test_default_candidates_are_same_origin():
         urljoin(api_url.rstrip("/") + "/", "oauth/token"),
     ]
     for candidate in candidates:
-        assert _is_same_origin_url(candidate, origin), f"{candidate} should be same-origin"
+        assert settings_outbound._is_same_origin_url(candidate, origin), f"{candidate} should be same-origin"
 
 
 def test_open_outbound_integration_request_validates_url_at_open_time(monkeypatch):
     validated: list[str] = []
     monkeypatch.setattr(
-        settings_router,
+        settings_outbound,
         "_validate_outbound_integration_url",
         lambda raw_url, **_kwargs: validated.append(raw_url) or raw_url,
     )
@@ -91,9 +84,9 @@ def test_open_outbound_integration_request_validates_url_at_open_time(monkeypatc
         def open(self, req, timeout):
             return {"req": req, "timeout": timeout}
 
-    monkeypatch.setattr(settings_router, "build_opener", lambda *_: _DummyOpener())
+    monkeypatch.setattr(settings_outbound, "build_opener", lambda *_: _DummyOpener())
     req = Request("https://api.example.com/ping", method="HEAD")
-    result = settings_router._open_outbound_integration_request(req, timeout=5)
+    result = settings_outbound._open_outbound_integration_request(req, timeout=5)
 
     assert validated == ["https://api.example.com/ping"]
     assert result["req"] is req
@@ -101,7 +94,7 @@ def test_open_outbound_integration_request_validates_url_at_open_time(monkeypatc
 
 
 def test_open_outbound_integration_request_uses_no_redirect_handler(monkeypatch):
-    monkeypatch.setattr(settings_router, "_validate_outbound_integration_url", lambda raw_url, **_kwargs: raw_url)
+    monkeypatch.setattr(settings_outbound, "_validate_outbound_integration_url", lambda raw_url, **_kwargs: raw_url)
     captured: dict[str, object] = {}
 
     class _DummyOpener:
@@ -114,16 +107,16 @@ def test_open_outbound_integration_request_uses_no_redirect_handler(monkeypatch)
         captured["handlers"] = handlers
         return _DummyOpener()
 
-    monkeypatch.setattr(settings_router, "build_opener", _fake_build_opener)
+    monkeypatch.setattr(settings_outbound, "build_opener", _fake_build_opener)
     req = Request("https://api.example.com/ping", method="GET")
-    result = settings_router._open_outbound_integration_request(req, timeout=7)
+    result = settings_outbound._open_outbound_integration_request(req, timeout=7)
 
     handlers = captured["handlers"]
-    assert isinstance(handlers[0], settings_router.ProxyHandler)
+    assert isinstance(handlers[0], settings_outbound.ProxyHandler)
     assert handlers[0].proxies == {}
-    assert any(isinstance(handler, settings_router._NoRedirectHandler) for handler in handlers)
-    assert any(isinstance(handler, settings_router._ValidatedHTTPHandler) for handler in handlers)
-    assert any(isinstance(handler, settings_router._ValidatedHTTPSHandler) for handler in handlers)
+    assert any(isinstance(handler, settings_outbound._NoRedirectHandler) for handler in handlers)
+    assert any(isinstance(handler, settings_outbound._ValidatedHTTPHandler) for handler in handlers)
+    assert any(isinstance(handler, settings_outbound._ValidatedHTTPSHandler) for handler in handlers)
     assert captured["req"] is req
     assert captured["timeout"] == 7
     assert result == "opened"
@@ -131,7 +124,7 @@ def test_open_outbound_integration_request_uses_no_redirect_handler(monkeypatch)
 
 def test_validate_outbound_integration_url_rejects_invalid_port():
     with pytest.raises(HTTPException) as exc_info:
-        settings_router._validate_outbound_integration_url("https://api.eventory.se:abc")
+        settings_outbound._validate_outbound_integration_url("https://api.eventory.se:abc")
 
     assert exc_info.value.status_code == 400
     assert "invalid port" in str(exc_info.value.detail).lower()
@@ -147,7 +140,7 @@ def test_validate_outbound_integration_url_rejects_invalid_port():
 )
 def test_validate_outbound_integration_url_rejects_credentials(url):
     with pytest.raises(HTTPException) as exc_info:
-        settings_router._validate_outbound_integration_url(url)
+        settings_outbound._validate_outbound_integration_url(url)
 
     assert exc_info.value.status_code == 400
     assert "must not contain credentials" in str(exc_info.value.detail).lower()
@@ -156,7 +149,7 @@ def test_validate_outbound_integration_url_rejects_credentials(url):
 def test_validate_outbound_integration_url_rejects_empty_resolution(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: [])
     with pytest.raises(HTTPException) as exc_info:
-        settings_router._validate_outbound_integration_url("https://api.eventory.se/test")
+        settings_outbound._validate_outbound_integration_url("https://api.eventory.se/test")
     assert exc_info.value.status_code == 400
     assert "could not be resolved" in str(exc_info.value.detail).lower()
 
@@ -170,7 +163,7 @@ def test_validate_connected_outbound_socket_rejects_private_peer():
             return None
 
     with pytest.raises(URLError, match="disallowed network address"):
-        settings_router._validate_connected_outbound_socket(_DummySocket())
+        settings_outbound._validate_connected_outbound_socket(_DummySocket())
 
 
 def test_validate_connected_outbound_socket_rejects_multicast_peer():
@@ -182,81 +175,81 @@ def test_validate_connected_outbound_socket_rejects_multicast_peer():
             return None
 
     with pytest.raises(URLError, match="disallowed network address"):
-        settings_router._validate_connected_outbound_socket(_DummySocket())
+        settings_outbound._validate_connected_outbound_socket(_DummySocket())
 
 
 def test_validate_outbound_integration_url_rejects_multicast(monkeypatch):
     multicast_entry = (None, None, None, None, ("224.0.0.1", 0))
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: [multicast_entry])
     with pytest.raises(HTTPException) as exc_info:
-        settings_router._validate_outbound_integration_url("https://api.eventory.se/test")
+        settings_outbound._validate_outbound_integration_url("https://api.eventory.se/test")
     assert exc_info.value.status_code == 400
     assert "non-public" in str(exc_info.value.detail).lower()
 
 
 def test_is_public_http_url_invalid_port_no_exception():
     # Must return False, not raise ValueError
-    assert _is_public_http_url("https://host:99999/") is False
+    assert settings_outbound._is_public_http_url("https://host:99999/") is False
 
 
 def test_is_public_http_url_port_zero_rejected():
-    assert _is_public_http_url("https://host:0/") is False
+    assert settings_outbound._is_public_http_url("https://host:0/") is False
 
 
 def test_is_public_http_url_invalid_scheme():
-    assert _is_public_http_url("ftp://example.com/") is False
+    assert settings_outbound._is_public_http_url("ftp://example.com/") is False
 
 
 def test_is_public_http_url_rejects_loopback():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.gaierror = socket.gaierror
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 80)),
         ]
-        assert _is_public_http_url("http://example.com/") is False
+        assert settings_outbound._is_public_http_url("http://example.com/") is False
 
 
 def test_is_public_http_url_rejects_private():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.gaierror = socket.gaierror
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 80)),
         ]
-        assert _is_public_http_url("http://example.com/") is False
+        assert settings_outbound._is_public_http_url("http://example.com/") is False
 
 
 def test_is_public_http_url_rejects_mixed_public_and_private():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.gaierror = socket.gaierror
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 80)),
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.168.1.1", 80)),
         ]
-        assert _is_public_http_url("http://example.com/") is False
+        assert settings_outbound._is_public_http_url("http://example.com/") is False
 
 
 def test_is_public_http_url_accepts_all_public():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.gaierror = socket.gaierror
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 80)),
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 80)),
         ]
-        assert _is_public_http_url("http://example.com/") is True
+        assert settings_outbound._is_public_http_url("http://example.com/") is True
         assert mock_sock.getaddrinfo.call_args.kwargs["type"] == mock_sock.SOCK_STREAM
 
 
 def test_is_public_http_url_strips_whitespace():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.gaierror = socket.gaierror
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
         ]
-        assert _is_public_http_url("  https://example.com/path  ") is True
+        assert settings_outbound._is_public_http_url("  https://example.com/path  ") is True
 
 
 def test_is_public_http_url_rejects_embedded_credentials():
-    assert _is_public_http_url("https://user@example.com/") is False
+    assert settings_outbound._is_public_http_url("https://user@example.com/") is False
 
 
 def test_validate_outbound_api_url_allows_public_target(monkeypatch):
@@ -265,7 +258,7 @@ def test_validate_outbound_api_url_allows_public_target(monkeypatch):
         "getaddrinfo",
         lambda _host, _port, **_kwargs: [(None, None, None, None, ("93.184.216.34", 443))],
     )
-    assert _validate_outbound_api_url("https://example.com:443/test") == "https://example.com:443/test"
+    assert settings_outbound._validate_outbound_api_url("https://example.com:443/test") == "https://example.com:443/test"
 
 
 def test_validate_outbound_api_url_rejects_shared_cgnat_range(monkeypatch):
@@ -275,7 +268,7 @@ def test_validate_outbound_api_url_rejects_shared_cgnat_range(monkeypatch):
         lambda _host, _port, **_kwargs: [(None, None, None, None, ("100.64.0.1", 443))],
     )
     with pytest.raises(ValueError, match="non-public"):
-        _validate_outbound_api_url("https://example.com/test")
+        settings_outbound._validate_outbound_api_url("https://example.com/test")
 
 
 @pytest.mark.parametrize(
@@ -293,22 +286,22 @@ def test_validate_outbound_api_url_rejects_non_public_ranges(monkeypatch, ip_add
         lambda _host, _port, **_kwargs: [(None, None, None, None, (ip_address, 443))],
     )
     with pytest.raises(ValueError, match="non-public"):
-        _validate_outbound_api_url("https://example.com/test")
+        settings_outbound._validate_outbound_api_url("https://example.com/test")
 
 
 def test_validate_outbound_api_url_rejects_credentials():
     with pytest.raises(ValueError, match="must not contain credentials"):
-        _validate_outbound_api_url("http://user@example.com/test")
+        settings_outbound._validate_outbound_api_url("http://user@example.com/test")
 
 
 def test_validate_outbound_api_url_rejects_invalid_port():
     with pytest.raises(ValueError, match="port is invalid"):
-        _validate_outbound_api_url("https://example.com:abc/test")
+        settings_outbound._validate_outbound_api_url("https://example.com:abc/test")
 
 
 def test_validate_outbound_api_url_rejects_port_zero():
     with pytest.raises(ValueError, match="port is invalid"):
-        _validate_outbound_api_url("https://example.com:0/test")
+        settings_outbound._validate_outbound_api_url("https://example.com:0/test")
 
 
 def test_validate_outbound_api_url_normalizes_ipv6_host(monkeypatch):
@@ -319,27 +312,27 @@ def test_validate_outbound_api_url_normalizes_ipv6_host(monkeypatch):
             (None, None, None, None, ("2001:4860:4860::8888", 443, 0, 0))
         ],
     )
-    assert _validate_outbound_api_url("https://[2001:4860:4860::8888]/test") == "https://[2001:4860:4860::8888]/test"
+    assert settings_outbound._validate_outbound_api_url("https://[2001:4860:4860::8888]/test") == "https://[2001:4860:4860::8888]/test"
 
 
 def test_validate_outbound_api_url_uses_stream_dns_resolution():
-    with patch("app.domain.settings.router.socket") as mock_sock:
+    with patch("app.domain.settings.outbound.socket") as mock_sock:
         mock_sock.SOCK_STREAM = socket.SOCK_STREAM
         mock_sock.getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443)),
         ]
-        assert _validate_outbound_api_url("https://example.com/test") == "https://example.com/test"
+        assert settings_outbound._validate_outbound_api_url("https://example.com/test") == "https://example.com/test"
         assert mock_sock.getaddrinfo.call_args.kwargs["type"] == mock_sock.SOCK_STREAM
 
 
 def test_validate_outbound_api_url_rejects_empty_resolution(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: [])
     with pytest.raises(ValueError, match="could not be resolved"):
-        _validate_outbound_api_url("https://example.com/test")
+        settings_outbound._validate_outbound_api_url("https://example.com/test")
 
 
 def test_fetch_eventory_token_rejects_non_public_endpoint_url():
-    with patch("app.domain.settings.router._is_public_http_url", return_value=False):
+    with patch("app.domain.settings.outbound._is_public_http_url", return_value=False):
         with pytest.raises(HTTPException) as exc_info:
             fetch_token(
                 "https://api.example.com",
@@ -376,14 +369,14 @@ class _FakeResponse:
 
 def test_ensure_public_response_peer_rejects_private_ip():
     with pytest.raises(HTTPException) as exc_info:
-        _ensure_public_response_peer(_FakeResponse("127.0.0.1"), "Token endpoint")
+        settings_outbound._ensure_public_response_peer(_FakeResponse("127.0.0.1"), "Token endpoint")
     assert exc_info.value.status_code == 502
     assert exc_info.value.detail == "Token endpoint connected to a non-public IP address"
 
 
 def test_ensure_public_response_peer_rejects_shared_cgnat_ip():
     with pytest.raises(HTTPException) as exc_info:
-        _ensure_public_response_peer(_FakeResponse("100.64.0.1"), "Token endpoint")
+        settings_outbound._ensure_public_response_peer(_FakeResponse("100.64.0.1"), "Token endpoint")
     assert exc_info.value.status_code == 502
     assert exc_info.value.detail == "Token endpoint connected to a non-public IP address"
 
@@ -399,8 +392,8 @@ def test_fetch_eventory_token_rejects_private_peer_after_public_dns_check():
         def read(self):
             return b'{"access_token":"secret"}'
 
-    with patch("app.domain.settings.router._is_public_http_url", return_value=True), patch(
-        "app.domain.settings.router._open_outbound_integration_request",
+    with patch("app.domain.settings.outbound._is_public_http_url", return_value=True), patch(
+        "app.domain.settings.outbound._open_outbound_integration_request",
         return_value=FakeTokenResponse("127.0.0.1"),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -433,8 +426,8 @@ def test_fetch_eventory_token_disallowed_peer_is_terminal(monkeypatch):
             raise URLError("Outbound connection resolved to a disallowed network address")
         return FakeTokenResponse("1.1.1.1")
 
-    monkeypatch.setattr(settings_router, "_is_public_http_url", lambda *_args, **_kwargs: True)
-    monkeypatch.setattr(settings_router, "_open_outbound_integration_request", _fake_open)
+    monkeypatch.setattr(settings_outbound, "_is_public_http_url", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(settings_outbound, "_open_outbound_integration_request", _fake_open)
 
     with pytest.raises(HTTPException) as exc_info:
         fetch_token("https://api.example.com", "", "user", "pass")

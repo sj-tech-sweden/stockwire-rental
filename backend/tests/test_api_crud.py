@@ -4,7 +4,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from app.config import settings
-from app.domain.settings import router as settings_router
+from app.domain.settings import schemas as settings_schemas
+from app.domain.settings.routes import system as settings_system
 from app.domain.settings.models import AppSetting
 
 
@@ -439,8 +440,8 @@ def test_eventory_connection_get_fallback_treats_http_error_as_reachable(client)
                 raise URLError("head unsupported")
             raise HTTPError(req.full_url, 302, "redirect blocked", None, FakeFp())
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo, patch(
-        "app.domain.settings.router.build_opener", return_value=FakeOpener()
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo, patch(
+        "app.domain.settings.outbound.build_opener", return_value=FakeOpener()
     ):
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
@@ -487,8 +488,8 @@ def test_eventory_connection_private_peer_returns_structured_error(client):
         def open(self, req, timeout=0):
             return FakeResponse()
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo, patch(
-        "app.domain.settings.router.build_opener", return_value=FakeOpener()
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo, patch(
+        "app.domain.settings.outbound.build_opener", return_value=FakeOpener()
     ):
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
@@ -515,8 +516,8 @@ def test_eventory_connection_disallowed_head_peer_does_not_retry_get(client):
             calls.append(req.get_method())
             raise URLError("Outbound connection resolved to a disallowed network address")
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo, patch(
-        "app.domain.settings.router.build_opener", return_value=FakeOpener()
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo, patch(
+        "app.domain.settings.outbound.build_opener", return_value=FakeOpener()
     ):
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
@@ -917,11 +918,11 @@ def test_settings_modules_crud(client):
 
     product_defaults = client.get("/api/v1/settings/product-defaults")
     assert product_defaults.status_code == 200
-    assert product_defaults.json()["brand_options"] == settings_router.DEFAULT_BRAND_OPTIONS
-    assert product_defaults.json()["manufacturer_options"] == settings_router.DEFAULT_MANUFACTURER_OPTIONS
-    assert product_defaults.json()["brand_manufacturer_map"] == settings_router.DEFAULT_BRAND_MANUFACTURER_MAP
-    assert product_defaults.json()["brand_links"] == settings_router.DEFAULT_BRAND_LINKS
-    assert product_defaults.json()["manufacturer_links"] == settings_router.DEFAULT_MANUFACTURER_LINKS
+    assert product_defaults.json()["brand_options"] == settings_schemas.DEFAULT_BRAND_OPTIONS
+    assert product_defaults.json()["manufacturer_options"] == settings_schemas.DEFAULT_MANUFACTURER_OPTIONS
+    assert product_defaults.json()["brand_manufacturer_map"] == settings_schemas.DEFAULT_BRAND_MANUFACTURER_MAP
+    assert product_defaults.json()["brand_links"] == settings_schemas.DEFAULT_BRAND_LINKS
+    assert product_defaults.json()["manufacturer_links"] == settings_schemas.DEFAULT_MANUFACTURER_LINKS
 
     updated_product_defaults = client.put(
         "/api/v1/settings/product-defaults",
@@ -999,7 +1000,7 @@ def test_settings_modules_crud(client):
     assert preserved_key_update.status_code == 200
 
     # Test stockwire connection - SSRF blocked IP
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo:
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo:
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443)),
         ]
@@ -1026,8 +1027,8 @@ def test_settings_modules_crud(client):
     def fake_stockwire_get(url, headers=None, timeout=None, follow_redirects=None):
         return FakeHttpxStockwireResponse()
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo, patch(
-        "app.domain.settings.router.httpx.get", side_effect=fake_stockwire_get
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo, patch(
+        "app.domain.settings.connection_tests.httpx.get", side_effect=fake_stockwire_get
     ):
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.2.3.4", 443)),
@@ -1161,8 +1162,8 @@ def test_settings_modules_crud(client):
             seen_headers["x_api_key"] = headers.get("X-API-Key")
         return FakeHttpxResponse()
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo, patch(
-        "app.domain.settings.router.httpx.get", side_effect=fake_httpx_get
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo, patch(
+        "app.domain.settings.connection_tests.httpx.get", side_effect=fake_httpx_get
     ):
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
@@ -1194,7 +1195,7 @@ def test_settings_modules_crud(client):
         def __exit__(self, exc_type, exc, tb):
             return False
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo:
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo:
         mock_getaddrinfo.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("1.1.1.1", 443)),
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443)),
@@ -1211,7 +1212,7 @@ def test_settings_modules_crud(client):
         "status_code": None,
     }
 
-    with patch("app.domain.settings.router.socket.getaddrinfo") as mock_getaddrinfo:
+    with patch("app.domain.settings.outbound.socket.getaddrinfo") as mock_getaddrinfo:
         zero_port = client.post(
             "/api/v1/settings/integrations/eventory/test",
             json={"config": {"api_url": "https://api.eventory.se:0"}},
@@ -1451,7 +1452,7 @@ def test_settings_version(client):
 
 def test_settings_version_check_updates_network_error(client):
     """When GitHub is unreachable the endpoint still returns 200 with only the current version."""
-    with patch("app.domain.settings.router.build_opener") as mock_opener:
+    with patch("app.domain.settings.routes.system.build_opener") as mock_opener:
         mock_opener.return_value.open.side_effect = URLError("network error")
         response = client.get("/api/v1/settings/version", params={"check_updates": "true"})
 
@@ -1464,13 +1465,13 @@ def test_settings_version_check_updates_network_error(client):
 
 
 def test_settings_version_image_tag_precedence(client):
-    with patch.object(settings_router, "_get_backend_version", return_value="1.0.0"), patch.object(
-        settings_router, "_get_postgres_version", return_value="15.0"
-    ), patch.object(settings_router.Path, "exists", return_value=True), patch.object(
-        settings_router.Path, "read_text", return_value="file-9.9.9"
+    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+        settings_system, "_get_postgres_version", return_value="15.0"
+    ), patch.object(settings_system.Path, "exists", return_value=True), patch.object(
+        settings_system.Path, "read_text", return_value="file-9.9.9"
     ):
-        with patch.object(settings_router, "_get_valkey_version", return_value="8.0.0"), patch.dict(
-            settings_router.os.environ,
+        with patch.object(settings_system, "_get_valkey_version", return_value="8.0.0"), patch.dict(
+            settings_system.os.environ,
             {"IMAGE_TAG": "env-1.2.3"},
             clear=False,
         ):
@@ -1481,13 +1482,13 @@ def test_settings_version_image_tag_precedence(client):
 
 
 def test_settings_version_image_tag_falls_back_to_version_file(client):
-    with patch.object(settings_router, "_get_backend_version", return_value="1.0.0"), patch.object(
-        settings_router, "_get_postgres_version", return_value="15.0"
-    ), patch.object(settings_router.Path, "exists", return_value=True), patch.object(
-        settings_router.Path, "read_text", return_value="file-9.9.9"
+    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+        settings_system, "_get_postgres_version", return_value="15.0"
+    ), patch.object(settings_system.Path, "exists", return_value=True), patch.object(
+        settings_system.Path, "read_text", return_value="file-9.9.9"
     ):
-        with patch.object(settings_router, "_get_valkey_version", return_value="8.0.0"), patch.dict(
-            settings_router.os.environ,
+        with patch.object(settings_system, "_get_valkey_version", return_value="8.0.0"), patch.dict(
+            settings_system.os.environ,
             {"IMAGE_TAG": ""},
             clear=False,
         ):
@@ -1498,11 +1499,11 @@ def test_settings_version_image_tag_falls_back_to_version_file(client):
 
 
 def test_settings_version_image_tag_missing_returns_null(client):
-    with patch.object(settings_router, "_get_backend_version", return_value="1.0.0"), patch.object(
-        settings_router, "_get_postgres_version", return_value="15.0"
-    ), patch.object(settings_router.Path, "exists", return_value=False):
-        with patch.object(settings_router, "_get_valkey_version", return_value="8.0.0"), patch.dict(
-            settings_router.os.environ,
+    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+        settings_system, "_get_postgres_version", return_value="15.0"
+    ), patch.object(settings_system.Path, "exists", return_value=False):
+        with patch.object(settings_system, "_get_valkey_version", return_value="8.0.0"), patch.dict(
+            settings_system.os.environ,
             {"IMAGE_TAG": ""},
             clear=False,
         ):
@@ -1826,7 +1827,7 @@ def test_settings_version_check_updates_strips_single_v_prefix(client):
         "html_url": "https://example.com/release",
     }
 
-    with patch("app.domain.settings.router.build_opener") as mock_opener:
+    with patch("app.domain.settings.routes.system.build_opener") as mock_opener:
         response_context = mock_opener.return_value.open.return_value.__enter__.return_value
         response_context.read.return_value = json.dumps(payload).encode()
         response = client.get("/api/v1/settings/version", params={"check_updates": "true"})
@@ -1844,7 +1845,7 @@ def test_settings_version_check_updates_single_v_prefix(client):
         "html_url": "https://github.com/sj-tech-sweden/stockwire-rental/releases/tag/v1.2.3",
     }
 
-    with patch("app.domain.settings.router.build_opener") as mock_opener:
+    with patch("app.domain.settings.routes.system.build_opener") as mock_opener:
         response_context = mock_opener.return_value.open.return_value.__enter__.return_value
         response_context.read.return_value = json.dumps(payload).encode()
         response = client.get("/api/v1/settings/version", params={"check_updates": "true"})
@@ -1862,7 +1863,7 @@ def test_settings_version_check_updates_whitespace_without_prefix(client):
         "html_url": "https://github.com/sj-tech-sweden/stockwire-rental/releases/tag/v1.2.3",
     }
 
-    with patch("app.domain.settings.router.build_opener") as mock_opener:
+    with patch("app.domain.settings.routes.system.build_opener") as mock_opener:
         response_context = mock_opener.return_value.open.return_value.__enter__.return_value
         response_context.read.return_value = json.dumps(payload).encode()
         response = client.get("/api/v1/settings/version", params={"check_updates": "true"})
@@ -1886,7 +1887,7 @@ def test_settings_version_check_updates_rejects_unsafe_release_urls(client):
             "html_url": unsafe_url,
         }
 
-        with patch("app.domain.settings.router.build_opener") as mock_opener:
+        with patch("app.domain.settings.routes.system.build_opener") as mock_opener:
             response_context = mock_opener.return_value.open.return_value.__enter__.return_value
             response_context.read.return_value = json.dumps(payload).encode()
             response = client.get("/api/v1/settings/version", params={"check_updates": "true"})

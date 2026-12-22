@@ -1,87 +1,78 @@
-# Roadmap Mapped From WarehouseCore Open Issues
+# Roadmap Mapped From Issues
 
-Last reviewed: 2026-05-22
+Last reviewed: 2026-12-21
 
-Source: issues in [cores/issues.json](../cores/issues.json)
+The current roadmap is the warehouse-management work tracked in
+[#1013](https://github.com/sj-tech-sweden/stockwire-rental/issues/1013). It came
+out of a review of the codebase in December 2026. Order matters: the first two
+issues change the data model the rest builds on.
 
-## Priority bands
+The roadmap that this file used to hold was mapped from the old WarehouseCore
+issue list (`cores/issues.json`, no longer in the repository). Its issue numbers
+are not this repository's; see [Earlier backlog](#earlier-backlog).
 
-- P0: operational blockers and core UX debt
-- P1: high-value workflow improvements
-- P2: platform capabilities and strategic extensions
+## Warehouse management (#1013)
 
-## Recently delivered (moved out of backlog)
+All issues in #1013 are done.
 
-- Eventory multi-instance integration baseline, including default API endpoint handling and per-instance sync controls.
-- Storage abstraction replacing Nextcloud dependency, with both local disk and S3-compatible backends.
-- Attachments for company, jobs, products, devices, and maintenance records.
-- Offline queue baseline with flush/retry/blocked workflows and conflict policy visibility.
-- SSO baseline (OIDC/SAML provider configuration and role mapping flows).
-- i18n expansion including prefilled category/custom-field translation helpers.
-- Rental product sync UX fix: manual hint now only appears for truly manual rental products.
+### Foundations
 
-## P0 (Sprint 1-2)
+| Issue | What it delivered | Pull requests |
+| --- | --- | --- |
+| [#1012](https://github.com/sj-tech-sweden/stockwire-rental/issues/1012) Device status as a state machine | `DeviceStatus` enum and transition table (`inventory/device_status.py`), database check | #1014 |
+| [#1004](https://github.com/sj-tech-sweden/stockwire-rental/issues/1004) Stock movements ledger and current allocation | Append-only `stock_movements`, `devices.current_job_id`, history rebuilt from the scan log (`inventory/movements.py`) | #1016, #1018 |
 
-- #114 Fix scroll
-  - Define viewport-safe layout shell and page-level overflow policy
-  - Add mobile and desktop visual regression checks
-- #112 Better mobile experience
-  - Mobile-first job pick/scan flow
-  - Card layouts for devices and less horizontal scrolling
-- #105 Scan in and out cases
-  - Scan case to include member devices
-  - Optional strict mode: require per-device verification on check-in
-- #118 Job on device info
-  - Expand device-job popover: customer, date range, status, remaining picks
+### Core warehouse gaps
 
-## P1 (Sprint 3-4)
+| Issue | What it delivered | Pull requests |
+| --- | --- | --- |
+| [#1005](https://github.com/sj-tech-sweden/stockwire-rental/issues/1005) Quantity-tracked (bulk) stock and consumables | `Product.tracking_mode`, `stock_levels` per zone, returning leftover consumables (`inventory/bulk_stock.py`) | #1019 |
+| [#1007](https://github.com/sj-tech-sweden/stockwire-rental/issues/1007) Return check-in | Missing, damaged, consumed and partner returns, quarantine on return, follow-up reminders and charge-backs (`jobs/returns.py`) | #1020, #1022 |
+| [#1006](https://github.com/sj-tech-sweden/stockwire-rental/issues/1006) Stocktake and cycle counting | Count sessions, variance review and applying counts (`inventory/stocktake.py`) | #1081 |
+| [#1008](https://github.com/sj-tech-sweden/stockwire-rental/issues/1008) Pick lists sorted by location | Packing pick list in walk order, with LED lighting | #1023 |
 
-- #117 Edit zones
-  - Zone edit UX + bulk create/edit subzones
-  - Server-side validation for hierarchy constraints
-- #111 Inline change requirement
-  - Search + category tree picker for requirement edits
-- #115 Edit defective reports
-  - Defect edit modal, timeline comments, audit entries
-- #104 Refactor admin view
-  - Replace tab sprawl with nav sections + feature-based route groups
+### Later / as needed
 
-## P1/P2 (Sprint 4-5)
+| Issue | What it delivered | Pull requests |
+| --- | --- | --- |
+| [#1009](https://github.com/sj-tech-sweden/stockwire-rental/issues/1009) Multiple sites and transfers | Sites, per-site availability, transfer orders, in-transit status, per-site LED topics | #1062, #1064, #1066, #1067, #1068, #1069 |
+| [#1010](https://github.com/sj-tech-sweden/stockwire-rental/issues/1010) Utilisation, payback and shrinkage reports | Warehouse reports, dashboard widgets and report generator source (`reports/warehouse.py`) | #1084 |
 
-- #108 Light mode
-  - Theme switching: dark, light, auto(system)
-  - Ensure brand contrast in both modes
-- #102 Update documentation
-  - Continuous docs updates tied to each feature PR
+### Integrations
 
-## P2 (Sprint 5-7)
+| Issue | What it delivered | Pull requests |
+| --- | --- | --- |
+| [#1011](https://github.com/sj-tech-sweden/stockwire-rental/issues/1011) Consolidate the job syncs | One job runner, one sync log, `external_links`, a connector interface; all sync functionality kept | #1025, #1026, #1028, #1029 and follow-ups |
 
-- #106 Scan rental equipment
-  - Vendor rental equipment scan lifecycle and location tracking
-- Ability to add logo, document and so on to jobs, products and devices.
-- Label editor.
-  - Add the products fields to devices
-  - Bulk print should route directly to label editor with template + printer selection flow.
-- i18 translations.
-  - handle custom fields
-- Add a selectable list of currency codes and use those in the financial page
-- Add map to venues and jobs, with open-in-maps deep links
-- Route planner
-  - Plan drop-offs for multiple jobs in one flow and export route to mobile maps app.
+### Also worth doing alongside
+
+- Split the largest files touched by the issues above:
+  - `backend/app/domain/inventory/router.py` is now an aggregator over `inventory/routes/`.
+  - Scan processing is its own service (`inventory/scan_service.py`, one handler per action) with a test per action in `backend/tests/test_scan_service.py`.
+  - `backend/app/domain/settings/router.py` is now an aggregator over `settings/routes/`, with `settings/store.py`, `settings/outbound.py` and `settings/connection_tests.py`.
+  - `frontend/src/pages/SettingsPage.vue` renders one component per tab from `components/settings/`.
+  - `frontend/src/pages/ScanPage.vue` renders its cards from `components/scan/`, and camera/NFC scanning is in `composables/useScanInputDevices.js`.
+- This file and [TEST_COVERAGE_MATRIX.md](TEST_COVERAGE_MATRIX.md) point at these issues.
+
+## What is left
+
+- `components/settings/SettingsIntegrationsTab.vue` (about 2,100 lines) and
+  `pages/ScanPage.vue` (about 2,100 lines) are still large. Their parts share
+  one draft (the integrations config) or one scan flow, so splitting them
+  further needs that state moved into a store first.
+
+## Earlier backlog
+
+The old WarehouseCore list is retired. Much of it has shipped since (light
+mode, the route planner, maps links, bulk label printing, case scanning, defect
+timelines). Anything from it that is still wanted needs its own issue in this
+repository before work starts.
 
 ## Cross-cutting acceptance criteria
 
 - Every feature includes:
   - API contract tests
-  - Quasar component tests
-  - audit trail where domain-relevant
-  - docs update checklist
-
-## Domain backlog structure
-
-- Epic A: Mobile scanning and pick workflow
-- Epic B: Zone and inventory management UX
-- Epic C: Defects and operational collaboration
-- Epic D: Identity and enterprise integrations
-- Epic E: Storage/integration abstraction
-- Epic F: Offline-first architecture
+  - frontend tests for its store and page wiring
+  - an audit trail where it fits the domain
+  - offline queueing and a realtime event for each write (see `AGENTS.md`)
+  - help article updates in both `en.js` and `sv.js`

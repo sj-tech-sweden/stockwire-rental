@@ -14,7 +14,7 @@ from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory import transfers
 from app.domain.inventory.models import TRANSFER_STATUSES, Device, Product, TransferOrder, Zone
-from app.domain.inventory.router import AmbiguousScanCodeError, _find_device_by_scan_code
+from app.domain.inventory.scan_lookup import AmbiguousScanCodeError, _find_device_by_scan_code
 from app.domain.inventory.scan_errors import ScanError
 from app.domain.realtime.events import emit_realtime_event
 

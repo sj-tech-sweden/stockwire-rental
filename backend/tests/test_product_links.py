@@ -6,7 +6,7 @@ import pytest
 
 from app.domain.integrations.links import ExternalLinkConflict, get_link, linked_to, set_product_link
 from app.domain.inventory.models import Product
-from app.domain.inventory.router import _find_rental_product_by_scan_code
+from app.domain.inventory.scan_lookup import _find_rental_product_by_scan_code
 
 
 def _product(db, **extra):

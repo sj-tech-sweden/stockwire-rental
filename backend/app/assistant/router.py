@@ -16,7 +16,7 @@ from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.settings.models import AppSetting
-from app.domain.settings.router import INTEGRATIONS_KEY, _parse_integrations
+from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations
 from app.assistant.schemas import ChatRequest
 from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool
 

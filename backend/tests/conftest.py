@@ -157,3 +157,23 @@ def valkey_fake():
     override_valkey(fake)
     yield fake
     override_valkey(None)
+
+
+@pytest.fixture()
+def realtime_events(monkeypatch):
+    """Every realtime event the app sends, as (topic, payload), whichever module sends it.
+
+    Modules import ``emit_realtime_event`` by name, so it is replaced in each loaded
+    ``app`` module that has it; a test doesn't need to know which module emits.
+    """
+    import sys
+
+    events = []
+
+    def capture(topic, payload=None, rooms=None):
+        events.append((topic, payload))
+
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") and hasattr(module, "emit_realtime_event"):
+            monkeypatch.setattr(module, "emit_realtime_event", capture)
+    return events

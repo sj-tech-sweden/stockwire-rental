@@ -23,6 +23,7 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
 
 import { useInventoryStore } from '../../src/stores/inventory'
 import { createNfcReadQueue } from '../../src/utils/scan-nfc'
+import { scanPageSource } from './helpers/scan-page-source'
 
 const SCAN = { scan_code: 'SR-1', action: 'job_out', job_code: 'JOB-1' }
 
@@ -101,7 +102,7 @@ describe('createNfcReadQueue', () => {
   })
 })
 
-const page = readFileSync(resolve(process.cwd(), 'src/pages/ScanPage.vue'), 'utf8')
+const page = scanPageSource()
 
 describe('ScanPage scan reliability', () => {
   it('does not show a saved scan as failed when the job refresh fails', () => {

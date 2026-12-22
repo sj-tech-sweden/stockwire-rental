@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { scanPageSource } from './helpers/scan-page-source'
 
-const page = readFileSync(resolve(process.cwd(), 'src/pages/ScanPage.vue'), 'utf8')
+const page = scanPageSource()
 
 function body(name) {
   const start = page.indexOf(`async function ${name}(`)

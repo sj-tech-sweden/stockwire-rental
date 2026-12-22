@@ -5,7 +5,7 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.domain.cases.engine import case_devices_for
-from app.domain.inventory import router as inventory_router
+from app.domain.inventory import scan_audit
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs.models import Job, JobRequirement
 
@@ -187,7 +187,7 @@ def test_scan_event_is_sent_after_the_scan_is_committed(client, db_session, monk
         order.append("commit")
 
     monkeypatch.setattr(
-        inventory_router,
+        scan_audit,
         "emit_realtime_event",
         lambda topic, payload=None, rooms=None: order.append(topic) if topic == "inventory.scan" else None,
     )
@@ -237,12 +237,11 @@ def test_job_scans_report_every_device_they_changed(client, db_session, valkey_f
     assert sorted(packed["device_ids"]) == sorted([case_device.id, inside.id])
 
 
-def test_scan_event_lists_the_case_contents(client, db_session, monkeypatch):
+def test_scan_event_lists_the_case_contents(client, db_session, realtime_events):
     product, case, _jobs = _seed(db_session)
     case_device = _device(db_session, case, "SR-CASE-1")
     inside = _device(db_session, product, "SR-IN-1", case_device_id=case_device.id)
-    events = []
-    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+    events = realtime_events
 
     assert _scan(client, "SR-CASE-1", "job_out", "SR-A").json()["success"]
 
@@ -302,7 +301,7 @@ def test_audit_log_loads_referenced_rows_in_batches(client, db_session):
     assert len(statements) <= 6, statements
 
 
-def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session, monkeypatch):
+def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session, realtime_events):
     product, case, (job_a, job_b) = _seed(db_session)
     case_device = _device(db_session, case, "SR-CASE-1")
     in_a = _device(db_session, product, "SR-IN-A")
@@ -315,8 +314,8 @@ def test_case_scan_in_announces_every_job_whose_count_changed(client, db_session
     for device in (in_a, in_b):
         db_session.get(Device, device.id).case_device_id = case_device.id
     db_session.commit()
-    events = []
-    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append((topic, payload)))
+    realtime_events.clear()
+    events = realtime_events
 
     response = _scan(client, "SR-CASE-1", "job_in", "SR-A").json()
 
@@ -378,11 +377,10 @@ def test_packing_offers_the_devices_a_shared_code_matches(client, db_session):
     assert [c["asset_tag"] for c in result["candidates"]] == ["SR-1", "SR-2"]
 
 
-def test_defect_and_maintenance_events_name_the_device(client, db_session, monkeypatch):
+def test_defect_and_maintenance_events_name_the_device(client, db_session, realtime_events):
     product, _case, _jobs = _seed(db_session)
     device = _device(db_session, product, "SR-1")
-    events = []
-    monkeypatch.setattr(inventory_router, "emit_realtime_event", lambda topic, payload=None, rooms=None: events.append(payload))
+    events = realtime_events
 
     report = client.post("/api/v1/inventory/defect-reports", json={"device_id": device.id, "title": "Broken"})
     assert report.status_code in (200, 201), report.text
@@ -392,6 +390,10 @@ def test_defect_and_maintenance_events_name_the_device(client, db_session, monke
     )
     assert record.status_code in (200, 201), record.text
 
-    by_entity = {payload["entity"]: payload for payload in events if payload and payload.get("entity") in ("defect_report", "maintenance")}
+    by_entity = {
+        payload["entity"]: payload
+        for _topic, payload in events
+        if payload and payload.get("entity") in ("defect_report", "maintenance")
+    }
     assert by_entity["defect_report"]["device_id"] == device.id
     assert by_entity["maintenance"]["device_id"] == device.id
