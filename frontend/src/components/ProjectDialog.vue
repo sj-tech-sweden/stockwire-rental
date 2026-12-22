@@ -189,10 +189,10 @@ const autoForm = useAutoSaveForm({
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
   // Wait with dates that are the wrong way round; the end date shows why.
-  canSave: () => !datesPending() || !datesReversed(form.value.start_date, form.value.end_date),
-  save: (patch, meta) => {
-    if (!props.project?.id) return Promise.resolve(null)
-    return projectsStore.updateProject(props.project.id, patch, { meta })
+  heldFields: () => (datesReversed(form.value.start_date, form.value.end_date) ? ['start_date', 'end_date'] : []),
+  save: (patch, meta, id) => {
+    if (!id) return Promise.resolve(null)
+    return projectsStore.updateProject(id, patch, { meta })
   },
   accept: (patch) => {
     autoBaseline.value = { ...autoBaseline.value, ...patch }
@@ -200,11 +200,6 @@ const autoForm = useAutoSaveForm({
   },
   applyPatch: (patch) => { form.value = { ...form.value, ...patch } },
 })
-
-function datesPending() {
-  const pending = autoForm.session.value?.pending || {}
-  return 'start_date' in pending || 'end_date' in pending
-}
 
 function requestUndo(entry) {
   if (!entry) return
@@ -313,6 +308,8 @@ watch(() => props.modelValue, (open) => {
     if (!venuesStore.venues.length) {
       venuesStore.fetchAll()
     }
+  } else {
+    void autoForm.flush('navigation')
   }
 })
 

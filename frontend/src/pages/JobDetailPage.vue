@@ -1006,11 +1006,13 @@ const autoForm = useAutoSaveForm({
   toPatch: (collection) => buildAutoSavePatch(collection),
   summary: (patch) => changeSummary(t, patch),
   sideEffects: () => [],
-  // A new job is saved by its Create button. Dates that are the wrong way round wait too;
-  // the end date shows why.
-  canSave: () => !isNewJob.value && (!datesWrong.value || !datesPending()),
-  save: (patch, meta) => jobsStore.updateJob(currentJobId.value, patch, { meta }),
+  // A new job is saved by its Create button.
+  canSave: () => !isNewJob.value,
+  // Dates that are the wrong way round wait; the end date shows why.
+  heldFields: () => (datesWrong.value ? ['start_date', 'end_date'] : []),
+  save: (patch, meta, id) => jobsStore.updateJob(id, patch, { meta }),
   accept: (patch) => {
+    movedEnd = null
     autoBaseline.value = { ...autoBaseline.value, ...patch }
     form.value = { ...form.value, ...patch }
     isDirty.value = false
@@ -1019,12 +1021,10 @@ const autoForm = useAutoSaveForm({
   onHistoryApplied: () => { isDirty.value = false },
 })
 
+// The end date that a later start date pushed along, and where it was pushed to. A date field
+// passes through other dates while someone types, so the push has to be taken back again.
+let movedEnd = null
 const datesWrong = computed(() => datesReversed(normalizeDate(form.value.start_date), normalizeDate(form.value.end_date)))
-
-function datesPending() {
-  const pending = autoForm.session.value?.pending || {}
-  return 'start_date' in pending || 'end_date' in pending
-}
 
 function buildAutoSavePatch(collection) {
   const patch = {}
@@ -1765,18 +1765,15 @@ watch(() => form.value.start_date, (startDate) => {
     form.value.start_date = normalizedStart
   }
 
-  const normalizedEnd = normalizeDate(form.value.end_date)
-  if (!normalizedEnd || dateSortKey(normalizedEnd) < dateSortKey(normalizedStart)) {
-    form.value.end_date = normalizedStart
-    // Moved along with a start date someone just changed: save the two together.
-    if (autoForm.session.value?.pending?.start_date) {
-      autoForm.markDirty('end_date', normalizedStart, 'typed', 'end_date')
-    }
-    return
-  }
-
-  if (form.value.end_date !== normalizedEnd) {
-    form.value.end_date = normalizedEnd
+  const shownEnd = normalizeDate(form.value.end_date)
+  const chosenEnd = movedEnd && movedEnd.to === shownEnd ? movedEnd.from : shownEnd
+  const tooEarly = !chosenEnd || dateSortKey(chosenEnd) < dateSortKey(normalizedStart)
+  const nextEnd = tooEarly ? normalizedStart : chosenEnd
+  movedEnd = tooEarly ? { from: chosenEnd, to: nextEnd } : null
+  if (form.value.end_date !== nextEnd) form.value.end_date = nextEnd
+  // Moved along with a start date someone just changed: save the two together.
+  if (nextEnd !== shownEnd && autoForm.session.value?.pending?.start_date) {
+    autoForm.markDirty('end_date', nextEnd, 'typed', 'end_date')
   }
 })
 
@@ -2025,6 +2022,7 @@ function syncFromJob(job) {
     return
   }
 
+  movedEnd = null
   form.value = {
     job_code: job.job_code ?? '',
     status: job.status ?? 'draft',

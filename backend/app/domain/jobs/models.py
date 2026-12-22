@@ -15,7 +15,8 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-JOB_STATUSES = ("draft", "confirmed", "in_progress", "completed", "cancelled")
+# "quotation" is set when a quote is made for a draft job.
+JOB_STATUSES = ("draft", "quotation", "confirmed", "in_progress", "completed", "cancelled")
 
 
 class Job(PrimaryExternalLink, Base):

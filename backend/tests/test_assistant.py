@@ -79,6 +79,7 @@ def test_tool_specs_enforce_fixed_value_enums():
     ]
     assert functions["list_jobs"]["parameters"]["properties"]["status"]["enum"] == [
         "draft",
+        "quotation",
         "confirmed",
         "in_progress",
         "completed",

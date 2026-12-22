@@ -70,7 +70,9 @@ def test_job_status_must_be_known(client, db_session):
     refused(client.put(url, json={"status": None}), 422, "invalid_status")
     # A status from before this check does not lock the job.
     assert client.put(url, json={"status": "legacy", "notes": "x"}).status_code == 200
-    assert client.put(url, json={"status": "confirmed"}).status_code == 200
+    # Undo has to be able to set the status that making a quote gives a job.
+    for status in ("quotation", "confirmed"):
+        assert client.put(url, json={"status": status}).status_code == 200
 
 
 @pytest.mark.parametrize("path,name", [("/api/v1/jobs", "job_code"), ("/api/v1/projects", "name")])

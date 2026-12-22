@@ -128,6 +128,23 @@ describe('auto-save store', () => {
     expect(Notify.create).toHaveBeenCalledWith({ type: 'negative', message: 'Job code is already in use' })
   })
 
+  it('saves the other fields while some are held back, and forgets the held ones on leaving', async () => {
+    const store = useAutoSaveStore()
+    const save = vi.fn().mockResolvedValue({ id: 1 })
+    const key = register(store, { entityId: 7, save, heldFields: () => ['end_date'] })
+    store.markDirty(key, 'end_date', '2026-05-01')
+    expect(await store.flush(key)).toMatchObject({ skipped: true, waiting: true })
+    store.markDirty(key, 'notes', 'new')
+    await store.flush(key)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0]).toEqual({ notes: 'new' })
+    expect(save.mock.calls[0][2]).toBe(7)
+    expect(Object.keys(store.getSession(key).pending)).toEqual(['end_date'])
+    await store.flush(key, 'unmount')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(store.getSession(key)).toMatchObject({ pending: {}, status: 'saved' })
+  })
+
   it('does not drop a newer edit made while a save is in flight', async () => {
     const store = useAutoSaveStore()
     let resolveSave
