@@ -86,7 +86,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useCalendarFeedsStore } from '../stores/calendarFeeds'
@@ -121,7 +121,7 @@ function feedUrl(feed) {
 
 function copyUrl(feed) {
   const url = feedUrl(feed)
-  navigator.clipboard.writeText(url).then(() => {
+  copyToClipboard(url).then(() => {
     $q.notify({ type: 'positive', message: t('settings.calendarFeeds.urlCopied') })
   }).catch(() => {
     $q.notify({ type: 'negative', message: t('settings.calendarFeeds.copyFailed') })

@@ -213,7 +213,7 @@
 <script setup>
 import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCrewStore } from '../stores/crew'
@@ -459,7 +459,7 @@ async function fetchCrewFeed() {
 
 function copyFeedUrl() {
   if (!feedUrl.value) return
-  navigator.clipboard.writeText(feedUrl.value).then(() => {
+  copyToClipboard(feedUrl.value).then(() => {
     $q.notify({ type: 'positive', message: t('crew.calendarFeedCopied') })
   }).catch(() => {
     $q.notify({ type: 'negative', message: t('crew.calendarFeedCopyFailed') })

@@ -13,7 +13,7 @@
           { label: t('jobs.viewCalendar'), value: 'calendar', icon: 'view_agenda' },
         ]"
       />
-      <q-btn v-if="jobsFeedUrl" flat dense icon="calendar_month" :label="t('jobs.calendarFeed')" :title="t('jobs.calendarFeedTitle')" class="q-mr-sm" @click="copyToClipboard(jobsFeedUrl)" />
+      <q-btn v-if="jobsFeedUrl" flat dense icon="calendar_month" :label="t('jobs.calendarFeed')" :title="t('jobs.calendarFeedTitle')" class="q-mr-sm" @click="copyFeedUrl(jobsFeedUrl)" />
       <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('jobs.newJob')" data-tour="jobs-new" unelevated @click="openCreate" />
     </div>
 
@@ -294,7 +294,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
@@ -351,8 +351,8 @@ const jobsFeedUrl = computed(() => {
   return `${getApiBaseUrl()}/api/v1/calendar/${jobsFeed.token}/feed.ics`
 })
 
-function copyToClipboard(text) {
-  navigator.clipboard.writeText(text).then(() => {
+function copyFeedUrl(text) {
+  copyToClipboard(text).then(() => {
     $q.notify({ type: 'positive', message: t('jobs.calendarFeedCopied') })
   }).catch(() => {
     $q.notify({ type: 'negative', message: t('jobs.calendarFeedCopyFailed') })

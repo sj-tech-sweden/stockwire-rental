@@ -1149,6 +1149,7 @@ import {
   printRowsBrowser,
   printRowsDirect,
 } from '../utils/labelPrint'
+import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 
 const $q = useQuasar()
@@ -2142,7 +2143,7 @@ async function requestSubrental(shortage, partner) {
   }
   const key = `${shortage.job_id}:${shortage.product_id}:${partner.id}`
   subrentalSendingKey.value = key
-  const requestKey = subrentalRequestKeys.value[key] || globalThis.crypto.randomUUID()
+  const requestKey = subrentalRequestKeys.value[key] || newScanId()
   subrentalRequestKeys.value[key] = requestKey
   try {
     await api.post(`/api/v1/jobs/${shortage.job_id}/subrentals`, {

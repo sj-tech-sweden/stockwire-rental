@@ -91,6 +91,7 @@
 </template>
 
 <script setup>
+import { copyToClipboard } from 'quasar'
 import { onMounted, ref, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUsersStore } from '../stores/users'
@@ -164,7 +165,7 @@ async function copyApiKey() {
   const key = keyForm.raw
   if (!key) return
   try {
-    await navigator.clipboard.writeText(key)
+    await copyToClipboard(key)
     alert('API key copied to clipboard')
   } catch {
     alert('Failed to copy')

@@ -296,7 +296,7 @@
 <script setup>
 import CalcInput from './CalcInput.vue'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { SUPPORTED_LOCALES } from '../i18n'
 import { useReportsStore } from '../stores/reports'
@@ -652,7 +652,7 @@ function insertVariable(key) {
 
 function copyVariable(key) {
   const varText = `{{ ${key} }}`
-  navigator.clipboard.writeText(varText).then(() => {
+  copyToClipboard(varText).then(() => {
     $q.notify({ type: 'positive', message: `${t('reports.copied')}: ${varText}`, timeout: 1500 })
   }).catch(() => {
     insertVariable(key)

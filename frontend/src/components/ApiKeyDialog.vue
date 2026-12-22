@@ -25,7 +25,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 
@@ -57,7 +57,7 @@ async function copyKey() {
   const key = form.value.raw_key
   if (!key) return
   try {
-    await navigator.clipboard.writeText(key)
+    await copyToClipboard(key)
     $q.notify({ type: 'positive', message: t('settings.auth.apiKeyCopied') })
   } catch {
     $q.notify({ type: 'negative', message: t('settings.auth.apiKeyCopyFailed') })
