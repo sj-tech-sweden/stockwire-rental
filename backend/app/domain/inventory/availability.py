@@ -15,7 +15,7 @@ from app.domain.jobs.models import (
 )
 
 
-def _device_in_site(scope: SiteScope):
+def device_in_site(scope: SiteScope):
     """A device is at the site its zone is in; one with no zone counts as the default site's."""
     in_zones = Device.location_zone_id.in_(scope.zone_ids) if scope.zone_ids else Device.id.is_(None)
     if scope.is_default:
@@ -92,7 +92,7 @@ def calculate_product_availability(
                 Device.product_id.in_(product_ids),
                 Device.status.in_(["available", "reserved", "in_use"]),
                 or_(Device.condition.is_(None), Device.condition != "damaged"),
-                *([_device_in_site(scope)] if scope is not None else []),
+                *([device_in_site(scope)] if scope is not None else []),
                 # Still out on a job that is already closed (expected back later):
                 # no reservation covers it, so it must not count as free stock.
                 or_(

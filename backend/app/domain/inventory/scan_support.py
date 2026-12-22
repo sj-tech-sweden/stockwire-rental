@@ -75,6 +75,15 @@ def _announce_job_started(
 
 
 SCAN_OUT_STATUSES = {"available", "reserved"}
+# Statuses that keep a device from going out, with the reason to show and its message code.
+_NOT_READY = {
+    "maintenance": ("in maintenance", "device_in_maintenance"),
+    "quarantine": ("in quarantine", "device_in_quarantine"),
+    "in_transit": ("on its way to another site", "device_in_transit"),
+    "missing": ("marked as missing", "device_missing"),
+    "retired": ("retired", "device_retired"),
+    "sold": ("sold", "device_sold"),
+}
 SCAN_ALREADY_OUT_DETAIL = "Device is already scanned out to job"
 
 
@@ -89,8 +98,9 @@ def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) ->
         other = db.get(Job, current_job_id)
         job_code = other.job_code if other else str(current_job_id)
         return ScanError(409, f"{label} is out on job {job_code}", "device_out_on_job", {"device": label, "job": job_code})
-    if device.status == "maintenance":
-        return ScanError(409, f"{label} is in maintenance", "device_in_maintenance", {"device": label})
+    if device.status in _NOT_READY:
+        reason, code = _NOT_READY[device.status]
+        return ScanError(409, f"{label} is {reason}", code, {"device": label})
     if device.status not in SCAN_OUT_STATUSES:
         return ScanError(409, f"{label} is already in use", "device_in_use", {"device": label})
     return None

@@ -250,6 +250,26 @@ def _finish_if_complete(transfer: TransferOrder) -> None:
         transfer.received_at = _now()
 
 
+def _split_from_cases_left_behind(db: Session, transfer: TransferOrder, device: Device) -> None:
+    """Undo the case links between a received device and gear that did not come along.
+
+    Scanning a case out takes everything linked to it, so a link must not span two sites.
+    A case and contents that are on the same transfer stay together.
+    """
+    travelling = {item.device_id for item in transfer.items if item.device_id is not None}
+
+    def came_along(other: Device) -> bool:
+        return other.id in travelling or site_of_zone_id(db, other.location_zone_id) == transfer.to_site_id
+
+    if device.case_device_id is not None:
+        case = db.get(Device, device.case_device_id)
+        if case is None or not came_along(case):
+            device.case_device_id = None
+    for content in db.scalars(select(Device).where(Device.case_device_id == device.id)).all():
+        if not came_along(content):
+            content.case_device_id = None
+
+
 def receive_device(
     db: Session, transfer: TransferOrder, device: Device, zone_id: int | None, *, user_id: int | None = None
 ) -> TransferItem:
@@ -261,6 +281,7 @@ def receive_device(
     before = device.status
     transition_device(device, DeviceStatus.AVAILABLE, by_scan=True)
     device.location_zone_id = zone.id
+    _split_from_cases_left_behind(db, transfer, device)
     record_movement(
         db,
         reason="transfer",

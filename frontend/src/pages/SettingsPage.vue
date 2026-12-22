@@ -128,13 +128,17 @@ import SettingsAboutTab from '../components/settings/SettingsAboutTab.vue'
 const route = useRoute()
 const DRAFT_TABS = ['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'email', 'llm']
 
-const knownTabs = new Set(['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'llm', 'about'])
-const requestedTab = String(route.query.tab || '')
-const tab = ref(knownTabs.has(requestedTab) ? requestedTab : 'auth')
-
 const { t } = useI18n()
 
 const authStore = useAuthStore()
+
+const ADMIN_TABS = ['sites', 'sync-log']
+const knownTabs = new Set([
+  ...DRAFT_TABS, 'notifications', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'fxRates', 'about',
+  ...(authStore.isAdmin ? ADMIN_TABS : []),
+])
+const requestedTab = String(route.query.tab || '')
+const tab = ref(knownTabs.has(requestedTab) ? requestedTab : 'auth')
 
 const settingsStore = useSettingsStore()
 

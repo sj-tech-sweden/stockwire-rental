@@ -1,6 +1,7 @@
 """Job scan-out / scan-in rules: device status, double scans, cases and events."""
 from datetime import date
 
+import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -122,6 +123,27 @@ def test_scan_in_counts_against_the_job_the_device_went_out_on(client, db_sessio
     assert _scan(client, "SR-1", "job_out", "SR-A").json()["success"]
     assert _scan(client, "SR-1", "job_in", "SR-B").json()["success"]
     assert _picked(db_session, job_a, product) == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        ("quarantine", "device_in_quarantine"),
+        ("in_transit", "device_in_transit"),
+        ("missing", "device_missing"),
+        ("retired", "device_retired"),
+        ("sold", "device_sold"),
+    ],
+)
+def test_a_refused_scan_out_says_what_state_the_device_is_in(client, db_session, status, code):
+    product, _case, _jobs = _seed(db_session)
+    _device(db_session, product, "SR-S", status=status)
+
+    response = _scan(client, "SR-S", "job_out", "SR-A")
+
+    assert response.status_code == 409
+    assert response.json()["message_code"] == code
+    assert response.json()["message_params"] == {"device": "SR-S"}
 
 
 def test_scan_in_leaves_a_device_in_maintenance_alone(client, db_session):

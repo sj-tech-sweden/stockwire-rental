@@ -298,6 +298,22 @@ a {
   font-family: "Myriad Pro", "Myriad Roman", Arial, sans-serif;
 }
 
+/* Pale utility backgrounds (notes, selected rows, phone dialog footers) keep the light text of
+   the dark theme, which made them unreadable. Tint them instead; an element that sets its own
+   text colour keeps the pale background. */
+body.body--dark :is(.bg-grey-1, .bg-grey-2, .bg-grey-3):not([class*="text-"]) {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.body--dark :is(.bg-amber-1, .bg-orange-2):not([class*="text-"]) {
+  background-color: rgba(255, 167, 38, 0.2) !important;
+}
+body.body--dark .bg-green-1:not([class*="text-"]) {
+  background-color: rgba(102, 187, 106, 0.2) !important;
+}
+body.body--dark .bg-blue-1:not([class*="text-"]) {
+  background-color: rgba(66, 165, 245, 0.2) !important;
+}
+
 /* Global fixes for dark theme form labels and hints */
 .q-field__label,
 .q-field__label--float,

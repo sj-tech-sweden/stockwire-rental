@@ -73,6 +73,22 @@ describe('replaying scans saved offline', () => {
     expect(result).toMatchObject({ flushed: 1, rejected: 1 })
   })
 
+  it('a transfer step the server refuses for good is set aside and does not block the queue', async () => {
+    const STEP = '/api/v1/transfers/5/pack'
+    await queueMutation({ method: 'post', url: STEP, data: { code: 'D-1' }, ordered: true })
+    await queueMutation({ method: 'post', url: SCAN, data: { scan_code: 'D-3', action: 'job_in' } })
+    const calls = []
+
+    const result = await flushQueuedMutations(async (mutation) => {
+      calls.push(mutation.url)
+      if (mutation.url === STEP) throw httpError(409, 'This transfer is no longer being packed')
+      return { data: {} }
+    })
+
+    expect(calls).toEqual([STEP, SCAN])
+    expect(result).toMatchObject({ flushed: 1, rejected: 1 })
+  })
+
   it('keeps retrying, in order, when the failure may be temporary', async () => {
     await queueMutation({ method: 'post', url: PACK, data: { scan_id: 'a' }, conflictPolicy: 'guarded', ordered: true })
     await queueMutation({ method: 'post', url: PACK, data: { scan_id: 'b' }, conflictPolicy: 'guarded', ordered: true })

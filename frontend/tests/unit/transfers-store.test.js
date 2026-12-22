@@ -122,7 +122,7 @@ describe('transfers store', () => {
     await store.pack(5, { product_id: 10, quantity: 4, zone_id: 3 })
     expect(store.byId(5).status).toBe('packing')
     expect(store.byId(5).lines[0].packed_quantity).toBe(4)
-    expect(queueMutation).toHaveBeenLastCalledWith({ method: 'post', url: '/api/v1/transfers/5/pack', data: { product_id: 10, quantity: 4, zone_id: 3 } })
+    expect(queueMutation).toHaveBeenLastCalledWith({ method: 'post', url: '/api/v1/transfers/5/pack', data: { product_id: 10, quantity: 4, zone_id: 3 }, ordered: true })
 
     await store.pack(5, { code: 'T-9' }) // a device: the server decides which product it is
     expect(store.byId(5)._pending).toEqual([{ action: 'pack', code: 'T-9' }])

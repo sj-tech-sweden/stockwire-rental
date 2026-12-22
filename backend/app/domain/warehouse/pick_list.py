@@ -5,9 +5,11 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain.inventory.availability import device_in_site
 from app.domain.inventory.device_status import DeviceStatus
 from app.domain.inventory.models import Device, Product, StockLevel, Zone
 from app.domain.inventory.movements import current_job_by_device
+from app.domain.inventory.sites import job_site_id, site_scope
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.warehouse.schemas import (
     PickGroup,
@@ -75,6 +77,8 @@ def _device_rank(device: Device, case_available: dict[int, bool], keys: dict[int
 
 def build_pick_list(db: Session, job: Job) -> PickListRead:
     paths, keys = _zone_paths(db)
+    # With several sites, only the stock of the site that supplies the job is proposed.
+    scope = site_scope(db, job_site_id(db, job))
 
     requirements = db.scalars(
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
@@ -98,6 +102,7 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
             select(Device).where(
                 Device.product_id.in_(serialized_ids),
                 Device.status.in_(sorted(PICKABLE_STATUSES)),
+                *([device_in_site(scope)] if scope is not None else []),
             )
         ).all()
         out_on_job = current_job_by_device(db, [device.id for device in candidates]) if candidates else {}
@@ -116,7 +121,11 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
     stock_by_product: dict[int, list[StockLevel]] = defaultdict(list)
     if bulk_ids:
         for level in db.scalars(
-            select(StockLevel).where(StockLevel.product_id.in_(bulk_ids), StockLevel.on_hand > 0)
+            select(StockLevel).where(
+                StockLevel.product_id.in_(bulk_ids),
+                StockLevel.on_hand > 0,
+                *([StockLevel.zone_id.in_(scope.zone_ids)] if scope is not None else []),
+            )
         ).all():
             stock_by_product[level.product_id].append(level)
 
