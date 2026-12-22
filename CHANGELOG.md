@@ -1,5 +1,130 @@
 # Changelog
 
+## [0.47.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.46.0...0.47.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **jobs:** JobRead returns app links in the new external_links list; external_source/external_reference now only carry the Twenty or subrental link. An update must send both link fields together.
+
+### Features
+
+* **deps:** update backend dependencies ([1863141](https://github.com/sj-tech-sweden/stockwire-rental/commit/18631419f9fd3a3ef32d8005ffe54c36bd953812))
+* **deps:** update backend dependencies ([68dcc99](https://github.com/sj-tech-sweden/stockwire-rental/commit/68dcc9982495dc539cc6ca98abb298dae436df6f))
+* **deps:** update backend dependencies ([#1046](https://github.com/sj-tech-sweden/stockwire-rental/issues/1046)) ([0c2976e](https://github.com/sj-tech-sweden/stockwire-rental/commit/0c2976e7b5b796145e44eb77d934a0271b5cb735))
+* **deps:** update backend dependencies ([#995](https://github.com/sj-tech-sweden/stockwire-rental/issues/995)) ([1ca7cd2](https://github.com/sj-tech-sweden/stockwire-rental/commit/1ca7cd286c236794bb327abcd427756df6ba97bf))
+* **deps:** update dependency openai to &gt;=3.70.0,&lt;3.71.0 ([#1001](https://github.com/sj-tech-sweden/stockwire-rental/issues/1001)) ([02f825f](https://github.com/sj-tech-sweden/stockwire-rental/commit/02f825f355ddaba8f4e309b301be1f771517d518))
+* **deps:** update dependency openai to &gt;=3.71.0,&lt;3.72.0 ([#1003](https://github.com/sj-tech-sweden/stockwire-rental/issues/1003)) ([e0cb586](https://github.com/sj-tech-sweden/stockwire-rental/commit/e0cb586e7fa60bcba45b42dc37b5dcf10a66a374))
+* **deps:** update dependency openai to &gt;=3.74.0,&lt;3.75.0 ([#1083](https://github.com/sj-tech-sweden/stockwire-rental/issues/1083)) ([e4e5fb0](https://github.com/sj-tech-sweden/stockwire-rental/commit/e4e5fb05d97617037e95e0b1eafb5eb628b5f292))
+* **deps:** update dependency three to ^0.188.0 ([#1086](https://github.com/sj-tech-sweden/stockwire-rental/issues/1086)) ([bc8bd70](https://github.com/sj-tech-sweden/stockwire-rental/commit/bc8bd7024ca6edc3e39ad39ee10e9e2e8c9d8076))
+* **deps:** update dependency uvicorn to v0.58.0 ([#1015](https://github.com/sj-tech-sweden/stockwire-rental/issues/1015)) ([a218a8f](https://github.com/sj-tech-sweden/stockwire-rental/commit/a218a8ffd2babee597902a09d5700fe6972a05fb))
+* **deps:** update frontend dependencies ([#1047](https://github.com/sj-tech-sweden/stockwire-rental/issues/1047)) ([d2d8e40](https://github.com/sj-tech-sweden/stockwire-rental/commit/d2d8e40a36c8fc2855585f65b3b973f8435bd888))
+* **i18n:** translate scan results and errors via message codes ([53fe6c5](https://github.com/sj-tech-sweden/stockwire-rental/commit/53fe6c59972b96f5584cbb4b3847864bb2180dc9))
+* **integrations:** add one sync log screen for every integration ([#1059](https://github.com/sj-tech-sweden/stockwire-rental/issues/1059)) ([2f13c33](https://github.com/sj-tech-sweden/stockwire-rental/commit/2f13c333d209f49e3ecce2e3ab9e53dc340f6bc9))
+* **integrations:** back off retries of outbox records that fail to push ([#1050](https://github.com/sj-tech-sweden/stockwire-rental/issues/1050)) ([86c8aca](https://github.com/sj-tech-sweden/stockwire-rental/commit/86c8aca040a3af5cc29abb696564adcacfacea57))
+* **integrations:** link a job to its partner's job and log partner catalog syncs ([#1039](https://github.com/sj-tech-sweden/stockwire-rental/issues/1039)) ([c410c32](https://github.com/sj-tech-sweden/stockwire-rental/commit/c410c32b6368eb133f337aefc4024ba15c8bd7a5))
+* **integrations:** merge fields Stockwire and Twenty both edit against their last agreed value ([#1052](https://github.com/sj-tech-sweden/stockwire-rental/issues/1052)) ([54d0c42](https://github.com/sj-tech-sweden/stockwire-rental/commit/54d0c42ac8b97fe32ddd8fc8bfff076166183e37))
+* **integrations:** queue changes of synced records in an outbox written with the change ([#1037](https://github.com/sj-tech-sweden/stockwire-rental/issues/1037)) ([b0bb902](https://github.com/sj-tech-sweden/stockwire-rental/commit/b0bb902d75517388a258eae7d84351878758ed19))
+* **integrations:** sync Eventory instances periodically on the shared scheduler ([#1038](https://github.com/sj-tech-sweden/stockwire-rental/issues/1038)) ([0e7c482](https://github.com/sj-tech-sweden/stockwire-rental/commit/0e7c482fbcd923c0f3fc08a44753408f0a2300f3))
+* **integrations:** sync opted-in projects to ProductionPlanner periodically ([#1031](https://github.com/sj-tech-sweden/stockwire-rental/issues/1031)) ([00f2292](https://github.com/sj-tech-sweden/stockwire-rental/commit/00f229261c92d571c92bd21fe68bda50019dd5a5))
+* **inventory:** add a 3D map tab with a device list and a data check ([#1076](https://github.com/sj-tech-sweden/stockwire-rental/issues/1076)) ([014ff8f](https://github.com/sj-tech-sweden/stockwire-rental/commit/014ff8ffba4629e87b015471fe6fa5185a50f8a2))
+* **inventory:** add a 3D warehouse view with a 2D/3D toggle in the locate dialogs ([#1075](https://github.com/sj-tech-sweden/stockwire-rental/issues/1075)) ([345d9fc](https://github.com/sj-tech-sweden/stockwire-rental/commit/345d9fcb51b10c0f78a73381a8eab2f0e1bd91bd))
+* **inventory:** add a first-person walkthrough, textures and shadows to the 3D warehouse view ([#1078](https://github.com/sj-tech-sweden/stockwire-rental/issues/1078)) ([ff9ac20](https://github.com/sj-tech-sweden/stockwire-rental/commit/ff9ac2004ac75fabbbb092ba3be6559189ec37cf))
+* **inventory:** add a stock movements ledger and store each device's current job ([#1016](https://github.com/sj-tech-sweden/stockwire-rental/issues/1016)) ([7442918](https://github.com/sj-tech-sweden/stockwire-rental/commit/7442918c4da605f8331a5770a25aeb380e016fc4))
+* **inventory:** add doors, windows and openings to room walls in the 3D layout editor ([#1101](https://github.com/sj-tech-sweden/stockwire-rental/issues/1101)) ([0153265](https://github.com/sj-tech-sweden/stockwire-rental/commit/01532652c475e1d877bcf734e02d679a98f2ae80))
+* **inventory:** add per-site availability and other-site hints on shortages ([db288be](https://github.com/sj-tech-sweden/stockwire-rental/commit/db288be16f95db7b906694ddea2ea97a50e4234a))
+* **inventory:** add per-site availability and other-site hints on shortages ([4666162](https://github.com/sj-tech-sweden/stockwire-rental/commit/4666162ce670a19c7b368e16cb46b2d26c1f9a15))
+* **inventory:** add sites that top-level zones belong to ([#1062](https://github.com/sj-tech-sweden/stockwire-rental/issues/1062)) ([795ce88](https://github.com/sj-tech-sweden/stockwire-rental/commit/795ce88604018412b41c72160ebad39491430eba))
+* **inventory:** add sites to the app: settings, pickers, in-transit status and shortage hints ([#1066](https://github.com/sj-tech-sweden/stockwire-rental/issues/1066)) ([6ba1c70](https://github.com/sj-tech-sweden/stockwire-rental/commit/6ba1c7002c310f5e87fa987fd25b013b1d783aa0))
+* **inventory:** add stocktake and cycle counting ([#1081](https://github.com/sj-tech-sweden/stockwire-rental/issues/1081)) ([df868ea](https://github.com/sj-tech-sweden/stockwire-rental/commit/df868ea8abb789e158c2fa387e4d7424342c4d09)), refs [#1006](https://github.com/sj-tech-sweden/stockwire-rental/issues/1006)
+* **inventory:** add the 3D warehouse scene builder and data check ([#1074](https://github.com/sj-tech-sweden/stockwire-rental/issues/1074)) ([e7dff7d](https://github.com/sj-tech-sweden/stockwire-rental/commit/e7dff7d907cc30c30e392047d51b4031085696f3))
+* **inventory:** add the transfers screen for moving gear between sites ([#1067](https://github.com/sj-tech-sweden/stockwire-rental/issues/1067)) ([e85cdb7](https://github.com/sj-tech-sweden/stockwire-rental/commit/e85cdb770dd3ecb0c44c274f55b51ab248edf017))
+* **inventory:** add transfer orders with an in-transit state between sites ([#1063](https://github.com/sj-tech-sweden/stockwire-rental/issues/1063)) ([d490833](https://github.com/sj-tech-sweden/stockwire-rental/commit/d490833facc2530eafbc43922f9c7e79518a6444))
+* **inventory:** close short, call back a sent transfer and finish the multi-site gaps ([#1069](https://github.com/sj-tech-sweden/stockwire-rental/issues/1069)) ([58731c2](https://github.com/sj-tech-sweden/stockwire-rental/commit/58731c2f311572125ef29b5beed74dd62a88f34a))
+* **inventory:** count bulk stock and consumables by quantity ([a20942c](https://github.com/sj-tech-sweden/stockwire-rental/commit/a20942c0f11e7f8fc5d0f635ca5c2ffb0a18aab8))
+* **inventory:** count bulk stock and consumables by quantity ([2789c48](https://github.com/sj-tech-sweden/stockwire-rental/commit/2789c48f1f91c0823dd378c421e490df5519afbe))
+* **inventory:** draw new locations in the 3D layout editor and reuse unchanged meshes ([#1092](https://github.com/sj-tech-sweden/stockwire-rental/issues/1092)) ([ae46553](https://github.com/sj-tech-sweden/stockwire-rental/commit/ae46553a5de13cb5f98cef8e5de7a82e77864445))
+* **inventory:** draw products as 3D models in the warehouse view ([#1114](https://github.com/sj-tech-sweden/stockwire-rental/issues/1114)) ([fd5bca5](https://github.com/sj-tech-sweden/stockwire-rental/commit/fd5bca531a095588c37f06a843fdc9798efeb5a9))
+* **inventory:** edit the warehouse layout in the 3D map with handles, draft, undo and save ([#1091](https://github.com/sj-tech-sweden/stockwire-rental/issues/1091)) ([7fad98b](https://github.com/sj-tech-sweden/stockwire-rental/commit/7fad98bfcaf877f21d3d689919843aeecb5602e7))
+* **inventory:** give device status a fixed list and allowed changes ([#1014](https://github.com/sj-tech-sweden/stockwire-rental/issues/1014)) ([a672f16](https://github.com/sj-tech-sweden/stockwire-rental/commit/a672f167bcea91c27b27e45bcdd9f02da31271f5))
+* **inventory:** import rooms from DXF and walk between rooms in the 3D view ([#1102](https://github.com/sj-tech-sweden/stockwire-rental/issues/1102)) ([a1b21f9](https://github.com/sj-tech-sweden/stockwire-rental/commit/a1b21f9c3b9937d904ebac5bed632184d6e1d612))
+* **inventory:** list devices by sub-location, move several at once, rotate devices and save position on blur ([#1090](https://github.com/sj-tech-sweden/stockwire-rental/issues/1090)) ([4870e1e](https://github.com/sj-tech-sweden/stockwire-rental/commit/4870e1e21579f96a1d30fb5eaa42a387413f5add))
+* **inventory:** pick products and devices for a transfer and start one from a product or device ([#1071](https://github.com/sj-tech-sweden/stockwire-rental/issues/1071)) ([3ac4b24](https://github.com/sj-tech-sweden/stockwire-rental/commit/3ac4b24cdb6b7656bd1e47a3cd38ded29c9c3fca))
+* **inventory:** place devices in the 3D layout editor: drag, turn, lift and stack ([#1099](https://github.com/sj-tech-sweden/stockwire-rental/issues/1099)) ([2c8fecc](https://github.com/sj-tech-sweden/stockwire-rental/commit/2c8fecc8d0faf44441db65a89188cd9ce648494f))
+* **inventory:** place devices in the middle of their location and set a position for cases and floor items ([#1088](https://github.com/sj-tech-sweden/stockwire-rental/issues/1088)) ([7add2c5](https://github.com/sj-tech-sweden/stockwire-rental/commit/7add2c5f25099fba82123fd88fe84dffa5891a6c))
+* **inventory:** polish the 3D editor: camera-relative arrows, drag the reference image, outline walls ([3e374a6](https://github.com/sj-tech-sweden/stockwire-rental/commit/3e374a6c2520b40fb667efc19983c5da8b3ab2a7))
+* **inventory:** polish the 3D editor: camera-relative arrows, drag the reference image, outline walls ([b0bfb04](https://github.com/sj-tech-sweden/stockwire-rental/commit/b0bfb04722a155e9c045e771e823d591c662183b))
+* **inventory:** put a site's LED warehouse id in its controllers' MQTT topics ([#1068](https://github.com/sj-tech-sweden/stockwire-rental/issues/1068)) ([3e23023](https://github.com/sj-tech-sweden/stockwire-rental/commit/3e2302385be1ff24522ba323a4f75ab069c7d578))
+* **inventory:** rebuild stock movement history from the scan log ([#1018](https://github.com/sj-tech-sweden/stockwire-rental/issues/1018)) ([aef7730](https://github.com/sj-tech-sweden/stockwire-rental/commit/aef7730eac4af3d41a23110b2a153e4250cb44c9))
+* **inventory:** rooms of any shape, distances while placing and sums in number fields ([67d4314](https://github.com/sj-tech-sweden/stockwire-rental/commit/67d43149f02f373854e9a7b5c16aac794313e183))
+* **inventory:** rooms of any shape, distances while placing and sums in number fields ([396e0b3](https://github.com/sj-tech-sweden/stockwire-rental/commit/396e0b3f3194fceef43745cb8ca5dfcd4eb2061a))
+* **inventory:** trace over a reference image in the 3D layout editor ([#1100](https://github.com/sj-tech-sweden/stockwire-rental/issues/1100)) ([273937e](https://github.com/sj-tech-sweden/stockwire-rental/commit/273937ebc9355d82f2fd589239fcadac0761b768))
+* **inventory:** use the calculation field for dimensions, weights and costs ([#1108](https://github.com/sj-tech-sweden/stockwire-rental/issues/1108)) ([86c2563](https://github.com/sj-tech-sweden/stockwire-rental/commit/86c2563937ce0b334ba4e6599e74448d84207351))
+* **inventory:** warn in the layout editor when someone else changes the same room ([071f3c1](https://github.com/sj-tech-sweden/stockwire-rental/commit/071f3c181743214d8fe257db15b6551f03a172e3))
+* **inventory:** warn in the layout editor when someone else changes the same room ([72ce1d5](https://github.com/sj-tech-sweden/stockwire-rental/commit/72ce1d5fcccab803777f83b02231e89ea7c9d2e8))
+* **jobs:** list every external link of a job in one panel ([#1033](https://github.com/sj-tech-sweden/stockwire-rental/issues/1033)) ([a68f8a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/a68f8a06fff193f80635f9984df07b843bc908ba))
+* **jobs:** overdue return reminders and charge-back lines ([ec58d0d](https://github.com/sj-tech-sweden/stockwire-rental/commit/ec58d0d8d4371156f37bee2e8c7d27ba645333d9))
+* **jobs:** remind about overdue return follow-ups and add charge-back lines ([4f133e0](https://github.com/sj-tech-sweden/stockwire-rental/commit/4f133e0706ac52c8b815cf0b3840bd4c6e0756dc)), refs [#1007](https://github.com/sj-tech-sweden/stockwire-rental/issues/1007)
+* **jobs:** return check-in with missing, damaged and quarantine handling ([0430812](https://github.com/sj-tech-sweden/stockwire-rental/commit/0430812204048e78d730c7539f7e412ed5efb030))
+* **jobs:** return check-in with missing, damaged and quarantine handling ([40b5727](https://github.com/sj-tech-sweden/stockwire-rental/commit/40b57270a2fd5144383e5bbd55b8674b7cb38d6c))
+* **reports:** add warehouse utilisation, payback, idle stock, shrinkage and maintenance reports ([#1084](https://github.com/sj-tech-sweden/stockwire-rental/issues/1084)) ([697d6ed](https://github.com/sj-tech-sweden/stockwire-rental/commit/697d6ed2ebb9d84e74e5eaf37d3cb672f3016f0d))
+* **reports:** use the calculation field for report and label layout numbers ([#1109](https://github.com/sj-tech-sweden/stockwire-rental/issues/1109)) ([de43120](https://github.com/sj-tech-sweden/stockwire-rental/commit/de431208631883eaab410734b2f970bc2794baf6))
+* **stocktake:** count sub-locations, add things found here, hide rentals and rename scan button ([#1087](https://github.com/sj-tech-sweden/stockwire-rental/issues/1087)) ([0853a82](https://github.com/sj-tech-sweden/stockwire-rental/commit/0853a82acaada0b4dcbae3757f4d3d5abb6fbf43))
+* **ui:** add a color picker field for zones and LED mappings ([#1080](https://github.com/sj-tech-sweden/stockwire-rental/issues/1080)) ([d2abbe4](https://github.com/sj-tech-sweden/stockwire-rental/commit/d2abbe41fb296326536d62d7a14ac6005fcd07fa))
+* **ui:** show that calculation fields take a sum and add min and max to CalcInput ([a119a64](https://github.com/sj-tech-sweden/stockwire-rental/commit/a119a64ebaa8cfb297bd38d19ed868f3ca9246be))
+* **ui:** show that calculation fields take a sum and add min and max to CalcInput ([d1a57b3](https://github.com/sj-tech-sweden/stockwire-rental/commit/d1a57b3f9da5246ef845ca26b623b34cbde4d8d4))
+* **ui:** use the calculation field for price and quantity inputs ([#1107](https://github.com/sj-tech-sweden/stockwire-rental/issues/1107)) ([b24028e](https://github.com/sj-tech-sweden/stockwire-rental/commit/b24028ed93d82872beb0c8a808b8e23837ac04ad))
+* **ui:** use the calculation field for the remaining number inputs ([#1110](https://github.com/sj-tech-sweden/stockwire-rental/issues/1110)) ([8ba5a97](https://github.com/sj-tech-sweden/stockwire-rental/commit/8ba5a97e454c73f1141311f6cf98e3f03e01cb48))
+* **warehouse:** add packing pick list with walk order and LED lighting ([#1023](https://github.com/sj-tech-sweden/stockwire-rental/issues/1023)) ([3412849](https://github.com/sj-tech-sweden/stockwire-rental/commit/341284987133218a7e028122284c6c36aa400a3c))
+
+
+### Bug Fixes
+
+* **deps:** update dependency boto3 to v1.45.1 ([#1000](https://github.com/sj-tech-sweden/stockwire-rental/issues/1000)) ([a2c5e8a](https://github.com/sj-tech-sweden/stockwire-rental/commit/a2c5e8a1a621b8adbf6347b120baf108547bbb7b))
+* **deps:** update dependency boto3 to v1.45.5 ([#1085](https://github.com/sj-tech-sweden/stockwire-rental/issues/1085)) ([6f2eb0e](https://github.com/sj-tech-sweden/stockwire-rental/commit/6f2eb0e1a4e06bb01ef0ffb258b41b90db4a1eeb))
+* **deps:** update dependency boto3 to v1.45.6 ([#1113](https://github.com/sj-tech-sweden/stockwire-rental/issues/1113)) ([8f115ff](https://github.com/sj-tech-sweden/stockwire-rental/commit/8f115ffb4baff2674d4dc7798c729d1876640a37))
+* **deps:** update dependency fastapi to v0.168.2 ([#1036](https://github.com/sj-tech-sweden/stockwire-rental/issues/1036)) ([5ee1a6b](https://github.com/sj-tech-sweden/stockwire-rental/commit/5ee1a6b47da26fab9cae0a9bbc9d7329fa740575))
+* **deps:** update dependency fastapi to v0.168.4 ([#1106](https://github.com/sj-tech-sweden/stockwire-rental/issues/1106)) ([4421d65](https://github.com/sj-tech-sweden/stockwire-rental/commit/4421d655bfa9b1f20f9db6d0e04ed9618d92f9b5))
+* **deps:** update dependency python-multipart to v0.0.35 ([#1024](https://github.com/sj-tech-sweden/stockwire-rental/issues/1024)) ([0c8dd2f](https://github.com/sj-tech-sweden/stockwire-rental/commit/0c8dd2fdfdfac37b2da0e267a9d98e098b3e7510))
+* **deps:** update dependency python-multipart to v0.0.36 ([#1027](https://github.com/sj-tech-sweden/stockwire-rental/issues/1027)) ([b6146c1](https://github.com/sj-tech-sweden/stockwire-rental/commit/b6146c17fa22bc4df7b182e2b25995b50dbe7f41))
+* **deps:** update dependency python-multipart to v0.0.37 ([#1077](https://github.com/sj-tech-sweden/stockwire-rental/issues/1077)) ([f594e3b](https://github.com/sj-tech-sweden/stockwire-rental/commit/f594e3b04150f6ecd896f3b35e4efd972a9d9077))
+* **deps:** update dependency ruff to v0.17.8 ([#1040](https://github.com/sj-tech-sweden/stockwire-rental/issues/1040)) ([acd974e](https://github.com/sj-tech-sweden/stockwire-rental/commit/acd974e8a26589af2aeaf6ae07ee051ce4b5410f))
+* **deps:** update dependency vue to v3.5.48 ([#1049](https://github.com/sj-tech-sweden/stockwire-rental/issues/1049)) ([fc57ec7](https://github.com/sj-tech-sweden/stockwire-rental/commit/fc57ec7d967122a49d276170562f8000ec8213cf))
+* **deps:** update dependency vue-i18n to v11.5.1 ([#996](https://github.com/sj-tech-sweden/stockwire-rental/issues/996)) ([4e0f4a5](https://github.com/sj-tech-sweden/stockwire-rental/commit/4e0f4a5ee1f29ce26df02bea440b4d0450e8b8ff))
+* **deps:** update dependency vue-i18n to v11.5.2 ([#1002](https://github.com/sj-tech-sweden/stockwire-rental/issues/1002)) ([784a189](https://github.com/sj-tech-sweden/stockwire-rental/commit/784a18941881dfc031b52c322751cd2a8d98badd))
+* **deps:** update dependency vue-i18n to v11.5.3 ([#1111](https://github.com/sj-tech-sweden/stockwire-rental/issues/1111)) ([9e7af27](https://github.com/sj-tech-sweden/stockwire-rental/commit/9e7af27a8fdb6765f0effab9e250717294ec96f8))
+* **deps:** update dependency vue-router to v5.7.3 ([#1041](https://github.com/sj-tech-sweden/stockwire-rental/issues/1041)) ([3abb31f](https://github.com/sj-tech-sweden/stockwire-rental/commit/3abb31ffb354ef1336969fbdd1f2dc307385b85c))
+* **deps:** update dependency vue-router to v5.7.4 ([#1044](https://github.com/sj-tech-sweden/stockwire-rental/issues/1044)) ([5772377](https://github.com/sj-tech-sweden/stockwire-rental/commit/577237742ae0ee0717f503458ac3a96947ff723b))
+* **deps:** update dependency vue-router to v5.7.6 ([#1082](https://github.com/sj-tech-sweden/stockwire-rental/issues/1082)) ([52b5de4](https://github.com/sj-tech-sweden/stockwire-rental/commit/52b5de4700ebc3bc0b49386028a79b3270537080))
+* **deps:** update frontend dependencies ([#1017](https://github.com/sj-tech-sweden/stockwire-rental/issues/1017)) ([b26b5bd](https://github.com/sj-tech-sweden/stockwire-rental/commit/b26b5bd4424d9fa172ed848be4d39a5a8e60a817))
+* **deps:** update grafana/grafana docker tag to v13.4.1 ([#1116](https://github.com/sj-tech-sweden/stockwire-rental/issues/1116)) ([5076222](https://github.com/sj-tech-sweden/stockwire-rental/commit/5076222b726bf48d9425d4170f0e2f5d106b8609))
+* **integrations:** correct the outbound stage labels and import placement ([39bcd68](https://github.com/sj-tech-sweden/stockwire-rental/commit/39bcd685404b5eb919eb84530e7db9101289fda9))
+* **integrations:** stop the job code from growing into the company name on Twenty round trips ([#1045](https://github.com/sj-tech-sweden/stockwire-rental/issues/1045)) ([92e9975](https://github.com/sj-tech-sweden/stockwire-rental/commit/92e99750d76aae225c72630d63c4d6c524c37047))
+* **inventory:** address review findings for bulk stock ([a7b7f38](https://github.com/sj-tech-sweden/stockwire-rental/commit/a7b7f38664d5e5d4470ac36f142fcc40745743fc))
+* **inventory:** allow an outline on stages, trucks and workshops and show the outline tools first ([e9b695b](https://github.com/sj-tech-sweden/stockwire-rental/commit/e9b695b1bfeb8b7f183b4560f408ad0dc124f31b))
+* **inventory:** allow an outline on stages, trucks and workshops and show the outline tools first ([52f24d8](https://github.com/sj-tech-sweden/stockwire-rental/commit/52f24d819eb6f9bdca5d7ac4bd96646d0da3dcc6))
+* **inventory:** fix the issues found reviewing the 3D layout editor ([2a5d30a](https://github.com/sj-tech-sweden/stockwire-rental/commit/2a5d30a791d8a36c049ac8bb77e5137dfcc78302))
+* **inventory:** fix the issues found reviewing the 3D layout editor ([a0e33fa](https://github.com/sj-tech-sweden/stockwire-rental/commit/a0e33fa9c153645f24afcb1ca354861c9d8045ea))
+* **inventory:** fix the remaining 3D layout editor review findings ([#1105](https://github.com/sj-tech-sweden/stockwire-rental/issues/1105)) ([1d772d7](https://github.com/sj-tech-sweden/stockwire-rental/commit/1d772d7a5f6be7a8175eadeeb04c3f7d7cd7c862))
+* **inventory:** place a top-level location that has no position or size in the layout editor ([7d304cd](https://github.com/sj-tech-sweden/stockwire-rental/commit/7d304cd1ff2f672813146d13159642a30dc9f1b2))
+* **inventory:** place a top-level location with no position or size in the layout editor ([2d22e6d](https://github.com/sj-tech-sweden/stockwire-rental/commit/2d22e6dcca5a81ed25e9a4cdaefc47bab6d89a68))
+* **inventory:** type the parameters in the 0130 and 0133 backfills for postgres ([#1070](https://github.com/sj-tech-sweden/stockwire-rental/issues/1070)) ([34ea10f](https://github.com/sj-tech-sweden/stockwire-rental/commit/34ea10f73020b1716176654237b67e3b898fe3d5))
+* **jobs:** store app job links apart from the Twenty/subrental link ([#999](https://github.com/sj-tech-sweden/stockwire-rental/issues/999)) ([652f376](https://github.com/sj-tech-sweden/stockwire-rental/commit/652f376f8eac027da59fffa4277e73ca71a7372b))
+* problems found in the 0.47.0 release review ([#1115](https://github.com/sj-tech-sweden/stockwire-rental/issues/1115)) ([2fb8434](https://github.com/sj-tech-sweden/stockwire-rental/commit/2fb8434861fb817b551378299c8ce3a6a009a056))
+* **scan:** fit scan messages on phones and translate scan results ([e3babad](https://github.com/sj-tech-sweden/stockwire-rental/commit/e3babad728850cb96041aafec1bc101c4f7e355d))
+* **scan:** keep scan feedback and dialogs within the screen on phones ([fac9e54](https://github.com/sj-tech-sweden/stockwire-rental/commit/fac9e54b8400b4fabc7992f148d2a41870b3e97c))
+* **warehouse-leds:** hide the locate buttons where there is no LED to light ([#1073](https://github.com/sj-tech-sweden/stockwire-rental/issues/1073)) ([ef2300f](https://github.com/sj-tech-sweden/stockwire-rental/commit/ef2300fff9fa33558297d51d37cd8f1f661464a2))
+
+
+### Documentation
+
+* **integrations:** document which system owns which field in each sync ([#1043](https://github.com/sj-tech-sweden/stockwire-rental/issues/1043)) ([cb07aec](https://github.com/sj-tech-sweden/stockwire-rental/commit/cb07aecb79bcc3f3bef9e0bc2f70640a592dbb3c))
+
+
+### Miscellaneous
+
+* **backend:** replace the deprecated datetime, status and startup APIs ([#1072](https://github.com/sj-tech-sweden/stockwire-rental/issues/1072)) ([94651e4](https://github.com/sj-tech-sweden/stockwire-rental/commit/94651e49ce53a4c072e638b8369657926b1b4701))
+
 ## [0.46.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.45.0...0.46.0) (2026-12-14)
 
 
