@@ -540,7 +540,7 @@ def test_a_charge_back_needs_an_amount_without_replace_cost(client, db_session):
     assert charged.json()["charge_amount"] == "300.00"
 
 
-def test_overdue_follow_ups_remind_the_job_owner_once(client, db_session, monkeypatch):
+def test_overdue_follow_ups_remind_the_job_owner_once(client, one_admin, db_session, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
     from app.domain.jobs import returns as job_returns
@@ -642,7 +642,7 @@ def test_setting_a_missing_device_back_by_hand_closes_its_follow_up_and_charge(c
     assert db_session.get(FinancialTransaction, charged["charge_transaction_id"]).status == "cancelled"
 
 
-def test_a_reminder_is_not_sent_again_when_sending_fails(client, db_session, monkeypatch):
+def test_a_reminder_is_not_sent_again_when_sending_fails(client, one_admin, db_session, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
     from app.domain.jobs import returns as job_returns

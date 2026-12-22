@@ -58,7 +58,7 @@ def _make_image(db, product, content_type="image/png"):
 def test_public_product_list_translates_category_and_type(client, db_session):
     category = _make_category(db_session)
     product = _make_product(db_session, category)
-    _make_image(db_session, product)
+    image = _make_image(db_session, product)
 
     # Default locale (en)
     resp = client.get("/api/v1/public/products")
@@ -69,7 +69,7 @@ def test_public_product_list_translates_category_and_type(client, db_session):
     assert item["category"] == "Lighting"
     assert item["product_type"] == "Equipment"
     assert len(item["images"]) == 1
-    assert item["images"][0]["url"] == f"/api/v1/storage/public/product-image/{product.id}"
+    assert item["images"][0]["url"] == f"/api/v1/storage/public/product-image/{image.id}"
 
     # Swedish locale
     resp_sv = client.get("/api/v1/public/products?locale=sv")

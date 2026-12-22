@@ -2,6 +2,7 @@
 from datetime import date
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 
 from app.domain.inventory.models import Device, Product, StockLevel, StockMovement, Zone
@@ -469,7 +470,7 @@ def test_stock_levels_never_go_below_zero(db_session):
     product = _bulk(db_session, "BK-CHECK")
     shelf = _zone(db_session, "BK-Z-CHECK")
     db_session.add(StockLevel(product_id=product.id, zone_id=shelf.id, on_hand=-1))
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
 

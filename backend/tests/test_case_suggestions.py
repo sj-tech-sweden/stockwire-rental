@@ -11,7 +11,7 @@ from app.domain.jobs.models import Job, JobRequirement
 def _product(db, sku, name="Gear", product_type="equipment"):
     product = Product(sku=sku, name=name, product_type=product_type)
     db.add(product)
-    db.flush()
+    db.commit()
     return product
 
 
@@ -26,14 +26,14 @@ def _case(db, sku, contents: list[tuple[Product, int]]):
                 is_scannable=True,
             )
         )
-    db.flush()
+    db.commit()
     return case
 
 
 def _job(db, code, start, end):
     job = Job(job_code=code, start_date=start, end_date=end, status="confirmed")
     db.add(job)
-    db.flush()
+    db.commit()
     return job
 
 
@@ -46,7 +46,7 @@ def _requirement(db, job, product, quantity, picked=0):
         source="manual",
     )
     db.add(requirement)
-    db.flush()
+    db.commit()
     return requirement
 
 

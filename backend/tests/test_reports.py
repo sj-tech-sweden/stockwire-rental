@@ -598,7 +598,7 @@ def test_update_builtin_template_guard(client, db_session):
     """Built-in templates may change letterhead/enabled but not body/translations."""
     import json
 
-    from app.domain.reports.models import ReportTemplate
+    from app.domain.reports.models import Letterhead, ReportTemplate
 
     tmpl = ReportTemplate(
         name="Builtin Guard Test",
@@ -608,15 +608,16 @@ def test_update_builtin_template_guard(client, db_session):
         is_builtin=True,
         is_enabled=True,
     )
-    db_session.add(tmpl)
+    letterhead = Letterhead(name="Guard letterhead")
+    db_session.add_all([tmpl, letterhead])
     db_session.commit()
     db_session.refresh(tmpl)
-    tid = tmpl.id
+    tid, letterhead_id = tmpl.id, letterhead.id
 
     # Changing only letterhead_id is allowed on a built-in template.
-    resp = client.put(f"/api/v1/reports/templates/{tid}", json={"letterhead_id": 7})
+    resp = client.put(f"/api/v1/reports/templates/{tid}", json={"letterhead_id": letterhead_id})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["letterhead_id"] == 7
+    assert resp.json()["letterhead_id"] == letterhead_id
 
     # Explicit null clears the letterhead (allowed).
     resp = client.put(f"/api/v1/reports/templates/{tid}", json={"letterhead_id": None})

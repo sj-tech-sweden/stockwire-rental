@@ -6,8 +6,10 @@ import pytest
 import requests
 from py_vapid import Vapid
 from pywebpush import WebPushException
+from sqlalchemy import delete
 
 from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.models import User
 from app.domain.notifications import web_push
 from app.main import app
 
@@ -35,7 +37,10 @@ def test_customer_and_job_notification_toggles_are_persisted(client):
     assert job.json()["email_notifications_enabled"] is False
 
 
-def test_profile_notification_channel_can_be_updated(client):
+def test_profile_notification_channel_can_be_updated(client, db_session):
+    # The route saves the user that the client fixture acts as, which is not loaded from the database.
+    db_session.execute(delete(User).where(User.email == "testadmin@example.com"))
+    db_session.commit()
     me_before = client.get("/api/v1/auth/me")
     assert me_before.status_code == 200
     assert me_before.json()["notification_channel"] == "both"

@@ -106,7 +106,9 @@ def test_outbound_stage_pushes_only_changed_companies(db_session):
     companies = [Company(name=f"Co {n}") for n in range(3)]
     db_session.add_all(companies)
     db_session.commit()
-    payload = lambda company: {"name": company.name}
+    def payload(company):
+        return {"name": company.name}
+
     calls: list[int] = []
     push = _fake_push(calls)
 
@@ -142,7 +144,9 @@ def test_failed_push_is_counted_and_retried(db_session):
     async def broken(db, entity_type, record):
         raise RuntimeError("Twenty is down")
 
-    payload = lambda record: {"name": record.name}
+    def payload(record):
+        return {"name": record.name}
+
     pushed, failed = asyncio.run(_outbound_stage(db_session, _FakeConnector(Company, broken, payload), "company", None))
     assert (pushed, failed) == (0, 1)
     assert get_link(db_session, "company", company.id, "twenty") is None
@@ -160,7 +164,9 @@ def test_person_outbound_uses_the_same_stage(db_session):
     db_session.add(person)
     db_session.commit()
     calls: list[int] = []
-    payload = lambda record: {"name": record.first_name}
+    def payload(record):
+        return {"name": record.first_name}
+
 
     pushed, _ = asyncio.run(_outbound_stage(db_session, _FakeConnector(Person, _fake_push(calls), payload), "person", None))
 
@@ -205,7 +211,9 @@ def test_failed_push_rolls_back_its_own_writes_and_keeps_the_others(db_session):
             raise RuntimeError("Twenty rejected it")
         return f"push-{record.id}"
 
-    payload = lambda record: {"name": record.name}
+    def payload(record):
+        return {"name": record.name}
+
     pushed, failed = asyncio.run(
         _outbound_stage(db_session, _FakeConnector(Company, half_done, payload), "company", None)
     )
