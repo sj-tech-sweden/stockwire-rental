@@ -450,7 +450,7 @@ def forgot_password(
     reset_token = create_single_purpose_token(
         PASSWORD_RESET, user.id, user.password_hash, minutes=settings.password_reset_expire_minutes
     )
-    reset_url = f"{settings.password_reset_base_url}/reset-password/{reset_token}"
+    reset_url = f"{settings.effective_password_reset_base_url}/reset-password/{reset_token}"
 
     try:
         from app.services.email import EmailMessage, send_email

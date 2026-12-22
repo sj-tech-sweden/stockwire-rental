@@ -247,7 +247,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 
 import { useAuthStore } from '../stores/auth'
@@ -351,7 +351,7 @@ async function resetMyPref(row) {
 
 function copyCrewCalendarUrl() {
   if (!crewCalendarUrl.value) return
-  navigator.clipboard.writeText(crewCalendarUrl.value).then(() => {
+  copyToClipboard(crewCalendarUrl.value).then(() => {
     $q.notify({ type: 'positive', message: t('crew.calendarFeedCopied') })
   }).catch(() => {
     $q.notify({ type: 'negative', message: t('crew.calendarFeedCopyFailed') })

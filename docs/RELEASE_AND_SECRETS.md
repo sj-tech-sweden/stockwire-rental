@@ -20,6 +20,17 @@ This document describes the release workflow and the secrets required to publish
 
 Set the GitHub secrets in the repository settings under "Settings → Secrets and variables → Actions".
 
+## Upgrading from 0.48.0 or earlier
+
+These changes affect an existing Docker Compose install. Docker Compose 2.24 or later is required.
+
+- **One address.** The frontend container now forwards `/api` to the backend, so the app only needs port 9000. If `infra/env/.env` has `VITE_API_BASE_URL=http://localhost:8000`, remove that line. An install with its own API address keeps working as it is.
+- **Images without the compose file** (for example Kubernetes). Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress sends `/api` to the backend, or while `API_BASE_URL` points to it.
+- **Settings in `.env` now reach the backend.** Earlier, single sign-on, e-mail, storage, public addresses and more were ignored. Check that `infra/env/.env` has no old test values.
+- **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set `INTERNAL_BIND_ADDRESS=0.0.0.0` if another computer needs them.
+- **Containers start again after a reboot.** Use `docker compose ... down` to stop them for good.
+- **Uploads.** If uploading a file fails, run the `chown` command in the [installation guide](INSTALL.md#if-something-doesnt-work) once.
+
 ## Upgrading from 0.47.0 or earlier
 
 `docker-compose.yml` now runs as production and refuses to start without `JWT_SECRET_KEY`, `API_KEY_PEPPER` and `PASSWORD_PEPPER`. Earlier versions never passed them to the backend, so the install used values that are public in the source code.
@@ -55,7 +66,7 @@ The release type is derived from the commits automatically:
 - `feat:` → minor
 - `feat!:` / `fix!:` / a `BREAKING CHANGE` footer → major
 
-Version configuration lives in `release-please-config.json` (release type and changelog sections) and `.release-please-manifest.json` (last released version, currently `0.9.2`). The `simple` release type tracks a root `VERSION` file, so no root `package.json`/`pyproject.toml` is required.
+Version configuration lives in `release-please-config.json` (release type and changelog sections) and `.release-please-manifest.json` (last released version). The `simple` release type tracks a root `VERSION` file, so no root `package.json`/`pyproject.toml` is required.
 
 Notes:
 

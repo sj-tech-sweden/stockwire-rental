@@ -1,12 +1,17 @@
+# Installing and updating: docs/INSTALL.md
+#
+# The app is on port 9000. The database, Valkey, Prometheus and Grafana can only be reached from
+# this computer, unless INTERNAL_BIND_ADDRESS is set (for example to 0.0.0.0).
 services:
   postgres:
+    restart: unless-stopped
     image: ${POSTGRES_IMAGE:-postgres:19-alpine}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-stockwire_rental}
       POSTGRES_USER: ${POSTGRES_USER:-stockwire_rental}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockwire_rental}
     ports:
-      - "5432:5432"
+      - "${INTERNAL_BIND_ADDRESS:-127.0.0.1}:5432:5432"
     volumes:
       - stockwire-rental-postgres18-data:/var/lib/postgresql
     healthcheck:
@@ -33,9 +38,10 @@ services:
     command: ["-U", "${POSTGRES_USER:-stockwire_rental}", "--link"]
 
   valkey:
+    restart: unless-stopped
     image: valkey/valkey:9-alpine
     ports:
-      - "${VALKEY_HOST_PORT:-6380}:6379"
+      - "${INTERNAL_BIND_ADDRESS:-127.0.0.1}:${VALKEY_HOST_PORT:-6380}:6379"
     volumes:
       - stockwire-rental-valkey9-data:/data
     healthcheck:
@@ -45,6 +51,7 @@ services:
       retries: 8
 
   mosquitto:
+    restart: unless-stopped
     image: eclipse-mosquitto:2
     ports:
       - "1883:1883"
@@ -60,9 +67,14 @@ services:
       retries: 5
 
   backend:
+    restart: unless-stopped
     build:
       context: ../../backend
       dockerfile: Dockerfile
+    # Every setting in infra/env/.env reaches the backend. The values below win.
+    env_file:
+      - path: ../env/.env
+        required: false
     environment:
       APP_NAME: ${APP_NAME:-Stockwire Rental API}
       APP_ENV: ${APP_ENV:-production}
@@ -70,8 +82,9 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
       API_KEY_PEPPER: ${API_KEY_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
       PASSWORD_PEPPER: ${PASSWORD_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
-      # Address of your reverse proxy. Without it every user shares one sign-in limit.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Address of your own reverse proxy. Without it, everyone behind it shares one sign-in
+      # limit. The frontend container is always trusted (see the command below).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       APP_HOST: 0.0.0.0
       APP_PORT: 8000
       POSTGRES_HOST: postgres
@@ -89,10 +102,18 @@ services:
       MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-stockwire}
       MQTT_WAREHOUSE_ID: ${MQTT_WAREHOUSE_ID:-default}
       MQTT_TLS: ${MQTT_TLS:-false}
-      PROMETHEUS_ENABLED: true
-      PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER:-prometheus}
-      PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD:-metrics}
+      PROMETHEUS_ENABLED: ${PROMETHEUS_ENABLED:-true}
+      PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER-prometheus}
+      PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD-metrics}
       STORAGE_LOCAL_PATH: /app/data/uploads
+    command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.allowed_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # The first start prepares the database, which can take a few minutes.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 300s
     ports:
       - "8000:8000"
     volumes:
@@ -106,13 +127,18 @@ services:
         condition: service_healthy
 
   frontend:
+    restart: unless-stopped
     build:
       context: ../../frontend
       dockerfile: Dockerfile
       target: production
     environment:
       API_BASE_URL: ${API_BASE_URL:-}
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      # Empty: the app calls the address it was opened on, and nginx forwards to the backend.
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      BACKEND_ORIGIN: http://backend:8000
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+      STORAGE_MAX_UPLOAD_MB: ${STORAGE_MAX_UPLOAD_MB:-25}
       METRICS_BACKEND_ORIGIN: ${METRICS_BACKEND_ORIGIN:-http://backend:8000}
     ports:
       - "9000:9000"
@@ -120,13 +146,14 @@ services:
       - backend
 
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus:v3.17.0
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--web.config.file=/etc/prometheus/web.yml'
       - '--storage.tsdb.path=/prometheus'
     ports:
-      - "9090:9090"
+      - "${INTERNAL_BIND_ADDRESS:-127.0.0.1}:9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus-web.yml:/etc/prometheus/web.yml:ro
@@ -136,12 +163,13 @@ services:
       - frontend
 
   grafana:
+    restart: unless-stopped
     image: grafana/grafana:13.4.1
     environment:
       GF_INSTALL_PLUGINS: ""
       GF_AUTH_ANONYMOUS_ENABLED: "true"
     ports:
-      - "3000:3000"
+      - "${INTERNAL_BIND_ADDRESS:-127.0.0.1}:3000:3000"
     volumes:
       - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/dashboards/dashboard.yml:/etc/grafana/provisioning/dashboards/dashboard.yml:ro

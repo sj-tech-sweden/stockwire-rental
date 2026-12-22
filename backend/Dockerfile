@@ -26,8 +26,10 @@ COPY scripts /app/scripts
 # Write build-time VERSION into the image so the running app can expose it
 RUN /bin/sh -c 'echo "${VERSION}" > /app/VERSION'
 
-# Create non-root user and switch to it
-RUN useradd -m -d /app -s /bin/bash appuser && \
+# Create non-root user and switch to it. The uploads folder must exist here: a new Docker volume
+# takes over its owner, and without it the app could not save any file.
+RUN mkdir -p /app/data/uploads && \
+    useradd -m -d /app -s /bin/bash appuser && \
     chown -R appuser:appuser /app
 USER appuser
 

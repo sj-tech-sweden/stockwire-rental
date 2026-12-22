@@ -71,7 +71,9 @@ class Settings(BaseSettings):
     web_push_vapid_subject: str = "mailto:noreply@stockwire.app"
 
     password_reset_expire_minutes: int = 15
-    password_reset_base_url: str = "http://localhost:9000"
+    # Only needed when reset links use another address than frontend_base_url.
+    password_reset_base_url: str = ""
+    # Public URL of the app. Used for every link that leaves the app.
     frontend_base_url: str = ""
     # Dev-only: lets the Stagewire connection test reach plain-HTTP and private-network
     # hosts (e.g. host.docker.internal). Ignored unless APP_ENV is a development value.
@@ -116,7 +118,10 @@ class Settings(BaseSettings):
     routing_nominatim_url: str = "https://nominatim.openstreetmap.org"
     routing_timeout_seconds: float = 5.0
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False)
+    # An empty line in .env means the default, also for numbers and switches.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, env_ignore_empty=True
+    )
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -133,6 +138,10 @@ class Settings(BaseSettings):
     def effective_frontend_base_url(self) -> str:
         url = (self.frontend_base_url or self.password_reset_base_url or "http://localhost:9000").rstrip("/")
         return url
+
+    @property
+    def effective_password_reset_base_url(self) -> str:
+        return (self.password_reset_base_url or self.effective_frontend_base_url).rstrip("/")
 
     @property
     def effective_api_base_url(self) -> str:

@@ -339,11 +339,10 @@ export async function loginAsAdmin(page: Page) {
 
 ```bash
 # Frontend CI
-docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run test:smoke
-docker compose -f infra/compose/docker-compose.dev.yml run --rm frontend npm run build
+cd frontend && npm ci && npm run test:smoke && npm run build && cd ..
 
 # Backend CI
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend pytest
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend pytest
 ```
 
 ---

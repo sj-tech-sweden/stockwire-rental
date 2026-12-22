@@ -9,9 +9,22 @@ Rental and warehouse platform in one application with:
 
 ![Dashboard](docs/screenshots/dashboard-dark.png)
 
-## Current Baseline Status (2026-08-06)
+## Quick Start
 
-Already delivered in baseline:
+You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or later, and Git.
+
+```bash
+git clone https://github.com/sj-tech-sweden/stockwire-rental.git
+cd stockwire-rental
+./infra/env/generate-secrets.sh
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+```
+
+Open http://localhost:9000 and create the administrator account. The first start takes several minutes.
+
+The [installation guide](docs/INSTALL.md) covers phones and other computers, HTTPS, updates and backups. Upgrading an existing install? Read [Upgrading](docs/RELEASE_AND_SECRETS.md#upgrading-from-0480-or-earlier) first.
+
+## What It Does
 
 - **Eventory Integration** - Multi-instance configuration, default endpoint handling, auto-scan
 - **Storage Abstraction** - Interchangeable `local` and `s3` backends for attachments
@@ -40,6 +53,7 @@ Already delivered in baseline:
 
 ## What to Read First
 
+- **Installing**: [Installation Guide](docs/INSTALL.md)
 - **New Contributors**: [Bootstrap & Repo Structure](docs/BOOTSTRAP.md)
 - **Development Setup**: [Development Guide](docs/DEVELOPMENT_GUIDE.md)
 - **API Overview**: [API Overview](docs/API_REFERENCE.md) (also see auto-generated docs at `/docs`)
@@ -101,57 +115,36 @@ Already delivered in baseline:
 
 | Document | Description |
 |----------|-------------|
+| [Installation Guide](docs/INSTALL.md) | Install, HTTPS, updates, backups |
 | [Release & Secrets](docs/RELEASE_AND_SECRETS.md) | Release workflow, required secrets |
 | [Playwright Artifacts](docs/PLAYWRIGHT_ARTIFACTS.md) | E2E test artifact management |
 | [Testing Guide](docs/TESTING_GUIDE.md) | Testing strategy and best practices |
 
-## Proposed Stack
+## Stack
 
-- **Backend**: Python 3.12, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, Redis
+- **Backend**: Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic 2
 - **Frontend**: Quasar (Vue 3 + Vite + Pinia), Orbit.js (offline-first)
-- **Data**: PostgreSQL 16+, Redis
+- **Data**: PostgreSQL, Valkey (Redis-compatible)
 - **Messaging**: MQTT bridge + internal event bus abstraction
 - **Observability**: Prometheus metrics, structured JSON logging
 
-## Quick Start (Docker)
+## Development
 
 ```bash
 ./infra/env/generate-secrets.sh
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build
-```
-
-**Services:**
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
-- Frontend: http://localhost:9000
-
-`generate-secrets.sh` creates `infra/env/.env` with random secrets and never changes a secret that is already set. The stack does not start without them. Upgrading an install from 0.47.0 or earlier? See [Release & Secrets](docs/RELEASE_AND_SECRETS.md#upgrading-from-0470-or-earlier).
-
-> **Uploads & documents:** the backend stores file uploads (logos, job/product/device documents) on its local disk at `/app/data/uploads` (configurable via `STORAGE_LOCAL_PATH`). The compose files mount a persistent named volume `stockwire-rental-uploads` there so files survive container recreation. To switch to S3 object storage or tune the path, see [Storage & Files](docs/STORAGE_FILES_GUIDE.md).
-
-## Local Dev Workflow
-
-Use `infra/compose/docker-compose.dev.yml` for Quasar dev server with HMR:
-
-```bash
-cp infra/env/.env.example infra/env/.env
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend alembic upgrade head
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build --wait
 docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend python scripts/seed_demo.py
 ```
 
+This starts the app on http://localhost:9000 and the API on http://localhost:8000 (documentation at `/docs`), with demo data. Sign in with `admin@stockwire.app` and `stockwire-demo`. Never load the demo data on a server that others can reach.
+
+The backend reloads when you change its code. For the frontend, see the [Development Guide](docs/DEVELOPMENT_GUIDE.md#frontend).
+
 ## Tests
 
-Backend API integration tests:
-
 ```bash
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend pytest
-```
-
-Frontend smoke tests:
-
-```bash
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm frontend npm run test:smoke
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend pytest
+cd frontend && npm ci && npm run test:smoke
 ```
 
 ## Milestone Issue Automation

@@ -8,8 +8,7 @@ FastAPI backend for Stockwire Rental.
 
 ```bash
 # From repo root
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d backend
-docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend alembic upgrade head
+docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env up -d --build --wait backend
 docker compose -f infra/compose/docker-compose.dev.yml --env-file infra/env/.env run --rm backend python scripts/seed_demo.py
 ```
 

@@ -111,6 +111,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useAuthStore } from '../stores/auth'
 import { resolveLoginLocale, setLocale, setUserLocalePreference } from '../i18n'
+import { newScanId } from '../utils/packing'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
 const authStore = useAuthStore()
@@ -314,7 +315,7 @@ async function startSso(provider) {
 
       // Build a proper SAML 2.0 AuthnRequest and POST it to the IdP.
       // Using HTTP-POST avoids deflate/URL-encoding complexities required by HTTP-Redirect.
-      const requestId = '_' + crypto.randomUUID()
+      const requestId = '_' + newScanId()
       const issueInstant = new Date().toISOString()
       const authnRequestXml = `<?xml version="1.0" encoding="UTF-8"?>
 <samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"

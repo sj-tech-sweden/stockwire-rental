@@ -83,7 +83,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useQuasar } from 'quasar'
+import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
@@ -142,7 +142,7 @@ async function createInvite() {
 
 async function copyCode() {
   try {
-    await navigator.clipboard.writeText(code.value)
+    await copyToClipboard(code.value)
     $q.notify({ type: 'positive', message: t('settings.integrations.stockwire.pairing.codeCopied') })
   } catch {
     $q.notify({ type: 'negative', message: t('settings.auth.apiKeyCopyFailed') })

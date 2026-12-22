@@ -75,24 +75,30 @@ export default configure(function () {
       injectRegister: 'auto',
       swFilename: 'service-worker.js',
       manifestFilename: 'manifest.webmanifest',
-      workboxOptions: {
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
-        globIgnores: ['**/env-config.js'],
-        runtimeCaching: [
-          {
-            urlPattern: /\/env-config\.js$/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'runtime-config',
-              networkTimeoutSeconds: 3,
-              cacheableResponse: {
-                statuses: [200]
+      // Quasar merges the returned options into its own (lists are added to its lists).
+      extendPWAGenerateSWOptions() {
+        return {
+          // The container writes the API address to this file at start, so a device must not
+          // keep the copy from its first visit.
+          globIgnores: ['**/env-config.js'],
+          // nginx forwards these paths to the backend. Opening one must not show the app instead.
+          navigateFallbackDenylist: [
+            /^\/(api|mcp|oauth|\.well-known|docs|openapi\.json|metrics)(\/|$|\?)/
+          ],
+          runtimeCaching: [
+            {
+              urlPattern: /\/env-config\.js$/,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'runtime-config',
+                networkTimeoutSeconds: 3,
+                cacheableResponse: {
+                  statuses: [200]
+                }
               }
             }
-          }
-        ]
+          ]
+        }
       },
       manifest: {
         name: 'Stockwire Rental',

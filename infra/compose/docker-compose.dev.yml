@@ -48,12 +48,16 @@ services:
     build:
       context: ../../backend
       dockerfile: Dockerfile
+    env_file:
+      - path: ../env/.env
+        required: false
     environment:
       APP_NAME: ${APP_NAME:-Stockwire Rental API}
       APP_ENV: ${APP_ENV:-development}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       API_KEY_PEPPER: ${API_KEY_PEPPER:-}
       PASSWORD_PEPPER: ${PASSWORD_PEPPER:-}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       APP_HOST: 0.0.0.0
       INTEGRATION_ALLOW_INSECURE_DEV: ${INTEGRATION_ALLOW_INSECURE_DEV:-true}
       APP_PORT: 8000
@@ -71,7 +75,14 @@ services:
     volumes:
       - ../../backend:/app:delegated
       - stockwire-rental-uploads:/app/data/uploads
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.allowed_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # The first start prepares the database, which can take a few minutes.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 300s
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,7 +95,10 @@ services:
       dockerfile: Dockerfile
       target: production
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      BACKEND_ORIGIN: http://backend:8000
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+      STORAGE_MAX_UPLOAD_MB: ${STORAGE_MAX_UPLOAD_MB:-25}
     ports:
       - "9000:9000"
     healthcheck:
