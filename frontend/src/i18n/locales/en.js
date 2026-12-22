@@ -570,6 +570,7 @@ export default {
     preferredLanguage: 'Preferred language',
     linkedPersons: 'Linked persons',
     linkedJobs: 'Linked jobs',
+    showAllLinkedJobs: 'Show all {count} jobs',
     linkedCrew: 'Linked crew members',
     noPersons: 'No persons linked to this company.',
     noLinkedJobs: 'No linked jobs.',

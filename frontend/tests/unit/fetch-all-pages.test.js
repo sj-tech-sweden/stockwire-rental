@@ -45,6 +45,17 @@ describe('long lists', () => {
     expect(store[name]).toEqual(rows)
   })
 
+  it('keeps the order when a later page answers first', async () => {
+    let release
+    const secondPage = new Promise(resolve => { release = resolve })
+    get.mockImplementation(async (url, options) => {
+      if (options.params.skip === 500) await secondPage
+      if (options.params.skip === 1000) release()
+      return serve(url, options)
+    })
+    expect(await fetchAllPages('/x')).toEqual(rows)
+  })
+
   it('sends the filter with every page', async () => {
     await usePersonsStore().fetchAll({ company_id: 7 })
     expect(get.mock.calls).toHaveLength(3)
