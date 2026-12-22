@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true, update
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
@@ -9,6 +10,12 @@ from app.db.base import Base
 from app.db.clock import utcnow
 from app.domain.integrations.link_props import ProductExternalLink
 from app.domain.inventory.device_status import DEVICE_STATUS_VALUES
+
+if TYPE_CHECKING:
+    from app.domain.crew.models import CrewMember, EquipmentRequiredCertification
+    from app.domain.customers.models import Company
+    from app.domain.integrations.models import ExternalLink
+    from app.domain.jobs.models import JobRequirement
 
 
 
@@ -286,6 +293,11 @@ def _reset_map_position_on_move(target: Device, value, oldvalue, initiator) -> N
 
 class ProductAccessory(Base):
     __tablename__ = "product_accessories"
+    __table_args__ = (
+        UniqueConstraint(
+            "parent_product_id", "accessory_product_id", name="uq_product_accessories_parent_accessory"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     parent_product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
@@ -309,6 +321,11 @@ class ProductAccessory(Base):
 
 class ProductComponent(Base):
     __tablename__ = "product_components"
+    __table_args__ = (
+        UniqueConstraint(
+            "parent_product_id", "component_product_id", name="uq_product_components_parent_component"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     parent_product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
@@ -837,7 +854,7 @@ class VendorProduct(Base):
     dimensions: Mapped[str | None] = mapped_column(String(255), nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
-    currency: Mapped[str | None] = mapped_column(String(10), nullable=True, index=True)
+    currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
     stock_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     availability: Mapped[str | None] = mapped_column(String(50), nullable=True)
     vendor_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)

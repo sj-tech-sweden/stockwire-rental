@@ -1,11 +1,15 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.clock import utcnow
+
+if TYPE_CHECKING:
+    from app.domain.storage.models import AssetFile
 
 
 class Letterhead(Base):
@@ -13,9 +17,9 @@ class Letterhead(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
-    is_default: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     asset_file_id: Mapped[int | None] = mapped_column(
-        ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True
     )
     page_count: Mapped[int] = mapped_column(Integer, default=1)
     margin_top_mm: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("20.0"))
@@ -36,9 +40,9 @@ class ReportTemplate(Base):
     category: Mapped[str] = mapped_column(String(50), index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     letterhead_id: Mapped[int | None] = mapped_column(
-        ForeignKey("letterheads.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("letterheads.id", ondelete="SET NULL"), nullable=True
     )
-    use_letterhead: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    use_letterhead: Mapped[bool] = mapped_column(Boolean, default=True)
     body_json: Mapped[str] = mapped_column(Text, default="{}")
     translations_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_source_type: Mapped[str] = mapped_column(String(50), default="job")
@@ -55,18 +59,19 @@ class ReportTemplate(Base):
 
 class GeneratedReportLog(Base):
     __tablename__ = "generated_report_logs"
+    __table_args__ = (Index("ix_generated_report_logs_entity", "entity_type", "entity_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     template_id: Mapped[int] = mapped_column(
-        ForeignKey("report_templates.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("report_templates.id", ondelete="SET NULL"), nullable=True
     )
-    entity_type: Mapped[str] = mapped_column(String(50), nullable=True, index=True)
-    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=True)
+    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     asset_file_id: Mapped[int | None] = mapped_column(
-        ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True
     )
     generated_by_user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     format: Mapped[str] = mapped_column(String(10), default="pdf")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

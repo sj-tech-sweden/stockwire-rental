@@ -1,10 +1,17 @@
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.clock import utcnow
+
+if TYPE_CHECKING:
+    from app.domain.customers.models import Company
+    from app.domain.integrations.models import ExternalLink
+    from app.domain.jobs.models import Job
+    from app.domain.venues.models import Venue
 
 
 def _utc_now() -> datetime:

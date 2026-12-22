@@ -8,18 +8,31 @@ from app.db.base import Base
 from app.db import models  # noqa: F401
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# The tests pass the address of their own database.
+database_url = config.attributes.get("database_url") or settings.database_url
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
+
+# Columns that the app no longer uses, but that can still hold data. Without this list, every new
+# migration would try to drop them.
+LEGACY_COLUMNS = {"vehicles": {"length_cm", "width_cm", "height_cm"}}
+
+
+def include_object(item, name, type_, reflected, compare_to) -> bool:
+    if type_ == "column" and reflected and compare_to is None:
+        return name not in LEGACY_COLUMNS.get(item.table.name, ())
+    return True
 
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=database_url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -36,7 +49,11 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+        )
 
         with context.begin_transaction():
             context.run_migrations()
