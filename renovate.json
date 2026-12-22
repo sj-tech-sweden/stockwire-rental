@@ -11,14 +11,9 @@
       "semanticCommitType": "fix"
     },
     {
-      "description": "Minor updates use feat() so release-please bumps a MINOR version",
-      "matchUpdateTypes": ["minor"],
+      "description": "Minor and major updates use feat() so release-please bumps a MINOR version. A new major version of a dependency does not break anything for the people who run the app",
+      "matchUpdateTypes": ["minor", "major"],
       "semanticCommitType": "feat"
-    },
-    {
-      "description": "Major updates use feat()! (breaking) so release-please bumps a MAJOR version",
-      "matchUpdateTypes": ["major"],
-      "commitMessagePrefix": "feat(deps)!:"
     },
     {
       "matchManagers": ["dockerfile", "docker-compose"],

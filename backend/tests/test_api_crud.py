@@ -24,7 +24,8 @@ def test_auth_crud(client):
 
     users = client.get("/api/v1/auth/users")
     assert users.status_code == 200
-    assert len(users.json()) == 2
+    # Two come from the client fixture.
+    assert len(users.json()) == 3
 
     user_id = next(user["id"] for user in users.json() if user["email"] == "manager@example.com")
     fetched = client.get(f"/api/v1/auth/users/{user_id}")
@@ -1465,7 +1466,7 @@ def test_settings_version_check_updates_network_error(client):
 
 
 def test_settings_version_image_tag_precedence(client):
-    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+    with patch.object(settings_system, "app_version", return_value="1.0.0"), patch.object(
         settings_system, "_get_postgres_version", return_value="15.0"
     ), patch.object(settings_system.Path, "exists", return_value=True), patch.object(
         settings_system.Path, "read_text", return_value="file-9.9.9"
@@ -1482,7 +1483,7 @@ def test_settings_version_image_tag_precedence(client):
 
 
 def test_settings_version_image_tag_falls_back_to_version_file(client):
-    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+    with patch.object(settings_system, "app_version", return_value="1.0.0"), patch.object(
         settings_system, "_get_postgres_version", return_value="15.0"
     ), patch.object(settings_system.Path, "exists", return_value=True), patch.object(
         settings_system.Path, "read_text", return_value="file-9.9.9"
@@ -1499,7 +1500,7 @@ def test_settings_version_image_tag_falls_back_to_version_file(client):
 
 
 def test_settings_version_image_tag_missing_returns_null(client):
-    with patch.object(settings_system, "_get_backend_version", return_value="1.0.0"), patch.object(
+    with patch.object(settings_system, "app_version", return_value="1.0.0"), patch.object(
         settings_system, "_get_postgres_version", return_value="15.0"
     ), patch.object(settings_system.Path, "exists", return_value=False):
         with patch.object(settings_system, "_get_valkey_version", return_value="8.0.0"), patch.dict(
