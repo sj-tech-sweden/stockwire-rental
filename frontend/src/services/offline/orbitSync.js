@@ -211,6 +211,12 @@ export async function readSnapshot(key) {
   })
 }
 
+export async function removeSnapshot(key) {
+  await withStore(SNAPSHOT_STORE, 'readwrite', async (store) => {
+    await deleteRequest(store, key)
+  })
+}
+
 // Rows queued within the same millisecond keep their queue order on replay.
 let queueSequence = 0
 

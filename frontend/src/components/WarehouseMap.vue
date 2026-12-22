@@ -298,6 +298,7 @@
 import CalcInput from './CalcInput.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { typeColor } from '../utils/zone-colors'
 
 const props = defineProps({
   zones: { type: Array, default: () => [] },
@@ -397,14 +398,10 @@ const deviceCounts = computed(() => {
 
 const isHighlighted = (id) => props.highlightZoneIds.includes(id)
 
-const TYPE_COLORS = {
-  warehouse: '#2d4a3e', rack: '#3a5a4a', shelf: '#4a6a5a', bin: '#5a7a6a',
-  pallet: '#4a5a6a', stage: '#5a4a6a', truck: '#6a5a4a', workshop: '#6a4a5a',
-}
 function zoneColor(z) {
   if (overrides[z.id]?.color) return overrides[z.id].color
   if (z.color) return z.color
-  return TYPE_COLORS[z.zone_type] || '#3a5a4a'
+  return typeColor(z.zone_type)
 }
 
 function getChildren(zoneId) {
@@ -1135,12 +1132,14 @@ defineExpose({ fitToView })
 .warehouse-zone-rect.highlighted { stroke-width: 3; filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6)); }
 .warehouse-zone-rect.selected { stroke: #2196F3; stroke-width: 3; }
 
+/* A dark outline keeps the white text readable on light locations (a pallet, a truck) too. */
+.warehouse-zone-label, .warehouse-zone-label-sm, .warehouse-zone-count, .warehouse-zone-subcount, .warehouse-zone-dim { stroke: rgba(0,0,0,0.65); stroke-width: 2px; paint-order: stroke fill; }
 .warehouse-zone-label { fill: #fff; font-size: 11px; font-weight: 600; font-family: inherit; }
 .warehouse-zone-label-sm { fill: rgba(255,255,255,0.85); font-size: 9px; font-weight: 500; font-family: inherit; }
 .warehouse-parent-outline-label { fill: rgba(255,165,0,0.85); font-size: 10px; font-weight: 600; font-family: inherit; stroke: rgba(0,0,0,0.7); stroke-width: 2px; paint-order: stroke fill; }
-.warehouse-zone-count { fill: rgba(255,255,255,0.75); font-size: 9px; font-family: inherit; }
-.warehouse-zone-subcount { fill: rgba(255,255,255,0.5); font-size: 8px; font-family: inherit; }
-.warehouse-zone-dim { fill: rgba(255,255,255,0.4); font-size: 7px; font-family: inherit; }
+.warehouse-zone-count { fill: rgba(255,255,255,0.9); font-size: 9px; font-family: inherit; }
+.warehouse-zone-subcount { fill: rgba(255,255,255,0.8); font-size: 8px; font-family: inherit; }
+.warehouse-zone-dim { fill: rgba(255,255,255,0.75); font-size: 7px; font-family: inherit; }
 .warehouse-unmapped-title { fill: #888; font-size: 10px; font-weight: 600; font-family: inherit; }
 .unmapped-label { font-size: 9px; }
 .resize-handle { cursor: nwse-resize; }

@@ -36,6 +36,7 @@ from app.domain.inventory.models import (
     InventoryCategory,
     MaintenanceComment,
     Product,
+    ProductModel,
     ProductAccessory,
     ProductComponent,
     ProductSupplier,

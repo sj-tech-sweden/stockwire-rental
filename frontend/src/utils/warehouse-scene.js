@@ -7,6 +7,7 @@
 // about its own centre. Children are stored in the same absolute coordinates as their parents.
 
 import { rectInZone, shapeOfZone } from './room-shape'
+import { typeColor } from './zone-colors'
 
 export const LARGE_ITEM_CM = 30 // an item whose longest known side is at least this is drawn alone
 export const WALL_CM = 2
@@ -23,11 +24,6 @@ const DEFAULT_HEIGHT_CM = 230
 // Sizes for things that have no dimensions (width, depth, height), flagged as defaults.
 const DEFAULT_ITEM_CM = { case: [80, 50, 50], consumable: [10, 10, 5], accessory: [10, 10, 5], other: [30, 30, 15] }
 
-export const TYPE_COLORS = {
-  warehouse: '#2d4a3e', rack: '#3a5a4a', shelf: '#4a6a5a', bin: '#5a7a6a',
-  pallet: '#4a5a6a', stage: '#5a4a6a', truck: '#6a5a4a', workshop: '#6a4a5a',
-}
-const FALLBACK_COLOR = '#3a5a4a'
 const SOLID_KINDS = new Set(['rack', 'shelf_unit', 'bin', 'pallet', 'platform'])
 
 // What a location is drawn as. A rack is a frame, a thin shelf inside a rack (or on its own) is a
@@ -78,7 +74,8 @@ function zoneBox(zone, parent, depth) {
     depth,
     label: zone.name || zone.code || '',
     code: zone.code || '',
-    color: zone.color || TYPE_COLORS[type] || FALLBACK_COLOR,
+    color: zone.color || typeColor(type),
+    ownColor: Boolean(zone.color), // chosen by the user, so every part of it gets that colour
     x, y, z, w, d, h, rotation,
     // The floor area it covers once turned, for fitting and overlap checks.
     footprint: { x0: cx - fw / 2, y0: cy - fd / 2, x1: cx + fw / 2, y1: cy + fd / 2 },

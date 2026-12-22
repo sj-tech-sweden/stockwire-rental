@@ -46,7 +46,10 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useInventoryStore } from '../stores/inventory'
+import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
+import { modelToDraw } from '../utils/product-models'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
 import { walkBounds, walkColliders, walkStartFor, walkWalls } from '../utils/warehouse-walk'
@@ -72,10 +75,12 @@ const props = defineProps({
   reference: { type: Object, default: null }, // the picture to trace over: { url, x, y, width, rotation, opacity }
   measures: { type: Array, default: () => [] }, // lines with a label to draw: { from, to, label }
 })
-const emit = defineEmits(['unsupported', 'pick', 'edit-drag', 'axes'])
+const emit = defineEmits(['unsupported', 'pick', 'edit-drag', 'axes', 'models-failed'])
 
 const { t } = useI18n()
 const sitesStore = useSitesStore()
+const modelsStore = useProductModelsStore()
+const inventoryStore = useInventoryStore()
 let unmounted = false
 const host = ref(null)
 const loading = ref(true)
@@ -139,6 +144,13 @@ const scene = computed(() => buildWarehouseScene({
   defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 
+// The model each product is drawn with; a new function when a model or category changes, to draw again.
+const modelFor = computed(() => {
+  const index = modelsStore.index
+  const categoriesById = new Map((inventoryStore.categories || []).map(category => [category.id, category]))
+  return product => modelToDraw(product, index, categoriesById)
+})
+
 function draw() {
   plan.value = drawPlan(scene.value, {
     highlightZoneIds: props.highlightZoneIds,
@@ -146,6 +158,7 @@ function draw() {
     openCaseIds: props.openCaseIds,
     devices: props.devices,
     products: props.products,
+    modelFor: modelFor.value,
   })
   view.value?.setPlan(plan.value, scene.value.bounds)
 }
@@ -156,11 +169,16 @@ function frame(animate) {
   view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds), animate)
 }
 
+const retryModels = () => view.value?.retryModels()
+
 onMounted(async () => {
   if (!webglSupported()) {
     emit('unsupported')
     return
   }
+  window.addEventListener('online', retryModels)
+  // Without the list of models everything is still drawn, as boxes and flight cases.
+  modelsStore.ensureLoaded().catch(() => {})
   try {
     const { createWarehouseRenderer } = await import('../utils/warehouse-renderer')
     const created = await createWarehouseRenderer(host.value, {
@@ -168,6 +186,8 @@ onMounted(async () => {
       onEditDrag: event => emit('edit-drag', event),
       onAxes: value => { axes.value = value; emit('axes', value) },
       onContextLost: () => emit('unsupported'),
+      loadModel: modelsStore.loadFile,
+      onModelsFailed: ids => emit('models-failed', ids),
     })
     if (unmounted) {
       // Closed while the chunk was loading: do not leave a WebGL context behind.
@@ -213,7 +233,7 @@ function scheduleDraw() {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
   else Promise.resolve().then(run)
 }
-watch(scene, scheduleDraw)
+watch([scene, modelFor], scheduleDraw)
 watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
 // Selecting devices: orbit to them, not to the (maybe much larger) location they are in.
 watch(() => props.selectedDeviceIds.join(','), (ids) => {
@@ -241,6 +261,7 @@ watch(() => `${props.siteId}:${scene.value.boxes.length ? 1 : 0}`, () => {
 
 onBeforeUnmount(() => {
   unmounted = true
+  window.removeEventListener('online', retryModels)
   view.value?.dispose()
 })
 </script>

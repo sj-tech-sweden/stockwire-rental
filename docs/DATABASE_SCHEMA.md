@@ -252,6 +252,21 @@ Stockwire Rental uses PostgreSQL with SQLAlchemy 2.x ORM and Alembic for migrati
 | `color` | VARCHAR | Color hex |
 | `created_at` | TIMESTAMP | Creation time |
 
+#### `product_models`
+The 3D model a product, category or product type is drawn with in the 3D warehouse view.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INT | Primary key |
+| `scope` | VARCHAR | `product`, `category` or `product_type` |
+| `ref` | VARCHAR | Id of the product or category, or the product type; unique with `scope` |
+| `base_model` | VARCHAR | A model that comes with the app (`frontend/src/utils/base-models.js`) |
+| `file_id` | INT | FK → asset_files: the uploaded `.glb`, when there is no `base_model` |
+| `triangles` | INT | Triangles in the uploaded model |
+| `fit` | VARCHAR | `contain` (keep the shape) or `stretch` (fill the product's size) |
+| `turn` | INT | 0, 90, 180 or 270 degrees |
+| `updated_at` | TIMESTAMP | Last update time |
+
 #### `zones`
 | Column | Type | Description |
 |--------|------|-------------|

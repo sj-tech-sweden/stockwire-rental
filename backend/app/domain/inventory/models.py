@@ -484,6 +484,31 @@ class Site(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ProductModel(Base):
+    """The 3D model a product, category or product type is drawn with in the 3D warehouse view."""
+
+    __tablename__ = "product_models"
+    __table_args__ = (
+        UniqueConstraint("scope", "ref", name="uq_product_models_scope_ref"),
+        CheckConstraint("scope IN ('product', 'category', 'product_type')", name="ck_product_models_scope"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    scope: Mapped[str] = mapped_column(String(20))
+    # The product's or category's id, or the product type itself.
+    ref: Mapped[str] = mapped_column(String(50))
+    # One of the two: a model that comes with the app (frontend/src/utils/base-models.js) or an uploaded .glb.
+    base_model: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    file_id: Mapped[int | None] = mapped_column(ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True, index=True)
+    triangles: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # "contain" keeps the model's shape inside the product's size, "stretch" fills the size.
+    fit: Mapped[str] = mapped_column(String(10), default="contain", server_default="contain")
+    turn: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # degrees about the vertical
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
+    )
+
+
 class Zone(Base):
     __tablename__ = "zones"
 

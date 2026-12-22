@@ -15,6 +15,8 @@ function rowsFor(group) {
       }
     } else if (group.code === 'product_no_dimensions') {
       rows.push({ key: `p${finding.productId}`, label: finding.name || `#${finding.productId}`, count: finding.count, productId: finding.productId, isCase: finding.isCase })
+    } else if (group.code === 'model_not_loaded') {
+      rows.push({ key: `p${finding.productId}`, label: finding.name || `#${finding.productId}`, productId: finding.productId })
     } else if (group.code === 'case_no_dimensions') {
       rows.push({ key: `p${finding.productId}-${finding.deviceId}`, label: finding.name || `#${finding.productId}`, productId: finding.productId })
     } else if (group.code === 'zone_overlap') {

@@ -15,6 +15,11 @@
               <q-input v-model="translations[locale]" :label="localeNames[locale]" outlined dense class="q-mb-sm" />
             </div>
           </div>
+          <q-expansion-item v-if="category?.id > 0" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="category-model">
+            <div class="q-pa-sm">
+              <ProductModelField scope="category" :ref-id="category.id" />
+            </div>
+          </q-expansion-item>
           <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
         </q-form>
       </q-card-section>
@@ -28,6 +33,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import ProductModelField from './ProductModelField.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

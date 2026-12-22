@@ -46,7 +46,7 @@
             :zones="viewZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
             :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
-            @pick="onPick" @unsupported="unsupported = true" @edit-drag="onEditDrag"
+            @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
       </div>
@@ -125,7 +125,7 @@
           />
           </template>
           <WarehouseDataCheck
-            v-else :findings="scene.findings" :stats="scene.stats" :coverage="coverage"
+            v-else :findings="findings" :stats="scene.stats" :coverage="coverage"
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
@@ -213,11 +213,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
+import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
+import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
@@ -243,6 +245,7 @@ const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
 const store = useInventoryStore()
 const sitesStore = useSitesStore()
+const modelsStore = useProductModelsStore()
 const auth = useAuthStore()
 const $q = useQuasar()
 
@@ -1025,7 +1028,19 @@ const scene = computed(() => buildWarehouseScene({
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
-const warningCount = computed(() => scene.value.findings.filter(f => f.severity === 'warning').length)
+// Uploaded 3D models the view could not load, by the products that are drawn with them.
+const failedModels = ref([])
+const findings = computed(() => {
+  if (!failedModels.value.length) return scene.value.findings
+  const failed = new Set(failedModels.value)
+  const categoriesById = new Map(store.categories.map(category => [category.id, category]))
+  const drawnProducts = new Set(scene.value.items.map(item => item.productId))
+  const broken = store.products
+    .filter(product => drawnProducts.has(product.id) && failed.has(modelToDraw(product, modelsStore.index, categoriesById)?.fileId))
+    .map(product => ({ code: 'model_not_loaded', severity: 'warning', productId: product.id, name: product.name }))
+  return [...scene.value.findings, ...broken]
+})
+const warningCount = computed(() => findings.value.filter(f => f.severity === 'warning').length)
 
 const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
 const zoneOptions = computed(() => {

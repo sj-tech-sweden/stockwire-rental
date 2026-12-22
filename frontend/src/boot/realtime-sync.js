@@ -2,6 +2,7 @@ import { useActivityStore } from '../stores/activity'
 import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
 import { useInventoryStore } from '../stores/inventory'
+import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { useJobsStore } from '../stores/jobs'
@@ -55,6 +56,7 @@ export default ({ store }) => {
   })
 
   const inventoryStore = useInventoryStore(store)
+  const productModelsStore = useProductModelsStore(store)
   const sitesStore = useSitesStore(store)
   const transfersStore = useTransfersStore(store)
   const jobsStore = useJobsStore(store)
@@ -307,6 +309,8 @@ export default ({ store }) => {
     zones: () => inventoryStore.fetchZones(),
     sites: () => sitesStore.fetchAll(),
     categories: () => inventoryStore.fetchCategories(),
+    // Only once something on this client drew or edited a model.
+    models: () => (productModelsStore.loaded ? productModelsStore.fetchAll() : null),
     maintenance: () => inventoryStore.refreshMaintenanceLists(),
     defects: () => inventoryStore.fetchDefectReports(),
   }
@@ -352,6 +356,7 @@ export default ({ store }) => {
     // A site changes who the zones belong to. A transfer moves stock between sites and has
     // no branch of its own yet: it falls back to the full reload below.
     if (entity === 'site') return { lists: ['sites', 'zones'], availability: true }
+    if (entity === 'product_model') return { lists: ['models'] }
     if (entity === 'category' && single) return { lists: ['categories'] }
     return false
   }
@@ -486,6 +491,7 @@ export default ({ store }) => {
     }
     if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       refreshInventory()
+      if (productModelsStore.loaded) void productModelsStore.fetchAll().catch(() => {})
       refreshJobs()
       refreshCaseSuggestions()
       refreshWarehouse()

@@ -4,7 +4,7 @@
 
 export const TEXTURE_SIZE = 128
 // How many centimetres one repeat of the pattern covers.
-export const TEXTURE_TILE_CM = { concrete: 200, wood: 80, metal: 40, plastic: 60 }
+export const TEXTURE_TILE_CM = { concrete: 200, wood: 80, metal: 40, plastic: 60, laminate: 16, grille: 5 }
 // Which texture each part of the plan gets (see warehouse-plan.js).
 export const TEXTURE_OF = {
   floor: 'concrete',
@@ -13,8 +13,6 @@ export const TEXTURE_OF = {
   runner: 'wood',
   block: 'wood',
   post: 'metal',
-  'case-cap': 'metal',
-  'case-latch': 'metal',
   'bin-floor': 'plastic',
   'bin-wall': 'plastic',
 }
@@ -67,6 +65,36 @@ export function paintTexture(ctx, kind, size = TEXTURE_SIZE) {
     for (let y = 8; y < size; y += 16) {
       ctx.fillStyle = grey(200, 0.5)
       ctx.fillRect(0, y, size, 2)
+    }
+  } else if (kind === 'laminate') {
+    // The hexagon-embossed board flight cases are made of.
+    ctx.fillStyle = grey(190)
+    ctx.fillRect(0, 0, size, size)
+    const across = size / 4
+    const down = size / 4
+    for (let row = -1; row <= 4; row += 1) {
+      for (let column = -1; column <= 4; column += 1) {
+        const cx = (column + (row % 2 ? 0.5 : 0)) * across
+        const cy = row * down
+        const shade = 232 + Math.floor(random() * 6)
+        ctx.fillStyle = grey(shade)
+        ctx.beginPath()
+        for (const [dx, dy] of [[0, -0.6], [0.44, -0.3], [0.44, 0.3], [0, 0.6], [-0.44, 0.3], [-0.44, -0.3]]) ctx.lineTo(cx + dx * across, cy + dy * down)
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+  } else if (kind === 'grille') {
+    // Perforated steel, as on the front of a speaker.
+    ctx.fillStyle = grey(235)
+    ctx.fillRect(0, 0, size, size)
+    ctx.fillStyle = grey(60)
+    for (let row = 0; row <= 4; row += 1) {
+      for (let column = -1; column <= 4; column += 1) {
+        ctx.beginPath()
+        ctx.arc((column + (row % 2 ? 0.5 : 0)) * (size / 4), row * (size / 4), size / 11, 0, Math.PI * 2)
+        ctx.fill()
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildWarehouseScene, framingFor } from '../../src/utils/warehouse-scene'
 import { drawPlan, HIGHLIGHT_COLOR } from '../../src/utils/warehouse-plan'
+import { TYPE_COLORS } from '../../src/utils/zone-colors'
 
 const zone = (id, over = {}) => ({
   id, name: `Z${id}`, zone_type: 'rack', parent_id: null, pos_x: 0, pos_y: 0, pos_z: 0,
@@ -64,15 +65,9 @@ describe('drawPlan shapes', () => {
 })
 
 describe('drawPlan devices', () => {
-  it('draws a case with a seam, corner caps, latches and a handle, rounded', () => {
-    const scene = buildWarehouseScene({ zones, devices: [device(1, 4, 5)], products })
-    const plan = drawPlan(scene)
-    expect(parts(plan, 'case-body')).toHaveLength(1)
-    expect(parts(plan, 'case-body')[0].rounded).toBeGreaterThan(0)
-    expect(parts(plan, 'case-seam')).toHaveLength(1)
-    expect(parts(plan, 'case-cap')).toHaveLength(8)
-    expect(parts(plan, 'case-latch')).toHaveLength(2)
-    expect(parts(plan, 'case-handle')).toHaveLength(1)
+  it('draws a case as the flight case model at its own size', () => {
+    const plan = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 5)], products }))
+    expect(parts(plan, 'case-body')).toEqual([expect.objectContaining({ kind: 'model', base: 'flight_case', fileId: null, sx: 100, sy: 50, sz: 50 })])
   })
 
   it('shows a count badge on a closed case with devices, and the contents when opened', () => {
@@ -83,7 +78,8 @@ describe('drawPlan devices', () => {
     expect(parts(closed, 'case-content')).toHaveLength(0)
     const open = drawPlan(scene, { openCaseIds: [1], devices, products })
     expect(parts(open, 'case-content')).toHaveLength(2)
-    expect(parts(open, 'case-cap')).toHaveLength(0)
+    expect(parts(open, 'case-content').every(p => p.cz - p.sz / 2 === 2)).toBe(true) // on its floor: no wheels under a case this low
+    expect(parts(open, 'case-frame')).toEqual([expect.objectContaining({ kind: 'model', base: 'flight_case_frame' })])
     expect(parts(open, 'case-body')[0].role).toBe('shell')
   })
 
@@ -109,7 +105,7 @@ describe('drawPlan cases and boards', () => {
 
   it('gives every part of a case, and of an opened case, the location it is in', () => {
     for (const plan of [drawPlan(scene), drawPlan(scene, { openCaseIds: [1], devices, products })]) {
-      const pieces = plan.parts.filter(p => p.kind === 'box' && (p.itemId === 'device-1' || p.part === 'case-content'))
+      const pieces = plan.parts.filter(p => p.kind !== 'badge' && (p.itemId === 'device-1' || p.part === 'case-content'))
       expect(pieces.length).toBeGreaterThan(0)
       expect(pieces.every(p => p.zoneId === 5)).toBe(true)
     }
@@ -158,6 +154,39 @@ describe('drawPlan highlight', () => {
     const framing = framingFor(scene, [3])
     expect(framing.target.x).toBe(160)
     expect(framing.position.y).toBeGreaterThan(framing.target.y) // from the bottom of the 2D map
+  })
+})
+
+describe('drawPlan models', () => {
+  const devices = [device(1, 1, 5), device(2, 2, 5), device(3, 4, 5), device(4, 1, 2)]
+  const scene = buildWarehouseScene({ zones, devices, products })
+  const file = { fileId: 7, fit: 'stretch', turn: 90, triangles: 1000, base: null }
+  const bodies = plan => Object.fromEntries(plan.parts.filter(p => p.itemId && p.kind !== 'badge').map(p => [p.itemId, p]))
+
+  it('draws a device of a known size as its model, and what has no size as a block', () => {
+    const drawn = bodies(drawPlan(scene, { products, modelFor: () => file }))
+    expect(drawn['device-1']).toMatchObject({ kind: 'model', part: 'device', fileId: 7, fit: 'stretch', turn: 90, sx: 60, sy: 40, sz: 30, deviceIds: [1] })
+    expect(drawn['group-5-2']).toMatchObject({ kind: 'box', dashed: true })
+  })
+
+  it('stays within the triangle budget, selected devices first, cases falling back to a flight case', () => {
+    const modelFor = product => ({ ...file, base: product.product_type === 'case' ? 'flight_case' : null })
+    const drawn = bodies(drawPlan(scene, { products, modelFor, maxTriangles: 1000, selectedDeviceIds: [4] }))
+    expect(drawn['device-4']).toMatchObject({ kind: 'model', role: 'highlight', color: HIGHLIGHT_COLOR })
+    expect(drawn['device-1'].kind).toBe('box')
+    expect(drawn['device-3']).toMatchObject({ kind: 'model', base: 'flight_case', fileId: null })
+  })
+
+  it('draws a case as a plain box when that was chosen', () => {
+    expect(bodies(drawPlan(scene, { products, modelFor: () => null }))['device-3']).toMatchObject({ kind: 'box', part: 'case-body' })
+  })
+})
+
+describe('location colours', () => {
+  it('gives a rack orange beams on blue posts, until it has a colour of its own', () => {
+    const colours = color => Object.fromEntries(drawPlan(buildWarehouseScene({ zones: [zone(1, { color })] })).parts.map(p => [p.part, p.color]))
+    expect(colours(null)).toEqual({ post: TYPE_COLORS.rack, board: '#dd6b1f' })
+    expect(colours('#123456')).toEqual({ post: '#123456', board: '#123456' })
   })
 })
 
@@ -210,16 +239,12 @@ describe('textures', () => {
 })
 
 describe('drawPlan turned devices', () => {
-  it('turns every part of a case about its centre', () => {
+  it('turns a case about its centre', () => {
     const flat = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1)], products }))
     const turned = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 1, { map_rotation: 90 })], products }))
     const body = plan => plan.parts.find(p => p.part === 'case-body')
-    const latch = plan => plan.parts.find(p => p.part === 'case-latch')
     expect(body(turned).rotation).toBe(90)
     expect(body(turned).cx).toBeCloseTo(body(flat).cx)
-    // the latch is on the front of the case: a quarter turn puts it beside the body instead of below it
-    expect(Math.abs(latch(turned).cx - body(turned).cx)).toBeGreaterThan(Math.abs(latch(turned).cy - body(turned).cy))
-    expect(latch(turned).rotation).toBe(90)
   })
 })
 

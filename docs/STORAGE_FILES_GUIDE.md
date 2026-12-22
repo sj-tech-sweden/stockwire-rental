@@ -136,6 +136,20 @@ All routes are under `/api/v1/storage`.
 - `entity_id`: integer ID (required unless entity_type is `company`)
 - `category`: custom category label (optional)
 
+## 3D Models
+
+Uploaded 3D models are stored as asset files too, but through their own endpoint, which checks the
+file first (`backend/app/domain/inventory/model_files.py`): one self-contained `.glb` of at most
+5 MB and 50,000 triangles, with PNG or JPEG pictures of at most 2048 pixels.
+
+- `GET /api/v1/inventory/models`: every choice
+- `PUT /api/v1/inventory/models/{scope}/{ref}`: choose a base model, or change how the uploaded one is fitted
+- `POST /api/v1/inventory/models/{scope}/{ref}/file`: upload a `.glb`
+- `DELETE /api/v1/inventory/models/{scope}/{ref}`: back to what applies without it
+
+`scope` is `product`, `category` or `product_type`. The browser reads the file with a script, so with
+the `s3` backend the bucket's CORS rules have to allow the app's origin, as for product images.
+
 ## Company Branding API
 
 Company profile is stored in app settings.
