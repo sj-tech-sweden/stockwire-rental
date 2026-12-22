@@ -83,7 +83,7 @@ python scripts/seed_demo.py
 ```
 
 Creates:
-- Admin user (admin@stockwire.app / admin)
+- Admin user (admin@stockwire.app / stockwire-demo). Only on an empty database, and not for a server other people can reach
 - Sample products and devices
 - Demo job with requirements
 - Sample financial transactions
@@ -168,10 +168,10 @@ Backend tests run automatically via GitHub Actions:
 
 ```bash
 # Run tests as CI would
-docker compose -f infra/compose/docker-compose.yml run --rm backend pytest
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend pytest
 
 # Validate migrations
-docker compose -f infra/compose/docker-compose.yml run --rm backend alembic upgrade head
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env run --rm backend alembic upgrade head
 ```
 
 ## Project Structure

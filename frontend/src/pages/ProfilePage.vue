@@ -39,7 +39,9 @@
               :label="t('profile.newPassword')"
               outlined
               dense
+              autocomplete="new-password"
               :disable="isSsoManaged || saving"
+              :rules="[v => !v || v.length >= 8 || t('resetPassword.minLength')]"
             >
               <template #append>
                 <q-icon

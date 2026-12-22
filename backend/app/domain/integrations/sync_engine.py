@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.domain.customers.models import Company, Person
@@ -926,18 +927,20 @@ async def sync_quote_to_twenty(
 
 
 async def sync_quotes_to_twenty(db: Session, client: TwentyClient, *, public_base_url: str | None = None) -> list[dict]:
-    """Sync all quotation-status jobs that are linked to Twenty opportunities."""
+    """Sync quotes for jobs linked to Twenty: every quotation, and later jobs that got a new quote."""
     jobs = (
         db.query(Job)
         .filter(
-            Job.status == "quotation",
+            or_(Job.status == "quotation", Job.quote_generated_at.is_not(None)),
             linked_to(Job, "job", "twenty"),
         )
         .all()
     )
     results: list[dict] = []
     for job in jobs:
-        if job.quote_synced_at and (job.updated_at is None or job.quote_synced_at >= job.updated_at):
+        # A quotation follows every change to the job. After that, only a newly made quote is sent.
+        changed_at = job.updated_at if job.status == "quotation" else job.quote_generated_at
+        if job.quote_synced_at and (changed_at is None or job.quote_synced_at >= changed_at):
             continue
         results.append(await sync_quote_to_twenty(db, client, job, public_base_url=public_base_url))
     return results

@@ -65,7 +65,13 @@ services:
       dockerfile: Dockerfile
     environment:
       APP_NAME: ${APP_NAME:-Stockwire Rental API}
-      APP_ENV: ${APP_ENV:-development}
+      APP_ENV: ${APP_ENV:-production}
+      # Created by infra/env/generate-secrets.sh. Pass the file with --env-file infra/env/.env.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
+      PASSWORD_PEPPER: ${PASSWORD_PEPPER:?run infra/env/generate-secrets.sh and use --env-file infra/env/.env}
+      # Address of your reverse proxy. Without it every user shares one sign-in limit.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       APP_HOST: 0.0.0.0
       APP_PORT: 8000
       POSTGRES_HOST: postgres

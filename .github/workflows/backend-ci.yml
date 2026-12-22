@@ -70,3 +70,4 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
+          python scripts/seed_demo.py

@@ -28,8 +28,15 @@ export POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:${to}-alpine}"
 old_dir="/var/lib/postgresql/${from}/docker"
 new_dir="/var/lib/postgresql/${to}/docker"
 
+# Same settings as the running stack; docker-compose.yml needs its secrets even to stop.
+env_file="${ENV_FILE:-$repo_root/infra/env/.env}"
+env_args=()
+if [ -f "$env_file" ]; then
+  env_args=(--env-file "$env_file")
+fi
+
 compose() {
-  docker compose -f "$compose_file" "$@"
+  docker compose ${env_args[@]+"${env_args[@]}"} -f "$compose_file" "$@"
 }
 
 echo "==> Using compose file: $compose_file"

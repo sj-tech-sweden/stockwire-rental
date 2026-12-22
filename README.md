@@ -104,7 +104,6 @@ Already delivered in baseline:
 | [Release & Secrets](docs/RELEASE_AND_SECRETS.md) | Release workflow, required secrets |
 | [Playwright Artifacts](docs/PLAYWRIGHT_ARTIFACTS.md) | E2E test artifact management |
 | [Testing Guide](docs/TESTING_GUIDE.md) | Testing strategy and best practices |
-| [Milestone 1 Issues](docs/MILESTONE_1_ISSUES.md) | MVP issue drafts |
 
 ## Proposed Stack
 
@@ -117,7 +116,7 @@ Already delivered in baseline:
 ## Quick Start (Docker)
 
 ```bash
-cp infra/env/.env.example infra/env/.env
+./infra/env/generate-secrets.sh
 docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build
 ```
 
@@ -125,6 +124,8 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up 
 - Backend API: http://localhost:8000
 - API Docs: http://localhost:8000/docs
 - Frontend: http://localhost:9000
+
+`generate-secrets.sh` creates `infra/env/.env` with random secrets and never changes a secret that is already set. The stack does not start without them. Upgrading an install from 0.47.0 or earlier? See [Release & Secrets](docs/RELEASE_AND_SECRETS.md#upgrading-from-0470-or-earlier).
 
 > **Uploads & documents:** the backend stores file uploads (logos, job/product/device documents) on its local disk at `/app/data/uploads` (configurable via `STORAGE_LOCAL_PATH`). The compose files mount a persistent named volume `stockwire-rental-uploads` there so files survive container recreation. To switch to S3 object storage or tune the path, see [Storage & Files](docs/STORAGE_FILES_GUIDE.md).
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, 
 from fastapi.responses import RedirectResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -32,15 +32,19 @@ from app.domain.auth.schemas import (
     UserLogin,
     UserSelfUpdate,
     UserSummary,
+    UserUpdate,
 )
 from app.domain.auth.security import (
+    PASSWORD_RESET,
     compute_refresh_token_hash,
     create_access_token,
-    decode_token,
+    create_single_purpose_token,
+    decode_single_purpose_token,
     generate_refresh_token,
     hash_api_key,
     hash_api_key_lookup,
     hash_password,
+    token_matches_password,
     verify_password,
 )
 from app.domain.auth.sso import (
@@ -66,6 +70,19 @@ def _derive_full_name(first_name: str, last_name: str, fallback_full_name: str =
     """Derive full_name from first_name and last_name, with fallback."""
     combined = f"{first_name} {last_name}".strip()
     return combined if combined else fallback_full_name
+
+
+def _update_names(user: User, payload: UserUpdate | UserSelfUpdate) -> None:
+    """Update the names from a form that may send only the full name."""
+    first_name, last_name = payload.first_name.strip(), payload.last_name.strip()
+    full_name = payload.full_name.strip()
+    if first_name or last_name:
+        user.first_name = first_name or user.first_name
+        user.last_name = last_name or user.last_name
+        user.full_name = _derive_full_name(user.first_name, user.last_name)
+    elif full_name and full_name != user.full_name:
+        user.first_name, _, user.last_name = full_name.partition(" ")
+        user.full_name = full_name
 
 
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
@@ -146,6 +163,37 @@ def _create_refresh_session(db: Session, user: User) -> str:
     db.add(session)
     db.commit()
     return refresh_token
+
+
+def _end_user_sessions(db: Session, user_id: int, keep_session_of: Request | None = None) -> None:
+    """Sign a user out everywhere, except in the session that sent ``keep_session_of``. Does not commit.
+
+    Access tokens already handed out stay valid until they expire (minutes).
+    """
+    from app.assistant.mcp_oauth_models import McpAuthCode, McpRefreshToken
+
+    tokens: list[str | None] = []
+    if keep_session_of is not None:
+        tokens = [keep_session_of.headers.get("X-Refresh-Token"), keep_session_of.cookies.get("refresh_token")]
+    keep = [compute_refresh_token_hash(token) for token in tokens if token]
+    db.execute(delete(UserSession).where(UserSession.user_id == user_id, UserSession.session_id.not_in(keep)))
+    db.execute(delete(McpRefreshToken).where(McpRefreshToken.user_id == user_id))
+    db.execute(delete(McpAuthCode).where(McpAuthCode.user_id == user_id))
+
+
+def _ensure_another_admin(db: Session, user: User) -> None:
+    """Refuse a change that would leave nobody able to manage the system."""
+    if user.role != "admin" or not user.is_active:
+        return
+    # Lock every active admin, in one order, so two admins cannot remove each other at once.
+    admin_ids = db.scalars(
+        select(User.id).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id).with_for_update()
+    ).all()
+    if not any(admin_id != user.id for admin_id in admin_ids):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is the last active admin. Make another user an admin first.",
+        )
 
 
 def _make_token_response(user: User, response: Response, db: Session) -> Token:
@@ -380,14 +428,6 @@ def login(request: Request, payload: UserLogin, response: Response, db: Session 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
     password_ok = verify_password(payload.password, user.password_hash)
-    if not password_ok and payload.password == user.password_hash:
-        # Auto-upgrade legacy plaintext seed passwords to bcrypt hash on first successful login.
-        user.password_hash = hash_password(payload.password)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        password_ok = True
-
     if not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     if not user.is_active:
@@ -407,16 +447,9 @@ def forgot_password(
     if user is None:
         return
 
-    reset_token = jwt.encode(
-        {
-            "sub": str(user.id),
-            "purpose": "password_reset",
-            "exp": datetime.now(UTC) + timedelta(minutes=settings.password_reset_expire_minutes),
-        },
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
+    reset_token = create_single_purpose_token(
+        PASSWORD_RESET, user.id, user.password_hash, minutes=settings.password_reset_expire_minutes
     )
-
     reset_url = f"{settings.password_reset_base_url}/reset-password/{reset_token}"
 
     try:
@@ -474,25 +507,26 @@ def _build_password_reset_email(reset_url: str) -> str:
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("5/minute")
 def reset_password(
+    request: Request,
     payload: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ) -> None:
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
     try:
-        claims = decode_token(payload.token)
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
+        claims = decode_single_purpose_token(PASSWORD_RESET, payload.token)
+        user_id = int(claims["sub"])
+    except jwt.PyJWTError:
+        raise invalid from None
 
-    if claims.get("purpose") != "password_reset":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid token purpose")
-
-    user_id = int(claims["sub"])
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
+    # Locked so that two uses of the same link cannot both pass the check.
+    user = db.get(User, user_id, with_for_update=True)
+    if user is None or not token_matches_password(claims, user.password_hash):
+        raise invalid
 
     user.password_hash = hash_password(payload.new_password)
-    db.add(user)
+    _end_user_sessions(db, user.id)
     db.commit()
 
 
@@ -574,6 +608,7 @@ def me(current_user: User = Depends(get_current_user)) -> User:
 @router.put("/me", response_model=UserSummary)
 def update_me(
     payload: UserSelfUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
@@ -593,17 +628,13 @@ def update_me(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
     current_user.email = normalized_email
-    current_user.first_name = str(payload.first_name or "").strip() or current_user.first_name
-    current_user.last_name = str(payload.last_name or "").strip() or current_user.last_name
-    current_user.full_name = _derive_full_name(
-        current_user.first_name, current_user.last_name,
-        str(payload.full_name or "").strip() or current_user.full_name,
-    )
+    _update_names(current_user, payload)
     current_user.notification_channel = payload.notification_channel
 
-    new_password = str(payload.password or "").strip()
-    if new_password:
-        current_user.password_hash = hash_password(new_password)
+    if payload.password:
+        current_user.password_hash = hash_password(payload.password)
+        # Sign out everywhere else; the caller sends its refresh token to stay signed in.
+        _end_user_sessions(db, current_user.id, keep_session_of=request)
 
     db.add(current_user)
     db.commit()
@@ -669,9 +700,10 @@ def get_user(
 @router.put("/users/{user_id}", response_model=UserSummary)
 def update_user(
     user_id: int,
-    payload: UserCreate,
+    payload: UserUpdate,
+    request: Request,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
 ) -> User:
     user = db.get(User, user_id)
     if user is None:
@@ -683,13 +715,14 @@ def update_user(
     existing = db.scalar(select(User).where(func.lower(User.email) == normalized_email, User.id != user_id))
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+    if payload.role != "admin" or not payload.is_active:
+        _ensure_another_admin(db, user)
     # Update fields
     user.email = normalized_email
     if payload.password:
         user.password_hash = hash_password(payload.password)
-    user.first_name = payload.first_name.strip()
-    user.last_name = payload.last_name.strip()
-    user.full_name = _derive_full_name(user.first_name, user.last_name, payload.full_name)
+        _end_user_sessions(db, user.id, keep_session_of=request if user.id == current_user.id else None)
+    _update_names(user, payload)
     user.role = payload.role
     user.is_active = payload.is_active
     user.is_admin = payload.role == "admin"
@@ -705,6 +738,7 @@ def delete_user(user_id: int, db: Session = Depends(get_db), _: User = Depends(r
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    _ensure_another_admin(db, user)
     db.delete(user)
     db.commit()
     emit_realtime_event("auth.updated", {"entity": "user", "action": "delete", "id": user_id})

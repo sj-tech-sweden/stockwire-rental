@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ def get_company_info(company_id: int, db: Session = Depends(get_db)) -> CompanyI
     if company.is_product_supplier or company.is_rental_supplier:
         ps_rows = list(db.scalars(
             select(ProductSupplier)
-            .where(ProductSupplier.supplier_company_id == company_id)
+            .where(ProductSupplier.supplier_id == company_id)
             .options(selectinload(ProductSupplier.product))
         ).all())
         products = [ps.product for ps in ps_rows if ps.product]
@@ -261,7 +261,7 @@ def delete_company(company_id: int, db: Session = Depends(get_db), current_user:
 
     # Check for linked products
     linked_products = list(db.scalars(
-        select(ProductSupplier).where(ProductSupplier.supplier_company_id == company_id)
+        select(ProductSupplier).where(ProductSupplier.supplier_id == company_id)
     ).all())
     if linked_products:
         product_ids = [ps.product_id for ps in linked_products]
@@ -296,6 +296,10 @@ def delete_company(company_id: int, db: Session = Depends(get_db), current_user:
     for job in jobs:
         job.company_id = None
         job.contact_person_id = None
+
+    # Keep the contacts, without a company. Deleting the company would delete them too.
+    db.execute(update(Person).where(Person.company_id == company_id).values(company_id=None))
+    db.expire(company, ["persons"])
 
     db.delete(company)
     record_activity(

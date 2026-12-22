@@ -524,7 +524,12 @@ def test_oidc_callback_sets_mcp_session_cookie(client, monkeypatch):
         router_mod,
         "upsert_external_user",
         lambda db, **kwargs: User(
-            id=1, email="sso@example.com", role="admin", is_active=True, full_name="SSO User"
+            id=1,
+            email="sso@example.com",
+            password_hash="x",
+            role="admin",
+            is_active=True,
+            full_name="SSO User",
         ),
     )
 

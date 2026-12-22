@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user
+from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.history.models import EntityEditHistory
 from app.domain.history.schemas import (
@@ -128,6 +128,8 @@ def _apply_patch(
 
         update_company_profile(CompanyProfileUpdate(**patch), db, actor, meta)
     elif entity_type == "quote_settings":
+        if not actor.is_admin:
+            raise HTTPException(status_code=403, detail="Admin role required")
         from app.domain.quotes.router import update_quotes_settings_endpoint
 
         update_quotes_settings_endpoint(patch, db, actor, meta)
@@ -372,7 +374,7 @@ def list_history(
 
 @router.post("/entries", response_model=HistoryEntryRead)
 def create_history_entry(
-    payload: dict, db: Session = Depends(get_db), actor: User = Depends(get_current_user)
+    payload: dict, db: Session = Depends(get_db), actor: User = Depends(require_editor)
 ) -> HistoryEntryRead:
     meta = AutoSaveMeta(
         client_edit_id=str(payload.get("clientEditId") or "")[:64] or None,
@@ -469,7 +471,7 @@ def undo_entry(
     entry_id: int,
     payload: UndoRequest,
     db: Session = Depends(get_db),
-    actor: User = Depends(get_current_user),
+    actor: User = Depends(require_editor),
 ) -> UndoResult:
     return _apply_direction(db, _resolve_entry(db, entry_id), True, actor, payload.expected_revision, payload.confirm_external)
 
@@ -479,7 +481,7 @@ def redo_entry(
     entry_id: int,
     payload: UndoRequest,
     db: Session = Depends(get_db),
-    actor: User = Depends(get_current_user),
+    actor: User = Depends(require_editor),
 ) -> UndoResult:
     return _apply_direction(db, _resolve_entry(db, entry_id), False, actor, payload.expected_revision, payload.confirm_external)
 
@@ -488,7 +490,7 @@ def redo_entry(
 def flush_pending(
     payload: FlushPendingRequest,
     db: Session = Depends(get_db),
-    actor: User = Depends(get_current_user),
+    actor: User = Depends(require_editor),
 ) -> FlushPendingResult:
     """Apply the last dirty edits when the page unloads (keepalive request)."""
     result = FlushPendingResult()

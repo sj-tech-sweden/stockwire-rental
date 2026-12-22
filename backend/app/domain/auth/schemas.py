@@ -1,9 +1,17 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, BeforeValidator, EmailStr, StringConstraints
 
 VALID_ROLES = {"admin", "manager", "viewer"}
+
+# Checked when a password is set, not at login, so older shorter passwords keep working.
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+# Edit forms send an empty password to mean "keep the current one".
+OptionalNewPassword = Annotated[
+    NewPassword | None,
+    BeforeValidator(lambda value: None if isinstance(value, str) and not value.strip() else value),
+]
 
 
 class UserSummary(BaseModel):
@@ -24,13 +32,17 @@ class UserSummary(BaseModel):
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: NewPassword
     first_name: str = ""
     last_name: str = ""
     full_name: str = ""
     is_active: bool = True
     role: Literal["admin", "manager", "viewer"] = "viewer"
     notification_channel: Literal["email", "web_push", "both", "none"] = "both"
+
+
+class UserUpdate(UserCreate):
+    password: OptionalNewPassword = None
 
 
 class UserLogin(BaseModel):
@@ -43,7 +55,7 @@ class UserSelfUpdate(BaseModel):
     first_name: str = ""
     last_name: str = ""
     full_name: str = ""
-    password: str | None = None
+    password: OptionalNewPassword = None
     notification_channel: Literal["email", "web_push", "both", "none"] = "both"
 
 
@@ -80,4 +92,4 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
-    new_password: str
+    new_password: NewPassword

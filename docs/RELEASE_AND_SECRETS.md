@@ -6,7 +6,9 @@ This document describes the release workflow and the secrets required to publish
 
 - `API_KEY_PEPPER` — required by the backend to HMAC API keys before storing. Set a long random secret (32+ bytes). Keep this secret consistent across replicas; rotate carefully by supporting multiple peppers if needed.
 
-- `JWT_SECRET` — the signing secret for JWT access tokens. Use a secure random value and keep it secret.
+- `PASSWORD_PEPPER` — required by the backend for passwords longer than 72 bytes. Keep it: changing it breaks those passwords.
+
+- `JWT_SECRET_KEY` — the signing secret for JWT access tokens. Use a secure random value and keep it secret.
 
 - `GITHUB_TOKEN` — provided by GitHub Actions automatically for workflows. For pushing to GHCR from workflows, you may need a Personal Access Token stored as `CR_PAT` or configure `GITHUB_TOKEN` with proper permissions in the workflow.
 
@@ -14,7 +16,25 @@ This document describes the release workflow and the secrets required to publish
 
 - `GHCR_USERNAME` / `GHCR_TOKEN` or `CR_PAT` — if not using `GITHUB_TOKEN` for package publishing, store a PAT with `packages:write` permission.
 
-Set these secrets in the repository settings under "Settings → Secrets and variables → Actions".
+`infra/env/generate-secrets.sh` creates the three application secrets for a Docker Compose install.
+
+Set the GitHub secrets in the repository settings under "Settings → Secrets and variables → Actions".
+
+## Upgrading from 0.47.0 or earlier
+
+`docker-compose.yml` now runs as production and refuses to start without `JWT_SECRET_KEY`, `API_KEY_PEPPER` and `PASSWORD_PEPPER`. Earlier versions never passed them to the backend, so the install used values that are public in the source code.
+
+1. In `infra/env/.env`, remove `APP_ENV=development`.
+2. If you use API keys or linked partner instances, choose one:
+   - Create the keys and partner links again after the upgrade (recommended).
+   - Or keep the existing keys working by adding `API_KEY_PEPPER=stockwire-default-api-key-pepper` before step 3. That value is public.
+3. Run `./infra/env/generate-secrets.sh`, then start the stack with `--env-file infra/env/.env`.
+
+Production mode marks sign-in cookies as secure, so single sign-on needs HTTPS (localhost is an exception in most browsers).
+
+Everyone has to sign in again. A password longer than 72 bytes has to be reset.
+
+If you run the images without this compose file, set the three variables yourself, and set `APP_ENV=production`.
 
 ## Release workflow
 
@@ -54,7 +74,7 @@ Notes:
 - **Secrets & permissions**:
 	- The release job uses `RELEASE_PLEASE_TOKEN` (a PAT) to create the release PR, because `GITHUB_TOKEN` is not permitted to create or approve pull requests in this repository. Ensure that secret exists and is valid (rotate it if expired).
 	- Ensure `GITHUB_TOKEN` has `packages: write` when used for GHCR login, or provide `CR_PAT` (Personal Access Token) in repository secrets with `packages:write` permission.
-	- `API_KEY_PEPPER` and `JWT_SECRET` must be set for production deployments.
+	- `API_KEY_PEPPER`, `PASSWORD_PEPPER` and `JWT_SECRET_KEY` must be set for production deployments.
 
 - **How to verify a release**:
 	- Check the Actions run for `.github/workflows/release.yml` to see the release-please output and the triggered image build.

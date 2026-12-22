@@ -74,12 +74,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // Tells the server which session is ours: logout ends it, and a password change keeps only it.
+  // Read from storage, because boot/axios.js replaces the token there when it refreshes.
+  function _sessionHeaders() {
+    const refreshToken = localStorage.getItem('sw_refresh_token')
+    return refreshToken ? { headers: { 'X-Refresh-Token': refreshToken } } : {}
+  }
+
   function getRefreshToken() {
     return _refreshToken
   }
 
   function logout() {
-    api.post('/api/v1/auth/logout').catch(() => {})
+    api.post('/api/v1/auth/logout', null, _sessionHeaders()).catch(() => {})
     token.value = null
     me.value = null
     _refreshToken = null
@@ -146,7 +153,7 @@ export const useAuthStore = defineStore('auth', () => {
       await queueMutation({ method: 'put', url: `/api/v1/auth/users/${id}`, data: payload, conflictPolicy: 'lww' })
       return users.value.find(u => u.id === id) || { id, ...payload, _offline_queued: true }
     }
-    const { data } = await api.put(`/api/v1/auth/users/${id}`, payload)
+    const { data } = await api.put(`/api/v1/auth/users/${id}`, payload, _sessionHeaders())
     users.value = users.value.map(u => u.id === id ? data : u)
     return data
   }
@@ -182,7 +189,7 @@ export const useAuthStore = defineStore('auth', () => {
       password: String(payload?.password || '').trim() || null,
       notification_channel: String(payload?.notification_channel || me.value?.notification_channel || 'both'),
     }
-    const { data } = await api.put('/api/v1/auth/me', body)
+    const { data } = await api.put('/api/v1/auth/me', body, _sessionHeaders())
     me.value = data || null
     localStorage.setItem('sw_user', JSON.stringify(me.value))
     return me.value

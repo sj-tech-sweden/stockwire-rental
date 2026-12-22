@@ -13,7 +13,7 @@ The stack exposes Prometheus metrics at three levels:
 ## Quick Start
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml up -d
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d
 ```
 
 Services that start:
@@ -60,7 +60,7 @@ basic_auth_users:
 Then restart Prometheus:
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml restart prometheus
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env restart prometheus
 ```
 
 ### Disabling web UI auth
@@ -106,7 +106,7 @@ basic_auth:
 Finally restart both services:
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml restart backend prometheus
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env restart backend prometheus
 ```
 
 ### Disabling metrics endpoint auth
