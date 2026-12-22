@@ -8,6 +8,7 @@ from app.domain.settings.routes.email import router as email_router
 from app.domain.settings.routes.eventory import router as eventory_router
 from app.domain.settings.routes.integrations import router as integrations_router
 from app.domain.settings.routes.inventory_options import router as inventory_options_router
+from app.domain.settings.routes.modules import router as modules_router
 from app.domain.settings.routes.stagewire import public_router as stagewire_public_router
 from app.domain.settings.routes.stagewire import router as stagewire_router
 from app.domain.settings.routes.stockwire import router as stockwire_router
@@ -16,6 +17,7 @@ from app.domain.settings.routes.system import router as system_router
 router = APIRouter()
 for _area in (
     system_router,
+    modules_router,
     inventory_options_router,
     integrations_router,
     auth_sso_router,

@@ -64,7 +64,7 @@
           :label="t('jobs.filterByVenue')"
         />
       </div>
-      <div class="col-12 col-sm-6 col-md-3">
+      <div v-if="modulesStore.isOn('projects')" class="col-12 col-sm-6 col-md-3">
         <q-select
           v-model="filterProjectIdLocal"
           :options="projectOptions"
@@ -302,6 +302,7 @@ import { usePersonsStore } from '../stores/persons'
 import { useVenuesStore } from '../stores/venues'
 import { useInventoryStore } from '../stores/inventory'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useProjectsStore } from '../stores/projects'
 import { useCompactGrid } from '../composables/useCompactGrid'
@@ -318,6 +319,7 @@ const personsStore = usePersonsStore()
 const venuesStore = useVenuesStore()
 const inventoryStore = useInventoryStore()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
 const projectsStore = useProjectsStore()
 const route = useRoute()
@@ -453,7 +455,9 @@ const columns = computed(() => columnsFor([
   { name: 'company_name', label: t('jobs.company'), field: 'company_name', sortable: true, align: 'left' },
   { name: 'contact_person_name', label: t('jobs.contactPerson'), field: 'contact_person_name', sortable: true, align: 'left' },
   { name: 'venue_name', label: t('jobs.venue'), field: 'venue_name', sortable: true, align: 'left' },
-  { name: 'project_name', label: t('jobs.project'), field: 'project_name', sortable: true, align: 'left' },
+  ...(modulesStore.isOn('projects')
+    ? [{ name: 'project_name', label: t('jobs.project'), field: 'project_name', sortable: true, align: 'left' }]
+    : []),
   { name: 'status', label: t('jobs.status'), field: 'status', sortable: true, align: 'left' },
   ...(showProductionPlannerColumn.value
     ? [{ name: 'productionplanner', label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' }]
@@ -480,8 +484,11 @@ const jobsWithProject = computed(() =>
 
 const filterProjectId = computed(() => {
   const raw = route.query.projectId
-  return raw ? Number(raw) : null
+  return raw && modulesStore.isOn('projects') ? Number(raw) : null
 })
+
+// Hidden with the Projects module, so it must not filter either.
+const projectFilter = computed(() => (modulesStore.isOn('projects') ? filterProjectIdLocal.value : null))
 
 const jobStatusCounts = computed(() => {
   const counts = {}
@@ -499,11 +506,11 @@ const visibleJobs = computed(() => {
     if (selectedStatuses.value?.length && !selectedStatuses.value.includes(job.status)) return false
     if (filterCompanyId.value && job.company_id !== filterCompanyId.value) return false
     if (filterVenueId.value && job.venue_id !== filterVenueId.value) return false
-    if (filterProjectIdLocal.value && job.project_id !== filterProjectIdLocal.value) return false
+    if (projectFilter.value && job.project_id !== projectFilter.value) return false
     if (filterStartDateFrom.value && job.start_date < filterStartDateFrom.value) return false
     if (filterStartDateTo.value && job.start_date > filterStartDateTo.value) return false
     if (!term) return true
-    return [job.job_code, job.description, job.company_name, job.contact_person_name, job.venue_name, job.project_name, job.status]
+    return [job.job_code, job.description, job.company_name, job.contact_person_name, job.venue_name, modulesStore.isOn('projects') && job.project_name, job.status]
       .filter(Boolean)
       .some(value => String(value).toLowerCase().includes(term))
   })
@@ -513,7 +520,7 @@ const hasActiveFilters = computed(() =>
   (selectedStatuses.value?.length || 0) > 0 ||
   filterCompanyId.value !== null ||
   filterVenueId.value !== null ||
-  filterProjectIdLocal.value !== null ||
+  projectFilter.value !== null ||
   filterStartDateFrom.value !== '' ||
   filterStartDateTo.value !== '' ||
   search.value.trim() !== ''

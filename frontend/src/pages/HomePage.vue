@@ -171,7 +171,9 @@ import { useCrewStore } from '../stores/crew'
 import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
+import { useModulesStore } from '../stores/modules'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
+import { moduleForWidget } from '../utils/modules'
 import { useWarehouseStore } from '../stores/warehouse'
 import { useWarehouseReportsStore } from '../stores/warehouseReports'
 import {
@@ -223,6 +225,7 @@ const inventory = useInventoryStore()
 const jobsStore = useJobsStore()
 const crewStore = useCrewStore()
 const ledsStore = useWarehouseLedsStore()
+const modulesStore = useModulesStore()
 const reportsStore = useWarehouseReportsStore()
 const backendStatus = ref('unknown')
 
@@ -244,7 +247,7 @@ const pendingCount = ref(0)
 let reloadTimer = null
 
 const layout = computed(() => store.preferences?.layout ?? DEFAULT_LAYOUT)
-const visibleWidgets = computed(() => visibleLayout(layout.value))
+const visibleWidgets = computed(() => visibleLayout(layout.value).filter(item => modulesStore.isOn(moduleForWidget(item.id))))
 const savedFilters = computed(() => store.preferences?.saved_filters ?? [])
 const filterOptions = computed(() => savedFilters.value.map(item => ({ label: item.name, value: item.id })))
 const statusOptions = computed(() => DASHBOARD_STATUS_OPTIONS.map(value => ({
@@ -308,8 +311,8 @@ async function loadLegacyData() {
     inventory.fetchAll(),
     jobsStore.fetchAll(),
     inventory.fetchCheckedOutDevices(),
-    crewStore.fetchMembers(),
-    ledsStore.fetchStatuses(),
+    modulesStore.isOn('crew') ? crewStore.fetchMembers() : null,
+    modulesStore.isOn('leds') ? ledsStore.fetchStatuses() : null,
   ])
 }
 
@@ -341,6 +344,14 @@ async function loadReportSummary() {
 
 watch(showsReportWidgets, (shown) => {
   if (shown && !reportsStore.summary) loadReportSummary()
+})
+
+// A module turned on while this page is open brings its widget back; load what it shows.
+watch(() => modulesStore.isOn('crew'), (on) => {
+  if (on) crewStore.fetchMembers().catch(() => {})
+})
+watch(() => modulesStore.isOn('leds'), (on) => {
+  if (on) ledsStore.fetchStatuses().catch(() => {})
 })
 
 async function refreshAll() {

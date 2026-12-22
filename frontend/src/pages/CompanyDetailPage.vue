@@ -238,7 +238,7 @@
           </q-card-section>
         </q-card>
 
-        <q-card v-if="form.is_crew_supplier" class="ec-card">
+        <q-card v-if="form.is_crew_supplier && modulesStore.isOn('crew')" class="ec-card">
           <q-card-section class="row items-center justify-between q-col-gutter-sm">
             <div class="col">
               <div class="text-subtitle2">{{ t('companies.linkedCrew') }}</div>
@@ -303,6 +303,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { COUNTRIES } from '../constants/countries'
 import { getTwentyCompanyUrl } from '../utils/twenty-links'
@@ -329,6 +330,7 @@ const route = useRoute()
 const router = useRouter()
 const companiesStore = useCompaniesStore()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
 
 const pageLoading = ref(false)

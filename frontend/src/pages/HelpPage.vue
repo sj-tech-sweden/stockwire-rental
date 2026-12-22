@@ -137,11 +137,13 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useTour } from '../help/useTour'
-import { TOUR_IDS } from '../help/tours'
+import { TOUR_IDS, TOURS } from '../help/tours'
+import { useModulesStore } from '../stores/modules'
 
 const { t, tm, locale } = useI18n()
 const route = useRoute()
 const { startTour } = useTour()
+const modulesStore = useModulesStore()
 
 // `tm` returns the structured help messages (objects/arrays) for the active
 // locale; referencing `locale` keeps the lists reactive on language switch.
@@ -216,7 +218,9 @@ const tourAvailable = computed(
     selectedArticle.value &&
     selectedArticle.value.group === 'walkthroughs' &&
     selectedArticle.value.id !== 'walkthroughs' &&
-    TOUR_IDS.includes(selectedArticle.value.id),
+    TOUR_IDS.includes(selectedArticle.value.id) &&
+    // A tour through a module that is turned off would lead nowhere.
+    TOURS[selectedArticle.value.id].every(step => modulesStore.isPathOn(step.route)),
 )
 
 const childArticles = computed(() =>

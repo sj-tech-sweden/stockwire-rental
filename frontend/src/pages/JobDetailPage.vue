@@ -27,6 +27,7 @@
           @click="openInStagewire"
         />
         <q-btn
+          v-if="modulesStore.isOn('purchasing')"
           color="primary"
           outline
           icon="receipt_long"
@@ -35,6 +36,7 @@
           @click="openJobPo"
         />
         <q-btn
+          v-if="modulesStore.isOn('purchasing')"
           color="secondary"
           outline
           icon="playlist_add"
@@ -84,7 +86,7 @@
               <div class="text-body1 q-mb-sm">{{ currentJob?.description || t('jobs.noDescription') }}</div>
               <div class="text-caption text-grey-7">{{ t('jobs.customer') }}: {{ companyDisplayName }}</div>
               <div class="text-caption text-grey-7">{{ t('jobs.venue') }}: {{ venueDisplayName }}</div>
-              <div class="text-caption text-grey-7">{{ t('jobs.project') }}: {{ projectDisplayName }}</div>
+              <div v-if="modulesStore.isOn('projects')" class="text-caption text-grey-7">{{ t('jobs.project') }}: {{ projectDisplayName }}</div>
               <div class="text-caption text-grey-7">{{ formattedDateRange }}</div>
               <div class="row q-gutter-sm q-mt-sm">
                 <q-btn
@@ -289,7 +291,7 @@
             </div>
 
             <div class="row q-col-gutter-sm q-mt-sm">
-              <div class="col-12 col-md-6">
+              <div v-if="modulesStore.isOn('projects')" class="col-12 col-md-6">
                 <q-select
                   v-model="form.project_id"
                   v-on="autoForm.discrete('project_id')"
@@ -689,7 +691,7 @@
         </q-card-section>
       </q-card>
 
-      <q-card class="ec-card" v-if="currentJob?.id">
+      <q-card class="ec-card" v-if="currentJob?.id && modulesStore.isOn('crew')">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
           <div class="col">
             <div class="text-subtitle2">{{ t('crew.crewRequirements') }}</div>
@@ -869,6 +871,7 @@ import { useSitesStore } from '../stores/sites'
 import JobSiteSelect from '../components/JobSiteSelect.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
@@ -923,6 +926,7 @@ const venuesStore = useVenuesStore()
 const sitesStore = useSitesStore()
 const projectsStore = useProjectsStore()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const crewStore = useCrewStore()

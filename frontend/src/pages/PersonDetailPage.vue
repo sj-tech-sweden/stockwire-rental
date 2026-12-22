@@ -166,7 +166,7 @@
       </q-card>
 
       <template v-if="!isNewPerson && personInfo">
-        <q-card v-if="personInfo.crew_member_id" class="ec-card">
+        <q-card v-if="personInfo.crew_member_id && modulesStore.isOn('crew')" class="ec-card">
           <q-card-section class="row items-center justify-between q-col-gutter-sm">
             <div class="col">
               <div class="text-subtitle2">{{ t('persons.crewMember') }}</div>
@@ -192,7 +192,7 @@
           </q-card-section>
         </q-card>
 
-        <q-card v-if="!personInfo.crew_member_id && authStore.canEdit" class="ec-card">
+        <q-card v-if="!personInfo.crew_member_id && authStore.canEdit && modulesStore.isOn('crew')" class="ec-card">
           <q-card-section>
             <div class="text-subtitle2 q-mb-sm">{{ t('persons.crewMemberLink') }}</div>
             <div class="row q-col-gutter-sm items-end">
@@ -251,6 +251,7 @@ import { usePersonsStore } from '../stores/persons'
 import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { COUNTRIES } from '../constants/countries'
 import { normalizeCurrencyCode } from '../constants/currencies'
@@ -270,6 +271,7 @@ const personsStore = usePersonsStore()
 const companiesStore = useCompaniesStore()
 const crewStore = useCrewStore()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
 
 const pageLoading = ref(false)

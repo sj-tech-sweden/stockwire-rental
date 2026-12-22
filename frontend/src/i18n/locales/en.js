@@ -955,6 +955,7 @@ export default {
     secretSaved: 'Saved (leave blank to keep)',
     tabs: {
       auth: 'Auth',
+      modules: 'Modules',
       company: 'Company',
       customFields: 'Custom Fields',
       inventory: 'Inventory',
@@ -969,6 +970,46 @@ export default {
       fxRates: 'FX rates',
       syncLog: 'Sync log',
       sites: 'Sites',
+    },
+    modules: {
+      title: 'Modules',
+      intro: 'Turn off what you do not use. It disappears from the menu and from the pages, but nothing is deleted, and integrations keep working. Inventory, jobs, scanning, maintenance, companies, persons and venues are always on.',
+      purchasing: {
+        name: 'Purchasing',
+        hint: 'Purchase orders, receiving goods and the vendor catalog.',
+      },
+      stocktake: {
+        name: 'Stocktake',
+        hint: 'Count the stock and correct differences.',
+      },
+      labels: {
+        name: 'Labels',
+        hint: 'Design and print labels with barcodes or QR codes.',
+      },
+      leds: {
+        name: 'Warehouse LEDs',
+        hint: 'Lights on the shelves that show where gear is.',
+      },
+      projects: {
+        name: 'Projects',
+        hint: 'Group jobs that belong together.',
+      },
+      crew: {
+        name: 'Crew',
+        hint: 'Crew members, their skills, and who works on which job.',
+      },
+      routes: {
+        name: 'Route planner',
+        hint: 'Plan vehicles and stops for deliveries and pickups.',
+      },
+      finance: {
+        name: 'Finance',
+        hint: 'Transactions and totals for income and costs.',
+      },
+      displays: {
+        name: 'Displays',
+        hint: 'Screens on the wall that show the warehouse dashboard.',
+      },
     },
     syncLog: {
       title: 'Sync log',
@@ -6380,6 +6421,28 @@ export default {
             body: [
               'Keep your business address, phone, contact email, and website up to date.',
               'These details appear on documents and finance screens, so accuracy matters for invoicing and branding.',
+            ],
+          },
+        ],
+      },
+      settingsModules: {
+        title: 'Modules',
+        summary: 'Turn off the parts of the app you do not use.',
+        group: 'settings',
+        parent: 'settings',
+        sections: [
+          {
+            heading: 'Turn a module on or off',
+            body: [
+              'Open Settings and then Modules. An Admin can switch each module on or off, and the change reaches everyone straight away.',
+              'Purchasing, Stocktake, Labels, Warehouse LEDs, Projects, Crew, Route planner, Finance and Displays can be turned off. The rest of the app is always on.',
+            ],
+          },
+          {
+            heading: 'What happens to the data',
+            body: [
+              'Nothing is deleted. Turn the module on again and everything is back.',
+              'A module that is off is hidden in the app only. Integrations and the API can still read and change its data, so this is not a way to restrict access. Use roles for that.',
             ],
           },
         ],

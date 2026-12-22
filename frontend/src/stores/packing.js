@@ -10,6 +10,7 @@ import {
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { isNewerSnapshot, newScanId, packingClientId, packingScansUrl } from '../utils/packing'
+import { useModulesStore } from './modules'
 
 const WAREHOUSE = '/api/v1/warehouse/packing'
 
@@ -33,6 +34,7 @@ export const usePackingStore = defineStore('packing', () => {
   const pickFollowers = new Map()
   const LIGHT_COUNT_KEY = 'sw_pick_light_count'
   const LIT_BINS_KEY = 'sw_pick_lit_bins'
+  const modulesStore = useModulesStore()
   const lightCount = ref(Number(window.localStorage.getItem(LIGHT_COUNT_KEY)) || 0)
   // Bins this device lit, per job. Only these are switched off again.
   const litBins = ref(readStoredJson(LIT_BINS_KEY))
@@ -208,7 +210,7 @@ export const usePackingStore = defineStore('packing', () => {
   }
 
   async function runLightSync(id, force) {
-    const count = lightCount.value
+    const count = modulesStore.isOn('leds') ? lightCount.value : 0
     const list = pickLists.value[id]
     if (count > 0 && !list) return
     const items = count > 0 ? list.groups.flatMap(group => group.items).slice(0, count) : []
@@ -268,7 +270,7 @@ export const usePackingStore = defineStore('packing', () => {
     for (const id of lightFollowers.keys()) await syncLights(id, { force: true })
   }
 
-  watch(lightCount, () => {
+  watch([lightCount, () => modulesStore.isOn('leds')], () => {
     for (const id of lightFollowers.keys()) void syncLights(id)
   })
 

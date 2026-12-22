@@ -4,6 +4,7 @@ import { useCrewStore } from '../stores/crew'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
+import { useModulesStore } from '../stores/modules'
 import { useTransfersStore } from '../stores/transfers'
 import { useJobsStore } from '../stores/jobs'
 import { usePurchasingStore } from '../stores/purchasing'
@@ -58,6 +59,7 @@ export default ({ store }) => {
   const inventoryStore = useInventoryStore(store)
   const productModelsStore = useProductModelsStore(store)
   const sitesStore = useSitesStore(store)
+  const modulesStore = useModulesStore(store)
   const transfersStore = useTransfersStore(store)
   const jobsStore = useJobsStore(store)
   const companiesStore = useCompaniesStore(store)
@@ -242,6 +244,7 @@ export default ({ store }) => {
     category_prefill: [() => settingsStore.fetchCategoryPrefillPaths()],
     product_defaults: [() => settingsStore.fetchProductDefaults()],
     company_profile: [() => settingsStore.fetchCompanyProfile()],
+    modules: [() => modulesStore.fetch()],
     label_template: [() => settingsStore.fetchLabelTemplates()],
     integrations: [fetchIntegrations],
     partner: [fetchIntegrations],
@@ -495,6 +498,7 @@ export default ({ store }) => {
       refreshJobs()
       refreshCaseSuggestions()
       refreshWarehouse()
+      refreshSettings('modules')
     }
     if (topic.startsWith('companies.')) refreshCompanies()
     if (topic.startsWith('venues.')) refreshVenues()

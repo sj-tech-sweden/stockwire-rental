@@ -13,6 +13,10 @@ vi.mock('../../src/stores/auth', () => ({
 vi.mock('../../src/stores/autoSave', () => ({
   useAutoSaveStore: () => ({ flushAll: m.flushAll }),
 }))
+vi.mock('../../src/pages/HomePage.vue', () => ({ default: m.Stub }))
+vi.mock('../../src/stores/modules', () => ({
+  useModulesStore: () => ({ checkPath: async path => path !== '/crew' }),
+}))
 
 import router from '../../src/router'
 
@@ -42,5 +46,10 @@ describe('auto-save flush on navigation', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('sends pages of a module that is turned off to the home page', async () => {
+    await router.push('/crew')
+    expect(router.currentRoute.value.path).toBe('/')
   })
 })

@@ -283,10 +283,10 @@
                           <span v-if="row.vendor_product.stock_quantity != null"> · {{ t('vendorCatalog.stock') }}: {{ row.vendor_product.stock_quantity }}</span>
                         </span>
                         <a v-if="row.vendor_product.product_url" :href="row.vendor_product.product_url" target="_blank" rel="noopener" class="text-caption text-primary">{{ t('inventory.openVendorLink') }}</a>
-                        <q-btn flat dense size="sm" color="primary" icon="local_shipping" :label="t('inventory.reorder')" :disable="!productEditing || !row.id" @click="reorderSupplier(row)" />
+                        <q-btn v-if="modulesStore.isOn('purchasing')" flat dense size="sm" color="primary" icon="local_shipping" :label="t('inventory.reorder')" :disable="!productEditing || !row.id" @click="reorderSupplier(row)" />
                         <q-btn flat dense size="sm" color="grey" icon="link_off" @click="unlinkVendorItem(row.supplier_id)" />
                       </div>
-                      <q-btn v-else flat dense size="sm" color="primary" icon="link" :label="t('inventory.linkVendorItem')" @click="openVendorPicker(row.supplier_id)" />
+                      <q-btn v-else-if="modulesStore.isOn('purchasing')" flat dense size="sm" color="primary" icon="link" :label="t('inventory.linkVendorItem')" @click="openVendorPicker(row.supplier_id)" />
                     </q-item-section>
                     <q-item-section v-else>
                       <div class="row q-col-gutter-xs items-center">
@@ -1348,8 +1348,10 @@ import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 
 const props = defineProps({
   modelValue: Boolean,

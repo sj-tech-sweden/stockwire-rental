@@ -229,7 +229,7 @@
 <script setup>
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -241,6 +241,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAutoSaveStore } from '../stores/autoSave'
 import { useSitesStore } from '../stores/sites'
+import { useModulesStore } from '../stores/modules'
 
 const drawerOpen = ref(false)
 const drawerExpanded = ref(false)
@@ -249,6 +250,7 @@ const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const autoSaveStore = useAutoSaveStore()
 const sitesStore = useSitesStore()
+const modulesStore = useModulesStore()
 
 async function confirmGlobalUndo() {
   const result = autoSaveStore.undoDialog.direction === 'redo'
@@ -260,6 +262,7 @@ async function confirmGlobalUndo() {
 }
 const assistantStore = useAssistantStore()
 const router = useRouter()
+const route = useRoute()
 const $q = useQuasar()
 const { t } = useI18n()
 
@@ -303,11 +306,20 @@ watch(
     // Sites show up in pickers only when there is more than one; failures are not fatal.
     sitesStore.fetchAll().catch(() => {})
     sitesStore.fetchMine().catch(() => {})
+    modulesStore.fetch().catch(() => {})
     const perUserLocale = getUserLocalePreference(userId)
     if (!perUserLocale) return
     setLocale(perUserLocale)
   },
   { immediate: true },
+)
+
+// A module can be turned off while one of its pages is open.
+watch(
+  () => modulesStore.isPathOn(route.path),
+  (on) => {
+    if (!on) router.replace('/')
+  },
 )
 
 async function logout() {
@@ -425,11 +437,11 @@ const isFolded = computed(() => miniActive.value && !drawerExpanded.value)
 
 const drawerWidth = computed(() => 280)
 
-// Hide entries the signed-in role cannot use (the router guard enforces the same).
+// Hide entries the signed-in role cannot use, and modules that are turned off (the router guard enforces the same).
 const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
-  children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite)),
-})))
+  children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite) && modulesStore.isPathOn(child.to)),
+})).filter(group => group.children.length))
 
 const allNavItems = computed(() => {
   const items = [
@@ -441,8 +453,6 @@ const allNavItems = computed(() => {
     })
   })
   items.push({ icon: 'history', labelKey: 'app.nav.activity', to: '/activity' })
-  items.push({ icon: 'storefront', labelKey: 'app.nav.vendorCatalog', to: '/vendor-catalog' })
-  items.push({ icon: 'receipt_long', labelKey: 'app.nav.purchaseOrders', to: '/purchase-orders' })
   items.push({ icon: 'summarize', labelKey: 'app.nav.reports', to: '/reports' })
   items.push({ icon: 'help', labelKey: 'app.nav.help', to: '/help' })
   if (authStore.canManageSettings) {

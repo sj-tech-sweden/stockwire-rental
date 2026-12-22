@@ -5,6 +5,7 @@
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="auth" icon="manage_accounts" :label="t('settings.tabs.auth')" />
       <q-tab name="company" icon="business" :label="t('settings.tabs.company')" />
+      <q-tab name="modules" icon="toggle_on" :label="t('settings.tabs.modules')" />
       <q-tab name="custom-fields" icon="list_alt" :label="t('settings.tabs.customFields')" />
       <q-tab name="inventory" icon="account_tree" :label="t('settings.tabs.inventory')" />
       <q-tab name="cases" icon="inventory_2" :label="t('cases.title')" />
@@ -13,7 +14,7 @@
       <q-tab name="notifications" icon="notifications" :label="t('settings.tabs.notifications')" />
       <q-tab name="offline-queue" icon="sync" :label="t('settings.tabs.offlineQueue')" />
       <q-tab name="calendar-feeds" icon="calendar_month" :label="t('settings.tabs.calendarFeeds')" />
-      <q-tab name="warehouse-leds" icon="developer_board" :label="t('settings.tabs.warehouseLeds')" />
+      <q-tab v-if="modulesStore.isOn('leds')" name="warehouse-leds" icon="developer_board" :label="t('settings.tabs.warehouseLeds')" />
 
       <q-tab v-if="authStore.isAdmin" name="sites" icon="warehouse" :label="t('settings.tabs.sites')" />
       <q-tab v-if="authStore.isAdmin" name="sync-log" icon="history" :label="t('settings.tabs.syncLog')" />
@@ -31,6 +32,10 @@
 
       <q-tab-panel name="company" class="q-pa-none">
         <SettingsCompanyTab />
+      </q-tab-panel>
+
+      <q-tab-panel name="modules" class="q-pa-none">
+        <SettingsModulesTab />
       </q-tab-panel>
 
       <q-tab-panel name="custom-fields" class="q-pa-none">
@@ -107,6 +112,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import FxRatesManager from '../components/FxRatesManager.vue'
 import WarehouseLedsSettings from '../components/WarehouseLedsSettings.vue'
@@ -117,6 +123,7 @@ import NotificationsSettings from '../components/NotificationsSettings.vue'
 import SettingsAuthTab from '../components/settings/SettingsAuthTab.vue'
 import SettingsCompanyTab from '../components/settings/SettingsCompanyTab.vue'
 import SettingsCustomFieldsTab from '../components/settings/SettingsCustomFieldsTab.vue'
+import SettingsModulesTab from '../components/settings/SettingsModulesTab.vue'
 import SettingsInventoryTab from '../components/settings/SettingsInventoryTab.vue'
 import SettingsCasesTab from '../components/settings/SettingsCasesTab.vue'
 import SettingsIntegrationsTab from '../components/settings/SettingsIntegrationsTab.vue'
@@ -131,10 +138,12 @@ const DRAFT_TABS = ['auth', 'company', 'custom-fields', 'inventory', 'cases', 'i
 const { t } = useI18n()
 
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 
 const ADMIN_TABS = ['sites', 'sync-log']
 const knownTabs = new Set([
-  ...DRAFT_TABS, 'notifications', 'offline-queue', 'calendar-feeds', 'warehouse-leds', 'fxRates', 'about',
+  ...DRAFT_TABS, 'notifications', 'offline-queue', 'calendar-feeds', 'fxRates', 'about', 'modules',
+  ...(modulesStore.isOn('leds') ? ['warehouse-leds'] : []),
   ...(authStore.isAdmin ? ADMIN_TABS : []),
 ])
 const requestedTab = String(route.query.tab || '')
