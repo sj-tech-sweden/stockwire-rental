@@ -123,6 +123,8 @@ def get_my_feed(
     current_user: User = Depends(get_current_user),
 ) -> CalendarFeedRead | None:
     """Return the crew calendar feed for the current user's linked crew member, or None."""
+    if current_user.id is None:
+        return None  # an API key, which must not match the crew members without a login
     member = db.execute(
         select(CrewMember).where(CrewMember.user_id == current_user.id)
     ).scalar_one_or_none()

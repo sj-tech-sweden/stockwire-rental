@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.deps import get_current_user, require_admin, require_profile
 from app.domain.auth.models import APIKey, Role, User, UserRole, UserSession
 from app.domain.auth.schemas import (
     ForgotPasswordRequest,
@@ -600,14 +600,9 @@ def logout(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _require_profile(user: User) -> None:
-    if not user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="An API key has no user profile")
-
-
 @router.get("/me", response_model=UserSummary)
 def me(current_user: User = Depends(get_current_user)) -> User:
-    _require_profile(current_user)
+    require_profile(current_user)
     return current_user
 
 
@@ -618,7 +613,7 @@ def update_me(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    _require_profile(current_user)
+    require_profile(current_user)
     auth_source = str(current_user.auth_source or "local").strip().lower()
     if auth_source in {"oidc", "saml"}:
         raise HTTPException(

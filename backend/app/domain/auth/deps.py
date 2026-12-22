@@ -21,6 +21,12 @@ def _api_key_user(candidate: APIKey, request: Request) -> User:
     return User(id=None, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
 
 
+def require_profile(user: User) -> None:
+    """Refuse an API key where someone reads or changes what belongs to themselves."""
+    if user.id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="An API key has no user profile")
+
+
 def get_current_user(
     request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),

@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin, require_editor
+from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_profile
 from app.domain.auth.models import User
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.sites import default_site
@@ -228,6 +228,7 @@ def set_my_site(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> MySiteRead:
+    require_profile(current_user)
     if payload.site_id is not None and db.get(Site, payload.site_id) is None:
         raise HTTPException(status_code=404, detail="Site not found")
     user = db.get(User, current_user.id)

@@ -6,6 +6,8 @@ SQLite doesn't check that, so these tests are most useful on PostgreSQL (see TES
 import pytest
 
 from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.crew.models import CrewMember
+from app.domain.customers.models import Person
 from app.main import app
 
 
@@ -65,3 +67,17 @@ def test_a_key_can_change_the_stable_api(key_client):
     _ok(key_client.post(f"{api}/route-planner/routes", json={"name": "Tour", "start_date": "2026-12-24"}))
     unused = _ok(key_client.post(f"{api}/jobs", json={"job_code": "KEY-UNUSED"}))
     _ok(key_client.delete(f"{api}/jobs/{unused['id']}"))
+
+
+def test_a_key_is_nobody(key_client, db_session):
+    """Crew members without a login have no user id either. A key must not be taken for one of them."""
+    db_session.add(CrewMember(person=Person(first_name="No", last_name="Login")))
+    db_session.commit()
+    api = "/api/v1"
+    assert key_client.get(f"{api}/crew/users/me/skills").status_code == 403
+    assert key_client.post(f"{api}/crew/users/me/skills", json={"skill_id": 1}).status_code == 403
+    feed = key_client.get(f"{api}/calendar/my-feed")
+    assert feed.status_code == 200 and feed.json() is None
+    assert key_client.put(f"{api}/sites/me/default", json={"site_id": None}).status_code == 403
+    preference = {"email_enabled": True, "web_push_enabled": True}
+    assert key_client.put(f"{api}/notifications/my-preferences/job.created", json=preference).status_code == 403
