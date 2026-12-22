@@ -23,21 +23,19 @@ export const CUSTOM_FIELD_VALUE_TYPES = [
 export const useCustomFieldsStore = defineStore('custom-fields', () => {
   const definitions = ref([])
   const loading = ref(false)
-  // Remembered so a realtime refresh reloads the same (filtered) list.
-  const definitionsEntityType = ref(null)
 
-  async function fetchDefinitions(entityType = null) {
-    definitionsEntityType.value = entityType
+  // Always every entity type. Forms filter the list themselves, and a list for one
+  // type would leave the forms for the other types without fields.
+  async function fetchDefinitions() {
     loading.value = true
     try {
-      const params = entityType ? { entity_type: entityType } : undefined
-      const { data } = await api.get('/api/v1/custom-fields/definitions', { params })
+      const { data } = await api.get('/api/v1/custom-fields/definitions')
       definitions.value = data
-      await cacheSnapshot(`custom-fields.definitions.${entityType || 'all'}`, data)
+      await cacheSnapshot('custom-fields.definitions.all', data)
       return data
     } catch (error) {
       if (!isOnline()) {
-        const cached = await readSnapshot(`custom-fields.definitions.${entityType || 'all'}`)
+        const cached = await readSnapshot('custom-fields.definitions.all')
         if (Array.isArray(cached)) {
           definitions.value = cached
           return cached
@@ -88,8 +86,16 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
   }
 
   async function fetchEntityValues(entityType, entityId) {
-    const { data } = await api.get(`/api/v1/custom-fields/values/${entityType}/${entityId}`)
-    return data
+    const snapshot = `custom-fields.values.${entityType}.${entityId}`
+    try {
+      const { data } = await api.get(`/api/v1/custom-fields/values/${entityType}/${entityId}`)
+      await cacheSnapshot(snapshot, data)
+      return data
+    } catch (error) {
+      const cached = isOnline() ? null : await readSnapshot(snapshot)
+      if (!Array.isArray(cached?.values)) throw error
+      return cached
+    }
   }
 
   async function saveEntityValues(entityType, entityId, rows) {
@@ -105,6 +111,16 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
         data: { values },
         conflictPolicy: 'merge',
       })
+      // Opened again before the connection is back, the form shows what was entered.
+      const snapshot = `custom-fields.values.${entityType}.${entityId}`
+      const cached = await readSnapshot(snapshot)
+      if (Array.isArray(cached?.values)) {
+        const entered = new Map(values.map(row => [row.field_definition_id, row.value]))
+        await cacheSnapshot(snapshot, {
+          ...cached,
+          values: cached.values.map(row => (entered.has(row.field_definition_id) ? { ...row, value: entered.get(row.field_definition_id) } : row)),
+        })
+      }
       return { queued: true, values }
     }
     const { data } = await api.put(`/api/v1/custom-fields/values/${entityType}/${entityId}`, { values })
@@ -113,7 +129,6 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
 
   return {
     definitions,
-    definitionsEntityType,
     loading,
     fetchDefinitions,
     createDefinition,

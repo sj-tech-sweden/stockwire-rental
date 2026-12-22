@@ -2054,7 +2054,7 @@ async function loadAll() {
       settingsStore.fetchProductDefaults(),
       settingsStore.fetchIntegrations(),
       settingsStore.fetchCompanyProfile(),
-      customFieldsStore.fetchDefinitions('product'),
+      customFieldsStore.fetchDefinitions(),
       crewStore.fetchMembers().catch(() => {}),
     ])
   } catch (error) {

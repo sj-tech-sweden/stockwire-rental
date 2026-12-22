@@ -112,18 +112,23 @@ function showError(error) {
   $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
 }
 
+// Counts the openings, to ignore an answer that arrives after another record was opened.
+let opening = 0
+
 async function loadFieldRows() {
+  const current = ++opening
   fieldRows.value = []
   loading.value = true
   try {
     const data = await customFieldsStore.fetchEntityValues(props.entityType, props.entityId)
-    fieldRows.value = data.values.map(row => ({ ...row }))
+    if (current === opening) fieldRows.value = data.values.map(row => ({ ...row }))
   } catch (error) {
+    if (current !== opening) return
     // Never show empty fields instead: saving them would delete the stored values.
     showError(error)
     emit('update:modelValue', false)
   } finally {
-    loading.value = false
+    if (current === opening) loading.value = false
   }
 }
 
@@ -140,5 +145,8 @@ async function saveValues() {
   }
 }
 
-watch(() => props.modelValue, open => { if (open) loadFieldRows() })
+watch(() => props.modelValue, (open) => {
+  if (open) loadFieldRows()
+  else opening += 1
+})
 </script>

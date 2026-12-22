@@ -5,7 +5,7 @@ const h = vi.hoisted(() => {
   const stores = new Map()
   const fakeStore = (name) => {
     if (!stores.has(name)) {
-      const state = { displays: [], lastParams: {}, definitionsEntityType: null, canManageSettings: false }
+      const state = { displays: [], lastParams: {}, canManageSettings: false }
       stores.set(name, new Proxy(state, {
         get(target, prop) {
           if (!(prop in target)) target[prop] = vi.fn(async () => undefined)
@@ -90,11 +90,10 @@ describe('realtime subscribers (#956)', () => {
   })
 
   it('refreshes projects and custom field definitions', async () => {
-    store('customFields').definitionsEntityType = 'product'
     await emit('projects.updated')
     await emit('custom_fields.updated', { entity: 'definition', action: 'create', id: 3 })
     expect(store('projects').fetchAll).toHaveBeenCalledTimes(1)
-    expect(store('customFields').fetchDefinitions).toHaveBeenCalledWith('product')
+    expect(store('customFields').fetchDefinitions).toHaveBeenCalled()
   })
 
   it('refreshes the admin displays list only once it has been loaded', async () => {

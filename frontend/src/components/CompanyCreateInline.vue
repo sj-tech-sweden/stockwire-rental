@@ -105,7 +105,7 @@ const booleanValueOptions = computed(() => [
   { label: t('common.false'), value: 'false' },
 ])
 
-const definitions = ref([])
+const fieldsLoaded = ref(false)
 const fieldRows = ref([])
 
 function customFieldLabel(label) {
@@ -117,7 +117,8 @@ function customFieldOption(option) {
 }
 
 function createEmptyFieldRows() {
-  return definitions.value.filter(def => def.is_active !== false).map(def => ({
+  const defs = customFieldsStore.definitions.filter(def => def.entity_type === 'customer' && def.is_active !== false)
+  return defs.map(def => ({
     field_definition_id: def.id,
     label: def.label,
     value_type: def.value_type,
@@ -128,10 +129,13 @@ function createEmptyFieldRows() {
 }
 
 async function loadFieldRows() {
-  // Not read from the store: the project dialog loads the fields of a company and a
-  // venue at the same time, and the store keeps only one of the lists.
-  definitions.value = await customFieldsStore.fetchDefinitions('customer')
-  fieldRows.value = createEmptyFieldRows()
+  try {
+    await customFieldsStore.fetchDefinitions()
+    fieldRows.value = createEmptyFieldRows()
+    fieldsLoaded.value = true
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('common.errorOccurred') })
+  }
 }
 
 async function save() {
@@ -140,6 +144,9 @@ async function save() {
     $q.notify({ type: 'warning', message: t('login.required') })
     return
   }
+  // Without the fields nobody can tell whether a required one is missing.
+  if (!fieldsLoaded.value) await loadFieldRows()
+  if (!fieldsLoaded.value) return
   const missing = fieldRows.value.find(row => row.is_required && (row.value == null || row.value === ''))
   if (missing) {
     $q.notify({ type: 'warning', message: `${customFieldLabel(missing.label)}: ${t('login.required')}` })

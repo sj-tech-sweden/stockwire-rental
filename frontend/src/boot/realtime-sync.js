@@ -233,7 +233,7 @@ export default ({ store }) => {
   })
 
   const refreshCustomFields = debounce(async () => {
-    await Promise.allSettled([customFieldsStore.fetchDefinitions(customFieldsStore.definitionsEntityType)])
+    await Promise.allSettled([customFieldsStore.fetchDefinitions()])
   })
 
   // settings.updated carries the changed area in payload.entity; reload just

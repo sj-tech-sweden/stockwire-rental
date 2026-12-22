@@ -484,7 +484,7 @@ watch(() => props.modelValue, async (open) => {
     }
     if (props.product?.id) {
       if (!customFieldsStore.definitions.length) {
-        await customFieldsStore.fetchDefinitions('product')
+        await customFieldsStore.fetchDefinitions()
       }
       try {
         const data = await customFieldsStore.fetchEntityValues('product', props.product.id)
