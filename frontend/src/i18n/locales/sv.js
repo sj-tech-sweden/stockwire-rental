@@ -2051,6 +2051,8 @@ export default {
     customer: 'Kund',
     company: 'Företag',
     contactPerson: 'Kontaktperson',
+    owner: 'Ansvarig',
+    ownerHint: 'Får aviseringarna om det här jobbet',
     venue: 'Plats',
     startDate: 'Startdatum',
     endDate: 'Slutdatum',
@@ -5443,7 +5445,7 @@ export default {
           {
             heading: 'Påminnelser och ersättningskrav',
             body: [
-              'Administratörer anger på sidan Returuppföljning hur många dagar något får saknas eller väntas senare innan personalen påminns. Jobbets ägare får en avisering, eller administratörerna om jobbet saknar ägare.',
+              'Administratörer anger på sidan Returuppföljning hur många dagar något får saknas eller väntas senare innan personalen påminns. Jobbets ansvariga får en avisering, eller administratörerna om jobbet saknar ansvarig.',
               'Debitera kunden lägger till ett väntande ersättningskrav på jobbet för en saknad eller skadad artikel, till produktens ersättningskostnad om du inte ändrar beloppet. Hittas en saknad artikel innan kravet har fakturerats avbryts kravet.',
             ],
           },
@@ -6074,7 +6076,7 @@ export default {
           {
             heading: 'Steg 1 — Skapa jobbet',
             body: [
-              'Öppna Jobb och klicka på Ny. En Jobbkod genereras åt dig — behåll den eller ändra den, det behövs inte. Fyll i Beskrivning (det är värt mödan), och välj sedan Företag, Kontaktperson och Plats. Varje rullista har en + för att skapa en om den saknas.',
+              'Öppna Jobb och klicka på Ny. En Jobbkod genereras åt dig — behåll den eller ändra den, det behövs inte. Fyll i Beskrivning (det är värt mödan), och välj sedan Företag, Kontaktperson och Plats. Varje rullista har en + för att skapa en om den saknas. Välj en Ansvarig om en person ansvarar för jobbet: då går aviseringarna om jobbet till den personen i stället för till alla administratörer och chefer.',
             ],
           },
           {
@@ -6818,7 +6820,7 @@ export default {
             heading: 'Aviseringsinställningar och mallar',
             body: [
               'Välj vilka händelser som skickar e-post eller webbpush. Meddelandena går till personalen. Kunder kontaktas inte.',
-              'Nya, ändrade och slutförda jobb: administratörer och chefer. Personal på jobbet får också veta när det slutförs eller när status, datum eller plats ändras.',
+              'Nya, ändrade och slutförda jobb: jobbets ansvariga, eller administratörer och chefer när ingen ansvarig är vald. Personal på jobbet får också veta när det slutförs eller när status, datum eller plats ändras.',
               'Ett ändrat jobb skickar ett meddelande när ingen har ändrat det på två minuter, och inget om ändringen då har ångrats.',
               'Tilldelad personal: den som tilldelades, om personalprofilen är kopplad till ett användarkonto.',
               'Defekter och schemalagt underhåll: administratörer och chefer.',

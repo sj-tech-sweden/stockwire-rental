@@ -2051,6 +2051,8 @@ export default {
     customer: 'Customer',
     company: 'Company',
     contactPerson: 'Contact person',
+    owner: 'Owner',
+    ownerHint: 'Gets the notifications about this job',
     venue: 'Venue',
     startDate: 'Start date',
     endDate: 'End date',
@@ -6074,7 +6076,7 @@ export default {
           {
             heading: 'Step 1 — Create the job',
             body: [
-              'Open Jobs and click New. A Job code is generated for you — keep it or change it, it is not required. Fill in the Description (it is worth the effort), then pick the Company, Contact person and Venue. Each dropdown has a + to create one if it is missing.',
+              'Open Jobs and click New. A Job code is generated for you — keep it or change it, it is not required. Fill in the Description (it is worth the effort), then pick the Company, Contact person and Venue. Each dropdown has a + to create one if it is missing. Choose an Owner if one person is responsible: notifications about the job then go to them instead of to every admin and manager.',
             ],
           },
           {
@@ -6818,7 +6820,7 @@ export default {
             heading: 'Notification preferences and templates',
             body: [
               'Choose which events send email or web push. The messages go to staff. Customers are not contacted.',
-              'New, changed, and completed jobs: the admins and managers. Crew on the job are also told when it is completed or its status, dates, or place change.',
+              'New, changed, and completed jobs: the job owner, or the admins and managers when no owner is chosen. Crew on the job are also told when it is completed or its status, dates, or place change.',
               'A changed job sends one message when nobody has changed it for two minutes, and none if the change was undone by then.',
               'Crew assigned: the person who was assigned, if their crew profile is linked to a user account.',
               'Defects and scheduled maintenance: the admins and managers.',
