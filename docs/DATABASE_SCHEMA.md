@@ -161,7 +161,7 @@ Stockwire Rental uses PostgreSQL with SQLAlchemy 2.x ORM and Alembic for migrati
 | `email` | VARCHAR | Unique email |
 | `hashed_password` | VARCHAR | Bcrypt hashed password |
 | `full_name` | VARCHAR | Display name |
-| `role` | VARCHAR | `admin`, `manager`, or `viewer` |
+| `role` | VARCHAR | `admin`, `manager`, `warehouse`, or `viewer` |
 | `is_active` | BOOLEAN | Account enabled |
 | `external_provider` | VARCHAR | SSO provider name |
 | `external_subject` | VARCHAR | SSO subject ID |

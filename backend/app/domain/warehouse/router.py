@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_warehouse
 from app.domain.auth.models import User
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
@@ -86,7 +86,7 @@ def open_packing_session(
     job_id: int,
     mode: str = Query(default=MODE_PACK, description="pack, or return for a check-in session"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> PackingSnapshot:
     if mode not in SESSION_MODES:
         raise HTTPException(status_code=400, detail="mode must be pack or return")
@@ -138,7 +138,7 @@ def submit_packing_scan(
     payload: PackingScanRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> PackingScanResult:
     return submit_scan(db, session_id, payload, current_user, background_tasks)
 
@@ -157,7 +157,7 @@ def packing_presence(
 def close_packing_session(
     session_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_editor),
+    _: User = Depends(require_warehouse),
 ) -> PackingSnapshot:
     pending: list = []
     snapshot = close_session(db, session_id, pending)

@@ -17,7 +17,7 @@
       </div>
       <div class="col-auto">
         <q-btn
-          v-if="authStore.canEdit"
+          v-if="authStore.canScan"
           color="primary"
           icon="add"
           unelevated
@@ -114,7 +114,7 @@ async function openFromQuery() {
   const { product, device } = route.query
   if (!product && !device) return
   await router.replace({ path: route.path })
-  if (!authStore.canEdit || !sitesStore.multiSite) return
+  if (!authStore.canScan || !sitesStore.multiSite) return
   if (!inventory.products?.length) await inventory.fetchAll().catch(() => {})
   openNew(device ? { device_id: Number(device) } : { product_id: Number(product) })
 }

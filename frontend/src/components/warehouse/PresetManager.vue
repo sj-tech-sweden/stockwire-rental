@@ -2,7 +2,7 @@
   <div>
     <div class="row items-center q-mb-sm">
       <div class="text-subtitle1 col">{{ t('warehouse.displays.presets') }}</div>
-      <q-btn flat color="primary" icon="add" :label="t('warehouse.displays.newPreset')" @click="openEditor(null)" />
+      <q-btn v-if="authStore.canEdit" flat color="primary" icon="add" :label="t('warehouse.displays.newPreset')" @click="openEditor(null)" />
     </div>
     <div v-if="!store.presets.length" class="ec-empty-state__text">{{ t('warehouse.displays.noPresets') }}</div>
     <q-list v-else separator>
@@ -16,8 +16,9 @@
         </q-item-section>
         <q-item-section side>
           <div class="row no-wrap q-gutter-xs">
-            <q-btn flat dense color="primary" icon="edit" :label="t('warehouse.displays.editPreset')" @click="openEditor(preset)" />
+            <q-btn v-if="authStore.canEdit" flat dense color="primary" icon="edit" :label="t('warehouse.displays.editPreset')" @click="openEditor(preset)" />
             <q-btn
+              v-if="authStore.canEdit"
               flat
               dense
               color="negative"
@@ -64,6 +65,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 
+import { useAuthStore } from '../../stores/auth'
 import { useDashboardPresetsStore } from '../../stores/dashboardPresets'
 import { layoutFromPreset, PRESET_WIDGET_IDS, presetFromLayout } from '../../utils/warehouse-dashboard'
 import WarehouseLayoutDialog from './WarehouseLayoutDialog.vue'
@@ -75,6 +77,7 @@ defineProps({
 const emit = defineEmits(['saved'])
 const { t } = useI18n()
 const $q = useQuasar()
+const authStore = useAuthStore()
 const store = useDashboardPresetsStore()
 
 const editorOpen = ref(false)

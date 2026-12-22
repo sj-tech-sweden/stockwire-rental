@@ -217,6 +217,13 @@ export async function removeSnapshot(key) {
   })
 }
 
+// The saved copies hold what one user could see, amounts included. Queued changes are kept.
+export async function clearSnapshots() {
+  await withStore(SNAPSHOT_STORE, 'readwrite', async (store) => {
+    store.clear()
+  })
+}
+
 // Rows queued within the same millisecond keep their queue order on replay.
 let queueSequence = 0
 

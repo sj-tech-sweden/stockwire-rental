@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin, require_editor
+from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_warehouse
 from app.domain.auth.models import User
 from app.domain.history.models import EntityEditHistory
 from app.domain.inventory.models import Device, DeviceMaintenance
@@ -56,7 +56,7 @@ def create_return_exception(
     job_id: int,
     payload: ReturnExceptionCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     job = _job_or_404(db, job_id)
     job_returns.record_exception(db, job, payload, current_user.id)
@@ -72,10 +72,12 @@ def close_job(
     job_id: int,
     payload: JobCloseRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> Job:
     """Complete or cancel a job, saying first what happens to gear still out."""
     job = _job_or_404(db, job_id)
+    if current_user.role == "warehouse" and "cancelled" in (payload.status, job.status):
+        raise HTTPException(status_code=403, detail="Only admins and managers can cancel or restore a job")
     settled = 0
     if job.status not in job_returns.CLOSED_JOB_STATUSES:
         settled = job_returns.settle_before_close(db, job, payload.status, payload.outstanding, current_user.id)
@@ -127,7 +129,7 @@ def found_follow_up(
     exception_id: int,
     payload: ReturnFoundRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> dict:
     """Missing counted units turned up. (A missing device is found by scanning it in.)"""
     row = db.scalar(select(ReturnException).where(ReturnException.id == exception_id).with_for_update())
@@ -181,7 +183,7 @@ def release_quarantine(
     device_id: int,
     payload: QuarantineReleaseRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
 ) -> None:
     """The check is done: log it and make the device available again."""
     device = db.scalar(select(Device).where(Device.id == device_id).with_for_update())

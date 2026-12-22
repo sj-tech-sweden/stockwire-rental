@@ -30,7 +30,7 @@
               <span v-if="line.expected_later"> · {{ t('returns.expectedLater') }}</span>
             </q-item-label>
           </q-item-section>
-          <q-item-section v-if="canEdit" side>
+          <q-item-section v-if="canCheckIn" side>
             <div class="row q-gutter-xs no-wrap">
               <q-btn
                 v-if="line.state === 'out'"
@@ -67,7 +67,7 @@
               <span v-if="line.expected_later"> · {{ t('returns.expectedLater') }}</span>
             </q-item-label>
           </q-item-section>
-          <q-item-section v-if="canEdit && line.outstanding_quantity > 0" side>
+          <q-item-section v-if="canCheckIn && line.outstanding_quantity > 0" side>
             <div class="row q-gutter-xs no-wrap">
               <q-btn
                 v-if="line.kind === 'consumable'"
@@ -109,7 +109,7 @@
               <span v-if="row.charge_amount && row.charge_status !== 'cancelled'"> · {{ t('returns.chargedAmount', { amount: formatMoney(row.charge_amount, row.charge_currency || 'SEK') }) }}</span>
             </q-item-label>
           </q-item-section>
-          <q-item-section v-if="canEdit && canCharge(row)" side>
+          <q-item-section v-if="authStore.canEdit && canCharge(row)" side>
             <q-btn dense flat no-caps color="primary" icon="request_quote" :label="t('returns.chargeBack')" @click="askChargeBack(row)" />
           </q-item-section>
         </q-item>
@@ -159,7 +159,7 @@ const returns = useReturnsStore()
 const loading = ref(false)
 const saving = ref(false)
 const view = computed(() => returns.checkIns[props.jobId] || null)
-const canEdit = computed(() => authStore.canEdit)
+const canCheckIn = computed(() => authStore.canScan)
 const damaged = reactive({ open: false, line: null, title: '', description: '', severity: 'medium' })
 const { askChargeBack } = useChargeBackPrompt()
 const chargeableExceptions = computed(() => (view.value?.exceptions || []).filter(row => row.chargeable))

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_warehouse
 from app.domain.auth.models import User
 from app.domain.inventory import scan_service
 from app.domain.inventory.models import (
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depend
 def process_scan(
     payload: InventoryScanRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    current_user: User = Depends(require_warehouse),
     background_tasks: BackgroundTasks = None,
 ) -> InventoryScanResponse:
     # Realtime events (inventory.scan, inventory.updated, jobs.updated) are sent by

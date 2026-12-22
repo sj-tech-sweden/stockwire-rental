@@ -9,10 +9,10 @@ const src = (path) => readFileSync(resolve(process.cwd(), path), 'utf8')
 describe('viewer gating (#953)', () => {
   it('keeps viewers away from receiving goods', () => {
     const router = src('src/router/index.js')
-    expect(router).toContain("to.path.startsWith('/receive') && !authStore.canEdit")
+    expect(router).toContain("to.path.startsWith('/receive') && !authStore.canScan")
     const layout = src('src/layouts/MainLayout.vue')
-    expect(layout).toContain("to: '/receive', requiresEditor: true")
-    expect(layout).toContain('!child.requiresEditor || authStore.canEdit')
+    expect(layout).toContain("to: '/receive', requiresScan: true")
+    expect(layout).toContain('!child.requiresScan || authStore.canScan')
     expect(layout).toContain('v-for="group in visibleNavGroups"')
   })
 
@@ -22,7 +22,7 @@ describe('viewer gating (#953)', () => {
       const at = page.indexOf(`@click="${action}"`)
       expect(at, action).toBeGreaterThan(-1)
       const tagStart = page.lastIndexOf('<q-btn', at)
-      expect(page.slice(tagStart, at), action).toContain('v-if="authStore.canEdit"')
+      expect(page.slice(tagStart, at), action).toContain(`v-if="authStore.${action.startsWith('goReceive') ? 'canScan' : 'canEdit'}"`)
     }
     expect(page).toContain(':readonly="!authStore.canEdit"')
   })

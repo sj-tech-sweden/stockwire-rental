@@ -358,8 +358,8 @@ const navGroups = [
       { icon: 'inventory_2', labelKey: 'app.nav.inventory', to: '/inventory' },
       { icon: 'storefront', labelKey: 'app.nav.vendorCatalog', to: '/vendor-catalog' },
       { icon: 'receipt_long', labelKey: 'app.nav.purchaseOrders', to: '/purchase-orders' },
-      // Receiving changes stock, so it is editor-only (#953).
-      { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive', requiresEditor: true },
+      // Receiving changes stock, so viewers cannot do it (#953).
+      { icon: 'local_shipping', labelKey: 'app.nav.receive', to: '/receive', requiresScan: true },
       // Moving gear between sites only matters when there is more than one.
       { icon: 'swap_horiz', labelKey: 'app.nav.transfers', to: '/transfers', requiresMultiSite: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
@@ -383,7 +383,7 @@ const navGroups = [
       { icon: 'work', labelKey: 'app.nav.jobs', to: '/jobs' },
       { icon: 'assignment_late', labelKey: 'app.nav.returnFollowUps', to: '/returns/follow-ups' },
       { icon: 'folder', labelKey: 'app.nav.projects', to: '/projects' },
-      { icon: 'payments', labelKey: 'app.nav.finance', to: '/finance' },
+      { icon: 'payments', labelKey: 'app.nav.finance', to: '/finance', requiresFinance: true },
       { icon: 'alt_route', labelKey: 'app.nav.routePlanner', to: '/route-planner' },
       { icon: 'tv', labelKey: 'app.nav.displays', to: '/displays' },
     ],
@@ -428,7 +428,7 @@ const drawerWidth = computed(() => 280)
 // Hide entries the signed-in role cannot use (the router guard enforces the same).
 const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
-  children: group.children.filter(child => (!child.requiresEditor || authStore.canEdit) && (!child.requiresMultiSite || sitesStore.multiSite)),
+  children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite)),
 })))
 
 const allNavItems = computed(() => {

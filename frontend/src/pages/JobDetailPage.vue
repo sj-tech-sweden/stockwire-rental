@@ -130,7 +130,7 @@
               />
             </div>
             <div class="col-12 col-md-auto">
-              <div class="row q-gutter-sm" data-tour="job-scan">
+              <div v-if="authStore.canScan" class="row q-gutter-sm" data-tour="job-scan">
                 <q-btn
                   color="primary"
                   outline
@@ -178,7 +178,7 @@
                   :rules="[v => !!v || t('common.required')]"
                 >
                   <template #append>
-                    <q-btn flat dense no-caps color="primary" icon="autorenew" :loading="generatingJobCode" @click="generateJobCode(true)" />
+                    <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="autorenew" :loading="generatingJobCode" @click="generateJobCode(true)" />
                   </template>
                 </q-input>
               </div>
@@ -232,7 +232,7 @@
                   @filter="filterCompanyOptions"
                 >
                   <template #after>
-                    <q-btn flat round dense icon="add" color="primary" size="sm" @click="companyCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="companyCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -255,7 +255,7 @@
                   @filter="filterPersonOptions"
                 >
                   <template #after>
-                    <q-btn flat round dense icon="add" color="primary" size="sm" @click="personCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="personCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -279,7 +279,7 @@
                   @filter="filterVenueOptions"
                 >
                   <template #after>
-                    <q-btn flat round dense icon="add" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
+                    <q-btn v-if="authStore.canEdit" flat round dense icon="add" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
                   </template>
                 </q-select>
               </div>
@@ -325,7 +325,7 @@
               </div>
             </div>
 
-            <div class="row q-col-gutter-sm q-mt-sm">
+            <div v-if="authStore.canSeeFinances" class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-4">
                 <CalcInput live nullable
                   v-model="form.sales_price"
@@ -458,13 +458,13 @@
                 <div class="ec-metric-value">{{ t('jobs.volumeM3', { value: formatDecimal(summaryTotals.volumeM3) }) }}</div>
               </q-card>
             </div>
-            <div class="col-12 col-sm-6 col-lg-3">
+            <div v-if="authStore.canSeeFinances" class="col-12 col-sm-6 col-lg-3">
               <q-card flat bordered class="ec-card q-pa-sm">
                 <div class="ec-metric-label">{{ t('jobs.totalReplacementCost') }}</div>
                 <div class="ec-metric-value">{{ formatMoney(summaryTotals.replacementCost) }}</div>
               </q-card>
             </div>
-            <div class="col-12 col-sm-6 col-lg-3">
+            <div v-if="authStore.canSeeFinances" class="col-12 col-sm-6 col-lg-3">
               <q-card flat bordered class="ec-card q-pa-sm">
                 <div class="ec-metric-label">{{ t('jobs.projectedPriceFromRequirements') }}</div>
                 <div class="ec-metric-value">{{ formatMoney(summaryTotals.projectedPrice) }}</div>
@@ -517,7 +517,7 @@
         </q-card-section>
       </q-card>
 
-      <q-card v-if="currentJob?.id && !isNewJob" class="ec-card">
+      <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob" class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
           <div class="col">
             <div class="text-subtitle2">{{ t('returns.checkInTitle') }}</div>
@@ -695,7 +695,7 @@
             <div class="text-subtitle2">{{ t('crew.crewRequirements') }}</div>
           </div>
           <div class="col-auto" v-if="authStore.canEdit">
-            <q-btn flat dense no-caps color="primary" icon="add" :label="isPhone ? undefined : t('crew.addRequirement')" @click="crewRequirementDialogOpen = true" />
+            <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="add" :label="isPhone ? undefined : t('crew.addRequirement')" @click="crewRequirementDialogOpen = true" />
             <q-btn flat dense no-caps color="primary" icon="person_add" :label="isPhone ? undefined : t('crew.assignMember')" class="q-ml-xs" @click="crewAssignmentDialogOpen = true" />
           </div>
         </q-card-section>
@@ -751,7 +751,7 @@
         </q-card-section>
       </q-card>
 
-      <QuoteBuilder v-if="!isNewJob" :job-id="currentJob?.id || 0" :job-code="currentJob?.job_code || ''" />
+      <QuoteBuilder v-if="!isNewJob && authStore.canSeeFinances" :job-id="currentJob?.id || 0" :job-code="currentJob?.job_code || ''" />
     </div>
 
     <!-- Floating create button on mobile for new jobs (existing jobs auto-save) -->
@@ -2254,7 +2254,7 @@ onMounted(async () => {
   await loadData()
   if (!crewStore.members.length) crewStore.fetchMembers().catch(() => {})
   // The quote markup prices purchased items in the summary; non-fatal.
-  if (!Object.keys(quotesStore.settings || {}).length) quotesStore.fetchSettings().catch(() => {})
+  if (authStore.canSeeFinances && !Object.keys(quotesStore.settings || {}).length) quotesStore.fetchSettings().catch(() => {})
 })
 
 // Persist a pending requirement auto-save before the page goes away so an edit

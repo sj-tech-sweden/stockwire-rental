@@ -18,7 +18,7 @@
 
     <q-tabs v-model="report" dense inline-label align="left" class="q-mb-sm" no-caps>
       <q-tab name="utilisation" icon="timelapse" :label="t('warehouseReports.utilisation')" />
-      <q-tab name="payback" icon="savings" :label="t('warehouseReports.payback')" />
+      <q-tab v-if="authStore.canSeeFinances" name="payback" icon="savings" :label="t('warehouseReports.payback')" />
       <q-tab name="idle" icon="hourglass_empty" :label="t('warehouseReports.idle')" />
       <q-tab name="shrinkage" icon="report_problem" :label="t('warehouseReports.shrinkage')" />
       <q-tab name="maintenance" icon="build" :label="t('warehouseReports.maintenance')" />
@@ -74,13 +74,18 @@ import ReportExportDialog from './ReportExportDialog.vue'
 import { WAREHOUSE_REPORTS, useWarehouseReportsStore } from '../stores/warehouseReports'
 import { formatMoney } from '../utils/inventory-helpers'
 import { defaultPeriod, formatPercent } from '../utils/warehouse-reports'
+import { columnsFor } from '../utils/finance-access'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const { t } = useI18n()
 const $q = useQuasar()
 const route = useRoute()
 const store = useWarehouseReportsStore()
 
-const report = ref(WAREHOUSE_REPORTS.includes(route.query.report) ? route.query.report : 'utilisation')
+const allowedReports = WAREHOUSE_REPORTS.filter(name => name !== 'payback' || authStore.canSeeFinances)
+const report = ref(allowedReports.includes(route.query.report) ? route.query.report : 'utilisation')
 const period = reactive(defaultPeriod())
 const idleMonths = ref(6)
 const showDetail = ref(false)
@@ -165,8 +170,8 @@ const DETAIL_COLUMNS = {
   ],
 }
 
-const columns = computed(() => COLUMNS[report.value])
-const detailColumns = computed(() => DETAIL_COLUMNS[report.value] || [])
+const columns = computed(() => columnsFor(COLUMNS[report.value], authStore.canSeeFinances))
+const detailColumns = computed(() => columnsFor(DETAIL_COLUMNS[report.value] || [], authStore.canSeeFinances))
 
 const rows = computed(() => {
   const value = data.value || {}
@@ -186,7 +191,7 @@ function rowKey(row) {
   return row.device_id ?? row.period ?? row.product_id
 }
 
-const stats = computed(() => {
+const allStats = computed(() => {
   const value = data.value || {}
   switch (report.value) {
     case 'utilisation':
@@ -224,4 +229,6 @@ const stats = computed(() => {
       return []
   }
 })
+// An amount that is hidden comes without a value.
+const stats = computed(() => allStats.value.filter(item => authStore.canSeeFinances || item.value !== '–'))
 </script>

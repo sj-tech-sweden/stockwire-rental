@@ -138,8 +138,12 @@ router.beforeEach(async (to, from) => {
     return '/jobs'
   }
 
-  // Receiving goods changes stock and is editor-only (#953).
-  if (to.path.startsWith('/receive') && !authStore.canEdit) {
+  if (to.path.startsWith('/finance') && !authStore.canSeeFinances) {
+    return '/jobs'
+  }
+
+  // Receiving goods changes stock, so viewers cannot do it (#953).
+  if (to.path.startsWith('/receive') && !authStore.canScan) {
     return '/purchase-orders'
   }
 

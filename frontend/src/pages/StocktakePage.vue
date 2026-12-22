@@ -20,7 +20,7 @@
         {{ t('stocktake.offlineSnapshot') }}
       </q-banner>
 
-      <q-banner v-if="canEdit && stocktake.firstCountIds.length" rounded class="bg-amber-1 q-mb-md">
+      <q-banner v-if="canCount && stocktake.firstCountIds.length" rounded class="bg-amber-1 q-mb-md">
         <template #avatar><q-icon name="playlist_add_check" color="warning" /></template>
         {{ t('stocktake.firstCountBanner', { count: stocktake.firstCountIds.length }, stocktake.firstCountIds.length) }}
         <template #action>
@@ -28,7 +28,7 @@
         </template>
       </q-banner>
 
-      <q-card v-if="canEdit" class="ec-card q-pa-md q-mb-md">
+      <q-card v-if="canCount" class="ec-card q-pa-md q-mb-md">
         <div class="text-subtitle2 q-mb-sm">{{ t('stocktake.newCount') }}</div>
         <div class="row q-col-gutter-sm items-start">
           <div class="col-12 col-sm-5">
@@ -75,7 +75,7 @@
               <q-item-label caption>
                 {{ row.last_counted_at ? t('stocktake.lastCounted', { date: formatDate(row.last_counted_at) }) : t('stocktake.neverCounted') }}
                 · {{ t('stocktake.zoneContents', { devices: row.devices, units: row.units }) }}
-                <span v-if="Number(row.value)"> · {{ formatMoney(row.value, 'SEK') }}</span>
+                <span v-if="authStore.canSeeFinances && Number(row.value)"> · {{ formatMoney(row.value, 'SEK') }}</span>
               </q-item-label>
             </q-item-section>
             <q-item-section side>
@@ -86,7 +86,7 @@
                 @click="openForZone(row.zone_id)"
               />
               <q-btn
-                v-else-if="canEdit"
+                v-else-if="canCount"
                 flat dense no-caps color="primary" icon="fact_check"
                 :label="t('stocktake.countZone')"
                 :loading="creating"
@@ -143,7 +143,7 @@
               <th class="text-left">{{ t('stocktake.period') }}</th>
               <th class="text-right">{{ t('stocktake.lost') }}</th>
               <th class="text-right">{{ t('stocktake.foundAgain') }}</th>
-              <th class="text-right">{{ t('stocktake.netValue') }}</th>
+              <th v-if="authStore.canSeeFinances" class="text-right">{{ t('stocktake.netValue') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -151,10 +151,10 @@
               <td>{{ row.period }}</td>
               <td class="text-right">{{ row.lost }}</td>
               <td class="text-right">{{ row.found }}</td>
-              <td class="text-right">{{ formatMoney(row.net_value, 'SEK') }}</td>
+              <td v-if="authStore.canSeeFinances" class="text-right">{{ formatMoney(row.net_value, 'SEK') }}</td>
             </tr>
             <tr v-if="!stocktake.shrinkage.periods.length">
-              <td colspan="4" class="text-grey-7">{{ t('stocktake.noShrinkage') }}</td>
+              <td :colspan="authStore.canSeeFinances ? 4 : 3" class="text-grey-7">{{ t('stocktake.noShrinkage') }}</td>
             </tr>
           </tbody>
         </q-markup-table>
@@ -167,7 +167,7 @@
               <th class="text-left">{{ t('stocktake.product') }}</th>
               <th class="text-right">{{ t('stocktake.lost') }}</th>
               <th class="text-right">{{ t('stocktake.foundAgain') }}</th>
-              <th class="text-right">{{ t('stocktake.netValue') }}</th>
+              <th v-if="authStore.canSeeFinances" class="text-right">{{ t('stocktake.netValue') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -175,10 +175,10 @@
               <td>{{ row.product_name }} <span class="text-grey-7">{{ row.sku }}</span></td>
               <td class="text-right">{{ row.lost }}</td>
               <td class="text-right">{{ row.found }}</td>
-              <td class="text-right">{{ formatMoney(row.net_value, 'SEK') }}</td>
+              <td v-if="authStore.canSeeFinances" class="text-right">{{ formatMoney(row.net_value, 'SEK') }}</td>
             </tr>
             <tr v-if="!stocktake.shrinkage.products.length">
-              <td colspan="4" class="text-grey-7">{{ t('stocktake.noShrinkage') }}</td>
+              <td :colspan="authStore.canSeeFinances ? 4 : 3" class="text-grey-7">{{ t('stocktake.noShrinkage') }}</td>
             </tr>
           </tbody>
         </q-markup-table>
@@ -207,7 +207,7 @@ const authStore = useAuthStore()
 const inventory = useInventoryStore()
 const stocktake = useStocktakeStore()
 
-const canEdit = computed(() => authStore.canEdit)
+const canCount = computed(() => authStore.canScan)
 const tab = ref('counts')
 const loading = ref(false)
 const creating = ref(false)

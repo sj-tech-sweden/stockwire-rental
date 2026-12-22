@@ -117,7 +117,7 @@
               </q-select>
             </div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" type="date" :label="t('inventory.deviceDialog.purchaseDate')" outlined dense @update:model-value="onPurchaseDateChanged" /></div>
-            <div class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" outlined dense /></div>
+            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" outlined dense /></div>
             <div class="col-12 col-md-4">
               <SupplierPickerInline
                 v-model="deviceForm.supplier_id" v-on="autoForm.discrete('supplier_id')"
@@ -145,7 +145,7 @@
               </q-select>
             </div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchased_from" v-on="autoForm.typed('purchased_from')" :label="t('inventory.deviceDialog.purchasedFrom')" outlined dense /></div>
-            <div class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.sold_price" v-on="autoForm.typed('sold_price')" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
+            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.sold_price" v-on="autoForm.typed('sold_price')" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_upto" v-on="autoForm.typed('finance_upto')" :label="t('inventory.deviceDialog.financeUpTo')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_company" v-on="autoForm.typed('finance_company')" :label="t('inventory.deviceDialog.financeCompany')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_ref" v-on="autoForm.typed('finance_ref')" :label="t('inventory.deviceDialog.financeRef')" outlined dense /></div>
@@ -232,6 +232,9 @@ import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import DeviceCustomFieldsDialog from './DeviceCustomFieldsDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

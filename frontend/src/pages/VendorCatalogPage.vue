@@ -279,6 +279,7 @@ import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
 import VendorProductTable from '../components/VendorProductTable.vue'
+import { columnsFor } from '../utils/finance-access'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -363,7 +364,7 @@ const sourceColumns = [
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]
 
-const previewColumns = [
+const previewColumns = columnsFor([
   { name: 'sku', label: t('vendorCatalog.sku'), field: 'sku', align: 'left' },
   { name: 'name', label: t('vendorCatalog.name'), field: 'name', align: 'left' },
   { name: 'brand', label: t('vendorCatalog.brand'), field: 'brand', align: 'left' },
@@ -372,7 +373,7 @@ const previewColumns = [
   { name: 'currency', label: t('vendorCatalog.currency'), field: 'currency', align: 'left' },
   { name: 'stock_quantity', label: t('vendorCatalog.stock'), field: 'stock_quantity', align: 'right' },
   { name: 'availability', label: t('vendorCatalog.availability'), field: 'availability', align: 'left' },
-]
+], authStore.canSeeFinances)
 
 function defaultFieldMapFor(pluginId) {
   const p = plugins.value.find((x) => x.id === pluginId)

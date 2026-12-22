@@ -1,6 +1,8 @@
 import { Notify } from 'quasar'
 import { i18n } from '../i18n'
 import { api } from './axios'
+import { watchSnapshotOwner } from '../services/offline/snapshot-owner'
+import { useAuthStore } from '../stores/auth'
 import {
   checkBackendReachability,
   flushQueuedMutations,
@@ -79,8 +81,9 @@ export function throwIfBulkQuantityMissing(mutation, response) {
   throw error
 }
 
-export default async () => {
+export default async ({ store } = {}) => {
   await initOrbitSync()
+  watchSnapshotOwner(useAuthStore(store))
 
   // Check backend reachability on startup
   await checkBackendReachability()

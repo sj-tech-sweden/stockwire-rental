@@ -31,6 +31,9 @@ from app.services.report_i18n import get_translator, translate_flowables
 logger = logging.getLogger(__name__)
 
 _jinja_env = SandboxedEnvironment()
+# For reports made by someone who may not see amounts: a hidden amount is None.
+_HIDE_AMOUNTS = "_hide_amounts"
+_hidden_env = SandboxedEnvironment(finalize=lambda value: "—" if value is None else value)
 
 MM_TO_PT = 2.83465
 
@@ -66,9 +69,13 @@ def _render_jinja(text: str, context: dict) -> str:
     """Render a Jinja2 template string with the given context."""
     if not text:
         return ""
+    hidden = context.get(_HIDE_AMOUNTS, False)
     try:
-        return _jinja_env.from_string(text).render(**context)
+        return (_hidden_env if hidden else _jinja_env).from_string(text).render(**context)
     except Exception as exc:
+        if hidden:
+            # The template formats or calculates with an amount that was left out.
+            return "—"
         logger.warning("Jinja render error: %s", exc)
         return text
 
@@ -171,7 +178,7 @@ def _build_table(flowable_def: dict, context: dict, styles: dict, align: str | N
         row = []
         for col in columns:
             val = _resolve_value(item, col.get("key", ""))
-            cell_text = _render_jinja(str(col.get("format", "{{ value }}")), {"value": val})
+            cell_text = _render_jinja(str(col.get("format", "{{ value }}")), {"value": val, _HIDE_AMOUNTS: context.get(_HIDE_AMOUNTS, False)})
             if not cell_text or cell_text == "None":
                 cell_text = "—"
             elif col.get("translate_value"):
@@ -271,8 +278,9 @@ def _build_key_value_table(flowable_def: dict, context: dict, styles: dict, alig
 
 
 class PDFService:
-    def __init__(self, db):
+    def __init__(self, db, *, hide_finances: bool = False):
         self.db = db
+        self.hide_finances = hide_finances
 
     def _translator(self, language: str | None):
         return get_translator(language)
@@ -398,8 +406,18 @@ class PDFService:
         """Build template context from the entity. Public API for preview endpoints.
 
         ``params`` carries report options that are not an entity, such as the
-        period of a ``warehouse_report``.
+        period of a ``warehouse_report``. Amounts are left out when the service was
+        made with ``hide_finances``.
         """
+        context = self._build_context(entity_type, entity_id, params)
+        if self.hide_finances:
+            from app.domain.auth.finance_access import REPORT_MONEY_FIELDS, redact
+
+            context = redact(context, REPORT_MONEY_FIELDS)
+            context[_HIDE_AMOUNTS] = True
+        return context
+
+    def _build_context(self, entity_type: str, entity_id: int, params: dict | None = None) -> dict:
         context: dict[str, Any] = {}
 
         if entity_type == "warehouse_report":

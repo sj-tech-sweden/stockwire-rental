@@ -15,7 +15,20 @@
         <div v-if="!readOnly">
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-12 col-md-4">
-              <q-input v-model="category" :label="t('attachments.category')" outlined dense />
+              <q-select
+                :model-value="category"
+                :options="categoryOptions"
+                :label="t('attachments.category')"
+                :hint="authStore.canSeeFinances ? t('attachments.categoryHint') : undefined"
+                outlined
+                dense
+                use-input
+                fill-input
+                hide-selected
+                input-debounce="0"
+                @update:model-value="category = $event"
+                @input-value="category = $event"
+              />
             </div>
             <div class="col-12 col-md-8">
               <q-file
@@ -137,6 +150,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 
 import { api } from '../boot/axios'
+import { useAuthStore } from '../stores/auth'
 import { useStorageStore } from '../stores/storage'
 
 const props = defineProps({
@@ -175,7 +189,15 @@ const loading = ref(false)
 const uploading = ref(false)
 const deletingId = ref(null)
 const uploadFile = ref(null)
+const authStore = useAuthStore()
 const category = ref(props.defaultCategory)
+// The server keeps these from everyone but admins and managers (is_finance_file_category).
+const categoryOptions = computed(() => [
+  props.defaultCategory,
+  t('attachments.categoryQuote'),
+  t('attachments.categoryInvoice'),
+  t('attachments.categoryPurchaseOrder'),
+])
 // Display list is derived from the storage store, filtered to this entity. This
 // makes realtime refresh flow through: when storageStore.files changes (or its
 // revision bumps), this panel updates automatically.

@@ -292,6 +292,7 @@ const authFilter = ref('')
 const roleOptions = [
   { label: t('settings.auth.roleAdmin'), value: 'admin' },
   { label: t('settings.auth.roleManager'), value: 'manager' },
+  { label: t('settings.auth.roleWarehouse'), value: 'warehouse' },
   { label: t('settings.auth.roleViewer'), value: 'viewer' },
 ]
 
@@ -499,7 +500,7 @@ async function saveAuthSsoSettings() {
       const group = String(row?.group || '').trim()
       const role = String(row?.role || '').trim().toLowerCase()
       if (!group) continue
-      if (!['admin', 'manager', 'viewer'].includes(role)) {
+      if (!['admin', 'manager', 'warehouse', 'viewer'].includes(role)) {
         throw new Error(`Invalid role mapping for group ${group}`)
       }
       groupRoleMap[group] = role

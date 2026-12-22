@@ -33,6 +33,8 @@ def get_current_user(
             user = db.get(User, user_id)
             if user is None or not user.is_active:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+            # Read by FinanceRedactionMiddleware (see finance_access.py).
+            request.state.hide_finances = user.role not in {"admin", "manager"}
             return user
         except (JWTError, KeyError, ValueError):
             # Fall through to API key handling
@@ -92,4 +94,11 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 def require_editor(current_user: User = Depends(get_current_user)) -> User:
     if not current_user or current_user.role not in {"admin", "manager"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Editor role required")
+    return current_user
+
+
+def require_warehouse(current_user: User = Depends(get_current_user)) -> User:
+    """Scanning and other hands-on warehouse work, without changing prices, products or jobs."""
+    if not current_user or current_user.role not in {"admin", "manager", "warehouse"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Warehouse role required")
     return current_user

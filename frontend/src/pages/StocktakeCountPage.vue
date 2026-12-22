@@ -37,14 +37,14 @@
               ref="scanInput"
               v-model="typed"
               outlined dense clearable
-              :disable="!canEdit || !zoneId"
+              :disable="!canCount || !zoneId"
               :label="t('stocktake.scanLabel')"
               :placeholder="t('stocktake.scanPlaceholder')"
               @keyup.enter="submitTyped"
             />
           </div>
           <div class="col-auto">
-            <q-btn unelevated color="primary" icon="qr_code_scanner" :label="t('app.nav.scan')" :disable="!canEdit || !zoneId" data-test="scan-button" @click="captureOpen = true" />
+            <q-btn unelevated color="primary" icon="qr_code_scanner" :label="t('app.nav.scan')" :disable="!canCount || !zoneId" data-test="scan-button" @click="captureOpen = true" />
           </div>
         </div>
         <div v-if="zoneId && subZonesAvailable" class="q-mt-sm">
@@ -76,7 +76,7 @@
                   <span v-if="device.is_case"> · {{ t('stocktake.caseCountsContents') }}</span>
                 </q-item-label>
               </q-item-section>
-              <q-item-section v-if="canEdit" side>
+              <q-item-section v-if="canCount" side>
                 <q-btn
                   v-if="device.counted"
                   flat dense no-caps color="grey-8" icon="undo" :label="t('stocktake.uncount')"
@@ -96,7 +96,7 @@
         <q-card class="ec-card q-mb-md">
           <q-card-section class="q-pb-none row items-center q-col-gutter-sm">
             <div class="col-12 col-sm text-subtitle2">{{ t('stocktake.quantitiesHere') }}</div>
-            <div v-if="canEdit" class="col-12 col-sm-auto">
+            <div v-if="canCount" class="col-12 col-sm-auto">
               <q-btn flat dense no-caps color="primary" icon="add_circle_outline" :label="t('stocktake.addHere')" data-test="add-here" @click="addOpen = true" />
             </div>
           </q-card-section>
@@ -114,7 +114,7 @@
                 <CalcInput live integer
                   :placeholder="t('stocktake.countPlaceholder')"
                   :model-value="drafts[row.key] ?? row.counted" :min="0" dense outlined
-                  :disable="!canEdit"
+                  :disable="!canCount"
                   :aria-label="t('stocktake.counted')"
                   @update:model-value="value => (drafts[row.key] = value)"
                   @commit="saveQuantity(row)"
@@ -126,8 +126,8 @@
         </q-card>
       </template>
 
-      <div v-if="canEdit" class="row q-gutter-sm justify-end">
-        <q-btn flat no-caps color="negative" :label="t('stocktake.cancelCount')" @click="confirmCancel" />
+      <div v-if="canCount" class="row q-gutter-sm justify-end">
+        <q-btn v-if="canApprove" flat no-caps color="negative" :label="t('stocktake.cancelCount')" @click="confirmCancel" />
         <q-btn unelevated no-caps color="primary" icon="rule" :label="t('stocktake.finishCounting')" :loading="busy" @click="submit" />
       </div>
     </template>
@@ -154,7 +154,7 @@
         <q-list dense separator>
           <q-item v-for="line in group.lines" :key="line.id">
             <q-item-section v-if="view.status === 'review' && line.actionable" side>
-              <q-checkbox :model-value="line.accepted" :disable="!canEdit" @update:model-value="value => toggle(line, value)" />
+              <q-checkbox :model-value="line.accepted" :disable="!canApprove" @update:model-value="value => toggle(line, value)" />
             </q-item-section>
             <q-item-section>
               <q-item-label>{{ line.product_name }}<span v-if="line.device_label"> · {{ line.device_label }}</span></q-item-label>
@@ -167,10 +167,10 @@
         </q-list>
       </q-card>
 
-      <div v-if="view.status === 'review' && canEdit" class="row q-gutter-sm justify-end">
-        <q-btn flat no-caps color="negative" :label="t('stocktake.cancelCount')" @click="confirmCancel" />
+      <div v-if="view.status === 'review' && canCount" class="row q-gutter-sm justify-end">
+        <q-btn v-if="canApprove" flat no-caps color="negative" :label="t('stocktake.cancelCount')" @click="confirmCancel" />
         <q-btn flat no-caps color="primary" icon="edit_note" :label="t('stocktake.reopen')" :loading="busy" @click="run('reopen')" />
-        <q-btn unelevated no-caps color="positive" icon="task_alt" :label="t('stocktake.apply')" :loading="busy" @click="confirmApply" />
+        <q-btn v-if="canApprove" unelevated no-caps color="positive" icon="task_alt" :label="t('stocktake.apply')" :loading="busy" @click="confirmApply" />
       </div>
     </template>
 
@@ -215,7 +215,9 @@ const stocktake = useStocktakeStore()
 
 const id = computed(() => Number(route.params.id))
 const view = computed(() => stocktake.views[id.value] || null)
-const canEdit = computed(() => authStore.canEdit)
+const canCount = computed(() => authStore.canScan)
+// Accepting differences changes stock for good, so that stays with managers.
+const canApprove = computed(() => authStore.canEdit)
 const loading = ref(false)
 const busy = ref(false)
 const typed = ref('')
@@ -555,7 +557,7 @@ function lineDetail(line) {
     parts.push(t('stocktake.countedIn', { zone: line.zone_name || '-' }))
     if (line.expected_zone_name && line.expected_zone_id !== line.zone_id) parts.push(t('stocktake.systemPlace', { zone: line.expected_zone_name }))
   }
-  if (Number(line.value)) parts.push(formatMoney(line.value, 'SEK'))
+  if (authStore.canSeeFinances && Number(line.value)) parts.push(formatMoney(line.value, 'SEK'))
   return parts.join(' · ')
 }
 

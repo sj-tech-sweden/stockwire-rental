@@ -1194,7 +1194,7 @@ export const useSettingsStore = defineStore('settings', () => {
     for (const [k, v] of Object.entries(roleMapRaw)) {
       const key = String(k || '').trim()
       const role = String(v || '').trim().toLowerCase()
-      if (!key || !['admin', 'manager', 'viewer'].includes(role)) continue
+      if (!key || !['admin', 'manager', 'warehouse', 'viewer'].includes(role)) continue
       roleMap[key] = role
     }
 
@@ -1202,7 +1202,7 @@ export const useSettingsStore = defineStore('settings', () => {
       enabled: Boolean(source.enabled),
       auto_create_users: Boolean(source.auto_create_users),
       sync_roles_on_login: Boolean(source.sync_roles_on_login),
-      default_role: ['admin', 'manager', 'viewer'].includes(String(source.default_role || '').toLowerCase())
+      default_role: ['admin', 'manager', 'warehouse', 'viewer'].includes(String(source.default_role || '').toLowerCase())
         ? String(source.default_role || '').toLowerCase()
         : 'viewer',
       group_role_map: roleMap,

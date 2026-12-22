@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
 from app.domain.auth.models import User
 from app.domain.inventory import transfers
 from app.domain.inventory.models import TRANSFER_STATUSES, Device, Product, TransferOrder, Zone
@@ -210,7 +210,7 @@ def get_transfer(transfer_id: int, db: Session = Depends(get_db)) -> TransferRea
 
 @router.post("", response_model=TransferRead)
 def create_transfer(
-    payload: TransferCreate, db: Session = Depends(get_db), user: User = Depends(require_editor)
+    payload: TransferCreate, db: Session = Depends(get_db), user: User = Depends(require_warehouse)
 ) -> TransferRead:
     transfer = transfers.create_transfer(
         db,
@@ -225,7 +225,7 @@ def create_transfer(
 
 @router.put("/{transfer_id}", response_model=TransferRead)
 def update_transfer(
-    transfer_id: int, payload: TransferUpdate, db: Session = Depends(get_db), _: User = Depends(require_editor)
+    transfer_id: int, payload: TransferUpdate, db: Session = Depends(get_db), _: User = Depends(require_warehouse)
 ) -> TransferRead:
     transfer = _load(db, transfer_id)
     updates = payload.model_dump(exclude_unset=True)
@@ -238,7 +238,7 @@ def update_transfer(
 
 @router.post("/{transfer_id}/pack", response_model=TransferRead)
 def pack(
-    transfer_id: int, payload: PackRequest, db: Session = Depends(get_db), user: User = Depends(require_editor)
+    transfer_id: int, payload: PackRequest, db: Session = Depends(get_db), user: User = Depends(require_warehouse)
 ) -> TransferRead:
     transfer = _load(db, transfer_id)
     if payload.product_id is not None and not payload.code and payload.device_id is None:
@@ -249,7 +249,7 @@ def pack(
 
 
 @router.post("/{transfer_id}/ship", response_model=TransferRead)
-def ship(transfer_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)) -> TransferRead:
+def ship(transfer_id: int, db: Session = Depends(get_db), _: User = Depends(require_warehouse)) -> TransferRead:
     transfer = _load(db, transfer_id)
     transfers.ship(db, transfer)
     return _done(db, transfer, "ship")
@@ -257,7 +257,7 @@ def ship(transfer_id: int, db: Session = Depends(get_db), _: User = Depends(requ
 
 @router.post("/{transfer_id}/receive", response_model=TransferRead)
 def receive(
-    transfer_id: int, payload: PackRequest, db: Session = Depends(get_db), user: User = Depends(require_editor)
+    transfer_id: int, payload: PackRequest, db: Session = Depends(get_db), user: User = Depends(require_warehouse)
 ) -> TransferRead:
     transfer = _load(db, transfer_id)
     zone_id = _zone_id(db, payload)

@@ -45,8 +45,8 @@
       <template #body-cell-actions="props">
         <q-td :props="props">
           <q-btn flat dense icon="visibility" :label="t('purchasing.open')" @click="openDetail(props.row)" />
-          <q-btn v-if="authStore.canEdit" flat dense icon="local_shipping" color="primary" :label="t('purchasing.receive')" @click="goReceive(props.row.id)" />
-          <q-btn flat dense icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(props.row)" />
+          <q-btn v-if="authStore.canScan" flat dense icon="local_shipping" color="primary" :label="t('purchasing.receive')" @click="goReceive(props.row.id)" />
+          <q-btn v-if="authStore.canSeeFinances" flat dense icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(props.row)" />
           <q-btn v-if="authStore.canEdit" flat dense icon="delete" color="negative" :label="t('purchasing.delete')" data-tour="po-delete" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
@@ -109,7 +109,7 @@
               <div class="text-caption">{{ t('purchasing.supplier') }}</div>
               <div>{{ selectedPo.supplier_name || '—' }}</div>
             </div>
-            <div class="col-4">
+            <div v-if="authStore.canSeeFinances" class="col-4">
               <div class="text-caption">{{ t('purchasing.total') }}</div>
               <div>
                 {{ selectedPo.grand_total_base != null ? selectedPo.grand_total_base : '—' }}
@@ -199,7 +199,7 @@
 
         <q-card-actions align="right">
           <q-btn v-if="authStore.canEdit" flat icon="delete" color="negative" :label="t('purchasing.delete')" @click="confirmDelete(selectedPo)" />
-          <q-btn flat icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(selectedPo)" />
+          <q-btn v-if="authStore.canSeeFinances" flat icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(selectedPo)" />
           <q-btn
             v-if="authStore.canEdit"
             flat
@@ -209,7 +209,7 @@
             data-tour="po-add-line"
             @click="addLineToPo"
           />
-          <q-btn v-if="authStore.canEdit" color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
+          <q-btn v-if="authStore.canScan" color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -245,6 +245,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { columnsFor } from '../utils/finance-access'
 
 const { t, locale } = useI18n()
 const $q = useQuasar()
@@ -352,7 +353,7 @@ const jobOptions = computed(() =>
   jobs.value.map((j) => ({ label: `${j.job_code || j.code || j.id}`, value: j.id }))
 )
 
-const columns = computed(() => [
+const columns = computed(() => columnsFor([
   { name: 'po_number', label: t('purchasing.poNumber'), field: 'po_number', align: 'left' },
   { name: 'supplier_name', label: t('purchasing.supplier'), field: 'supplier_name', align: 'left' },
   { name: 'status', label: t('purchasing.status'), field: 'status', align: 'left' },
@@ -371,9 +372,9 @@ const columns = computed(() => [
     format: (v) => (v ? qdate.formatDate(v, 'YYYY-MM-DD HH:mm') : '—'),
   },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
-])
+], authStore.canSeeFinances))
 
-const lineColumns = computed(() => [
+const lineColumns = computed(() => columnsFor([
   { name: 'name', label: t('purchasing.item'), field: 'name', align: 'left' },
   { name: 'sku', label: t('purchasing.sku'), field: 'sku', align: 'left' },
   { name: 'qty', label: t('purchasing.qty'), field: 'qty', align: 'left' },
@@ -381,7 +382,7 @@ const lineColumns = computed(() => [
   { name: 'unit_cost', label: t('purchasing.unitCost'), field: 'unit_cost', align: 'right' },
   { name: 'line_total', label: t('purchasing.lineTotal'), field: 'line_total', align: 'right' },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
-])
+], authStore.canSeeFinances))
 
 function statusColor(status) {
   switch (status) {

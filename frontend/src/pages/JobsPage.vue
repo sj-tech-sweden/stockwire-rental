@@ -222,8 +222,8 @@
                   {{ t('jobs.openVenueMap') }}
                 </a>
               </div>
-              <div class="text-caption">{{ t('jobs.salesLabel') }}: {{ formatMoney(props.row.sales_price) }}</div>
-              <div class="text-caption">{{ t('jobs.invoiceLabel') }}: {{ props.row.invoice_paid ? t('jobs.paid') : t('jobs.unpaid') }}</div>
+              <div v-if="authStore.canSeeFinances" class="text-caption">{{ t('jobs.salesLabel') }}: {{ formatMoney(props.row.sales_price) }}</div>
+              <div v-if="authStore.canSeeFinances" class="text-caption">{{ t('jobs.invoiceLabel') }}: {{ props.row.invoice_paid ? t('jobs.paid') : t('jobs.unpaid') }}</div>
               <div class="text-caption">{{ props.row.start_date || '-' }} {{ t('jobs.to') }} {{ props.row.end_date || '-' }}</div>
             </q-card-section>
             <q-card-actions align="right">
@@ -309,6 +309,7 @@ import { normalizeCurrencyCode } from '../constants/currencies'
 import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import JobDeleteDialog from '../components/JobDeleteDialog.vue'
+import { columnsFor } from '../utils/finance-access'
 
 const compactGrid = useCompactGrid(1024)
 const jobsStore = useJobsStore()
@@ -446,7 +447,7 @@ const showProductionPlannerColumn = computed(() =>
   productionplannerEnabled.value && visibleJobs.value.some(job => job.productionplanner_project_id)
 )
 
-const columns = computed(() => [
+const columns = computed(() => columnsFor([
   { name: 'job_code', label: t('jobs.jobCode'), field: 'job_code', sortable: true, align: 'left' },
   { name: 'description', label: t('jobs.description'), field: 'description', sortable: true, align: 'left' },
   { name: 'company_name', label: t('jobs.company'), field: 'company_name', sortable: true, align: 'left' },
@@ -463,7 +464,7 @@ const columns = computed(() => [
   { name: 'end_date', label: t('jobs.end'), field: 'end_date', sortable: true, align: 'left', format: formatDate },
   { name: 'created_at', label: t('jobs.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
-])
+], authStore.canSeeFinances))
 
 const jobsWithProject = computed(() =>
   jobsStore.jobs.map(job => ({

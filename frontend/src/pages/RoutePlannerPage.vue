@@ -6,6 +6,7 @@
       <div class="ec-page-title">{{ t('routePlanner.title') }}</div>
       <q-space />
       <q-btn
+        v-if="authStore.canEdit"
         unelevated
         color="primary"
         icon="add"
@@ -15,6 +16,7 @@
         @click="showCreateRoute = true"
       />
       <q-btn
+        v-if="authStore.canEdit"
         unelevated
         color="secondary"
         icon="local_shipping"
@@ -506,6 +508,7 @@ import { ref, computed, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
+import { useAuthStore } from '../stores/auth'
 import { useRoutePlannerStore } from '../stores/routePlanner'
 import { useSettingsStore } from '../stores/settings'
 import VehicleDialog from '../components/VehicleDialog.vue'
@@ -519,6 +522,7 @@ import { locationQueryFromParts } from '../utils/maps'
 const { t } = useI18n()
 const $q = useQuasar()
 const router = useRouter()
+const authStore = useAuthStore()
 const store = useRoutePlannerStore()
 const settings = useSettingsStore()
 

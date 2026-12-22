@@ -52,12 +52,12 @@
               <q-item-label caption>
                 {{
                   t('inventory.infoDialogs.dailyRateMaintenanceInterval', {
-                    dailyRate: formatMoney(product?.daily_rate),
+                    dailyRate: authStore.canSeeFinances ? formatMoney(product?.daily_rate) : '-',
                     days: product?.maintenance_interval_days ?? '-'
                   })
                 }}
               </q-item-label>
-              <q-item-label caption>
+              <q-item-label v-if="authStore.canSeeFinances" caption>
                 {{ t('inventory.infoDialogs.replaceCost', {
                   replaceCost: formatMoney(product?.replace_cost)
                 }) }}
@@ -101,7 +101,7 @@
               <q-item-label caption>
                 {{ sup.is_primary ? 'Primary' : 'Secondary' }}
                 <span v-if="sup.lead_time_days"> · {{ sup.lead_time_days }} days lead time</span>
-                <span v-if="sup.unit_cost"> · {{ formatMoney(sup.unit_cost) }}</span>
+                <span v-if="authStore.canSeeFinances && sup.unit_cost"> · {{ formatMoney(sup.unit_cost) }}</span>
               </q-item-label>
             </q-item-section>
           </q-item>
@@ -340,6 +340,9 @@ import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import WarehouseMap from './WarehouseMap.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   modelValue: Boolean,

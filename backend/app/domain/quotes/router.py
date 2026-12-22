@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor
+from app.domain.auth.finance_access import require_finance
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/quotes", tags=["quotes"], dependencies=[Depends(get_current_user)])
 
 
-@router.get("/settings")
+@router.get("/settings", dependencies=[Depends(require_finance)])
 def get_quotes_settings_endpoint(db: Session = Depends(get_db)) -> dict:
     """Return the effective quotes settings (markup %, VAT rate)."""
     return get_quotes_settings(db)
