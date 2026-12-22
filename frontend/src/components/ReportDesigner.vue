@@ -295,7 +295,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { SUPPORTED_LOCALES } from '../i18n'
@@ -617,21 +617,9 @@ function removeColumnBlock(colIdx, childIdx) {
   selectedBlock.value.columns[colIdx].splice(childIdx, 1)
 }
 
-function addKeyValueField() {
-  if (!editedBlock.value || editedBlock.value.type !== 'key_value') return
-  if (!editedBlock.value.fields) editedBlock.value.fields = []
-  editedBlock.value.fields.push({ key: '', label: '' })
-}
-
 function removeKeyValueField(index) {
   if (!editedBlock.value || editedBlock.value.type !== 'key_value') return
   editedBlock.value.fields.splice(index, 1)
-}
-
-function addTableColumn() {
-  if (!editedBlock.value || editedBlock.value.type !== 'table') return
-  if (!editedBlock.value.columns) editedBlock.value.columns = []
-  editedBlock.value.columns.push({ key: '', label: '' })
 }
 
 function removeTableColumn(index) {

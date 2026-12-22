@@ -570,12 +570,9 @@ import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
-import { useJobsStore } from '../stores/jobs'
 import { useReturnsStore } from '../stores/returns'
 import { useCompaniesStore } from '../stores/companies'
-import { useSettingsStore } from '../stores/settings'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
-import { normalizeCurrencyCode } from '../constants/currencies'
 import { buildZonePath, getEffectiveZoneId, formatMoney } from '../utils/inventory-helpers'
 import { translateProductType, translateCategory } from '../utils/translate-helpers'
 import { useProductImage } from '../composables/useProductImage'
@@ -622,9 +619,7 @@ function releaseQuarantine() {
 const { t } = useI18n()
 const store = useInventoryStore()
 const scanInLink = computed(() => buildScanJobLink('job_in', { id: props.device?.current_job_id, job_code: props.device?.current_job_code }))
-const jobsStore = useJobsStore()
 const companiesStore = useCompaniesStore()
-const settingsStore = useSettingsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
 warehouseLedsStore.ensureLoaded()
 
@@ -634,9 +629,6 @@ const { imageUrl: productImageUrl, fetchImage: fetchProductImage, cleanup: clean
 const deviceInfoAudits = ref([])
 const deviceInfoDefects = ref([])
 const defectFieldTimers = {}
-
-const productActionColor = computed(() => ($q.dark.isActive ? 'green-3' : 'secondary'))
-const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-3' : 'secondary'))
 
 const locateDeviceMapOpen = ref(false)
 
@@ -796,11 +788,6 @@ function formatDateTime(value) {
   return date.toLocaleString()
 }
 
-function formatMoneyLocal(value) {
-  const currency = normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK')
-  return formatMoney(value, currency)
-}
-
 function productNameById(productId) {
   const item = store.products.find(row => row.id === productId)
   if (!item) return t('inventory.infoDialogs.productWithIdName', { productId })
@@ -928,6 +915,8 @@ async function refreshDeviceInfoTarget() {
   if (!props.device?.id) return
   try {
     const { data } = await api.get(`/api/v1/inventory/devices/${props.device.id}`)
+    // The device is the row in the list behind the dialog, which should show the new values too.
+    // eslint-disable-next-line vue/no-mutating-props
     Object.assign(props.device, data)
   } catch {
     // ignore

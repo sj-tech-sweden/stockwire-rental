@@ -645,10 +645,6 @@ function openCreate() {
   router.push('/jobs/new')
 }
 
-function openEdit(job) {
-  router.push(`/jobs/${job.id}`)
-}
-
 function confirmDelete(job) {
   deleteTarget.value = job
   deleteDialogOpen.value = true

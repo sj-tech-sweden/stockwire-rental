@@ -787,10 +787,8 @@
       :job-id="currentJob?.id || null"
       @saved="onRequirementsSaved"
     />
-    <CompanyPickerDialog v-model="companyPickerOpen" :companies="companiesStore.companies" :selected-id="form.company_id" @select="onCompanySelected" />
     <CompanyCreateDialog v-model="companyCreateDialogOpen" @saved="onCompanyCreated" />
     <PersonCreateDialog v-model="personCreateDialogOpen" :company-id="form.company_id" @saved="onPersonCreated" />
-    <VenuePickerDialog v-model="venuePickerOpen" :venues="venuesStore.venues" :selected-id="form.venue_id" @select="onVenueSelected" />
     <VenueDialog v-model="venueCreateDialogOpen" @saved="onVenueCreated" />
     <CustomFieldsDialog v-model="customFieldsDialogOpen" entity-type="job" :entity-id="currentJob?.id" :title="t('jobs.customFieldValues')" :empty-text="t('jobs.noJobCustomFields')" @saved="reloadFieldRows" />
     <CrewRequirementDialog v-model="crewRequirementDialogOpen" :job-id="currentJob?.id || null" @saved="loadCrewData" />
@@ -910,10 +908,8 @@ import JobProductRequirementDialog from '../components/JobProductRequirementDial
 import JobRentalRequirementDialog from '../components/JobRentalRequirementDialog.vue'
 import CrewRequirementDialog from '../components/CrewRequirementDialog.vue'
 import CrewAssignmentDialog from '../components/CrewAssignmentDialog.vue'
-import CompanyPickerDialog from '../components/CompanyPickerDialog.vue'
 import CompanyCreateDialog from '../components/CompanyCreateDialog.vue'
 import PersonCreateDialog from '../components/PersonCreateDialog.vue'
-import VenuePickerDialog from '../components/VenuePickerDialog.vue'
 import VenueDialog from '../components/VenueDialog.vue'
 import CustomFieldsDialog from '../components/CustomFieldsDialog.vue'
 import QuoteBuilder from '../components/QuoteBuilder.vue'
@@ -948,10 +944,8 @@ const isDirty = ref(false)
 const formRef = ref(null)
 const requirementDialogOpen = ref(false)
 const rentalRequirementDialogOpen = ref(false)
-const companyPickerOpen = ref(false)
 const companyCreateDialogOpen = ref(false)
 const personCreateDialogOpen = ref(false)
-const venuePickerOpen = ref(false)
 const venueCreateDialogOpen = ref(false)
 const generatingJobCode = ref(false)
 const customFieldsDialogOpen = ref(false)
@@ -1974,22 +1968,12 @@ function onCrewAssignmentSaved() {
   loadCrewData()
 }
 
-function onCompanySelected(company) {
-  form.value.company_id = company.id
-  form.value.company_name = company.name
-}
-
 function onCompanyCreated(company) {
   form.value.company_id = company.id
 }
 
 function onPersonCreated(person) {
   form.value.contact_person_id = person.id
-}
-
-function onVenueSelected(venue) {
-  form.value.venue_id = venue.id
-  form.value.venue_name = venue.name
 }
 
 function onVenueCreated(venue) {

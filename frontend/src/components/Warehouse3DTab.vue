@@ -235,7 +235,7 @@ import {
 import {
   addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
 } from '../utils/room-shape'
-import { containerWalls, measureRect } from '../utils/layout-measure'
+import { measureRect } from '../utils/layout-measure'
 import {
   applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
 } from '../utils/device-editor'

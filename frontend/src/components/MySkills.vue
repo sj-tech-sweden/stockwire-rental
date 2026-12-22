@@ -56,7 +56,7 @@ import { useI18n } from 'vue-i18n'
 import { useCrewStore } from '../stores/crew'
 import SkillCreateDialog from './SkillCreateDialog.vue'
 
-const props = defineProps({
+defineProps({
   modelValue: { type: Array, default: () => [] },
 })
 

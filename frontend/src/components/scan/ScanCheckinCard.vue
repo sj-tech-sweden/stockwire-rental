@@ -216,7 +216,6 @@ import { computed, inject, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../../stores/inventory'
-import { useJobsStore } from '../../stores/jobs'
 import { useWarehouseLedsStore } from '../../stores/warehouseLeds'
 import { useCompactGrid } from '../../composables/useCompactGrid'
 import { resolveDeviceScanCode } from '../../utils/scan-workflow'
@@ -243,7 +242,6 @@ const {
   productLocations,
   refreshJobsQuietly,
   scanAction,
-  scanCode,
   scanResponseMessage,
   scanResultMessage,
   scanResultSuccess,
@@ -253,7 +251,6 @@ const {
 } = inject(SCAN_PAGE_KEY)
 
 const store = useInventoryStore()
-const jobsStore = useJobsStore()
 
 const warehouseLedsStore = useWarehouseLedsStore()
 

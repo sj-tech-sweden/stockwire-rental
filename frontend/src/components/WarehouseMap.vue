@@ -341,7 +341,6 @@ const showDimensions = computed(() => editMode.value || scale.value > 0.8)
 const CM_PER_PX = 2
 const DEFAULT_W_CM = 200
 const DEFAULT_H_CM = 150
-const DEFAULT_DEPTH_CM = 100
 const CHILD_PADDING_CM = 6
 const CHILD_HEADER_CM = 18
 const UNMAPPED_GAP = 8
@@ -470,7 +469,6 @@ function getZoneSizeB(z) { const ov = overrides[z.id] || {}; return ov[getViewAx
 function autoLayoutChildren(parent, children, parentXA, parentXB, parentWA, parentHB) {
   const positioned = []
   const unpadded = []
-  const axes = getViewAxes()
   for (const ch of children) {
     const cx = getZonePosA(ch)
     const cy = getZonePosB(ch)
@@ -510,7 +508,6 @@ function autoLayoutChildren(parent, children, parentXA, parentXB, parentWA, pare
 const renderMappedZones = computed(() => {
   const result = []
   const nodes = currentLevelNodes.value
-  const axes = getViewAxes()
 
   function collect(nodeList, depth) {
     for (const n of nodeList || []) {
@@ -636,21 +633,6 @@ const renderUnmappedZones = computed(() => {
   }
   walk(nodes)
   return result
-})
-
-const focusZoneNode = computed(() => {
-  if (!props.focusZoneId) return null
-  function find(nodes) {
-    for (const n of nodes || []) {
-      if (n.id === props.focusZoneId) return n
-      if (n.children?.length) {
-        const found = find(n.children)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return find(props.zoneTree)
 })
 
 const currentLevelNodes = computed(() => {
@@ -1046,23 +1028,6 @@ function updateViewportSize() {
   }
 }
 
-let _resizeHeightCleanup = null
-function onResizeHandleStart(e) {
-  e.preventDefault()
-  const startY = e.clientY
-  const startH = viewportHeight.value
-  function onMove(ev) {
-    const dh = ev.clientY - startY
-    viewportHeight.value = Math.max(200, Math.round(startH + dh))
-  }
-  function onUp() {
-    document.removeEventListener('mousemove', onMove)
-    document.removeEventListener('mouseup', onUp)
-  }
-  document.addEventListener('mousemove', onMove)
-  document.addEventListener('mouseup', onUp)
-  _resizeHeightCleanup = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp) }
-}
 
 onMounted(() => {
   updateViewportSize()
@@ -1076,7 +1041,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  _panCleanup?.(); _dragCleanup?.(); _resizeCleanup?.(); _unmappedCleanup?.(); _resizeHeightCleanup?.()
+  _panCleanup?.(); _dragCleanup?.(); _resizeCleanup?.(); _unmappedCleanup?.()
   window.removeEventListener('resize', updateViewportSize)
   document.removeEventListener('click', closeContextMenu)
   document.removeEventListener('contextmenu', closeContextMenu)

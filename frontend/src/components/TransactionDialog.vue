@@ -104,7 +104,6 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useFinanceStore } from '../stores/finance'
 import { useJobsStore } from '../stores/jobs'
-import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import {
   CURRENCY_OPTIONS,
@@ -124,7 +123,6 @@ const $q = useQuasar()
 const { t } = useI18n()
 const financeStore = useFinanceStore()
 const jobsStore = useJobsStore()
-const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 
 const formRef = ref(null)

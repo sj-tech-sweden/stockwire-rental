@@ -141,7 +141,7 @@ const $q = useQuasar()
 const store = useRoutePlannerStore()
 
 const props = defineProps({ modelValue: Boolean })
-const emit = defineEmits(['update:modelValue'])
+defineEmits(['update:modelValue'])
 
 const saving = ref(false)
 const editingVehicle = ref(null)

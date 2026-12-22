@@ -6,7 +6,7 @@
 
 The Warehouse LEDs module provides LED controller integration for visual bin highlighting, device locating, and job-based picking guidance.
 
-**Frontend:** WarehouseLedsPage.vue (settings), WarehouseMap.vue (visualization)  
+**Frontend:** WarehouseLedsSettings.vue (in Settings), WarehouseMap.vue (visualization)  
 **Backend:** `/api/v1/warehouse-leds/*`  
 **Protocol:** MQTT
 

@@ -75,12 +75,10 @@ describe('job requirement dialog regressions', () => {
     expect(requirementsForBulkSave([], store, 7, toJobRequirementPayload, [5])).toEqual([])
   })
 
-  it('passes the loaded requirement ids from both job editors', () => {
+  it('passes the loaded requirement ids from the job editor', () => {
     const pageSource = readFileSync(resolve(process.cwd(), 'src/pages/JobDetailPage.vue'), 'utf8')
-    const dialogSource = readFileSync(resolve(process.cwd(), 'src/components/JobInfoDialog.vue'), 'utf8')
 
     expect(pageSource).toContain('{ knownIds: before.map(row => row.id) }')
-    expect(dialogSource.match(/knownIds: loadedRequirementIds\.value/g)).toHaveLength(2)
   })
 
   it('enables rental inclusion from JobDetailPage', () => {

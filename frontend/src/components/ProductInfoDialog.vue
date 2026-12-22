@@ -320,17 +320,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BulkStockPanel from './BulkStockPanel.vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
-import { useSettingsStore } from '../stores/settings'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
-import { normalizeCurrencyCode } from '../constants/currencies'
 import { buildZonePath, getEffectiveZoneId, formatMoney } from '../utils/inventory-helpers'
 import { translateProductType, translateCategory } from '../utils/translate-helpers'
 import { productSpecDisplayGroups } from '../utils/productSpecs'
@@ -363,7 +361,6 @@ const { t } = useI18n()
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
 const companiesStore = useCompaniesStore()
-const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const warehouseLedsStore = useWarehouseLedsStore()
 warehouseLedsStore.ensureLoaded()
@@ -499,17 +496,6 @@ watch(() => props.modelValue, async (open) => {
 const isPhone = computed(() => $q.screen.lt.md)
 const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-4' : 'secondary'))
 
-const zoneById = computed(() => {
-  const map = new Map()
-  for (const zone of store.zones) map.set(zone.id, zone)
-  return map
-})
-
-function zoneNameById(id) {
-  if (!id) return null
-  return zoneById.value.get(id)?.name ?? null
-}
-
 function zonePathById(id) {
   return buildZonePath(id, store.zones)
 }
@@ -523,11 +509,6 @@ function getEffectiveDeviceLocation(device) {
   if (zoneId) return zonePathById(zoneId)
   if (device.case_asset_tag) return t('inventory.infoDialogs.caseLocation', { assetTag: device.case_asset_tag })
   return t('inventory.infoDialogs.unassigned')
-}
-
-function formatMoneyLocal(value) {
-  const currency = normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK')
-  return formatMoney(value, currency)
 }
 
 const productDeviceZoneIds = computed(() => {

@@ -99,10 +99,8 @@ export async function connectPrinter() {
     currentMedia = status.detectedMedia || null
     // Diagnostic: surface the full status (and any error bits) so a rejected
     // job reports *why* the printer errored instead of a silent fast-blink.
-    // eslint-disable-next-line no-console
     console.log('[brother-print] connected status:', status)
     if (status?.errors?.length) {
-      // eslint-disable-next-line no-console
       console.warn('[brother-print] printer reported errors:', status.errors)
     }
   } catch {

@@ -79,7 +79,6 @@ Boot files execute in order at app startup:
 | `SettingsPage.vue` | `/settings` | App settings (admin only) | ![Settings](screenshots/settings-dark.png) |
 | `ProfilePage.vue` | `/profile` | Current user profile | |
 | `RoutePlannerPage.vue` | `/route-planner` | Route planning | |
-| `WarehouseLedsPage.vue` | *(not routed)* | LED controller management | |
 
 **Redirects:**
 - `/defects` → `/maintenance`
@@ -96,8 +95,6 @@ Boot files execute in order at app startup:
 Dialogs are the primary UI pattern for CRUD operations. Most data entry happens through modal dialogs.
 
 **Auth/User Management:**
-- `AuthUserDialog` - Create/edit users (admin)
-- `AuthDeleteUserDialog` - Confirm user deletion
 - `SettingsUserDialog` - User settings variant
 - `SettingsDeleteUserDialog` - Delete confirmation variant
 - `ApiKeyDialog` - Create/manage API keys
@@ -120,7 +117,6 @@ Dialogs are the primary UI pattern for CRUD operations. Most data entry happens 
 
 **Inventory - Zones/Locations:**
 - `LocationDialog` - Create/edit locations
-- `ZoneCrossSectionDialog` - 3D zone cross-section view
 - `ZonePropertiesDialog` - Edit zone properties
 - `GenerateShelvesDialog` - Auto-generate shelf locations
 - `BulkZoneDialog` - Bulk zone operations
@@ -133,7 +129,6 @@ Dialogs are the primary UI pattern for CRUD operations. Most data entry happens 
 - `BulkScheduleDialog` - Bulk schedule operations
 
 **Jobs:**
-- `JobInfoDialog` - View job details
 - `JobDeleteDialog` - Confirm job deletion
 - `JobPickerDialog` - Select existing job
 - `CustomFieldsDialog` - Fill in the custom fields of a job, company or device
@@ -143,7 +138,6 @@ Dialogs are the primary UI pattern for CRUD operations. Most data entry happens 
 **Customers:**
 - `CustomerDialog` - Create/edit customers
 - `CustomerDeleteDialog` - Confirm customer deletion
-- `CustomerPickerDialog` - Select customer
 - `CustomerCustomFieldsDialog` - Manage customer custom fields
 
 **Crew:**
@@ -153,7 +147,6 @@ Dialogs are the primary UI pattern for CRUD operations. Most data entry happens 
 **Venues:**
 - `VenueDialog` - Create/edit venues
 - `VenueDeleteDialog` - Confirm venue deletion
-- `VenuePickerDialog` - Select venue
 
 **Projects:**
 - `ProjectDialog` - Create/edit projects
@@ -310,7 +303,7 @@ The router has a `beforeEach` guard that:
 
 **Lazy-loaded:**
 - `JobDetailPage`, `ProjectsPage`, `CustomerDetailPage`, `CrewDetailPage`
-- `UsersPage`, `RoutePlannerPage`, `MaintenancePage`
+- `RoutePlannerPage`, `MaintenancePage`
 
 ---
 

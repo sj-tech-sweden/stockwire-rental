@@ -107,13 +107,11 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 
 import { useActivityStore } from '../stores/activity'
 import { useCompactGrid } from '../composables/useCompactGrid'
 
-const $q = useQuasar()
 const compactGrid = useCompactGrid(1024)
 const store = useActivityStore()
 const { t } = useI18n()
@@ -195,7 +193,7 @@ function messageLabel(log) {
     const params = log.message_params || {}
     return t(key, params)
   }
-  return log.message || '-' || t('activity.actionUnknown')
+  return log.message || '-'
 }
 
 function entityLabel(log) {

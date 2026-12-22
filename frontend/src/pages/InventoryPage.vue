@@ -1086,7 +1086,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -1102,7 +1102,6 @@ import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { useCompactGrid } from '../composables/useCompactGrid'
-import EntityAttachmentsPanel from '../components/EntityAttachmentsPanel.vue'
 import ProductDialog from '../components/ProductDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
@@ -1155,7 +1154,6 @@ import { columnsFor } from '../utils/finance-access'
 const $q = useQuasar()
 const { t } = useI18n()
 const isPhone = computed(() => $q.screen.lt.md)
-const productActionColor = computed(() => ($q.dark.isActive ? 'green-4' : 'secondary'))
 const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-4' : 'secondary'))
 const calendarActionColor = computed(() => ($q.dark.isActive ? 'light-green-4' : 'secondary'))
 const bulkPrintActionColor = computed(() => ($q.dark.isActive ? 'amber-5' : 'accent'))
@@ -1181,8 +1179,6 @@ const ownerCrewOptions = computed(() =>
   }))
 )
 const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
-const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
-const currencyHelperText = computed(() => `${t('settings.company.currencyIso')}: ${activeCurrencyCode.value}`)
 
 const tab = ref('products')
 const saving = ref(false)
@@ -1601,13 +1597,6 @@ const productInfoTarget = ref(null)
 const rentalProductInfoDialogOpen = ref(false)
 const rentalProductInfoTarget = ref(null)
 
-function formatDateTime(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString()
-}
-
 function formatMoney(value) {
   const amount = Number(value || 0)
   if (!Number.isFinite(amount)) return '0.00'
@@ -1788,12 +1777,6 @@ function openDeviceEditorFromLink(deviceId) {
   openEditDevice(device)
 }
 
-const categoryById = computed(() => {
-  const map = new Map()
-  for (const category of store.categories) map.set(category.id, category)
-  return map
-})
-
 const productById = computed(() => {
   const map = new Map()
   for (const product of store.products) map.set(product.id, product)
@@ -1805,16 +1788,6 @@ const zoneById = computed(() => {
   for (const zone of store.zones) map.set(zone.id, zone)
   return map
 })
-
-function categoryNameById(id) {
-  if (!id) return null
-  return categoryById.value.get(id)?.name ?? null
-}
-
-function zoneNameById(id) {
-  if (!id) return null
-  return zoneById.value.get(id)?.name ?? null
-}
 
 function zonePathById(id) {
   if (!id) return ''
@@ -1842,20 +1815,6 @@ function treeToNodes(nodes, prefix = '') {
 const categoryTreeNodes = computed(() => treeToNodes(store.categoryTree))
 const locationTreeNodes = computed(() => treeToNodes(store.zoneTree))
 
-const allCategorySelectOptions = computed(() => {
-  const flat = []
-  const walk = (nodes, prefix = '') => {
-    for (const node of nodes || []) {
-      const translatedName = translateCategory(node.name, t)
-      const label = prefix ? `${prefix} / ${translatedName}` : translatedName
-      flat.push({ label, value: node.id })
-      walk(node.children || [], label)
-    }
-  }
-  walk(store.categoryTree)
-  return flat
-})
-
 const locationSelectOptions = computed(() => {
   const flat = [{ label: t('inventory.infoDialogs.unassigned'), value: null }]
   const walk = (nodes, prefix = '') => {
@@ -1870,19 +1829,8 @@ const locationSelectOptions = computed(() => {
 })
 
 
-const productOptions = computed(() => store.products.map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id })))
-const deviceSelectOptions = computed(() => store.devices.map(d => ({ label: `${d.asset_tag} (${zoneNameById(d.location_zone_id) || 'Unassigned'})`, value: d.id })))
-const brandOptions = computed(() => settingsStore.brandOptions.map(value => ({ label: value, value })))
-const manufacturerOptions = computed(() => settingsStore.manufacturerOptions.map(value => ({ label: value, value })))
-const brandManufacturerMap = computed(() => settingsStore.brandManufacturerMap || {})
 const brandLinks = computed(() => settingsStore.brandLinks || {})
 const manufacturerLinks = computed(() => settingsStore.manufacturerLinks || {})
-const locationTypeOptions = computed(() => {
-  const values = Array.isArray(store.locationTypes) && store.locationTypes.length
-    ? store.locationTypes
-    : ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop']
-  return values.map(value => ({ label: value, value }))
-})
 
 async function applyFocusFromQuery() {
   const queryTab = String(route.query.tab || '').trim()
@@ -2272,10 +2220,6 @@ function openCreateDevice() {
 function openEditDevice(device) {
   deviceEditing.value = device
   deviceDialogOpen.value = true
-}
-
-function normalizeOptionalDate(value) {
-  return value ? value : null
 }
 
 function deviceStatusColor(status) {
