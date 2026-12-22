@@ -5,8 +5,12 @@
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
 import { wallPieces } from './room-shape'
+import { partColor } from './zone-colors'
+import { CASE_FRAME, DEFAULT_CASE, caseLift } from './base-models'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
+// Triangles of uploaded models drawn at once. Past this the rest are boxes, so a phone keeps up.
+export const MAX_MODEL_TRIANGLES = 1_500_000
 const POST_CM = 4
 const BOARD_CM = 3
 const CASE_RADIUS_CM = 2
@@ -108,32 +112,19 @@ function boxOf(item, extra) {
   return part({ cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h / 2, sx: item.w, sy: item.d, sz: item.h, ...extra })
 }
 
-// A flight case: rounded body, a lid seam round the middle, caps on the corners, two latches on
-// the front and a handle at the end.
-function casePrimitives(item, extra) {
-  const { x, y, z, w, d, h } = item
-  const body = extra.role === 'highlight' ? HIGHLIGHT_COLOR : '#33373d'
-  const cap = Math.min(4, w / 6, d / 6, h / 4)
-  const metal = '#b8bec6'
-  const fields = { ...extra, zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id }
-  const out = [
-    boxOf(item, { ...fields, part: 'case-body', color: body, rounded: Math.min(CASE_RADIUS_CM, h / 4) }),
-    boxOf({ ...item, x: x - 0.2, y: y - 0.2, w: w + 0.4, d: d + 0.4, z: z + h * 0.62, h: 1 }, { ...fields, part: 'case-seam', color: '#1c1e22' }),
-  ]
-  for (const cx of [x, x + w - cap]) {
-    for (const cy of [y, y + d - cap]) {
-      for (const cz of [z, z + h - cap]) out.push(boxOf({ x: cx, y: cy, z: cz, w: cap, d: cap, h: cap }, { ...fields, part: 'case-cap', color: metal }))
-    }
-  }
-  for (const fx of [0.25, 0.75]) {
-    out.push(boxOf({ x: x + w * fx - 2, y: y + d, z: z + h * 0.62 - 3, w: 4, d: 1, h: 6 }, { ...fields, part: 'case-latch', color: metal }))
-  }
-  out.push(boxOf({ x: x + w, y: y + d / 2 - 6, z: z + h * 0.7, w: 2, d: 12, h: 3 }, { ...fields, part: 'case-handle', color: '#1c1e22' }))
-  return out
+const CASE_COLOR = '#33373d'
+
+// An item drawn as a model: one part, whatever it is made of. The renderer turns `base` (a model
+// that comes with the app) or `fileId` (an uploaded one) into meshes and shares them between items.
+function modelOf(item, draw, extra) {
+  return boxOf(item, {
+    turn: 0, fileId: null, fit: 'contain', ...extra, kind: 'model', base: draw.base || null,
+    ...(draw.turn ? { turn: draw.turn } : {}), ...(draw.fileId ? { fileId: draw.fileId, fit: draw.fit } : {}),
+  })
 }
 
 // What is in an opened case: one block per product, side by side along the case.
-function caseContents(item, devices, products) {
+function caseContents(item, devices, products, lift) {
   const zoneId = item.zoneId
   const productById = new Map((products || []).map(p => [p.id, p]))
   const deviceById = new Map((devices || []).map(d => [d.id, d]))
@@ -150,8 +141,8 @@ function caseContents(item, devices, products) {
     const dims = productDims(productById.get(productId))
     const w = Math.min(dims?.w ?? share, share)
     const d = Math.min(dims?.d ?? item.d - 2 * WALL_CM, item.d - 2 * WALL_CM)
-    const h = Math.min(dims?.h ?? item.h / 2, item.h - WALL_CM)
-    out.push(boxOf({ x, y: item.y + WALL_CM, z: item.z + WALL_CM, w, d, h }, {
+    const h = Math.min(dims?.h ?? item.h / 2, item.h - lift - WALL_CM)
+    out.push(boxOf({ x, y: item.y + WALL_CM, z: item.z + lift + WALL_CM, w, d, h }, {
       part: 'case-content', color: hue(productId), role: 'solid', zoneId, deviceIds: item.deviceIds, count, defaulted: !dims, badge: count > 1 ? String(count) : null,
     }))
     x += share
@@ -171,8 +162,31 @@ function turn(parts, from, item) {
     const dy = p.cy - oy
     p.cx = ox + dx * Math.cos(a) - dy * Math.sin(a)
     p.cy = oy + dx * Math.sin(a) + dy * Math.cos(a)
-    if (p.kind === 'box') p.rotation = (p.rotation || 0) + item.rotation
+    if (p.kind !== 'badge') p.rotation = (p.rotation || 0) + item.rotation
   }
+}
+
+// Which model each item is drawn with. Only things drawn on their own get one (not a block of
+// several, nor the fill of a bin), and only at a known size; a case is a case even at a guessed
+// size, but then not with an uploaded model. Uploaded models share a budget of triangles, spent on
+// what is selected or highlighted first.
+function chooseModels(items, { products, modelFor, maxTriangles, first }) {
+  const productById = new Map((products || []).map(p => [p.id, p]))
+  const out = new Map()
+  let left = maxTriangles
+  const ordered = [...items.filter(first), ...items.filter(item => !first(item))]
+  for (const item of ordered) {
+    if (item.kind !== 'case' && (item.kind !== 'device' || item.defaulted)) continue
+    const draw = modelFor ? modelFor(productById.get(item.productId)) : (item.kind === 'case' ? { base: DEFAULT_CASE } : null)
+    if (!draw) continue
+    if (draw.fileId && (item.defaulted || draw.triangles > left)) {
+      if (draw.base) out.set(item.id, { base: draw.base })
+      continue
+    }
+    if (draw.fileId) left -= draw.triangles
+    out.set(item.id, draw)
+  }
+  return out
 }
 
 function ancestorSet(ids, boxById) {
@@ -204,6 +218,7 @@ function descendantSet(ids, scene) {
 
 export function drawPlan(scene, {
   highlightZoneIds = [], selectedDeviceIds = [], openCaseIds = [], devices = [], products = [], maxItems = MAX_ITEMS,
+  modelFor = null, maxTriangles = MAX_MODEL_TRIANGLES,
 } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const highlighted = new Set(highlightZoneIds.filter(id => boxById.has(id)))
@@ -218,9 +233,11 @@ export function drawPlan(scene, {
     if (highlighted.has(box.zoneId)) role = 'highlight'
     else if (focusing && shells.has(box.zoneId)) role = 'shell'
     else if (focusing && !inside.has(box.zoneId)) role = 'dim'
-    parts.push(...zonePrimitives(box, {
+    const pieces = zonePrimitives(box, {
       zoneId: box.zoneId, role, color: role === 'highlight' ? HIGHLIGHT_COLOR : box.color, deviceIds: [],
-    }))
+    })
+    if (role !== 'highlight' && !box.ownColor) for (const p of pieces) p.color = partColor(box.kind, p.part) || p.color
+    parts.push(...pieces)
   }
 
   // Items in a highlighted location always count; the rest are the nearest to the focus.
@@ -236,27 +253,40 @@ export function drawPlan(scene, {
     items = [...items.filter(keep), ...rest].slice(0, maxItems)
   }
 
+  const isSelected = item => item.deviceIds.some(id => selected.has(id))
+  const drawn = chooseModels(items, { products, modelFor, maxTriangles, first: item => isSelected(item) || highlighted.has(item.zoneId) })
   for (const item of items) {
-    const isSelected = item.deviceIds.some(id => selected.has(id))
     const zoneRole = focusing && !inside.has(item.zoneId) && !shells.has(item.zoneId) ? 'dim' : 'solid'
-    const role = isSelected ? 'highlight' : zoneRole
+    const role = isSelected(item) ? 'highlight' : zoneRole
     const fields = { zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id, role }
     const from = parts.length
+    const draw = drawn.get(item.id)
+    const amber = role === 'highlight' ? HIGHLIGHT_COLOR : null
     if (item.kind === 'case') {
       const open = item.deviceIds.some(id => openCaseIds.includes(id)) && item.contents > 0
       if (open) {
-        parts.push(boxOf(item, { ...fields, part: 'case-body', color: '#33373d', role: 'shell', rounded: CASE_RADIUS_CM }))
-        parts.push(...caseContents(item, devices, products))
+        parts.push(boxOf(item, { ...fields, part: 'case-body', color: CASE_COLOR, role: 'shell', rounded: CASE_RADIUS_CM }))
+        // The metal frame of the case stays, so it still reads as the case it is.
+        const framed = draw?.base === DEFAULT_CASE && !draw.fileId
+        if (framed) parts.push(modelOf(item, { ...draw, base: CASE_FRAME }, { ...fields, part: 'case-frame', color: amber || CASE_COLOR }))
+        parts.push(...caseContents(item, devices, products, framed ? caseLift(item.w, item.d, item.h) : 0))
       } else {
-        parts.push(...casePrimitives(item, { role }))
+        parts.push(draw
+          ? modelOf(item, draw, { ...fields, part: 'case-body', color: amber || CASE_COLOR })
+          : boxOf(item, { ...fields, part: 'case-body', color: amber || CASE_COLOR, rounded: Math.min(CASE_RADIUS_CM, item.h / 4) }))
         if (item.contents > 0) parts.push({ kind: 'badge', text: String(item.contents), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
       }
       turn(parts, from, item)
       continue
     }
+    if (draw) {
+      parts.push(modelOf(item, draw, { ...fields, part: item.kind, color: amber || hue(item.productId), count: item.count }))
+      turn(parts, from, item)
+      continue
+    }
     parts.push(boxOf(item, {
       ...fields, part: item.kind,
-      color: isSelected ? HIGHLIGHT_COLOR : (item.kind === 'fill' ? '#7a9a8a' : hue(item.productId)),
+      color: isSelected(item) ? HIGHLIGHT_COLOR : (item.kind === 'fill' ? '#7a9a8a' : hue(item.productId)),
       dashed: item.defaulted, count: item.count,
     }))
     if (item.count > 1 && item.kind !== 'fill') {
@@ -266,6 +296,23 @@ export function drawPlan(scene, {
   }
   for (const p of parts) if (p.kind === 'box' && p.texture == null && TEXTURE_OF[p.part]) p.texture = TEXTURE_OF[p.part]
   return { parts, shown: items.length, total, opacityOf: role => ROLE_OPACITY[role] ?? 1 }
+}
+
+const PREVIEW_MIN_CM = 40
+// One model on its own, for the preview where it is chosen: drawn by the same code as the warehouse.
+export function previewPlan(draw, realSize) {
+  // The camera cannot come closer than a few centimetres, so something tiny is shown enlarged.
+  const scale = Math.max(1, PREVIEW_MIN_CM / Math.max(realSize.w, realSize.d, realSize.h))
+  const size = { w: realSize.w * scale, d: realSize.d * scale, h: realSize.h * scale }
+  const item = { id: 'preview', x: 0, y: 0, z: 0, ...size, productId: 3 }
+  const fields = { itemId: 'preview', deviceIds: [], role: 'solid', part: 'device', color: hue(3) }
+  const radius = Math.hypot(size.w, size.d, size.h) / 2
+  const target = { x: size.w / 2, y: size.d / 2, z: size.h / 2 }
+  return {
+    plan: { parts: [draw ? modelOf(item, draw, fields) : boxOf(item, fields)], shown: 1, total: 1 },
+    bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: size.w, y: size.d, z: size.h } },
+    framing: { target, position: { x: target.x + radius * 1.4, y: target.y + radius * 1.9, z: target.z + radius * 1.1 } },
+  }
 }
 
 export { ROLE_OPACITY }

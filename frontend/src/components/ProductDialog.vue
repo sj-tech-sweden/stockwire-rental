@@ -217,6 +217,14 @@
             <div class="col-12 col-md-3"><CalcInput live nullable v-model="productForm.depth_cm" v-on="autoForm.typed('depth_cm')" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" :suffix="t('inventory.unitCm')" outlined dense /></div>
             <div class="col-12 col-md-3" />
 
+            <div v-if="productEditing?.id > 0" class="col-12 q-mt-sm">
+              <q-expansion-item v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="product-model">
+                <div class="q-pa-sm">
+                  <ProductModelField v-if="modelExpanded" scope="product" :ref-id="productEditing.id" :product="productForm" />
+                </div>
+              </q-expansion-item>
+            </div>
+
             <div class="col-12 q-mt-sm">
               <q-separator class="q-my-md" />
               <q-expansion-item
@@ -1257,6 +1265,7 @@
 </template>
 
 <script setup>
+import ProductModelField from './ProductModelField.vue'
 import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
@@ -1422,6 +1431,7 @@ const newComponentScannable = ref(false)
 // ── Association mode (create accessory/component without losing parent edits) ──
 const associationMode = ref(null) // null | { purpose, savedForm, savedEditing, savedImageFile }
 
+const modelExpanded = ref(false) // the preview loads the 3D code, so only once asked for
 const suppliersExpanded = ref(true)
 
 const reorderDialogOpen = ref(false)

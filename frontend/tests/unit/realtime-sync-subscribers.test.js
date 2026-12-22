@@ -30,6 +30,7 @@ vi.mock('../../src/stores/activity', () => ({ useActivityStore: () => fakeStore(
 vi.mock('../../src/stores/companies', () => ({ useCompaniesStore: () => fakeStore('companies') }))
 vi.mock('../../src/stores/crew', () => ({ useCrewStore: () => fakeStore('crew') }))
 vi.mock('../../src/stores/inventory', () => ({ useInventoryStore: () => fakeStore('inventory') }))
+vi.mock('../../src/stores/productModels', () => ({ useProductModelsStore: () => fakeStore('productModels') }))
 vi.mock('../../src/stores/sites', () => ({ useSitesStore: () => fakeStore('sites') }))
 vi.mock('../../src/stores/transfers', () => ({ useTransfersStore: () => fakeStore('transfers') }))
 vi.mock('../../src/stores/jobs', () => ({ useJobsStore: () => fakeStore('jobs') }))
@@ -199,6 +200,16 @@ describe('realtime subscribers (#956)', () => {
     expect(store('inventory').fetchAll).not.toHaveBeenCalled()
     // Comments, zones and categories don't change what is free to pack.
     expect(store('caseSuggestions').refreshAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads only the list of 3D models when one is chosen, and only if it was loaded', async () => {
+    store('productModels').loaded = false
+    await emit('inventory.updated', { entity: 'product_model', action: 'set', scope: 'product', ref: '1' })
+    expect(store('productModels').fetchAll).not.toHaveBeenCalled()
+    store('productModels').loaded = true
+    await emit('inventory.updated', { entity: 'product_model', action: 'delete', scope: 'product', ref: '1' })
+    expect(store('productModels').fetchAll).toHaveBeenCalledTimes(1)
+    expect(store('inventory').fetchAll).not.toHaveBeenCalled()
   })
 
   it('refreshes the sites and the zones when a site changes, without a full reload', async () => {

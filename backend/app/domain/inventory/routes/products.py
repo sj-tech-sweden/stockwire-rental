@@ -55,6 +55,7 @@ from app.domain.inventory.models import (
     ProductSupplier,
     VendorProduct,
 )
+from app.domain.inventory.product_models import delete_stored, forget_models
 from app.domain.inventory.schemas import (
     BulkDeleteRequest,
     BulkOperationResult,
@@ -946,6 +947,7 @@ def bulk_delete_products(
         _refuse_product_out_on_jobs(db, row)
 
     deleted = 0
+    retired: list[str | None] = []
     skipped = max(len(ids) - len(rows), 0)
     for row in rows:
         linked_devices = db.scalar(select(func.count()).select_from(Device).where(Device.product_id == row.id)) or 0
@@ -969,6 +971,7 @@ def bulk_delete_products(
         )
         for requirement in linked_requirements:
             db.delete(requirement)
+        retired += forget_models(db, "product", [row.id])
         db.delete(row)
         deleted += 1
 
@@ -980,6 +983,7 @@ def bulk_delete_products(
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to bulk delete products") from exc
+    delete_stored(retired)
     if deleted:
         emit_realtime_event("inventory.updated", {"entity": "product", "action": "bulk_delete", "count": deleted})
     return BulkOperationResult(deleted=deleted, skipped=skipped)
@@ -1022,6 +1026,7 @@ def delete_product(
                 db.delete(linked)
         # JobRequirement.product_id is ON DELETE CASCADE, so linked requirements
         # are removed automatically when the product is deleted.
+        retired = forget_models(db, "product", [product_id])
         db.delete(product)
         db.commit()
     except IntegrityError as exc:
@@ -1030,6 +1035,7 @@ def delete_product(
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to delete product") from exc
+    delete_stored(retired)
     emit_realtime_event("inventory.updated", {"entity": "product", "action": "delete", "id": product_id})
 
 

@@ -43,7 +43,7 @@ warehouse-management rows follow the issues tracked in
 | Purchasing, quotes, reports | `test_purchasing.py`, `test_quotes.py`, `test_reports.py` | n/a | n/a |
 | Labels | `test_api_crud.py::test_settings_modules_crud` | n/a | `labels-template-flow.spec.ts` |
 | Settings (split into `settings/routes/`) | `test_api_crud.py::test_settings_modules_crud`, `test_settings_secret_exposure.py`, `test_eventory_token.py` (safe outbound requests), `test_stagewire_deeplink.py` | `notification-settings-source.test.js`, `case-settings-page.test.js` | `inventory-settings-custom-fields.spec.ts` |
-| Warehouse LEDs, map and 3D view | `test_esphome_config.py`, `test_led_warehouse_id.py` | `warehouse-leds-store.test.js`, `warehouse-plan.test.js`, `warehouse-scene.test.js`, `warehouse-3d-tab.test.js` | n/a |
+| Warehouse LEDs, map and 3D view | `test_esphome_config.py`, `test_led_warehouse_id.py`, `test_product_models.py` | `warehouse-leds-store.test.js`, `product-models.test.js`, `product-models-store.test.js`, `product-model-field.test.js`, `warehouse-plan.test.js`, `warehouse-scene.test.js`, `warehouse-3d-tab.test.js` | n/a |
 | Offline queue and realtime | `test_realtime_hub.py`, `test_realtime_rooms.py` | `realtime-client.test.js`, `store-snapshot-hydration.test.js`, `crew-store-offline.test.js` | n/a |
 | Assistant and MCP | `test_assistant.py`, `test_mcp_server.py`, `test_mcp_oauth.py` | n/a | n/a |
 | i18n | n/a | `i18n-locale-integrity.test.js`, `i18n.locale-resolution.test.js` | n/a |

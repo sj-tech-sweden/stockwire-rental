@@ -37,6 +37,16 @@
     </div>
   </q-card>
 
+  <q-card class="ec-card q-pa-md q-mt-md" data-test="type-models">
+    <div class="ec-card-title q-mb-sm">{{ t('inventory.models.title') }}</div>
+    <div class="text-caption ec-text-muted q-mb-md">{{ t('inventory.models.settingsHint') }}</div>
+    <q-select
+      v-model="modelType" :options="modelTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options
+      class="q-mb-md" style="max-width: 320px"
+    />
+    <ProductModelField :key="modelType" scope="product_type" :ref-id="modelType" />
+  </q-card>
+
   <q-card class="ec-card q-pa-md q-mt-md">
     <div class="ec-card-title q-mb-sm">{{ t('settings.inventory.productBrandManufacturerDefaults') }}</div>
     <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.inventory.productBrandManufacturerDefaultsHint') }}</div>
@@ -312,6 +322,7 @@
 </template>
 
 <script setup>
+import ProductModelField from '../ProductModelField.vue'
 // Settings > Inventory: location types, category prefill and product defaults.
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
@@ -332,6 +343,16 @@ import { translatePrefillCategoryLine } from '../../i18n/prefillContent'
 
 const $q = useQuasar()
 const { t } = useI18n()
+
+// The 3D model a whole product type is drawn with.
+const modelType = ref('equipment')
+const modelTypeOptions = computed(() => [
+  { label: t('inventory.productTypeEquipment'), value: 'equipment' },
+  { label: t('inventory.productTypeAccessory'), value: 'accessory' },
+  { label: t('inventory.productTypeConsumable'), value: 'consumable' },
+  { label: t('inventory.productTypeCase'), value: 'case' },
+  { label: t('inventory.productTypeBundle'), value: 'bundle' },
+])
 const compactGrid = useCompactGrid(1024)
 
 const inventoryStore = useInventoryStore()

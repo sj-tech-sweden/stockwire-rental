@@ -1,3 +1,5 @@
+import { TYPE_COLORS } from './zone-colors'
+
 // Colours the user types or picks: `#rgb` or `#rrggbb`, kept as lowercase `#rrggbb`.
 
 const SHORT = /^#?([0-9a-f]{3})$/i
@@ -22,10 +24,11 @@ export function textColorOn(value) {
   return (r * 299 + g * 587 + b * 114) / 1000 >= 150 ? '#000000' : '#ffffff'
 }
 
-// A starting set for the picker: the greens, blues and purples the location types use, then
-// signal colours (the LEDs use these), then neutrals.
+// A starting set for the picker: muted greens, blues and purples, then the colours the location
+// types start with, then signal colours (the LEDs use these), then neutrals.
 export const DEFAULT_PALETTE = [
   '#2d4a3e', '#3a5a4a', '#4a6a5a', '#5a7a6a', '#4a5a6a', '#5a4a6a', '#6a5a4a', '#6a4a5a',
+  ...Object.values(TYPE_COLORS),
   '#e53935', '#ff6600', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa',
   '#ffffff', '#cfd8dc', '#9e9e9e', '#000000',
 ]

@@ -3,6 +3,7 @@
 // lives in warehouse-plan.js; this file only turns that list of boxes into meshes and runs the
 // camera. It renders on demand (when the camera moves, the plan changes or the size changes).
 import { ROLE_OPACITY } from './warehouse-plan'
+import { createModelLibrary } from './warehouse-models'
 import { paintTexture, scaleBoxUVs, TEXTURE_SIZE, TEXTURE_TILE_CM } from './warehouse-textures'
 import { EYE_HEIGHT_CM, MAX_PITCH, RUN_FACTOR, WALK_SPEED_CM_S, walkStep } from './warehouse-walk'
 
@@ -22,10 +23,11 @@ export function webglSupported() {
 // z means the view from above matches the 2D map.
 const toThree = (x, y, z) => [x, z, y]
 
-export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag, onAxes } = {}) {
+export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag, onAxes, loadModel, onModelsFailed } = {}) {
   const THREE = await import('three')
   const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
   const { RoundedBoxGeometry } = await import('three/examples/jsm/geometries/RoundedBoxGeometry.js')
+  const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js')
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
@@ -172,7 +174,61 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   function clear() {
     for (const entry of shown.values()) release(entry)
     shown = new Map()
+    for (const batch of batches.values()) releaseBatch(batch)
+    batches = new Map()
   }
+
+  // Things drawn as models: one instanced mesh per surface of a model, for all items that share
+  // the model and the way they are shown (solid, dimmed, highlighted).
+  const models = createModelLibrary(THREE, { mergeGeometries, textureFor, loadModel, onChange: modelsChanged })
+  let batches = new Map() // `${template}|${role}` -> { count, meshes }
+  let current = null // the last plan, to draw again when a model has loaded
+  let failedKey = ''
+  function modelsChanged() {
+    if (disposed) return
+    if (current) setPlan(current.plan, current.bounds)
+    const failed = models.failed()
+    if (failed.join() !== failedKey) { failedKey = failed.join(); onModelsFailed?.(failed) }
+  }
+  function releaseBatch(batch) {
+    for (const mesh of batch.meshes) {
+      content.remove(mesh)
+      mesh.dispose() // the instances only: the geometry and materials belong to the model library
+    }
+  }
+  function setBatches(groups) {
+    const next = new Map()
+    for (const [key, { template, role, parts }] of groups) {
+      let batch = batches.get(key)
+      if (batch && (batch.count !== parts.length || batch.template !== template)) batch = null
+      if (batch) batches.delete(key)
+      else {
+        batch = { count: parts.length, template, meshes: template.pieces.map(piece => new THREE.InstancedMesh(piece.geometry, piece.material(role), parts.length)) }
+        for (const mesh of batch.meshes) {
+          mesh.castShadow = (ROLE_OPACITY[role] ?? 1) >= 0.99
+          mesh.receiveShadow = mesh.castShadow
+          content.add(mesh)
+        }
+      }
+      const instances = parts.map(p => ({ zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role }))
+      parts.forEach((p, i) => {
+        const placed = models.placement(template, p, new THREE.Vector3(...toThree(p.cx, p.cy, p.cz)))
+        batch.meshes.forEach((mesh, j) => mesh.setMatrixAt(i, placed.clone().multiply(template.pieces[j].matrix)))
+      })
+      for (const mesh of batch.meshes) {
+        mesh.userData = { instances }
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.computeBoundingSphere() // for culling and picking
+      }
+      next.set(key, batch)
+    }
+    for (const batch of batches.values()) releaseBatch(batch)
+    batches = next
+    models.prune(new Set([...groups.values()].map(group => group.template.id)))
+  }
+  // What was hit: an instanced mesh knows its items by number, any other mesh is one thing.
+  const dataOf = hit => (hit.instanceId != null ? hit.object.userData.instances?.[hit.instanceId] : hit.object.userData) || {}
+  const hitSolid = hits => hits.find((hit) => { const { role } = dataOf(hit); return role && role !== 'shell' })
 
   // Shadows are cast by solid parts only (not by the see-through shells), and the light's view is
   // sized to the layout so the shadow map is not spread over empty ground.
@@ -256,11 +312,23 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   }
 
   function setPlan(plan, bounds) {
+    current = { plan, bounds }
     fitSun(bounds)
     renderer.shadowMap.needsUpdate = true
     const next = new Map()
     const seen = new Map()
-    for (const p of plan.parts) {
+    const groups = new Map()
+    for (let p of plan.parts) {
+      if (p.kind === 'model') {
+        const template = models.templateFor(p)
+        if (template) {
+          const id = `${template.id}|${p.role}`
+          if (!groups.has(id)) groups.set(id, { template, role: p.role, parts: [] })
+          groups.get(id).parts.push(p)
+          continue
+        }
+        p = { ...p, kind: 'box' } // still loading, or not readable
+      }
       const key = keyOf(p, seen)
       const [x, y, z] = toThree(p.cx, p.cy, p.cz)
       let entry = shown.get(key)
@@ -277,6 +345,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     }
     for (const entry of shown.values()) release(entry)
     shown = next
+    setBatches(groups)
     requestRender()
   }
 
@@ -318,11 +387,11 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     const rect = renderer.domElement.getBoundingClientRect()
     const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1))
     raycaster.setFromCamera(pointer, camera)
-    const hit = raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+    const hit = hitSolid(raycaster.intersectObjects(content.children, false))
     // Walking: a tap on nothing (floor, wall, a tiny look-drag) must not clear the selection and
     // send you back to the start.
     if (!hit && walk) return
-    onPick?.(hit ? { zoneId: hit.object.userData.zoneId ?? null, deviceIds: hit.object.userData.deviceIds || [] } : null)
+    onPick?.(hit ? { zoneId: dataOf(hit).zoneId ?? null, deviceIds: dataOf(hit).deviceIds || [] } : null)
   }
   renderer.domElement.addEventListener('pointerdown', onDown)
   renderer.domElement.addEventListener('pointerup', onUp)
@@ -527,9 +596,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
       const handle = edit.handles.find(item => item.id === id)
       anchor = { x: handle.x, y: handle.y, z: handle.z }
     } else {
-      const body = edit && raycaster.intersectObjects(content.children, false).find(h => h.object.userData?.role && h.object.userData.role !== 'shell')
+      const body = edit && hitSolid(raycaster.intersectObjects(content.children, false))
+      const grabbed = body && dataOf(body)
       // A device being edited is grabbed by its own parts; a location by its own (not what stands in it).
-      const mine = body && (edit.itemId != null ? body.object.userData.itemId === edit.itemId : body.object.userData.zoneId === edit.zoneId && !body.object.userData.itemId)
+      const mine = body && (edit.itemId != null ? grabbed.itemId === edit.itemId : grabbed.zoneId === edit.zoneId && !grabbed.itemId)
       if (mine) {
         id = 'body'
         anchor = { x: toScene(body.point).x, y: toScene(body.point).y, z: edit.baseZ ?? 0 }
@@ -706,6 +776,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     clearReference()
     controls.dispose()
     clear()
+    models.dispose()
     stopWalk()
     for (const m of materials.values()) m.dispose()
     for (const texture of textures.values()) texture?.dispose()
@@ -713,5 +784,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, setReference, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, setReference, retryModels: models.retry, isWalking: () => walk != null }
 }

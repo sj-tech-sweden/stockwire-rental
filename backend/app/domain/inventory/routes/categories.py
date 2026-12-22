@@ -23,6 +23,7 @@ from app.domain.inventory.models import (
     InventoryCategory,
     Product,
 )
+from app.domain.inventory.product_models import delete_stored, forget_models
 from app.domain.inventory.schemas import (
     CategoryTranslationCreate,
     CategoryTranslationRead,
@@ -193,8 +194,10 @@ def delete_category(
     if products_using and products_using > 0:
         raise HTTPException(status_code=409, detail="Category is used by products")
 
+    retired = forget_models(db, "category", [category_id])
     db.delete(category)
     db.commit()
+    delete_stored(retired)
     emit_realtime_event("inventory.updated", {"entity": "category", "action": "delete", "id": category_id})
     return None
 

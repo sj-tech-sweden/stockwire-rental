@@ -15,6 +15,11 @@
               <q-input v-model="translations[locale]" :label="localeNames[locale]" outlined dense class="q-mb-sm" />
             </div>
           </div>
+          <q-expansion-item v-if="category?.id > 0" v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="category-model">
+            <div class="q-pa-sm">
+              <ProductModelField v-if="modelExpanded" scope="category" :ref-id="category.id" />
+            </div>
+          </q-expansion-item>
           <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
         </q-form>
       </q-card-section>
@@ -28,6 +33,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import ProductModelField from './ProductModelField.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
@@ -48,6 +54,7 @@ const store = useInventoryStore()
 
 const formRef = ref(null)
 const saving = ref(false)
+const modelExpanded = ref(false) // the preview loads the 3D code, so only once asked for
 const error = ref('')
 const translations = ref({})
 
@@ -62,6 +69,7 @@ const form = ref(emptyForm())
 watch(() => props.modelValue, async (open) => {
   if (open) {
     error.value = ''
+    modelExpanded.value = false
     translations.value = Object.fromEntries(SUPPORTED_LOCALES.map(l => [l, '']))
     if (props.category) {
       form.value = {
