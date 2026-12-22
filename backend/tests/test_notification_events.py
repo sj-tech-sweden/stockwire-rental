@@ -104,6 +104,14 @@ def test_a_new_owner_is_told_instead_of_the_managers(world):
     assert [name for name, *_ in world.sent()] == ["owner"]
 
 
+def test_handing_a_job_over_tells_both_owners_but_not_the_crew(world):
+    job_id = _create_job(world, owner=world.owner)
+    _assign(world, job_id)
+    world.sent()
+    _put(world, job_id, owner_id=world.manager.id)
+    assert [name for name, *_ in world.sent()] == ["manager", "owner"]
+
+
 def test_the_owner_must_be_a_user(world):
     assert world.client.post("/api/v1/jobs", json={"job_code": "J-1", "owner_id": 123456}).status_code == 404
 

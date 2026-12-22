@@ -2,8 +2,8 @@
   <q-select
     :model-value="modelValue"
     :options="filteredOptions"
-    :label="t('jobs.owner')"
-    :hint="t('jobs.ownerHint')"
+    :label="t('jobs.jobOwner')"
+    :hint="t('jobs.jobOwnerHint')"
     outlined
     dense
     clearable

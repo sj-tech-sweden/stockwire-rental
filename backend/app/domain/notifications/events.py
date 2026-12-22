@@ -288,10 +288,18 @@ def _send_job_event(
     from app.domain.jobs.models import Job
 
     job = db.get(Job, job_id)
-    if job is None or (before is not None and capture_before(job, before) == before):
+    if job is None:
+        return
+    before = before or {}
+    changed = {key for key, value in capture_before(job, before).items() if value != before[key]}
+    if event_type == "job.updated" and not changed:
         return
     people = _job_people(db, job)
-    if event_type != "job.created":
+    if "owner_id" in changed and before["owner_id"]:
+        earlier_owner = db.get(User, before["owner_id"])
+        people += [earlier_owner] if earlier_owner is not None and earlier_owner.is_active else []
+    # A new owner is no news to the crew.
+    if event_type != "job.created" and changed != {"owner_id"}:
         people = [*people, *_job_crew(db, job_id)]
     # Someone who made every change knows. With several people, each may have missed the others'.
     recipients = [user for user in people if actors != [user.id]]

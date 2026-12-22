@@ -36,6 +36,7 @@ The Notifications system provides push notifications and email dispatch for job 
 
 - A job with an owner (`jobs.owner_id`) tells the owner instead of the admins and managers. Choose
   the owner on the job page. An owner whose account is inactive counts as none.
+  When a job gets another owner, both owners are told, but not the crew.
 - Customers are never contacted by these events.
 - Nobody is told about their own changes.
 - A changed job sends one message, when nobody has changed it for two minutes, and none if
