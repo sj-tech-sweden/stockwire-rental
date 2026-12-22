@@ -51,10 +51,22 @@ describe('long lists', () => {
     expect(get.mock.calls.every(([, { params }]) => params.company_id === 7)).toBe(true)
   })
 
-  it('keeps one copy of a row that moved to the next page', async () => {
-    get.mockResolvedValueOnce({ data: { items: [{ id: 1 }, { id: 2 }], has_more: true } })
-      .mockResolvedValueOnce({ data: { items: [{ id: 2 }, { id: 3 }], has_more: false } })
+  it('starts again when a row was deleted while the pages loaded', async () => {
+    let list = rows
+    get.mockImplementation((url, { params: { skip, limit } }) => {
+      const data = { items: list.slice(skip, skip + limit), total: list.length, has_more: skip + limit < list.length }
+      if (list === rows) list = rows.filter(row => row.id !== 10)
+      return Promise.resolve({ data })
+    })
+    expect(await fetchAllPages('/x')).toEqual(rows.filter(row => row.id !== 10))
+    expect(get).toHaveBeenCalledTimes(6)
+  })
+
+  it('gives up on a list that never settles, without repeating a row', async () => {
+    get.mockImplementation((url, { params: { skip } }) =>
+      Promise.resolve({ data: { items: skip ? [{ id: 2 }, { id: 3 }] : [{ id: 1 }, { id: 2 }], total: 4, has_more: !skip } }))
     expect(await fetchAllPages('/x')).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
+    expect(get).toHaveBeenCalledTimes(6)
   })
 
   it('fails as a whole when a later page fails', async () => {

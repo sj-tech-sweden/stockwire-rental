@@ -261,25 +261,18 @@ const filteredProjects = computed(() => {
 })
 
 const projectsWithCounts = computed(() => {
+  // Maps, because a search through every list for every project makes the page freeze.
+  const companies = new Map(companiesStore.companies.map(c => [c.id, c.name]))
+  const venues = new Map(venuesStore.venues.map(v => [v.id, v.name]))
+  const jobCounts = new Map()
+  for (const { project_id: id } of jobsStore.jobs) jobCounts.set(id, (jobCounts.get(id) || 0) + 1)
   return projectsStore.projects.map(p => ({
     ...p,
-    company_name: companyNameForId(p.company_id),
-    venue_name: venueNameForId(p.venue_id),
-    job_count: projectJobs(p.id).length,
+    company_name: companies.get(p.company_id) || '',
+    venue_name: venues.get(p.venue_id) || '',
+    job_count: jobCounts.get(p.id) || 0,
   }))
 })
-
-function projectJobs(projectId) {
-  return jobsStore.jobs.filter(j => j.project_id === projectId)
-}
-
-function companyNameForId(id) {
-  return companiesStore.companies.find(c => c.id === id)?.name || ''
-}
-
-function venueNameForId(id) {
-  return venuesStore.venues.find(v => v.id === id)?.name || ''
-}
 
 function statusColor(status) {
   const map = { active: 'info', completed: 'positive', cancelled: 'negative' }
