@@ -29,12 +29,11 @@ from app.domain.inventory.models import (
     VendorProduct,
 )
 from app.domain.inventory.movements import set_device_status
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import JOB_STATUSES, Job, JobRequirement
 from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
 
 PRODUCT_TYPES = ["equipment", "accessory", "consumable", "case", "bundle", "rental"]
-JOB_STATUSES = ["draft", "confirmed", "in_progress", "completed", "cancelled"]
 # Statuses the assistant may set: every device status except in_use (only scanning
 # puts a device out on a job), plus "damaged", which files a defect report, and
 # "in_store", the older word for available.
@@ -140,7 +139,7 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "status": {"type": "string", "enum": JOB_STATUSES, "description": "Filter by job status"},
+                    "status": {"type": "string", "enum": list(JOB_STATUSES), "description": "Filter by job status"},
                     "limit": {"type": "integer", "description": "Max results (default 10)"},
                 },
             },

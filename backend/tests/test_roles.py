@@ -130,14 +130,15 @@ def test_amounts_named_value_are_blank_too(as_role, gear, db_session):
 
 def test_old_prices_are_not_in_the_change_history(as_role, gear):
     product, _, _ = gear
-    edit = {"daily_rate": 987, "name": "Loudspeaker"}
+    edit = {"daily_rate": 987654.32, "name": "Loudspeaker"}
     assert (
         as_role("manager", "PUT", f"/inventory/products/{product.id}", json=edit).status_code == 200
     )
     path = f"/history/entries?entity_type=product&entity_id={product.id}"
-    assert "987" in as_role("manager", "GET", path).text
+    assert "987654.32" in as_role("manager", "GET", path).text
     entries = as_role("viewer", "GET", path)
-    assert "987" not in entries.text and "222" not in entries.text
+    # The whole amounts: a short number can turn up in a timestamp.
+    assert "987654.32" not in entries.text and "222.0" not in entries.text
     assert "Loudspeaker" in entries.text
 
 

@@ -14,6 +14,10 @@ from app.domain.integrations.link_props import PrimaryExternalLink
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
+
+JOB_STATUSES = ("draft", "confirmed", "in_progress", "completed", "cancelled")
+
+
 class Job(PrimaryExternalLink, Base):
     __tablename__ = "jobs"
 

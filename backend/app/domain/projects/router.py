@@ -16,6 +16,7 @@ from app.domain.jobs.models import Job, JobRequirement
 from app.domain.projects.models import Project
 from app.domain.shared_schemas import ProductionPlannerSyncResponse
 from app.domain.venues.models import Venue
+from app.domain.input_errors import check_date_order
 from app.domain.projects.schemas import ProjectCreate, ProjectRead, ProjectUpdate
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.history.service import (
@@ -68,6 +69,7 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db), _: Use
         if venue is None:
             raise HTTPException(status_code=404, detail="Venue not found")
 
+    check_date_order(data)
     project = Project(**data)
     db.add(project)
     db.commit()
@@ -98,6 +100,7 @@ def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
         if venue is None:
             raise HTTPException(status_code=404, detail="Venue not found")
 
+    check_date_order(data, project.start_date, project.end_date)
     before = capture_before(project, data)
     for key, value in data.items():
         setattr(project, key, value)

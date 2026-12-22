@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.crew.schemas import CrewSummary
 from app.domain.inventory.device_status import DeviceStatus
+from app.domain.shared_schemas import NonNegative
 
 
 class InventoryCategoryBase(BaseModel):
@@ -104,7 +105,11 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
-    pass
+    # Not in ProductBase: a product read back must load whatever is stored.
+    rental_price: NonNegative = Decimal("0.00")
+    daily_rate: NonNegative = Decimal("0.00")
+    replace_cost: NonNegative | None = None
+    crew_hourly_rate: NonNegative | None = None
 
 
 class CloneProduct(BaseModel):
@@ -127,7 +132,7 @@ class ProductUpdate(BaseModel):
     inspect_on_return: bool | None = None
     is_rental_product: bool | None = None
     supplier_name: str | None = None
-    rental_price: Decimal | None = None
+    rental_price: NonNegative | None = None
     barcode: str | None = None
     eventory_available_qty: int | None = None
     weight_kg: Decimal | None = None
@@ -136,14 +141,14 @@ class ProductUpdate(BaseModel):
     depth_cm: Decimal | None = None
     maintenance_interval_days: int | None = None
     power_consumption_watts: Decimal | None = None
-    daily_rate: Decimal | None = None
-    replace_cost: Decimal | None = None
+    daily_rate: NonNegative | None = None
+    replace_cost: NonNegative | None = None
     min_stock_level: int | None = None
     min_order_qty: int | None = None
     crew_skills: str | None = None
     crew_certifications: str | None = None
     crew_rate_type: str | None = None
-    crew_hourly_rate: Decimal | None = None
+    crew_hourly_rate: NonNegative | None = None
     is_public: bool | None = None
     specs: dict | list[object] | None = None
     owner_crew_id: int | None = None
@@ -338,7 +343,8 @@ class DeviceBase(BaseModel):
 
 
 class DeviceCreate(DeviceBase):
-    pass
+    purchase_price: NonNegative | None = None
+    sold_price: NonNegative | None = None
 
 
 class ProductDevicesBulkCreate(BaseModel):
@@ -370,10 +376,10 @@ class DeviceUpdate(BaseModel):
     status: DeviceStatus | None = None
     condition: str | None = None
     purchase_date: date | None = None
-    purchase_price: Decimal | None = None
+    purchase_price: NonNegative | None = None
     purchased_from: str | None = None
     supplier_id: int | None = None
-    sold_price: Decimal | None = None
+    sold_price: NonNegative | None = None
     finance_upto: str | None = None
     finance_company: str | None = None
     finance_ref: str | None = None

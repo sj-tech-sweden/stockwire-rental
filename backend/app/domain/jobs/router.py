@@ -22,12 +22,14 @@ from app.domain.audit.service import record_activity
 from app.domain.jobs import returns as job_returns
 from app.domain.customers.models import Company
 from app.domain.jobs.models import (
+    JOB_STATUSES,
     Job,
     JobExternalLink,
     JobRequirement,
     PartnerSubrentalItem,
     PartnerSubrentalRequest,
 )
+from app.domain.input_errors import InputError, check_date_order
 from app.domain.inventory.availability import (
     accepted_subrental_quantity,
     calculate_product_availability,
@@ -1067,6 +1069,14 @@ def generate_job_code(db: Session = Depends(get_db), prefix: str = "JOB-") -> di
     return {"job_code": _generate_next_job_code(db, cleaned_prefix)}
 
 
+def _check_job_input(data: dict, job: Job | None = None) -> None:
+    """The status must be a known one and the dates in order. What is unchanged stays allowed."""
+    current = job.status if job is not None else None
+    if "status" in data and data["status"] not in {*JOB_STATUSES, current}:
+        raise InputError(422, f"The status must be one of: {', '.join(JOB_STATUSES)}", "invalid_status")
+    check_date_order(data, job.start_date if job else None, job.end_date if job else None)
+
+
 def _check_job_site(db: Session, data: dict, creator: User | None = None) -> None:
     """A job's site must exist; a new job without one takes its creator's default site."""
     site_id = data.get("site_id")
@@ -1084,6 +1094,7 @@ def create_job(payload: JobCreate, db: Session = Depends(get_db), current_user: 
         existing = _job_by_external_link(db, link_source, link_reference)
         if existing is not None:
             return _retried_create_or_conflict(existing, data, link_source, link_reference)
+    _check_job_input(data)
     _check_job_site(db, data, current_user)
     job = Job(**_prepare_job_payload(data, db))
     if link_source:
@@ -1125,6 +1136,7 @@ def update_job(job_id: int, payload: JobUpdate, db: Session = Depends(get_db), c
     data = payload.model_dump(exclude_unset=True)
     link_source = data.pop("external_source", None)
     link_reference = data.pop("external_reference", None)
+    _check_job_input(data, job)
     before = capture_before(job, data)
     previous_status = job.status
     if data.get("status") in job_returns.CLOSED_JOB_STATUSES and previous_status not in job_returns.CLOSED_JOB_STATUSES:
