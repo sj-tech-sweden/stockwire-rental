@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 
 export const useVenuesStore = defineStore('venues', () => {
   const venues = ref([])
@@ -12,8 +13,7 @@ export const useVenuesStore = defineStore('venues', () => {
   async function fetchAll() {
     loading.value = true
     try {
-      const { data } = await api.get('/api/v1/venues')
-      venues.value = data?.items ?? data
+      venues.value = await fetchAllPages('/api/v1/venues')
       await cacheSnapshot('venues.fetchAll', venues.value)
     } catch (error) {
       if (!isOnline()) {

@@ -69,7 +69,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api } from '../boot/axios'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 
 const { t } = useI18n()
 
@@ -123,8 +123,7 @@ watch(
       search.value = ''
       loading.value = true
       try {
-        const { data } = await api.get('/api/v1/jobs', { params: { skip: 0, limit: 500 } })
-        jobs.value = Array.isArray(data) ? data : (data.items || [])
+        jobs.value = await fetchAllPages('/api/v1/jobs')
       } catch {
         jobs.value = []
       } finally {

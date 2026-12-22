@@ -310,6 +310,7 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { api } from '../boot/axios'
 import { usePurchasingStore } from '../stores/purchasing'
+import { fetchAllPages } from '../utils/fetch-all-pages'
 import CatalogPickerDialog from './CatalogPickerDialog.vue'
 import FxRatesManager from './FxRatesManager.vue'
 
@@ -777,9 +778,7 @@ function amountsText(map) {
 
 async function loadAux() {
   try {
-    const comp = await api.get('/api/v1/companies', { params: { type: 'product_supplier', limit: 500 } })
-    const compData = comp.data
-    companies.value = Array.isArray(compData) ? compData : (compData.items || [])
+    companies.value = await fetchAllPages('/api/v1/companies', { type: 'product_supplier' })
   } catch {
     companies.value = []
   }
@@ -789,13 +788,6 @@ async function loadAux() {
   } catch {
     fxRates.value = null
   }
-}
-
-function asList(resp) {
-  if (Array.isArray(resp)) return resp
-  if (resp && Array.isArray(resp.items)) return resp.items
-  if (resp && resp.data && Array.isArray(resp.data)) return resp.data
-  return []
 }
 
 async function loadPreview() {

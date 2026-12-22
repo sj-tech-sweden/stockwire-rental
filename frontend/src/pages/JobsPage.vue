@@ -470,17 +470,18 @@ const columns = computed(() => columnsFor([
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances))
 
-const jobsWithProject = computed(() =>
-  jobsStore.jobs.map(job => ({
+const jobsWithProject = computed(() => {
+  // Maps, because a search through every list for every job makes the page freeze.
+  const projects = new Map(projectsStore.projects.map(p => [p.id, p.name]))
+  const companies = new Map(companiesStore.companies.map(c => [c.id, c.name]))
+  const persons = new Map(personsStore.persons.map(p => [p.id, `${p.first_name} ${p.last_name}`]))
+  return jobsStore.jobs.map(job => ({
     ...job,
-    project_name: projectsStore.projects.find(p => p.id === job.project_id)?.name || '',
-    company_name: companiesStore.companies.find(c => c.id === job.company_id)?.name || '',
-    contact_person_name: job.contact_person_id ? (() => {
-      const person = personsStore.persons.find(p => p.id === job.contact_person_id)
-      return person ? `${person.first_name} ${person.last_name}` : ''
-    })() : '',
+    project_name: projects.get(job.project_id) || '',
+    company_name: companies.get(job.company_id) || '',
+    contact_person_name: persons.get(job.contact_person_id) || '',
   }))
-)
+})
 
 const filterProjectId = computed(() => {
   const raw = route.query.projectId

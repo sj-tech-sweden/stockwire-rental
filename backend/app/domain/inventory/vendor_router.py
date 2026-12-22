@@ -129,7 +129,7 @@ def list_vendor_products(
     if sort_col is None or sort_by not in _SORTABLE or hidden:
         sort_col = VendorProduct.name
     direction = sort_col.desc() if sort_dir == "desc" else sort_col.asc()
-    items = db.scalars(stmt.order_by(direction).limit(limit).offset(offset)).all()
+    items = db.scalars(stmt.order_by(direction, VendorProduct.id).limit(limit).offset(offset)).all()
     if response is not None:
         response.headers["X-Total-Count"] = str(total or 0)
     return list(items)

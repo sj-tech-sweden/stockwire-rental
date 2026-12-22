@@ -372,13 +372,15 @@ def list_persons(
         )
     items, total = paginate_query(db, stmt, pagination.skip, pagination.limit)
 
+    company_ids = {person.company_id for person in items if person.company_id}
+    company_names = {
+        company_id: name
+        for company_id, name in db.execute(select(Company.id, Company.name).where(Company.id.in_(company_ids)))
+    }
     result_items = []
     for person in items:
         person_read = PersonRead.model_validate(person)
-        if person.company_id:
-            company = db.get(Company, person.company_id)
-            if company:
-                person_read.company_name = company.name
+        person_read.company_name = company_names.get(person.company_id)
         result_items.append(person_read)
 
     return PaginatedResponse(

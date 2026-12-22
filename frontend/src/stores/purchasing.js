@@ -215,10 +215,16 @@ export const usePurchasingStore = defineStore('purchasing', () => {
     const unique = [...new Set((ids || []).filter(Boolean))]
     if (!unique.length) return []
     try {
-      const { data } = await api.get('/api/v1/vendor-products', {
-        params: { ids: unique.join(','), limit: unique.length, active_only: false },
-      })
-      return Array.isArray(data) ? data : []
+      const found = []
+      // The endpoint refuses more than 200 rows at a time.
+      for (let i = 0; i < unique.length; i += 200) {
+        const ids = unique.slice(i, i + 200)
+        const { data } = await api.get('/api/v1/vendor-products', {
+          params: { ids: ids.join(','), limit: ids.length, active_only: false },
+        })
+        if (Array.isArray(data)) found.push(...data)
+      }
+      return found
     } catch {
       return []
     }
