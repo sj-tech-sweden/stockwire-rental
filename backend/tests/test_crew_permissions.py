@@ -118,7 +118,8 @@ def test_people_change_only_their_own_skills_and_certifications(as_viewer, db_se
     assert [row["id"] for row in listed] == [proof.json()["id"]]
     assert as_viewer.get(f"/api/v1/storage/files/{hidden.id}/download").status_code == 404
     assert attach(theirs.id, proof.json()["download_url"]).status_code == 404
-    assert as_viewer.delete(f"/api/v1/crew/users/me/certifications/{theirs.id}").status_code == 404
+    removed = as_viewer.delete(f"/api/v1/crew/users/me/certifications/{theirs.id}")
+    assert removed.status_code == 404
 
 
 def test_editing_a_member_keeps_what_they_entered_themselves(client, db_session):
