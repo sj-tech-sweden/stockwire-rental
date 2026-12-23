@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import * as QuasarClient from 'quasar/dist/quasar.client.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, reactive } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import en from '../../src/i18n/locales/en'
@@ -126,6 +126,21 @@ describe('restoring', () => {
     ))
   })
 
+  it('shows the backup it was opened for last, also when an earlier answer comes late', async () => {
+    let answerFirst
+    api.post.mockReturnValueOnce(new Promise(resolve => { answerFirst = resolve }))
+      .mockResolvedValue({ data: { ...content, app_version: '2.0.0' } })
+    const props = reactive({ modelValue: true, name: 'a' })
+    await mount(BackupRestoreDialog, props)
+    props.modelValue = false
+    await flush()
+    Object.assign(props, { modelValue: true, name: 'b' })
+    await flush()
+    answerFirst({ data: content })
+    await flush()
+    expect(document.body.textContent).toContain('version 2.0.0')
+  })
+
   it('asks for the key, and shows the settings that this server lacks', async () => {
     const refuse = code => Object.assign(new Error(), { response: { status: 422, data: { detail: { code } } } })
     api.post.mockRejectedValueOnce(refuse('key_needed')).mockResolvedValue({ data: { ...content, environment: ['A=1', 'B=2'] } })
@@ -161,5 +176,13 @@ describe('uploading a backup', () => {
     expect(pieces).toEqual([['0', 4], ['4', 4], ['8', 2]])
     expect(progress).toEqual([0.4, 0.8, 1])
     vi.useRealTimers()
+  })
+
+  it('frees the space again when it fails', async () => {
+    api.post.mockResolvedValue({ data: { id: 'u1', piece_bytes: 4 } })
+    api.put.mockRejectedValue(Object.assign(new Error(), { response: { status: 413 } }))
+    api.delete.mockResolvedValue({})
+    await expect(useBackupsStore().upload(new File(['0123'], 'b.tar'))).rejects.toThrow()
+    expect(api.delete).toHaveBeenCalledWith(`${URL_}/uploads/u1`)
   })
 })

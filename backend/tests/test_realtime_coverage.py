@@ -46,6 +46,7 @@ SKIP = {
     ("POST", "/backups/settings/test-s3"): TEST,
     ("POST", "/backups/uploads"): "an unfinished upload; finishing it emits",
     ("PUT", "/backups/uploads/{upload_id}"): "an unfinished upload; finishing it emits",
+    ("DELETE", "/backups/uploads/{upload_id}"): "an unfinished upload; finishing it emits",
     ("POST", "/integrations/twenty/test"): TEST,
     ("POST", "/integrations/twenty/sync"): BACKGROUND,
     ("POST", "/vendor-catalog/preview"): TEST,

@@ -53,8 +53,14 @@ export const useBackupsStore = defineStore('backups', () => {
   }
 
   async function remove(name) {
-    await api.delete(`${URL}/files/${name}`, SLOW)
-    backups.value = backups.value.filter(backup => backup.name !== name)
+    try {
+      await api.delete(`${URL}/files/${name}`, SLOW)
+      backups.value = backups.value.filter(backup => backup.name !== name)
+    } catch (error) {
+      // The copy on the server can be gone while the one in S3 is not.
+      fetchList().catch(() => {})
+      throw error
+    }
   }
 
   // The browser saves the file itself, because it can be too large to hold in memory.
@@ -92,9 +98,15 @@ export const useBackupsStore = defineStore('backups', () => {
   async function upload(file, onProgress = () => {}) {
     const about = { filename: file.name, size: file.size }
     const { data } = await api.post(`${URL}/uploads`, about)
-    for (let offset = 0; offset < file.size; offset += data.piece_bytes) {
-      await sendPiece(`${URL}/uploads/${data.id}?offset=${offset}`, file.slice(offset, offset + data.piece_bytes))
-      onProgress(Math.min(1, (offset + data.piece_bytes) / file.size))
+    try {
+      for (let offset = 0; offset < file.size; offset += data.piece_bytes) {
+        await sendPiece(`${URL}/uploads/${data.id}?offset=${offset}`, file.slice(offset, offset + data.piece_bytes))
+        onProgress(Math.min(1, (offset + data.piece_bytes) / file.size))
+      }
+    } catch (error) {
+      // Free the space again. If that fails too, the server does it later.
+      api.delete(`${URL}/uploads/${data.id}`).catch(() => {})
+      throw error
     }
     const { data: finished } = await api.post(`${URL}/uploads/${data.id}/finish`, about)
     await fetchList()

@@ -118,6 +118,8 @@ const password = ref('')
 const typed = ref('')
 const error = ref('')
 let timer = null
+// Goes up each time the dialog asks, because the answer about an earlier backup can come late.
+let asked = 0
 
 const confirmWord = computed(() => t('backup.restore.word'))
 // Someone who signs in with single sign-on has no password in the app.
@@ -136,18 +138,23 @@ function close() {
 }
 
 async function inspect() {
+  asked += 1
+  const mine = asked
   loading.value = true
   error.value = ''
   try {
-    content.value = await store.inspect(props.name, key.value.trim())
+    const answer = await store.inspect(props.name, key.value.trim())
+    if (mine !== asked) return
+    content.value = answer
     needsKey.value = false
   } catch (failure) {
+    if (mine !== asked) return
     const code = errorCode(failure)
     needsKey.value = code === 'key_needed' || code === 'wrong_key'
     // The first time, the form itself says that a key is needed.
     if (code !== 'key_needed' && !(code === 'wrong_key' && !key.value)) error.value = requestErrorText(i18n, failure)
   } finally {
-    loading.value = false
+    if (mine === asked) loading.value = false
   }
 }
 

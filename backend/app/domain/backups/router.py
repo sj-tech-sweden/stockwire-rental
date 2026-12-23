@@ -186,15 +186,18 @@ def delete_backup(name: str, _: Admin, db: Database) -> None:
     with _answering():
         if folder.current_task() is not None:
             raise BackupError("busy")
-        here, there = folder.find(name), _s3_file(db, name)
-        if here is None and there is None:
-            raise BackupError("not_found")
-        if there is not None:
-            there[0].delete(there[1])
+        here = folder.find(name)
+        # First the copy here: with S3 out of reach, that one can still make room on the disk.
         if here is not None:
             with folder.saving():
                 folder.path_of(here).unlink(missing_ok=True)
-    emit_realtime_event("backups.updated", {"entity": "backup", "action": "delete", "id": name})
+            emit_realtime_event("backups.updated", {"entity": "backup", "action": "delete", "id": name})
+        there = _s3_file(db, name)
+        if there is not None:
+            there[0].delete(there[1])
+            emit_realtime_event("backups.updated", {"entity": "backup", "action": "delete", "id": name})
+        if here is None and there is None:
+            raise BackupError("not_found")
 
 
 # ── Download ─────────────────────────────────────────────────────────────────
@@ -428,12 +431,13 @@ _UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 def _upload_path(upload_id: str) -> Path:
     if not _UPLOAD_ID.fullmatch(upload_id):
         raise BackupError("not_found")
-    return folder.root() / f".upload-{upload_id}.part"
+    return folder.upload_path(upload_id)
 
 
 @router.post("/uploads", status_code=status.HTTP_201_CREATED)
 def start_upload(payload: UploadStart, _: AdminOrSetup) -> dict[str, Any]:
     with _answering(), folder.saving():
+        folder.remove_abandoned_uploads()
         if shutil.disk_usage(folder.root()).free < payload.size + MIN_FREE_BYTES:
             raise BackupError("disk_full")
         upload_id = secrets.token_hex(16)
@@ -464,6 +468,12 @@ async def upload_piece(upload_id: str, offset: int, request: Request, _: AdminOr
     await run_in_threadpool(save)
 
 
+@router.delete("/uploads/{upload_id}", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_upload(upload_id: str, _: AdminOrSetup) -> None:
+    with _answering(), folder.saving():
+        _upload_path(upload_id).unlink(missing_ok=True)
+
+
 @router.post("/uploads/{upload_id}/finish")
 def finish_upload(upload_id: str, payload: UploadStart, _: AdminOrSetup) -> dict[str, str]:
     """Add the file to the list. What is in it is checked before a restore."""
@@ -478,8 +488,9 @@ def finish_upload(upload_id: str, payload: UploadStart, _: AdminOrSetup) -> dict
         with path.open("rb") as handle:
             encrypted = handle.read(len(age.MAGIC)) == age.MAGIC
         original = folder.parse(Path(payload.filename).name, payload.size)
-        name = original.name if original else folder.new_name(folder.UPLOADED)
-        if folder.find(name) is not None:
+        # Its own time and version, but not its kind: automatic backups are removed after a while.
+        name = f"{original.name.removesuffix(original.kind)}{folder.UPLOADED}" if original else ""
+        if not name or folder.find(name) is not None:
             name = folder.new_name(folder.UPLOADED)
         path.replace(folder.root() / folder.file_name(name, encrypted=encrypted))
     emit_realtime_event("backups.updated", {"entity": "backup", "action": "create", "id": name})
@@ -567,5 +578,5 @@ def restore_status() -> RestoreStatus:
         last_id=last.get("id"),
         last_error=last.get("error"),
         last_undone=last.get("undone", True),
-        data_id=(folder.restores().get("succeeded") or {}).get("id"),
+        data_id=folder.data_id() or None,
     )

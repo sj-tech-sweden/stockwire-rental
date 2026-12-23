@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  cacheSnapshot, clearQueuedMutations, flushQueuedMutations, listQueuedMutations, queueMutation, readSnapshot,
-  releaseHeldMutations, setBackendReachable,
+  cacheSnapshot, clearQueuedMutations, flushQueuedMutations, holdQueuedMutations, listQueuedMutations,
+  pruneStaleBlockedQueuedMutations, queueMutation, readSnapshot, releaseHeldMutations, setBackendReachable,
 } from '../../src/services/offline/orbitSync'
 
 const status = changes => ({ step: null, closed: false, last_id: null, last_error: null, data_id: null, ...changes })
@@ -22,7 +22,7 @@ beforeEach(async () => {
   sessionStorage.clear()
   setBackendReachable(true)
   await clearQueuedMutations()
-  location = { assign: vi.fn(), reload: vi.fn() }
+  location = { pathname: '/jobs', assign: vi.fn(), reload: vi.fn() }
   vi.spyOn(window, 'location', 'get').mockReturnValue(location)
 })
 
@@ -57,6 +57,24 @@ describe('after a backup was restored', () => {
     await releaseHeldMutations()
     await flushQueuedMutations(send)
     expect(sent).toEqual(['new', 'old'])
+  })
+
+  it('keeps a warehouse display on its own page', async () => {
+    localStorage.setItem('sw_data_id', 'original')
+    location.pathname = '/display'
+    answer(status({ data_id: 'r1' }))
+    expect(await restore.checkRestore()).toBe(false)
+    expect(location.reload).toHaveBeenCalledOnce()
+    expect(location.assign).not.toHaveBeenCalled()
+  })
+
+  it('does not remove old changes before someone has looked at them', async () => {
+    const old = new Date(Date.now() - 48 * 3600 * 1000).toISOString()
+    await queueMutation({ method: 'put', url: '/api/v1/inventory/products/-5', data: {}, createdAt: old })
+    await holdQueuedMutations()
+    expect((await pruneStaleBlockedQueuedMutations()).pruned).toBe(0)
+    await releaseHeldMutations()
+    expect((await pruneStaleBlockedQueuedMutations()).pruned).toBe(0)
   })
 
   it('does not bother a browser that signs in for the first time', async () => {

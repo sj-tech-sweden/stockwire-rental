@@ -7,6 +7,7 @@ import json
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.domain.backups.folder import is_closed
+from app.domain.backups.stale_work import begin_work
 
 OPEN_PATHS = ("/api/v1/health", "/api/v1/backups/status", "/metrics")
 
@@ -22,6 +23,7 @@ class ClosedForRestoreMiddleware:
             or scope.get("method") == "OPTIONS"
             or not is_closed()
         ):
+            begin_work()
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":

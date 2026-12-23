@@ -290,8 +290,12 @@ def test_a_backup_that_did_not_reach_s3_is_a_failure(client, daily, monkeypatch)
     monkeypatch.setattr(FakeBucket, "broken", True)
     _run()
     assert _status()["last_error"]["code"] == "s3_failed"
+    # The next tries don't fill the disk.
+    monkeypatch.setattr(folder, "new_name", lambda kind: "stockwire-20980101-000000-1-scheduled")
+    _forget_last_slot(last_error=None)
+    _run()
     listed = client.get(URL).json()
-    assert len(listed["backups"]) == 1
+    assert [backup["name"] for backup in listed["backups"]] == ["stockwire-20980101-000000-1-scheduled"]
     assert listed["s3_error"]["code"] == "s3_failed"
 
     monkeypatch.setattr(FakeBucket, "broken", False)
@@ -315,6 +319,35 @@ def test_admins_hear_about_a_failed_backup(client, monkeypatch):
         admins = [user.id for user in db.query(User).filter(User.role == "admin")]
     assert sorted(payload["recipient_id"] for payload in sent) == sorted(admins)
     assert sent[0]["context"] == {"error": "disk_full"}
+
+
+def test_a_backup_can_be_deleted_while_s3_is_out_of_reach(client, monkeypatch):
+    client.post(URL)
+    _save(client, s3=S3)
+    monkeypatch.setattr(FakeBucket, "broken", True)
+    (name,) = _names(client)
+    assert client.delete(f"{URL}/files/{name}").status_code == 502
+    assert _names(client) == []
+
+
+def test_twenty_can_not_change_anything_until_the_syncs_are_turned_on_again(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.domain.integrations import twenty_webhook
+    from app.domain.integrations.models import TwentyConfig
+
+    handler = AsyncMock()
+    monkeypatch.setattr(twenty_webhook, "_handle_company_event", handler)
+    with db_session.SessionLocal() as db:
+        db.add(TwentyConfig(api_key="k", base_url="https://twenty.example.com", is_active=True))
+        db.commit()
+        config._write(db, config.PAUSED_KEY, {"backups": False})
+    event = {"eventName": "company.updated", "record": {"id": "1"}}
+    assert client.post("/api/v1/integrations/twenty/webhook", json=event).status_code == 200
+    handler.assert_not_called()
+    assert client.post(f"{URL}/resume").status_code == 204
+    client.post("/api/v1/integrations/twenty/webhook", json=event)
+    handler.assert_called_once()
 
 
 # ── One at a time, and closed during a restore ───────────────────────────────
@@ -384,13 +417,30 @@ def _upload(client, data, filename="backup.tar"):
 
 def test_a_file_can_be_uploaded_in_pieces(client):
     data = b"some backup file"
-    name = "stockwire-20260102-030405-1.2.3-manual"
-    assert _upload(client, data, f"{name}.tar").json() == {"name": name}
+    # Never as an automatic one, because those are removed after a while.
+    name = "stockwire-20260102-030405-1.2.3-uploaded"
+    assert _upload(client, data, f"{name.replace('uploaded', 'scheduled')}.tar").json() == {"name": name}
     assert folder.path_of(folder.find(name)).read_bytes() == data
     # The same file again doesn't replace the first one.
     second = _upload(client, data, f"{name}.tar").json()["name"]
     assert second.endswith("-uploaded")
     assert client.post(f"{URL}/files/{second}/inspect", json={}).json()["detail"]["code"] == "not_a_backup"
+
+
+def test_an_unfinished_upload_gives_its_space_back(client, backup_folder):
+    import os
+
+    def start():
+        return client.post(f"{URL}/uploads", json={"size": 100}).json()["id"]
+
+    upload = start()
+    assert client.delete(f"{URL}/uploads/{upload}").status_code == 204
+    assert list(backup_folder.glob("*.part")) == list(backup_folder.glob(".upload-*")) == []
+    start()
+    (left,) = backup_folder.glob(".upload-*")
+    os.utime(left, (0, 0))
+    recent = start()
+    assert [path.name for path in backup_folder.glob(".upload-*")] == [f".upload-{recent}.part"]
 
 
 def test_an_upload_with_a_gap_is_refused(client):

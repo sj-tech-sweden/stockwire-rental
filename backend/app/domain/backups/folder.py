@@ -39,6 +39,8 @@ _RESTORES = "restores.json"
 _HEARTBEAT_SECONDS = 10
 # A task that hasn't shown a sign of life for this long was stopped, for example by a restart.
 _STALE_SECONDS = 60
+# The app tries a piece again for a few minutes.
+_UPLOAD_ABANDONED_SECONDS = 1800
 
 
 @dataclass(frozen=True)
@@ -206,11 +208,26 @@ def is_closed() -> bool:
 
 def _remove_leftovers() -> None:
     """Unfinished files of a task that was stopped, and uploads that nobody finished."""
+    remove_abandoned_uploads()
     for entry in os.scandir(root()):
         if entry.name.startswith(".work-"):
             shutil.rmtree(entry.path, ignore_errors=True)
         elif entry.name.endswith(".part") and time.time() - entry.stat().st_mtime > 86400:
             Path(entry.path).unlink(missing_ok=True)
+
+
+def upload_path(upload_id: str) -> Path:
+    return root() / f".upload-{upload_id}.part"
+
+
+def remove_abandoned_uploads() -> None:
+    """Uploads without a new piece for a while. They can be large, and nobody sees them."""
+    for path in root().glob(".upload-*.part"):
+        try:
+            if time.time() - path.stat().st_mtime > _UPLOAD_ABANDONED_SECONDS:
+                path.unlink()
+        except FileNotFoundError:
+            pass  # Finished or removed just now.
 
 
 # ── Earlier restores ─────────────────────────────────────────────────────────
@@ -219,7 +236,7 @@ _restores_seen: tuple[int, dict[str, Any]] = (0, {})
 
 
 def restores() -> dict[str, Any]:
-    """``last`` is the latest try, ``succeeded`` the latest that worked. Asked on every request."""
+    """``last`` is the latest try, ``data`` the one that the data in use came from. Asked on every request."""
     global _restores_seen
     path = Path(settings.backup_local_path or "./data/backups").expanduser() / _RESTORES
     try:
@@ -229,6 +246,15 @@ def restores() -> dict[str, Any]:
     if _restores_seen[0] != changed:
         _restores_seen = (changed, _read_json(path))
     return _restores_seen[1]
+
+
+def record_replacing(restore_id: str) -> None:
+    """Called just before the database is replaced, so that it also counts if the server stops then."""
+    before = restores()
+    _write_json(
+        root() / _RESTORES,
+        {**before, "data": {"id": restore_id, "at": time.time()}, "data_before": before.get("data")},
+    )
 
 
 def record_restore(restore_id: str, backup: str, error: BackupError | None, *, undone: bool = True) -> None:
@@ -242,11 +268,17 @@ def record_restore(restore_id: str, backup: str, error: BackupError | None, *, u
         "undone": undone,
     }
     content = {**restores(), "last": entry}
-    if error is None:
-        content["succeeded"] = entry
+    before = content.pop("data_before", None)
+    if error is not None and undone and (content.get("data") or {}).get("id") == restore_id:
+        content["data"] = before
     _write_json(root() / _RESTORES, content)
+
+
+def data_id() -> str:
+    """Another value each time that the data was replaced."""
+    return str((restores().get("data") or {}).get("id") or "")
 
 
 def restored_at() -> float:
     """When the data was last replaced, or 0. Whoever signed in before that must sign in again."""
-    return float((restores().get("succeeded") or {}).get("at") or 0)
+    return float((restores().get("data") or {}).get("at") or 0)

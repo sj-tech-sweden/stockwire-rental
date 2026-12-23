@@ -1826,6 +1826,7 @@ export default {
     offlineQueue: {
       title: 'Offline Queue',
       heldText: '{count} saved change(s) were made before a backup was restored, so they were not sent. Look through them, remove those that no longer fit, and send the rest.',
+      reviewHeld: 'Look through them',
       sendHeld: 'Send them',
       online: 'Online',
       offline: 'Offline',
@@ -7152,7 +7153,7 @@ export default {
               'Choose Restore in the menu of a backup, or Upload a backup. The app shows when it was made and with which version. A damaged backup, or one from a newer version, is refused and nothing changes.',
               'A restore replaces all data. The current data is backed up first. The app is closed for everyone until it is done, and then everyone has to sign in again.',
               'Afterwards, automatic syncs and reminders are paused, because other systems may have moved on. Check your integrations, and then choose Turn on again.',
-              'Changes that someone saved offline before the restore are not sent by themselves. They wait in Settings > Offline Queue, where they can be sent or removed.',
+              'Changes that someone saved offline before the restore are not sent by themselves. They get a message at the top of the app, where they can look through the changes, remove some and send the rest.',
             ],
           },
           {

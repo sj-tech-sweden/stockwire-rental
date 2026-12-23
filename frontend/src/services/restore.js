@@ -59,7 +59,9 @@ async function noticeNewData(status) {
   SESSION_KEYS.forEach(key => localStorage.removeItem(key))
   // Last, so that it starts over if the browser is closed halfway.
   localStorage.setItem(DATA_KEY, current)
-  window.location.assign('/login?reason=restored')
+  // A warehouse display has a sign-in of its own, which still works.
+  if (window.location.pathname.startsWith('/display')) window.location.reload()
+  else window.location.assign('/login?reason=restored')
   return true
 }
 

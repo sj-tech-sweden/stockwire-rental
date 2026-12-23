@@ -2,7 +2,9 @@
 
 import os
 import shutil
+import subprocess
 import tarfile
+from contextvars import copy_context
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -14,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import settings
 from app.db import session as db_session
 from app.domain.auth.security import create_access_token, decode_token
-from app.domain.backups import config, folder, postgres, restore, service
+from app.domain.backups import config, folder, postgres, restore, service, stale_work
 from app.domain.backups.errors import BackupError
 from app.domain.backups.folder import Task
 
@@ -168,6 +170,10 @@ def test_a_new_server_does_not_run_the_backups_of_the_old_one(database, install)
     with db_session.SessionLocal() as db:
         assert config.load(db)["schedule"]["enabled"] is True
         assert service._due(db, datetime.now(UTC) + timedelta(days=2)) is None
+    # Nor after a second restore, before anyone has looked at the settings.
+    assert _restore(name, setup=True)["error"] is None
+    with db_session.SessionLocal() as db:
+        assert config.paused(db)["backups"] is True
         config.resume(db)
         assert service._due(db, datetime.now(UTC) + timedelta(days=2)) is not None
 
@@ -242,6 +248,71 @@ def test_a_failed_upgrade_puts_the_earlier_data_back(database, install, monkeypa
     assert _value(database, "SELECT full_name FROM users") == "Changed"
     assert _value(database, "SELECT count(*) FROM sessions") == 1
     assert _files(install) == ["product/photo/two.jpg"]
+
+
+def test_a_full_disk_does_not_keep_the_earlier_data_away(database, install, monkeypatch):
+    name = _backup()
+    _change_everything(database, install)
+    step = Task.step
+
+    def full(self, name, **kwargs):
+        if name in ("upgrading", "undoing"):
+            raise OSError(28, "No space left on device")
+        step(self, name, **kwargs)
+
+    monkeypatch.setattr(Task, "step", full)
+    result = _restore(name)
+
+    assert (result["error"], result["undone"]) == ("disk_full", True)
+    assert _value(database, "SELECT full_name FROM users") == "Changed"
+    assert folder.data_id() == ""
+
+
+def test_earlier_sign_ins_end_also_when_a_restore_stops_halfway(database, install, monkeypatch):
+    name = _backup()
+    load = postgres.load
+
+    def fail(*_):
+        monkeypatch.setattr(postgres, "load", fail)
+        raise BackupError("upgrade_failed", "no")
+
+    monkeypatch.setattr(postgres, "upgrade", fail)
+    monkeypatch.setattr(postgres, "load", load)
+    result = _restore(name)
+
+    assert (result["error"], result["undone"]) == ("not_undone", False)
+    assert folder.data_id() == "r1"
+    assert folder.restored_at() > 0
+
+
+def test_work_that_began_before_a_restore_can_not_write_after_it(database, install):
+    name = _backup()
+
+    def write():
+        with db_session.SessionLocal() as db:
+            db.execute(text("UPDATE users SET full_name = 'Late'"))
+            db.commit()
+
+    work = copy_context()
+    work.run(stale_work.begin_work)
+    work.run(write)
+    assert _restore(name)["error"] is None
+    with pytest.raises(stale_work.StaleWork):
+        work.run(write)
+    assert _value(database, "SELECT full_name FROM users") == "Åsa"
+
+
+def test_a_password_with_special_characters_reaches_the_upgrade(database, install, monkeypatch):
+    seen = {}
+
+    def run(command, *, env, **_):
+        seen.update(env)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(postgres, "database_url", lambda: make_url("postgresql+psycopg://u:p%40%2Fx@db/n"))
+    monkeypatch.setattr(postgres.subprocess, "run", run)
+    postgres.upgrade()
+    assert seen["POSTGRES_PASSWORD"] == "p%40%2Fx"
 
 
 def test_a_backup_from_an_older_version_is_upgraded(database, install):

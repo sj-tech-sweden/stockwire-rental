@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.domain.backups.config import paused
 from app.domain.integrations.links import linked_to
 from app.domain.integrations.models import TwentyConfig
 from app.domain.integrations.sync_engine import (
@@ -209,6 +210,11 @@ async def twenty_webhook(
         record_id,
         list(record.keys()),
     )
+
+    if paused(db) is not None:
+        # The sync that runs once an admin turns it on again (Settings > Backup) brings this change too.
+        logger.info("Twenty webhook skipped: the syncs are paused after a restore")
+        return {"status": "ok"}
 
     client = TwentyClient(api_key=config.api_key, base_url=config.base_url)
 

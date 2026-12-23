@@ -29,13 +29,6 @@
       <q-btn color="negative" dense unelevated icon="delete_sweep" :label="t('settings.offlineQueue.clearAll')" :disable="!offlineQueueRows.length" @click="clearOfflineQueueAll" />
     </div>
 
-    <q-banner v-if="offlineQueueHeld" class="bg-warning text-dark q-mb-sm rounded-borders" dense>
-      {{ t('settings.offlineQueue.heldText', { count: offlineQueueHeld }) }}
-      <template #action>
-        <q-btn flat no-caps :label="t('settings.offlineQueue.sendHeld')" :loading="offlineQueueFlushing" @click="sendHeld" />
-      </template>
-    </q-banner>
-
     <div class="row items-center q-gutter-xs q-mb-sm">
       <div class="text-caption ec-text-muted q-mr-xs">{{ t('settings.offlineQueue.policy') }}:</div>
       <q-badge color="secondary" :label="t('settings.offlineQueue.policyMerge')" />
@@ -99,7 +92,6 @@ import {
   isOnline,
   listQueuedMutations,
   pruneStaleBlockedQueuedMutations,
-  releaseHeldMutations,
   removeQueuedMutation,
 } from '../../services/offline/orbitSync'
 
@@ -115,8 +107,6 @@ const offlineQueueDeferredIds = ref([])
 
 const offlineQueueFailedIdSet = computed(() => new Set(offlineQueueFailedIds.value))
 const offlineQueueDeferredIdSet = computed(() => new Set(offlineQueueDeferredIds.value))
-
-const offlineQueueHeld = computed(() => offlineQueueRows.value.filter(row => row.held).length)
 
 const offlineQueueColumns = [
   { name: 'method', label: 'Method', field: 'method', align: 'left' },
@@ -152,11 +142,6 @@ async function loadOfflineQueue() {
         ? 'blocked'
         : 'pending',
   }))
-}
-
-async function sendHeld() {
-  await releaseHeldMutations()
-  await flushOfflineQueueNow()
 }
 
 async function removeOfflineQueueRow(row) {

@@ -77,6 +77,13 @@ def create_access_token(user_id: int, email: str, role: str) -> str:
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
+def _decode(token: str) -> dict:
+    # "iat" is not checked against this server's clock, which can be behind that of another one.
+    return jwt.decode(
+        token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm], options={"verify_iat": False}
+    )
+
+
 def _refuse_from_before_restore(claims: dict) -> None:
     """After a restore, the same user id can belong to someone else."""
     if int(claims.get("iat") or 0) < int(restored_at()):
@@ -85,7 +92,7 @@ def _refuse_from_before_restore(claims: dict) -> None:
 
 def decode_token(token: str) -> dict:
     """Decode an access token. Single-purpose tokens, such as reset links, are refused."""
-    claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    claims = _decode(token)
     if claims.get("purpose"):
         raise jwt.InvalidTokenError("Not an access token")
     _refuse_from_before_restore(claims)
@@ -117,7 +124,7 @@ def create_single_purpose_token(purpose: str, user_id: int, password_hash: str, 
 
 def decode_single_purpose_token(purpose: str, token: str) -> dict:
     """Decode the token. The caller must also check ``token_matches_password``."""
-    claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    claims = _decode(token)
     if claims.get("purpose") != purpose or not str(claims.get("sub") or "").isdigit():
         raise jwt.InvalidTokenError(f"Not a {purpose} token")
     _refuse_from_before_restore(claims)

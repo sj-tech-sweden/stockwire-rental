@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import mimetypes
 import shutil
 import time
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from app.domain.backups import archive, config, folder, postgres
 from app.domain.backups.errors import BackupError
 from app.domain.backups.folder import BEFORE_RESTORE, Task
 from app.domain.backups.s3 import Bucket
+from app.domain.backups.stale_work import stop_checking
 from app.domain.backups.service import create, uploaded_files, uploads_in_s3
 from app.domain.storage.service import StorageService
 
@@ -94,7 +96,14 @@ class _Files:
                         with (self._work / "upload").open("w+b") as copy:
                             shutil.copyfileobj(content, copy, _PIECE)
                             copy.seek(0)
-                            client.upload_fileobj(copy, bucket, object_key)
+                            client.upload_fileobj(
+                                copy,
+                                bucket,
+                                object_key,
+                                ExtraArgs={
+                                    "ContentType": mimetypes.guess_type(key)[0] or "application/octet-stream"
+                                },
+                            )
                     else:
                         self._add_local(key, content, checksums[name])
 
@@ -133,12 +142,13 @@ class _Files:
             path.unlink(missing_ok=True)
 
 
-def _sql_after_load(kept: dict[str, str]) -> str:
+def _sql_after_load(kept: dict[str, str], *, backups_paused: bool) -> str:
     """Signs everyone out, keeps this server's backup settings, and pauses what talks to others."""
     now = datetime.now(UTC).isoformat(timespec="seconds")
     # Backup settings that came with the backup belong to another server. Running them could remove
     # that server's backups from their shared bucket.
-    values = {**kept, config.PAUSED_KEY: json.dumps({"at": now, "backups": config.SETTINGS_KEY not in kept})}
+    pause = {"at": now, "backups": backups_paused or config.SETTINGS_KEY not in kept}
+    values = {**kept, config.PAUSED_KEY: json.dumps(pause)}
     lines = [
         "DELETE FROM public.sessions;",
         "DELETE FROM public.mcp_oauth_refresh_tokens;",
@@ -157,11 +167,12 @@ def run(task: Task, restore_id: str, name: str, key: str | None, *, setup: bool)
     """``task`` was started by the request. ``setup`` is a server without any users yet."""
     from app.domain.realtime.events import emit_realtime_event
 
+    stop_checking()
     error: BackupError | None = None
     undone = True
     with task:
         try:
-            _restore(task, name, key, setup=setup)
+            _restore(task, restore_id, name, key, setup=setup)
         except _NotUndone as exc:
             error, undone = exc.error, False
         except BackupError as exc:
@@ -182,7 +193,7 @@ class _NotUndone(Exception):
         self.error = error
 
 
-def _restore(task: Task, name: str, key: str | None, *, setup: bool) -> None:
+def _restore(task: Task, restore_id: str, name: str, key: str | None, *, setup: bool) -> None:
     from app.domain.realtime.events import emit_realtime_event
 
     with folder.work_folder() as work, folder.saving():
@@ -214,6 +225,7 @@ def _restore(task: Task, name: str, key: str | None, *, setup: bool) -> None:
             create(BEFORE_RESTORE, task, keep_dump=previous)
         with db_session.SessionLocal() as db:
             kept = config.raw_values(db)
+            backups_paused = bool((config.paused(db) or {}).get("backups"))
 
         files = _Files(work)
         replaced = False
@@ -222,13 +234,17 @@ def _restore(task: Task, name: str, key: str | None, *, setup: bool) -> None:
             with path.open("rb") as source:
                 files.add(archive.open_stream(source, keys), checksums)
             task.step("database")
-            postgres.load(dump, _sql_after_load(kept))
+            folder.record_replacing(restore_id)
+            postgres.load(dump, _sql_after_load(kept, backups_paused=backups_paused))
             replaced = True
             task.step("upgrading")
             postgres.upgrade()
             _add_missing_defaults()
         except Exception as exc:
-            task.step("undoing")
+            try:
+                task.step("undoing")
+            except OSError:
+                pass  # A full disk must not keep the earlier data from coming back.
             files.undo()
             if replaced:
                 try:

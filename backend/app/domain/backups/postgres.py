@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote as quote_for_url
 
 from sqlalchemy import text
 from sqlalchemy.engine import URL
@@ -154,8 +155,9 @@ def upgrade() -> None:
             **os.environ,
             "POSTGRES_HOST": url.host or "",
             "POSTGRES_PORT": str(url.port or 5432),
-            "POSTGRES_USER": url.username or "",
-            "POSTGRES_PASSWORD": str(url.password or ""),
+            # The settings put these two in an address as they are.
+            "POSTGRES_USER": quote_for_url(url.username or "", safe=""),
+            "POSTGRES_PASSWORD": quote_for_url(str(url.password or ""), safe=""),
             "POSTGRES_DB": url.database or "",
         },
         stdin=subprocess.DEVNULL,

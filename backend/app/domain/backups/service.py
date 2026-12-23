@@ -96,18 +96,25 @@ def create(kind: str, task: Task, *, keep_dump: Path | None = None) -> str:
     return name
 
 
-def _remove_old(settings: dict[str, Any]) -> None:
-    """Keep the newest automatic backups in each place. Those made by hand or uploaded stay."""
-    keep = settings["schedule"]["keep"]
+def _old(backups: list[BackupFile], settings: dict[str, Any]) -> list[BackupFile]:
+    """All but the newest automatic backups. Those made by hand or uploaded stay."""
+    automatic = [backup for backup in backups if backup.kind in (SCHEDULED, BEFORE_RESTORE)]
+    return automatic[settings["schedule"]["keep"] :]
 
-    def old(backups: list[BackupFile]) -> list[BackupFile]:
-        return [backup for backup in backups if backup.kind in (SCHEDULED, BEFORE_RESTORE)][keep:]
 
-    for backup in old(folder.backups()):
+def _remove_old_here(settings: dict[str, Any], slot: datetime) -> None:
+    # Each try that could not be copied to S3 left a file. Only the last one is useful.
+    tries = [backup for backup in folder.backups() if backup.kind == SCHEDULED and backup.created_at >= slot]
+    for backup in tries[1:]:
         folder.path_of(backup).unlink(missing_ok=True)
+    for backup in _old(folder.backups(), settings):
+        folder.path_of(backup).unlink(missing_ok=True)
+
+
+def _remove_old_in_s3(settings: dict[str, Any]) -> None:
     if settings[config.S3]["enabled"]:
         bucket = Bucket(settings[config.S3])
-        for backup in old(bucket.backups()):
+        for backup in _old(bucket.backups(), settings):
             bucket.delete(backup)
 
 
@@ -188,17 +195,17 @@ def run_scheduled(task: Task) -> None:
                 settings = config.load(db)
             if slot is None:
                 return
-            before = [backup for backup in folder.backups() if backup.kind == SCHEDULED and backup.created_at >= slot]
-            create(SCHEDULED, task)
-            # Left by an earlier try that could not be copied to S3.
-            for backup in before:
-                folder.path_of(backup).unlink(missing_ok=True)
+            try:
+                create(SCHEDULED, task)
+            finally:
+                # Also while S3 can't be reached, or the tries would fill the disk.
+                _remove_old_here(settings, slot)
             _record_success(last_slot_at=slot.isoformat())
         except Exception as exc:
             _scheduled_failed(_as_backup_error(exc))
             return
         try:
-            _remove_old(settings)
+            _remove_old_in_s3(settings)
         except Exception as exc:
             _record_failure(_as_backup_error(exc))
 

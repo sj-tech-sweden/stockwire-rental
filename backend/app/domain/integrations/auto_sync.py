@@ -486,12 +486,14 @@ def _scheduler_loop() -> None:
     """Every worker runs this loop; job_runner makes each job run on one worker at a time."""
     from app.domain.backups.folder import is_closed
     from app.domain.backups.service import start_if_due
+    from app.domain.backups.stale_work import begin_work
 
     logger.info("Periodic integration scheduler started")
     while not _stop_event.is_set():
         if is_closed():
             _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
             continue
+        begin_work()
         run_job("backup", start_if_due)
         if _paused_after_restore():
             _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)

@@ -1850,6 +1850,7 @@ export default {
     offlineQueue: {
       title: 'Offline-kö',
       heldText: '{count} sparade ändringar gjordes innan en säkerhetskopia återställdes och har därför inte skickats. Gå igenom dem, ta bort dem som inte längre stämmer och skicka resten.',
+      reviewHeld: 'Gå igenom dem',
       sendHeld: 'Skicka dem',
       online: 'Online',
       offline: 'Offline',
@@ -7152,7 +7153,7 @@ export default {
               'Välj Återställ i menyn för en säkerhetskopia, eller Ladda upp en säkerhetskopia. Appen visar när den gjordes och med vilken version. En skadad säkerhetskopia, eller en från en nyare version, nekas och inget ändras.',
               'En återställning ersätter all data. Nuvarande data säkerhetskopieras först. Appen är stängd för alla tills det är klart, och sedan måste alla logga in igen.',
               'Efteråt är automatiska synkningar och påminnelser pausade, eftersom andra system kan ha gått vidare. Kontrollera dina integrationer och välj sedan Slå på igen.',
-              'Ändringar som någon sparade offline före återställningen skickas inte av sig själva. De väntar i Inställningar > Offline-kö, där de kan skickas eller tas bort.',
+              'Ändringar som någon sparade offline före återställningen skickas inte av sig själva. Personen får ett meddelande högst upp i appen och kan där gå igenom ändringarna, ta bort några och skicka resten.',
             ],
           },
           {
