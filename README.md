@@ -50,10 +50,10 @@ You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or late
 git clone https://github.com/sj-tech-sweden/stockwire-rental.git
 cd stockwire-rental
 ./infra/env/generate-secrets.sh
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
 ```
 
-Open http://localhost:9000 and create the administrator account. The first start takes several minutes.
+Open http://localhost:9000 and create the administrator account. The first start takes a few minutes.
 
 Before you use it for real work:
 

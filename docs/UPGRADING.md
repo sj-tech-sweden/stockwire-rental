@@ -21,9 +21,6 @@ Run all commands from the `stockwire-rental` folder.
    git checkout X.Y.Z
    ```
 
-   Do you use the [ready-made images](INSTALL.md#without-building)? Then change `STOCKWIRE_VERSION`
-   in `infra/env/.env` to the same number now.
-
    Never choose a version that is older than the one you run. If step 3 showed something like
    `0.47.0-20-g31fc903`, you run changes made after 0.47.0. Then wait for a release with a higher
    number, or use `git pull` instead.
@@ -31,13 +28,14 @@ Run all commands from the `stockwire-rental` folder.
 5. If the PostgreSQL version in `infra/compose/docker-compose.yml` has a new first number, follow the
    [PostgreSQL upgrade guide](POSTGRES_UPGRADE.md) before the next step. Otherwise the app starts
    with an empty database.
-6. Build and start it:
+6. Download and start it:
 
    ```bash
-   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --pull always --wait
    ```
 
-   With the [ready-made images](INSTALL.md#without-building), write `--no-build` instead of `--build`.
+   If you use `git pull` instead of a release, write `--build` instead of `--pull always`. Without it,
+   you get the last release, which can be older than the version you run.
 
 The backend updates the database when it starts. The app can't be used during that time, usually for a few
 minutes. You can skip versions: all updates in between run in order.
@@ -54,7 +52,7 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env log
 ```
 
 To go back, check out the version from step 3 with `git checkout`, and copy `backup/env` to
-`infra/env/.env`. That also brings back the old `STOCKWIRE_VERSION`, if you use it. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
+`infra/env/.env`. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
 newer version has updated. After an upgrade of PostgreSQL itself, keep the new PostgreSQL version:
 put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.env`.
 

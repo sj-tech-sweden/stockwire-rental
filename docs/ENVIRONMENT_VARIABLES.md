@@ -28,7 +28,7 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 | `CORS_ORIGINS` | `http://localhost:9000,http://localhost:3000` | Allowed CORS origins (comma-separated) |
 | `FRONTEND_BASE_URL` | `PASSWORD_RESET_BASE_URL`, else `http://localhost:9000` | Public address of the app, used in e-mails, single sign-on and links in other systems |
 | `API_BASE_URL` | *(`FRONTEND_BASE_URL`)* | Public address of the backend, only when it has its own. The browser and webhooks use it |
-| `STOCKWIRE_VERSION` | *(empty)* | Compose only: the release to download [ready-made images](INSTALL.md#without-building) for, such as `1.0.0`. Without it, the app is built from the source code |
+| `STOCKWIRE_VERSION` | *(the last release)* | Compose only: another version of the images to download. Leave it empty, so that the images match the compose file |
 | `INTERNAL_BIND_ADDRESS` | `127.0.0.1` | Compose only: address on which PostgreSQL, Valkey, Prometheus and Grafana listen |
 
 ---
