@@ -188,9 +188,13 @@ clients when a change lands on the server.
   `frontend/src/boot/orbit-sync.js`, which calls `flushQueuedMutations` over
   `orbitSync.js`). Model new actions on the existing offline branches in
   `frontend/src/stores/inventory.js` (e.g. `createProduct`, `deleteProduct`).
-  - `conflictPolicy` is `lww` (last-write-wins), `guarded` (block conflicting
-    writes), or `merge` (e.g. custom-field values); it is inferred from the
-    URL/method when omitted.
+  - Every queued change is sent, in order. Never drop one in favour of a later one
+    to the same URL: an autosave holds only the fields that were edited, and each
+    scan is its own request. `conflictPolicy` (`lww`, `guarded` or `merge`) is only a
+    label in the offline queue.
+  - When you queue something that creates a row, pass the optimistic row's id
+    (`-Date.now()`) as `clientTempId`, or `clientTempIds` for several. Later requests
+    that use it, in the URL or the data, then get the real id.
   - Never surface an offline save as a hard error — reflect the queued or
     optimistic state in the UI instead.
 - **Emit a realtime event on every server-side change.** The backend broadcasts

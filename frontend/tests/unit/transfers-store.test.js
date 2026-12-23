@@ -110,6 +110,7 @@ describe('transfers store', () => {
       method: 'post',
       url: '/api/v1/transfers',
       data: { from_site_id: 1, to_site_id: 2, notes: 'rush', lines: [{ product_id: 10, quantity: 3 }] },
+      clientTempId: created.id,
     })
     expect(postMock).not.toHaveBeenCalled()
   })

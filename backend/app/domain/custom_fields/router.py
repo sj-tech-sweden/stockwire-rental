@@ -299,7 +299,7 @@ def prefill_product_cable_definitions(
         "SDI BNC",
         "HDMI Type A",
         "DisplayPort",
-        "HDMI"
+        "HDMI",
         # Audio
         "XLR",
         "TRS 6.35mm",

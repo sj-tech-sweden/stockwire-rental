@@ -555,7 +555,10 @@ async function runJsonImport() {
       const createdProducts = res.data.created_products || 0
       const createdDevices = res.data.created_devices || 0
       const updatedDevices = res.data.updated_devices || 0
-      $q.notify({ type: 'positive', message: `Import completed. Created products: ${createdProducts}, created devices: ${createdDevices}, updated devices: ${updatedDevices}` })
+      // Such as an article number that another product already has.
+      const skippedProducts = res.data.skipped_products || 0
+      const skippedText = skippedProducts ? `, skipped products: ${skippedProducts}` : ''
+      $q.notify({ type: skippedProducts ? 'warning' : 'positive', message: `Import completed. Created products: ${createdProducts}, created devices: ${createdDevices}, updated devices: ${updatedDevices}${skippedText}` })
       emit('saved')
       emit('update:modelValue', false)
       return

@@ -12,7 +12,7 @@
         icon="replay"
         :label="t('settings.offlineQueue.retryFailed')"
         :loading="offlineQueueRetryingFailed"
-        :disable="!offlineQueueFailedIds.length"
+        :disable="!failedCount"
         @click="retryFailedOfflineQueue"
         class="q-mr-sm"
       />
@@ -38,7 +38,7 @@
 
     <div class="text-caption ec-text-muted q-mb-sm">
       Pending operations: {{ offlineQueueRows.length }}
-      <span v-if="offlineQueueFailedIds.length"> · Failed pending retry: {{ offlineQueueFailedIds.length }}</span>
+      <span v-if="failedCount"> · Failed pending retry: {{ failedCount }}</span>
       <span v-if="offlineQueueDeferredIds.length"> · Blocked unresolved: {{ offlineQueueDeferredIds.length }}</span>
       <span v-if="offlineQueueLastResult"> · Last flush: {{ offlineQueueLastResult.flushed }} flushed, {{ offlineQueueLastResult.failed }} failed</span>
     </div>
@@ -85,14 +85,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { api } from '../../boot/axios'
+import { flushQueue } from '../../boot/orbit-sync'
 import {
   clearQueuedMutations,
-  flushQueuedMutations,
   isOnline,
   listQueuedMutations,
   pruneStaleBlockedQueuedMutations,
   removeQueuedMutation,
+  retryRejectedMutations,
 } from '../../services/offline/orbitSync'
 
 const $q = useQuasar()
@@ -107,6 +107,8 @@ const offlineQueueDeferredIds = ref([])
 
 const offlineQueueFailedIdSet = computed(() => new Set(offlineQueueFailedIds.value))
 const offlineQueueDeferredIdSet = computed(() => new Set(offlineQueueDeferredIds.value))
+
+const failedCount = computed(() => offlineQueueRows.value.filter(row => row.status === 'failed').length)
 
 const offlineQueueColumns = [
   { name: 'method', label: 'Method', field: 'method', align: 'left' },
@@ -180,21 +182,21 @@ async function clearBlockedOfflineQueue() {
   $q.notify({ type: 'positive', message: t('settings.offlineQueue.clearedBlocked', { count: blockedRows.length }) })
 }
 
+// Sends what waits, and says how it went. Without a connection nothing is sent.
+async function sendQueue() {
+  const result = await flushQueue()
+  if (!result) throw new Error(t('settings.offlineQueue.flushFailed'))
+  offlineQueueFailedIds.value = result.failedIds || []
+  offlineQueueDeferredIds.value = result.deferredIds || []
+  offlineQueueLastResult.value = result
+  await loadOfflineQueue()
+  return result
+}
+
 async function flushOfflineQueueNow() {
   offlineQueueFlushing.value = true
   try {
-    const result = await flushQueuedMutations(async (mutation) => {
-      await api.request({
-        method: mutation.method,
-        url: mutation.url,
-        data: mutation.data,
-        params: mutation.params,
-      })
-    })
-    offlineQueueFailedIds.value = result.failedIds || []
-    offlineQueueDeferredIds.value = result.deferredIds || []
-    offlineQueueLastResult.value = result
-    await loadOfflineQueue()
+    const result = await sendQueue()
     $q.notify({
       type: (result.failed || result.deferred) ? 'warning' : 'positive',
       message: t('settings.offlineQueue.flushComplete', { flushed: result.flushed, failed: result.failed, blocked: result.deferred || 0, pruned: result.pruned || 0 }),
@@ -207,41 +209,17 @@ async function flushOfflineQueueNow() {
 }
 
 async function retryFailedOfflineQueue() {
-  if (!offlineQueueFailedIds.value.length) {
+  if (!failedCount.value) {
     $q.notify({ type: 'info', message: t('settings.offlineQueue.noFailedToRetry') })
     return
   }
 
   offlineQueueRetryingFailed.value = true
   try {
-    const failedSet = new Set(offlineQueueFailedIds.value)
-    const queueRows = await listQueuedMutations()
-    const retryRows = queueRows.filter(row => failedSet.has(row.id))
-    let flushed = 0
-    let failed = 0
-    const failedIds = []
-
-    for (const mutation of retryRows) {
-      try {
-        await api.request({
-          method: mutation.method,
-          url: mutation.url,
-          data: mutation.data,
-          params: mutation.params,
-        })
-        await removeQueuedMutation(mutation.id)
-        flushed += 1
-      } catch {
-        failed += 1
-        failedIds.push(mutation.id)
-      }
-    }
-
-    offlineQueueFailedIds.value = failedIds
-    offlineQueueDeferredIds.value = offlineQueueDeferredIds.value.filter(id => failedIds.includes(id))
-    offlineQueueLastResult.value = { flushed, failed }
-    await loadOfflineQueue()
-    $q.notify({ type: failed ? 'warning' : 'positive', message: t('settings.offlineQueue.retryComplete', { flushed, failed }) })
+    await retryRejectedMutations()
+    const result = await sendQueue()
+    const failed = result.failed + result.rejected
+    $q.notify({ type: failed ? 'warning' : 'positive', message: t('settings.offlineQueue.retryComplete', { flushed: result.flushed, failed }) })
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.message || t('settings.offlineQueue.retryFailedMessage') })
   } finally {

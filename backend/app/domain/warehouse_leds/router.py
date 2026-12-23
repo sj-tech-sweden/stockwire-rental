@@ -304,7 +304,7 @@ def bulk_create_bin_mappings(
 # ---------------------------------------------------------------------------
 
 # LED actions (highlight, locate, return, highlight-job, clear, identify) only light
-# up bins to help find gear, so any signed-in user may use them, including viewers.
+# up bins to help find gear, so everyone who works in the warehouse may use them, but not viewers.
 # Controller and bin-mapping configuration above is admin-only. (#953)
 @router.post("/highlight", dependencies=[Depends(require_warehouse)])
 def highlight_bins(
@@ -567,7 +567,8 @@ def get_all_controller_statuses(
 # ESPHome Config Generation
 # ---------------------------------------------------------------------------
 
-@router.get("/esphome/{controller_id}.yaml")
+# The file holds the password of the MQTT broker.
+@router.get("/esphome/{controller_id}.yaml", dependencies=[Depends(require_admin)])
 def download_esphome_yaml(
     controller_id: str,
     db: Session = Depends(get_db),

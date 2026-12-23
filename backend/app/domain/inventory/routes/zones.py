@@ -245,6 +245,8 @@ def bulk_update_zones(
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(payload.ids))).all())
     patch = payload.model_dump(exclude_unset=True, exclude={"ids"})
     for zone in rows:
+        if "parent_id" in patch:
+            _validate_zone_parent_assignment(db, zone, patch["parent_id"])
         before_site = effective_site_id(db, zone) if "parent_id" in patch else None
         if "parent_id" in patch:
             zone.site_id = None
@@ -508,10 +510,8 @@ def generate_shelves(
     for child in existing_children:
         children_by_parent.setdefault(child.parent_id or 0, []).append(child)
 
-    used_codes: set[str] = {
-        str(z.code or "").lower()
-        for z in existing_children if z.code
-    }
+    # Codes are unique across all locations; a shelf made here may have been moved elsewhere.
+    used_codes: set[str] = {str(code).lower() for code in db.scalars(select(Zone.code)).all() if code}
 
     def _alpha_to_index(label: str) -> int:
         result = 0

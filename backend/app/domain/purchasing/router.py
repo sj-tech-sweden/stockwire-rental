@@ -331,9 +331,9 @@ def update_purchase_order(
     before = capture_before(po, req.model_dump(exclude_unset=True).keys())
     if req.status is not None:
         po.status = req.status
-    if req.order_date is not None:
+    if "order_date" in req.model_fields_set:
         po.order_date = _parse_dt(req.order_date)
-    if req.expected_delivery_date is not None:
+    if "expected_delivery_date" in req.model_fields_set:
         po.expected_delivery_date = _parse_dt(req.expected_delivery_date)
     if req.supplier_company_id is not None:
         po.supplier_company_id = req.supplier_company_id

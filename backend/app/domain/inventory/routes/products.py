@@ -209,9 +209,9 @@ def list_products(
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(Product.name.ilike(like), Product.sku.ilike(like)))
     if brand:
-        stmt = stmt.where(Product.brand.ilike(brand))
+        stmt = stmt.where(func.lower(Product.brand) == brand.strip().lower())
     if manufacturer:
-        stmt = stmt.where(Product.manufacturer.ilike(manufacturer))
+        stmt = stmt.where(func.lower(Product.manufacturer) == manufacturer.strip().lower())
     if category:
         stmt = stmt.where(Product.category == category)
     if category_id is not None:
@@ -840,6 +840,7 @@ def clone_product(
         message_params={"sku": product.sku, "name": product.name},
         details={"sku": product.sku, "name": product.name, "cloned_from": source.id},
     )
+    db.commit()
     emit_realtime_event("inventory.updated", {"entity": "product", "action": "create", "id": product.id})
     return _to_product_read(db, product)
 

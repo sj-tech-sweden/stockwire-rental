@@ -190,7 +190,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       users.value = [...users.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/auth/users', data: payload, conflictPolicy: 'guarded' })
+      await queueMutation({ method: 'post', url: '/api/v1/auth/users', data: payload, conflictPolicy: 'guarded', clientTempId: optimistic.id })
       return optimistic
     }
     const { data } = await api.post('/api/v1/auth/users', payload)
@@ -318,7 +318,7 @@ export const useAuthStore = defineStore('auth', () => {
         _offline_queued: true,
       }
       apiKeys.value = [...apiKeys.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/auth/api-keys', data: payload, conflictPolicy: 'guarded' })
+      await queueMutation({ method: 'post', url: '/api/v1/auth/api-keys', data: payload, conflictPolicy: 'guarded', clientTempId: optimistic.id })
       return optimistic
     }
     const { data } = await api.post('/api/v1/auth/api-keys', payload)

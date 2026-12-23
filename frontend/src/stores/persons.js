@@ -58,7 +58,7 @@ export const usePersonsStore = defineStore('persons', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       persons.value = [...persons.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/persons', data: payload, headers: config.headers })
+      await queueMutation({ method: 'post', url: '/api/v1/persons', data: payload, headers: config.headers, clientTempId: optimistic.id })
       await cacheSnapshot('persons.fetchAll', persons.value)
       return optimistic
     }

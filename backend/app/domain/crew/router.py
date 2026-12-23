@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
@@ -56,6 +57,7 @@ from app.domain.customers.models import Person
 from app.domain.jobs.models import Job
 from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.settings.models import AppSetting
 from app.services.compliance_service import check_job_crew_compliance, compute_certification_status
 
 router = APIRouter(prefix="/crew", tags=["crew"], dependencies=[Depends(get_current_user)])
@@ -216,13 +218,34 @@ DEFAULT_CREW_ROLES = [
 ]
 
 
+DEFAULT_ROLES_KEY = "crew.default_roles_added"
+
+
 def _ensure_default_roles(db: Session) -> None:
+    """Add the default roles once per installation, so that a deleted one stays deleted.
+
+    Commits on its own: the roles must exist with the ids that are sent to the browser.
+    """
+    if db.scalar(select(AppSetting.id).where(AppSetting.key == DEFAULT_ROLES_KEY)) is not None:
+        return
     existing = db.scalars(select(CrewRole.name)).all()
     existing_set = {str(name).lower() for name in existing}
     for index, name in enumerate(DEFAULT_CREW_ROLES):
         if name.lower() not in existing_set:
             db.add(CrewRole(name=name, is_default=True, sort_order=index))
-    db.flush()
+    db.add(AppSetting(key=DEFAULT_ROLES_KEY, value_json="true"))
+    try:
+        db.commit()
+    except IntegrityError:
+        # Someone else opened the crew page at the same moment and added them.
+        db.rollback()
+
+
+def _set_fields(row: object, data: dict, nullable: tuple[str, ...], required: tuple[str, ...] = ()) -> None:
+    """Copy the fields that were sent. Null empties a nullable field and leaves a required one as it is."""
+    for field in (*nullable, *required):
+        if field in data and (data[field] is not None or field in nullable):
+            setattr(row, field, data[field])
 
 
 # ── Crew Roles ──────────────────────────────────────────────────────────────
@@ -266,16 +289,12 @@ def update_crew_role(role_id: int, payload: CrewRoleUpdate, db: Session = Depend
         if dup:
             raise HTTPException(status_code=409, detail="Crew role with this name already exists")
         role.name = payload.name.strip()
-    if payload.description is not None:
-        role.description = payload.description
-    if payload.is_default is not None:
-        role.is_default = payload.is_default
-    if payload.sort_order is not None:
-        role.sort_order = payload.sort_order
-    if payload.default_hourly_rate is not None:
-        role.default_hourly_rate = payload.default_hourly_rate
-    if payload.default_daily_rate is not None:
-        role.default_daily_rate = payload.default_daily_rate
+    _set_fields(
+        role,
+        payload.model_dump(exclude_unset=True),
+        nullable=("description", "default_hourly_rate", "default_daily_rate"),
+        required=("is_default", "sort_order"),
+    )
     db.commit()
     track_update(
         db,
@@ -504,22 +523,18 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
     member = db.get(CrewMember, member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Crew member not found")
+    if payload.preferred_role_ids is not None:
+        _ensure_default_roles(db)  # it commits, so it comes before the changes
     before = capture_before(member, payload.model_dump(exclude_unset=True).keys())
 
-    if payload.user_id is not None:
-        member.user_id = payload.user_id
-    if payload.supplier_id is not None:
-        member.supplier_id = payload.supplier_id
-    if payload.person_id is not None:
-        member.person_id = payload.person_id
-    if payload.hourly_rate is not None:
-        member.hourly_rate = payload.hourly_rate
-    if payload.daily_rate is not None:
-        member.daily_rate = payload.daily_rate
-    if payload.notes is not None:
-        member.notes = payload.notes
-    if payload.is_active is not None:
-        member.is_active = payload.is_active
+    _set_fields(
+        member,
+        payload.model_dump(exclude_unset=True),
+        nullable=("user_id", "supplier_id", "person_id", "hourly_rate", "daily_rate", "notes"),
+        required=("is_active",),
+    )
+    if member.user_id is None and member.person_id is None:
+        raise HTTPException(status_code=422, detail="A crew member needs a person or a user")
 
     if payload.skill_ids is not None:
         db.execute(delete(CrewMemberSkill).where(CrewMemberSkill.crew_member_id == member_id))
@@ -552,7 +567,6 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
             db.delete(row)
 
     if payload.preferred_role_ids is not None:
-        _ensure_default_roles(db)
         member.preferred_roles.clear()
         for role_id in payload.preferred_role_ids:
             role = db.get(CrewRole, role_id)
@@ -766,30 +780,18 @@ def update_job_crew_requirement(
         raise HTTPException(status_code=404, detail="Crew requirement not found")
     data = payload.model_dump(exclude_unset=True)
     before = capture_before(req, data)
-    if payload.crew_role_id is not None:
-        req.crew_role_id = payload.crew_role_id
-    if payload.custom_role_name is not None:
-        req.custom_role_name = payload.custom_role_name
-    if payload.quantity is not None:
-        req.quantity = payload.quantity
+    _set_fields(
+        req,
+        data,
+        nullable=("crew_role_id", "custom_role_name", "hourly_rate", "daily_rate", "hours", "days", "notes"),
+        required=("quantity", "rate_basis"),
+    )
     if payload.skill_ids is not None:
         db.execute(delete(JobRequiredSkill).where(JobRequiredSkill.job_crew_requirement_id == req_id))
         for skill_id in payload.skill_ids:
             skill = db.get(CrewSkill, skill_id)
             if skill:
                 db.add(JobRequiredSkill(job_crew_requirement_id=req_id, skill_id=skill_id))
-    if payload.hourly_rate is not None:
-        req.hourly_rate = payload.hourly_rate
-    if payload.daily_rate is not None:
-        req.daily_rate = payload.daily_rate
-    if payload.rate_basis is not None:
-        req.rate_basis = payload.rate_basis
-    if payload.hours is not None:
-        req.hours = payload.hours
-    if payload.days is not None:
-        req.days = payload.days
-    if payload.notes is not None:
-        req.notes = payload.notes
     db.commit()
     track_update(
         db,
@@ -920,12 +922,12 @@ def update_crew_assignment(
     assignment = db.get(JobCrewAssignment, assignment_id)
     if not assignment:
         raise HTTPException(status_code=404, detail="Crew assignment not found")
-    if payload.status is not None:
-        assignment.status = payload.status
-    if payload.hourly_rate_override is not None:
-        assignment.hourly_rate_override = payload.hourly_rate_override
-    if payload.notes is not None:
-        assignment.notes = payload.notes
+    _set_fields(
+        assignment,
+        payload.model_dump(exclude_unset=True),
+        nullable=("hourly_rate_override", "notes"),
+        required=("status",),
+    )
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "assignment", "action": "update", "id": assignment.id})
     db.refresh(assignment)
@@ -1226,14 +1228,11 @@ def update_my_certification(
     cert = db.get(CrewMemberCertification, cert_id)
     if not cert or not may_change_certification(db, current_user, cert):
         raise HTTPException(status_code=404, detail="Certification not found")
-    if payload.document_url is not None:
-        cert.document_url = payload.document_url
-    if payload.certificate_number is not None:
-        cert.certificate_number = payload.certificate_number
-    if payload.issued_at is not None:
-        cert.issued_at = payload.issued_at
-    if payload.expiry_date is not None:
-        cert.expiry_date = payload.expiry_date
+    _set_fields(
+        cert,
+        payload.model_dump(exclude_unset=True),
+        nullable=("document_url", "certificate_number", "issued_at", "expiry_date"),
+    )
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "member_certification", "action": "update", "id": cert_id})
     db.refresh(cert)

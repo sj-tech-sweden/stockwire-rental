@@ -13,6 +13,7 @@ import {
   isOnline,
   queueMutation,
   readSnapshot,
+  realId,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { fetchAllPages } from '../utils/fetch-all-pages'
@@ -159,7 +160,7 @@ export const useJobsStore = defineStore('jobs', () => {
       const tempId = -Date.now()
       const optimistic = { id: tempId, ...payload, _offline_queued: true }
       jobs.value = [...jobs.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/jobs', data: payload, headers: config.headers })
+      await queueMutation({ method: 'post', url: '/api/v1/jobs', data: payload, headers: config.headers, clientTempId: optimistic.id })
       await persistSnapshot()
       return optimistic
     }
@@ -231,7 +232,7 @@ export const useJobsStore = defineStore('jobs', () => {
       const tempId = -Date.now()
       const optimistic = { id: tempId, ...payload, _offline_queued: true }
       requirements.value = [...requirements.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/jobs/requirements', data: payload, headers: config.headers })
+      await queueMutation({ method: 'post', url: '/api/v1/jobs/requirements', data: payload, headers: config.headers, clientTempId: optimistic.id })
       await persistSnapshot()
       return optimistic
     }
@@ -272,7 +273,8 @@ export const useJobsStore = defineStore('jobs', () => {
 
   async function bulkUpsertRequirements(jobId, items) {
     await ensureHydrated()
-    if (!isOnline()) {
+    // A job made offline that is still in the queue: its lines wait behind it.
+    if (!isOnline() || realId(jobId) < 0) {
       const offlineRows = offlineBulkRequirementRows(requirements.value, items, jobId)
       requirements.value = [
         ...requirements.value.filter(r => r.job_id !== jobId),

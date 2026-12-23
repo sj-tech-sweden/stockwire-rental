@@ -25,13 +25,16 @@ from app.domain.inventory.inventory_rules import (
     _refuse_devices_for_bulk,
     _refuse_devices_out_on_job,
     _validate_device_product_and_location,
+    is_inside,
 )
 from app.domain.inventory.models import (
     Device,
     Product,
+    StockMovement,
     Zone,
 )
 from app.domain.inventory.movements import (
+    move_case_contents,
     move_device,
     set_device_status,
 )
@@ -46,7 +49,7 @@ from app.domain.inventory.schemas import (
     ProductDevicesBulkCreate,
 )
 from app.domain.inventory.serializers import _to_device_read
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
 
 router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depends(get_current_user)])
@@ -242,25 +245,10 @@ def list_checked_out_devices(
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    picked_by_product: dict[int, int] = {}
-    requirement_rows = list(
-        db.scalars(
-            select(JobRequirement)
-            .where(JobRequirement.job_id == job.id)
-            .where(JobRequirement.quantity_picked > 0)
-            .order_by(JobRequirement.product_id, JobRequirement.id)
-        ).all()
-    )
-    for req in requirement_rows:
-        picked_by_product[req.product_id] = int(req.quantity_picked or 0)
-
-    remaining_by_product = dict(picked_by_product)
     filtered_rows: list[InventoryCheckedOutDeviceRead] = []
     for device, product, zone in base_rows:
-        remaining = int(remaining_by_product.get(device.product_id, 0))
-        if remaining <= 0:
+        if device.current_job_id != job.id:
             continue
-        remaining_by_product[device.product_id] = remaining - 1
         filtered_rows.append(
             InventoryCheckedOutDeviceRead(
                 device_id=device.id,
@@ -332,7 +320,7 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
 
     updates = payload.model_dump(exclude_unset=True)
     before = capture_before(device, updates)
-    _validate_device_product_and_location(db, updates)
+    _validate_device_product_and_location(db, updates, {device.id})
     if updates.get("map_on_device_id") is not None:
         _validate_stack_target(db, device.id, updates["map_on_device_id"])
     # Scanning owns the status of a device that is out on a job: setting it by
@@ -345,8 +333,11 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
             raise HTTPException(status_code=422, detail="status cannot be empty")
         _check_transition_or_409(device, target_status)
         set_device_status(db, device, target_status, user_id=current_user.id)
+    contents: list[StockMovement] = []
     if "location_zone_id" in updates:
-        move_device(db, device, updates.pop("location_zone_id"), user_id=current_user.id)
+        zone_id = updates.pop("location_zone_id")
+        if move_device(db, device, zone_id, user_id=current_user.id) is not None:
+            contents = move_case_contents(db, device, zone_id, user_id=current_user.id)
 
     for key, value in updates.items():
         setattr(device, key, value)
@@ -361,7 +352,8 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
         meta=meta,
     )
     db.refresh(device)
-    emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device.id})
+    for device_id in [device.id, *(row.device_id for row in contents)]:
+        emit_realtime_event("inventory.updated", {"entity": "device", "action": "update", "id": device_id})
     return _to_device_read(db, device)
 
 
@@ -392,6 +384,8 @@ def update_device_component_devices(
         comp_device = db.get(Device, comp_id)
         if comp_device is None:
             raise HTTPException(status_code=404, detail=f"Component device not found: {comp_id}")
+        if is_inside(db, Device.parent_component_device_id, device_id, {comp_id}):
+            raise HTTPException(status_code=400, detail="A device cannot be a component of itself or of its own component")
         comp_device.parent_component_device_id = device_id
 
     for stale in existing_by_id.values():
@@ -433,9 +427,8 @@ def bulk_update_devices(
     if not updates:
         raise HTTPException(status_code=400, detail="No patch fields provided")
 
-    _validate_device_product_and_location(db, updates)
-
     ids = sorted(set(payload.ids))
+    _validate_device_product_and_location(db, updates, set(ids))
     rows = list(db.scalars(select(Device).where(Device.id.in_(ids))).all())
     if "status" in updates:
         _refuse_devices_out_on_job(db, [row for row in rows if row.status != updates["status"]])
@@ -450,7 +443,8 @@ def bulk_update_devices(
         if target_status is not None:
             set_device_status(db, row, target_status, user_id=current_user.id)
         if zone_update:
-            move_device(db, row, target_zone_id, user_id=current_user.id)
+            if move_device(db, row, target_zone_id, user_id=current_user.id) is not None:
+                move_case_contents(db, row, target_zone_id, user_id=current_user.id)
         for key, value in updates.items():
             setattr(row, key, value)
 

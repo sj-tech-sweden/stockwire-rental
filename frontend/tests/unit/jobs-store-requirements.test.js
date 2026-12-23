@@ -19,6 +19,7 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
   readSnapshot: vi.fn().mockResolvedValue(null),
   isOnline: () => online.value,
   queueMutation: (...args) => queueMutation(...args),
+  realId: id => id,
 }))
 vi.mock('../../src/utils/runtime-config', () => ({ getApiBaseUrl: () => 'http://test' }))
 

@@ -14,10 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.domain.inventory.device_status import DeviceStatus, transition_device
 from app.domain.inventory.models import Device, InventoryAuditLog, Product, StockMovement
+from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.sites import ensure_same_site
 
 # A status change to one of these takes the device out of stock for good or until found.
 WRITE_OFF_STATUSES = frozenset({DeviceStatus.MISSING, DeviceStatus.RETIRED, DeviceStatus.SOLD})
+# Packed in a case according to the register, but not with it right now.
+_NOT_IN_CASE = WRITE_OFF_STATUSES | {DeviceStatus.IN_TRANSIT}
 
 
 def record_movement(
@@ -117,6 +120,38 @@ def move_device(
         user_id=user_id,
         scan=scan,
     )
+
+
+def move_case_contents(
+    db: Session,
+    case_device: Device,
+    zone_id: int | None,
+    *,
+    user_id: int | None = None,
+) -> list[StockMovement]:
+    """What is packed in a case is where the case is, also in cases inside it. Returns the movements.
+
+    A device that isn't with the case right now (out on a job, on its way to
+    another site, lost or written off) keeps its own place.
+    """
+    movements: list[StockMovement] = []
+    seen = {case_device.id}
+    frontier = [case_device.id]
+    while frontier:
+        contents = db.scalars(select(Device).where(Device.case_device_id.in_(frontier)).order_by(Device.id)).all()
+        frontier = []
+        for device in contents:
+            if device.id in seen or device.current_job_id is not None or device.status in _NOT_IN_CASE:
+                continue
+            seen.add(device.id)
+            frontier.append(device.id)
+            try:
+                movement = move_device(db, device, zone_id, user_id=user_id)
+            except ScanError:
+                continue  # registered at another site, so it isn't in the case now
+            if movement is not None:
+                movements.append(movement)
+    return movements
 
 
 def scan_device_out(

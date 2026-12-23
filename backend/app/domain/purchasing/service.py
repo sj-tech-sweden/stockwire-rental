@@ -1481,8 +1481,8 @@ def update_po_line(
         raise ValueError("Cannot edit a line that has already been received")
     if req.qty is not None:
         line.qty = max(1, int(req.qty))
-    if req.unit_cost is not None:
-        line.unit_cost = Decimal(str(req.unit_cost))
+    if "unit_cost" in req.model_fields_set:
+        line.unit_cost = Decimal(str(req.unit_cost)) if req.unit_cost is not None else None
     if req.currency is not None:
         line.currency = req.currency.strip().upper() or None
     if req.name is not None:
@@ -1507,6 +1507,9 @@ def delete_po_line(db: Session, po_id: int, line_id: int) -> None:
         raise ValueError("Purchase order line not found")
     if line.received_qty and line.received_qty > 0:
         raise ValueError("Cannot delete a line that has already been received")
-    db.delete(line)
+    po.lines.remove(line)
     recompute_po_totals(po)
+    if po.status == "partial" and po.lines and all(ln.received_qty >= ln.qty for ln in po.lines):
+        # The line that was removed was the last one still waited for.
+        po.status = "received"
     db.commit()

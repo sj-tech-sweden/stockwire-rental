@@ -274,11 +274,12 @@ export const useCrewStore = defineStore('crew', () => {
 
   async function createJobCrewRequirement(jobId, payload) {
     if (!isOnline()) {
-      await queueMutation({ method: 'post', url: `/api/v1/crew/jobs/${jobId}/crew-requirements`, data: payload })
+      const tempId = -Date.now()
+      await queueMutation({ method: 'post', url: `/api/v1/crew/jobs/${jobId}/crew-requirements`, data: payload, clientTempId: tempId })
       await loadCachedJobCrew(jobId)
       const entry = jobCrewEntry(jobId)
       const optimistic = optimisticRequirement(jobId, payload, {
-        id: -Date.now(),
+        id: tempId,
         quantity: 1,
         quantity_assigned: 0,
         skills: [],
@@ -376,13 +377,14 @@ export const useCrewStore = defineStore('crew', () => {
 
   async function createCrewAssignment(payload) {
     if (!isOnline()) {
-      await queueMutation({ method: 'post', url: '/api/v1/crew/assignments', data: payload })
+      const tempId = -Date.now()
+      await queueMutation({ method: 'post', url: '/api/v1/crew/assignments', data: payload, clientTempId: tempId })
       const jobId = findRequirementJobId(payload.job_crew_requirement_id)
       if (jobId == null) return
       const entry = jobCrewEntry(jobId)
       const requirement = (entry.requirements || []).find(r => r.id === payload.job_crew_requirement_id)
       const optimistic = {
-        id: -Date.now(),
+        id: tempId,
         status: 'assigned',
         hourly_rate_override: null,
         notes: null,
