@@ -463,6 +463,12 @@ def _run_fx_refresh() -> None:
     run_fx_refresh_if_due()
 
 
+def _forget_old_offline_changes() -> None:
+    from app.domain.offline.saved_changes import forget_old_changes
+
+    forget_old_changes()
+
+
 def _run_return_reminders() -> None:
     from app.domain.jobs.returns import run_overdue_reminders
 
@@ -507,6 +513,7 @@ def _scheduler_loop() -> None:
             ("eventory-sync", _run_eventory_syncs),
             ("fx-rates", _run_fx_refresh),
             ("return-reminders", _run_return_reminders),
+            ("old-offline-changes", _forget_old_offline_changes),
         ):
             run_job(name, job)
         _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
