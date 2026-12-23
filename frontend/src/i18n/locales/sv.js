@@ -130,6 +130,7 @@ export default {
     missing: '{field} måste fyllas i.',
     datesReversed: 'Slutdatumet är före startdatumet.',
     notStorable: 'Ett värde är för stort, för långt eller har ett tecken som inte kan sparas.',
+    maybeSaved: 'Servern avbröts när den sparade ändringen. Kontrollera om den sparades: ta i så fall bort den här, välj annars Försök igen misslyckade.',
     referenceMissing: 'Något du valde finns inte, eller har just tagits bort. Ladda om och försök igen.',
     invalidStatus: 'Den statusen finns inte.',
   },

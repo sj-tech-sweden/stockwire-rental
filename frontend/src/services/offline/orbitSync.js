@@ -227,12 +227,23 @@ export async function clearSnapshots() {
 // Rows queued within the same millisecond keep their queue order on replay.
 let queueSequence = 0
 
+// Sent with a change that is kept until it was answered. The server saves a change with the same id
+// only once, however often it is sent. (randomUUID needs https, this doesn't.)
+export function newChangeId() {
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${Date.now()}-${random}`
+}
+
+export function changeHeaders(id) {
+  return { 'X-Change-Id': String(id) }
+}
+
 export async function queueMutation(request) {
   const mutation = withCreatedIds(request)
   const conflictPolicy = mutation.conflictPolicy || inferConflictPolicy(mutation)
   const resourceKey = mutation.resourceKey || inferResourceKey(mutation)
   const queued = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    id: newChangeId(),
     createdAt: new Date().toISOString(),
     seq: (queueSequence += 1),
     conflictPolicy,
@@ -369,7 +380,8 @@ async function sendQueuedMutations(executor) {
       // session closed, ...) is set aside with the reason instead of being
       // retried on every flush, and no longer holds up the rows behind it.
       // So is an edit: if it was let through later, it would undo newer ones.
-      if ((isScanMutation(mutation) || isEdit(mutation)) && isFinalRejection(error)) {
+      // And a change that the server may have saved before it was interrupted: someone has to look.
+      if (isMaybeSaved(error) || ((isScanMutation(mutation) || isEdit(mutation)) && isFinalRejection(error))) {
         await markQueuedMutationRejected(mutation, error)
         rejectedIds.push(row.id)
         continue
@@ -429,6 +441,10 @@ export function isFinalRejection(error) {
   return !/retry/i.test(typeof detail === 'string' ? detail : '')
 }
 
+function isMaybeSaved(error) {
+  return error?.response?.data?.message_code === 'maybe_saved'
+}
+
 async function markQueuedMutationRejected(row, error) {
   const detail = error?.response?.data?.detail
   await withStore(QUEUE_STORE, 'readwrite', async (store) => {
@@ -438,6 +454,7 @@ async function markQueuedMutationRejected(row, error) {
         status: Number(error?.response?.status || 0),
         detail: typeof detail === 'string' ? detail : (detail?.message || ''),
         at: new Date().toISOString(),
+        maybeSaved: isMaybeSaved(error),
       },
     })
   })
@@ -447,7 +464,14 @@ async function markQueuedMutationRejected(row, error) {
 export async function retryRejectedMutations() {
   const rows = (await listQueuedMutations()).filter(row => row.rejected)
   await withStore(QUEUE_STORE, 'readwrite', async (store) => {
-    for (const { rejected: _rejected, ...row } of rows) await putRequest(store, row)
+    for (const { rejected, ...row } of rows) {
+      if (rejected.maybeSaved) {
+        // Someone looked and wants it sent: as a new change, or the server would ask again.
+        await deleteRequest(store, row.id)
+        row.id = newChangeId()
+      }
+      await putRequest(store, row)
+    }
   })
 }
 

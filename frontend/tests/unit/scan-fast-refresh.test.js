@@ -8,6 +8,8 @@ vi.mock('../../src/boot/axios', () => ({
 }))
 vi.mock('../../src/services/offline/orbitSync', () => ({
   isOnline: () => true,
+  newChangeId: () => 'change-1',
+  changeHeaders: id => ({ 'X-Change-Id': id }),
   queueMutation: vi.fn(async () => {}),
   listQueuedMutations: vi.fn(async () => []),
   cacheSnapshot: vi.fn(async () => {}),

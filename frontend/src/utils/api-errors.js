@@ -41,6 +41,7 @@ export function inputErrorText(t, data) {
   }
   if (data?.message_code === 'value_not_storable') return t('inputErrors.notStorable')
   if (data?.message_code === 'reference_missing') return t('inputErrors.referenceMissing')
+  if (data?.message_code === 'maybe_saved') return t('inputErrors.maybeSaved')
   if (data?.message_code === 'invalid_status') return t('inputErrors.invalidStatus')
   if (Array.isArray(data?.detail) && data.detail.length) {
     return data.detail.map(item => validationText(t, item)).join('; ')

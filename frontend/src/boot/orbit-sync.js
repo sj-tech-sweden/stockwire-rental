@@ -5,6 +5,7 @@ import { watchSnapshotOwner } from '../services/offline/snapshot-owner'
 import { checkRestore } from '../services/restore'
 import { useAuthStore } from '../stores/auth'
 import {
+  changeHeaders,
   checkBackendReachability,
   flushQueuedMutations,
   initOrbitSync,
@@ -31,7 +32,7 @@ export async function flushQueue() {
       url: mutation.url,
       data: mutation.data,
       params: mutation.params,
-      headers: mutation.headers,
+      headers: { ...mutation.headers, ...changeHeaders(mutation.id) },
     })
     throwIfBulkQuantityMissing(mutation, response)
     return response

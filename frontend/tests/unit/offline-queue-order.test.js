@@ -34,6 +34,34 @@ describe('sending changes made offline', () => {
     expect(sent).toEqual(['A', 'B', 'C', 1, 2])
   })
 
+  it('sends a change that got no answer again with the same id', async () => {
+    await queueMutation({ method: 'post', url: '/api/v1/companies', data: { name: 'Gala AB' } })
+    await queueMutation({ method: 'post', url: '/api/v1/companies', data: { name: 'Gala AB' } })
+    const ids = []
+    await flushQueuedMutations(async ({ id }) => { ids.push(id); throw new Error('Network Error') })
+    await flushQueuedMutations(async ({ id }) => { ids.push(id) })
+    expect(ids.slice(0, 2)).toEqual(ids.slice(2))
+    expect(new Set(ids).size).toBe(2)
+    expect(ids[0].length).toBeLessThanOrEqual(64)
+  })
+
+  it('asks the user about a change that may have been saved, and keeps what depends on it', async () => {
+    const job = -Date.now()
+    await queueMutation({ method: 'post', url: '/api/v1/jobs', data: { name: 'Gala' }, clientTempId: job })
+    await queueMutation({ method: 'post', url: `/api/v1/jobs/${job}/requirements`, data: {} })
+    const [{ id }] = await listQueuedMutations()
+    const maybe = Object.assign(new Error('409'), { response: { status: 409, data: { detail: 'Check', message_code: 'maybe_saved' } } })
+    const result = await flushQueuedMutations(async () => { throw maybe })
+    expect(result).toMatchObject({ rejected: 1, failed: 0, deferred: 1 })
+    expect((await listQueuedMutations())[0].rejected.detail).toBe('Check')
+
+    await retryRejectedMutations()
+    const sent = []
+    await flushQueuedMutations(async (row) => { sent.push(row); return { data: { id: 12 } } })
+    expect(sent.map(row => row.url)).toEqual(['/api/v1/jobs', '/api/v1/jobs/12/requirements'])
+    expect(sent[0].id).not.toBe(id)
+  })
+
   it('sends each edited field of the same record', async () => {
     const url = '/api/v1/jobs/5'
     await queueMutation({ method: 'put', url, data: { name: 'Gala' } })
