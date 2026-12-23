@@ -118,7 +118,7 @@ jobs:
   # The published images are also for ARM (Raspberry Pi, newer Macs). A package without a ready-made
   # file for ARM would stop a release, so find out here.
   backend-arm:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@v7
