@@ -83,7 +83,7 @@ Rental installs that you rent from. There is also an [API](docs/API_REFERENCE.md
 |----------|-------------|
 | [Installation Guide](docs/INSTALL.md) | From an empty computer to a running system |
 | [HTTPS](docs/HTTPS.md) | Caddy, nginx and other reverse proxies |
-| [Back up and restore](docs/BACKUP.md) | By hand, every night, and on a new server |
+| [Back up and restore](docs/BACKUP.md) | Automatic backups, and moving to a new server |
 | [Upgrading](docs/UPGRADING.md) | Move to a new version, or back |
 | [PostgreSQL Major Version Upgrade](docs/POSTGRES_UPGRADE.md) | Data-preserving database migration |
 | [Release & Secrets](docs/RELEASE_AND_SECRETS.md) | Release workflow, required secrets |

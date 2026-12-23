@@ -25,7 +25,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Paths that never use the request's database session, or that hold a
 # connection open for a long time while using their own short sessions.
-EXEMPT_PREFIXES = ("/api/v1/health", "/metrics", "/mcp")
+EXEMPT_PREFIXES = ("/api/v1/health", "/api/v1/backups/download", "/api/v1/backups/status", "/metrics", "/mcp")
 
 # Below common proxy timeouts (60s) and the pool's own 30s timeout.
 ACQUIRE_TIMEOUT_SECONDS = 20.0

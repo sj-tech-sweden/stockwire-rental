@@ -13,7 +13,7 @@
           <div>
             <div class="ec-title text-h5 q-mb-xs">{{ t('app.name') }}</div>
             <div class="text-subtitle2 ec-brand-green q-mb-xs">{{ t('setup.title') }}</div>
-            <div class="text-caption text-muted">{{ t('setup.subtitle') }}</div>
+            <div class="text-caption">{{ t('setup.subtitle') }}</div>
           </div>
         </div>
         <div class="q-mb-md">
@@ -97,6 +97,7 @@
             :loading="loading"
             unelevated
           />
+          <SetupFromBackup class="q-mt-md" />
         </div>
       </q-form>
     </q-card>
@@ -108,6 +109,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import SetupFromBackup from '../components/SetupFromBackup.vue'
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()
@@ -149,28 +151,33 @@ async function submit() {
 </script>
 
 <style scoped>
+/* Dark in both themes, like the sign-in page: the shared auth styles have light text. */
 .ec-auth-page {
-  background: var(--ec-bg);
+  background: #0d1117;
   min-height: 100vh;
 }
 .ec-auth-card {
-  background: var(--ec-surface);
-  border: 1px solid rgba(63,135,63,0.12);
+  background: #161b22;
+  border: 1px solid #30363d;
   border-radius: 8px;
-  color: var(--ec-text);
+  color: rgba(255,255,255,0.86);
 }
 .ec-brand-green { color: #19A974 !important }
-.text-muted { color: var(--ec-text-secondary) }
 .ec-logo svg { border-radius: 6px }
 .ec-avatar { display: inline-flex; justify-content: center; }
 
-/* Ensure Quasar input labels and hints are visible on dark backgrounds */
-.ec-auth-card .q-field__label,
-.ec-auth-card .q-field__label--float,
-.ec-auth-card .q-field__hint {
-  color: var(--ec-text-secondary) !important;
+.ec-auth-card :deep(.q-field__label),
+.ec-auth-card :deep(.q-field__native),
+.ec-auth-card :deep(.q-field__append),
+.ec-auth-card :deep(.q-item__label--caption),
+.ec-auth-card :deep(.q-item__section--side) {
+  color: rgba(255,255,255,0.86) !important;
 }
-.ec-auth-card .q-field__native {
-  color: var(--ec-text-primary) !important;
+.ec-auth-card :deep(.text-caption) {
+  color: rgba(255,255,255,0.7) !important;
+}
+.ec-auth-card :deep(.q-field--outlined .q-field__control:before),
+.ec-auth-card :deep(.q-list--bordered) {
+  border-color: rgba(255,255,255,0.24);
 }
 </style>

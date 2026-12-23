@@ -1,6 +1,86 @@
 # Back up and restore
 
-A backup is three files:
+The app makes its own backups: **Settings → Backup**, for administrators. One backup is one file with
+the whole database and all uploaded files. People can keep working while it is made.
+
+## Set it up
+
+1. Open **Settings → Backup** and turn on **Back up automatically**. Choose when, and how many to keep.
+2. Turn on **Also copy backups to S3**. Backups are otherwise only kept on the server itself, and a
+   dead disk takes both. Amazon S3, Backblaze B2, Cloudflare R2, MinIO and other S3-compatible
+   services work. Or download a backup now and then, and keep it on another computer.
+3. Turn on **Encrypt these backups** for each place where someone else could read the files. The app
+   makes a key and shows it. **Save the key in your password manager.** Without it, nobody can open
+   the backup on another server.
+4. Press **Back up now**, and look at the result.
+
+If an automatic backup fails, the administrators get a message.
+
+Good to know:
+
+- **Only encrypted backups hold the settings and secrets** from `infra/env/.env`. If you don't encrypt,
+  keep a copy of that file yourself. Without it, passwords longer than 72 bytes and API keys stop
+  working on a new server.
+- An unencrypted backup still holds customer data, password hashes and the passwords of your
+  integrations. Keep it private.
+- Backups you make by hand or upload are never removed automatically.
+- If uploaded files are stored in S3 (`STORAGE_BACKEND=s3`), they are not in the backup. Turn on
+  versioning in that bucket.
+- The files are in the volume `stockwire-rental-backups`, which `docker compose down -v` deletes too.
+
+## Restore on the same server
+
+Choose **Restore** in the menu of a backup. The app checks the whole file first, and makes a backup of
+what you have now. Then it closes for everyone, replaces all data and files, and opens again. Everyone
+has to sign in again. If something goes wrong on the way, the app puts the old data back.
+
+A backup from an older version is updated to the version you run. A backup from a newer version is
+refused: [upgrade](UPGRADING.md) first.
+
+Automatic syncs and reminders wait after a restore, because the other systems may have changed since the
+backup was made. Check your integrations, and then turn the syncs on again in **Settings → Backup**.
+
+Only restore backups that you trust. They can run commands in the database.
+
+## Move to a new server
+
+1. [Install](INSTALL.md) the same version or a later one, and open the app. Don't create an account.
+2. Choose **Upload a backup** below the form, and enter the key if the backup is encrypted.
+3. If the app shows lines for `infra/env/.env`, copy them now. Then choose **Restore**.
+4. Put the lines in `infra/env/.env` in place of the ones with the same name, and run the start command
+   again:
+
+   ```bash
+   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
+   ```
+
+5. Sign in with your old account, and open a job and one of its files. The backup settings of the old
+   server came along, so check them in **Settings → Backup**. If the old server still runs, give the
+   new one another folder in the bucket.
+
+## Open a backup without the app
+
+A backup is a `tar` file. An encrypted one (`.tar.age`) opens with [age](https://age-encryption.org/),
+which asks for the key as the passphrase:
+
+```bash
+age -d -o backup.tar stockwire-….tar.age
+mkdir backup && tar -xf backup.tar -C backup
+```
+
+`database.dump` is made by `pg_dump -Fc`, `uploads/` holds the files, and `env` the settings.
+
+## Try your backup
+
+Restore a backup on another computer now, and again from time to time. Until you have done that,
+you don't know whether it works.
+
+## With commands instead
+
+You don't need this if you use the backups in the app. It can help when the app doesn't start, or when
+another system already collects your backups.
+
+A backup made with commands is three files:
 
 | File | Holds |
 |------|-------|
@@ -14,7 +94,7 @@ If you keep files in S3 (`STORAGE_BACKEND=s3`), back up the bucket instead of th
 
 Run all commands from the `stockwire-rental` folder. People can keep working during a backup.
 
-## Back up by hand
+### Back up by hand
 
 ```bash
 mkdir -p backup && chmod 700 backup
@@ -28,7 +108,7 @@ cp infra/env/.env backup/env
 Copy the folder to another computer. The files hold passwords and customer data, so store them
 encrypted or where only you can read them.
 
-## Back up every night
+### Back up every night
 
 Save this as `/usr/local/bin/stockwire-backup`, and change the two folders at the top:
 
@@ -69,7 +149,7 @@ echo '0 3 * * * root /usr/local/bin/stockwire-backup' | sudo tee /etc/cron.d/sto
 The script keeps the backups on the same server. Copy them to another place too, for example with
 [restic](https://restic.net/) or [rclone](https://rclone.org/), or a dead disk takes both.
 
-## Restore
+### Restore with commands
 
 A restore replaces everything in the database. To go back on the same server, start at step 2. The
 commands expect the three files in `backup/`.
@@ -109,8 +189,3 @@ commands expect the three files in `backup/`.
    Add `--build` after `up -d` if the version from step 1 is 0.47.0 or older, or isn't a release.
 
 4. Sign in, and open a job and one of its files.
-
-## Try your backup
-
-Restore a backup on another computer now, and again from time to time. Until you have done that,
-you don't know whether it works.

@@ -1,8 +1,10 @@
 import os
+import tempfile
 
 # Force APP_ENV=test before any app.* imports so Settings() always reads the
 # correct value, regardless of what the caller's environment has set.
 os.environ["APP_ENV"] = "test"
+os.environ["BACKUP_LOCAL_PATH"] = tempfile.mkdtemp(prefix="stockwire-test-backups-")
 
 import sqlite3
 from collections.abc import Generator

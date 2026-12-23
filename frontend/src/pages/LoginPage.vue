@@ -175,6 +175,9 @@ onMounted(async () => {
   if (route.query.reason === 'expired') {
     error.value = t('login.sessionExpired')
   }
+  if (route.query.reason === 'restored') {
+    error.value = t('login.restored')
+  }
   if (route.query.reason === 'saml_error') {
     try {
       const detail = atob(String(route.query.detail || ''))

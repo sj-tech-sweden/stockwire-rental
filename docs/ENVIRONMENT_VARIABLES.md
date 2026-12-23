@@ -12,7 +12,7 @@ Complete reference for all environment variables used by Stockwire Rental.
 ```
 
 The compose files pass every setting in `infra/env/.env` to the backend, except the ones they set
-themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
+themselves (for example `POSTGRES_HOST`, `REDIS_URL`, `STORAGE_LOCAL_PATH` and `BACKUP_LOCAL_PATH`).
 
 ---
 
@@ -152,6 +152,7 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 | `STORAGE_BACKEND` | `local` | Storage backend (`local` or `s3`) |
 | `STORAGE_MAX_UPLOAD_MB` | `25` | Maximum upload size in MB |
 | `STORAGE_LOCAL_PATH` | `./data/uploads` | Local storage directory |
+| `BACKUP_LOCAL_PATH` | `./data/backups` | Folder for [backups](BACKUP.md). Several backend containers must share it |
 
 ### S3 Configuration
 

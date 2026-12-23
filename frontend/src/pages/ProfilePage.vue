@@ -311,6 +311,7 @@ function translateEventType(key) {
     'maintenance.scheduled': t('settings.notifications.eventMaintenanceScheduled'),
     'defect.reported': t('settings.notifications.eventDefectReported'),
     'crew.assigned': t('settings.notifications.eventCrewAssigned'),
+    'backup.failed': t('settings.notifications.eventBackupFailed'),
   }
   return map[key] || key
 }

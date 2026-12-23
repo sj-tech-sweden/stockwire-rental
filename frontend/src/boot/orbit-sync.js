@@ -2,6 +2,7 @@ import { Notify } from 'quasar'
 import { i18n } from '../i18n'
 import { api } from './axios'
 import { watchSnapshotOwner } from '../services/offline/snapshot-owner'
+import { checkRestore } from '../services/restore'
 import { useAuthStore } from '../stores/auth'
 import {
   checkBackendReachability,
@@ -18,6 +19,8 @@ export async function flushQueue() {
     await checkBackendReachability({ force: true })
   }
   if (!isOnline()) return
+  // Never send changes to data that they weren't made to.
+  if (!await checkRestore()) return
   const token = typeof window !== 'undefined' ? window.localStorage.getItem('sw_token') : null
   if (token && !api.defaults.headers.common['Authorization']) {
     api.defaults.headers.common['Authorization'] = `Bearer ${token}`

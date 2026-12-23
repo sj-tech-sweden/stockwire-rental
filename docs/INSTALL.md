@@ -34,6 +34,9 @@ memory. On a small computer, add `--no-build` to stop instead.
 Open <http://localhost:9000>. The app asks you to create the administrator account. Do this right
 away: until then, anyone who can reach the address can create it.
 
+Do you move from another server? Choose **Upload a backup** below the form instead. See
+[Move to a new server](BACKUP.md#move-to-a-new-server).
+
 If the page doesn't work, `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs backend`
 shows what is wrong.
 
@@ -89,8 +92,8 @@ All settings are listed in [Environment Variables](ENVIRONMENT_VARIABLES.md).
 ## Update and back up
 
 - [Upgrading](UPGRADING.md) explains how to move to a new version, and back if something goes wrong.
-- [Back up and restore](BACKUP.md) has the commands, and a script that makes a backup every night.
-  Set it up before you put real data in the app.
+- Turn on automatic backups in **Settings → Backup** before you put real data in the app. Send them to
+  another place too, such as an S3 bucket. [Back up and restore](BACKUP.md) explains it.
 
 ## Before you open it to the internet
 
@@ -112,6 +115,7 @@ All settings are listed in [Environment Variables](ENVIRONMENT_VARIABLES.md).
 | `run infra/env/generate-secrets.sh` | Run that script, and use `--env-file infra/env/.env` in every command. |
 | Other devices show the sign-in page but can't sign in | Remove `VITE_API_BASE_URL` from `infra/env/.env` and run the start command again. |
 | Uploading a file fails after an update | Run `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -u root backend chown -R appuser:appuser /app/data/uploads` once. |
+| A backup says that the folder can't be written to | Run the same command with `/app/data/backups` at the end. |
 | The camera doesn't start | The browser needs HTTPS. See step 3. |
 
 Stop the app with `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env down`.

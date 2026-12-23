@@ -108,6 +108,7 @@ The API is organized by domain modules:
 | `/integrations` | Twenty CRM sync and the sync log |
 | `/warehouse-leds` | LED controllers, bin mappings |
 | `/settings` | App settings, integrations |
+| `/backups` | Backup and restore, for signed-in administrators and not for API keys |
 | `/history`, `/audit` | Edit history and activity log |
 | `/realtime` | WebSocket connection |
 | `/metrics` | Frontend telemetry |

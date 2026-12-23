@@ -8,6 +8,7 @@ import bcrypt
 import jwt
 
 from app.config import settings
+from app.domain.backups.folder import restored_at
 
 
 def generate_refresh_token() -> str:
@@ -70,9 +71,16 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: int, email: str, role: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_access_expire_minutes)
-    payload = {"sub": str(user_id), "email": email, "role": role, "exp": expire}
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=settings.jwt_access_expire_minutes)
+    payload = {"sub": str(user_id), "email": email, "role": role, "iat": now, "exp": expire}
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def _refuse_from_before_restore(claims: dict) -> None:
+    """After a restore, the same user id can belong to someone else."""
+    if int(claims.get("iat") or 0) < int(restored_at()):
+        raise jwt.InvalidTokenError("Made before a backup was restored")
 
 
 def decode_token(token: str) -> dict:
@@ -80,6 +88,7 @@ def decode_token(token: str) -> dict:
     claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     if claims.get("purpose"):
         raise jwt.InvalidTokenError("Not an access token")
+    _refuse_from_before_restore(claims)
     return claims
 
 
@@ -95,11 +104,13 @@ def _password_fingerprint(password_hash: str) -> str:
 
 def create_single_purpose_token(purpose: str, user_id: int, password_hash: str, *, minutes: int) -> str:
     """Sign a token that works for one purpose, and only until the user's password changes."""
+    now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "purpose": purpose,
         "pwd": _password_fingerprint(password_hash),
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes),
+        "iat": now,
+        "exp": now + timedelta(minutes=minutes),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
@@ -109,6 +120,7 @@ def decode_single_purpose_token(purpose: str, token: str) -> dict:
     claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     if claims.get("purpose") != purpose or not str(claims.get("sub") or "").isdigit():
         raise jwt.InvalidTokenError(f"Not a {purpose} token")
+    _refuse_from_before_restore(claims)
     return claims
 
 
