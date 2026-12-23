@@ -135,7 +135,7 @@ def load(source: Path, after: str = "") -> None:
             try:
                 psql.stdin.close()
             except BrokenPipeError:
-                pass
+                pass  # psql has stopped already.
             psql.wait()
         for process, errors in ((psql, psql_errors), (restore, restore_errors)):
             if process.returncode != 0:

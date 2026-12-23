@@ -84,9 +84,11 @@ def test_back_up_now_download_and_delete(client, realtime_events):
     assert len(download.content) == backup["copies"][0]["size"]
     assert f"{backup['name']}.tar" in download.headers["content-disposition"]
 
-    assert client.delete(f"{URL}/files/{backup['name']}").status_code == 204
+    answer = client.delete(f"{URL}/files/{backup['name']}")
+    assert answer.status_code == 204
     assert _names(client) == []
-    assert client.delete(f"{URL}/files/{backup['name']}").status_code == 404
+    answer = client.delete(f"{URL}/files/{backup['name']}")
+    assert answer.status_code == 404
 
 
 def test_a_sign_in_token_is_no_download_link(client):
@@ -326,7 +328,8 @@ def test_a_backup_can_be_deleted_while_s3_is_out_of_reach(client, monkeypatch):
     _save(client, s3=S3)
     monkeypatch.setattr(FakeBucket, "broken", True)
     (name,) = _names(client)
-    assert client.delete(f"{URL}/files/{name}").status_code == 502
+    answer = client.delete(f"{URL}/files/{name}")
+    assert answer.status_code == 502
     assert _names(client) == []
 
 
@@ -435,7 +438,8 @@ def test_an_unfinished_upload_gives_its_space_back(client, backup_folder):
         return client.post(f"{URL}/uploads", json={"size": 100}).json()["id"]
 
     upload = start()
-    assert client.delete(f"{URL}/uploads/{upload}").status_code == 204
+    answer = client.delete(f"{URL}/uploads/{upload}")
+    assert answer.status_code == 204
     assert list(backup_folder.glob("*.part")) == list(backup_folder.glob(".upload-*")) == []
     start()
     (left,) = backup_folder.glob(".upload-*")

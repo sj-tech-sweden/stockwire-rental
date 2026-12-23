@@ -255,7 +255,7 @@ def _format_environment(values: dict[str, str]) -> bytes:
     """As lines for a .env file. Docker Compose changes "$" in a value unless it is quoted."""
     lines = []
     for name, value in sorted(values.items()):
-        if value and re.search(r"[\s#$\"'\\\\]", value):
+        if value and re.search(r"[\s#$\"'\\]", value):
             if "'" in value or "\n" in value:
                 escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("\n", "\\n")
                 value = f'"{escaped}"'
