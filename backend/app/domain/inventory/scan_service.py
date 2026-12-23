@@ -33,10 +33,12 @@ from app.domain.inventory.inventory_rules import (
     _validate_defect_severity,
     _validate_maintenance_interval_mode,
     _validate_maintenance_type,
+    is_inside,
 )
 from app.domain.inventory.models import DefectReport, Device, DeviceMaintenance, InventoryAuditLog, Product, Zone
 from app.domain.inventory.movements import (
     lock_rental_product,
+    move_case_contents,
     move_device,
     record_rental_scan,
     scan_device_in,
@@ -324,9 +326,12 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
         case_product = db.get(Product, case_device.product_id)
         if case_product is None or case_product.product_type != "case":
             raise ScanError(400, "Target device is not a case", "target_not_a_case")
+        if is_inside(db, Device.case_device_id, case_device.id, {device.id}):
+            raise ScanError(400, "A case cannot be packed in a case inside it", "move_into_itself")
 
         # Move first: a refused move is recorded and committed, so nothing may be changed before it.
         movement = move_device(db, device, case_device.location_zone_id, user_id=ctx.user.id)
+        contents = move_case_contents(db, device, case_device.location_zone_id, user_id=ctx.user.id)
         device.case_device_id = case_device.id
         db.commit()
         db.refresh(device)
@@ -334,13 +339,17 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
             ctx.action, device, ctx.product, f"Moved device into case {case_device.asset_tag}",
             message_code="moved_into_case", message_params={"case": case_device.asset_tag},
         )
-        scan_row = ctx.audit(response, details={"case_device_id": case_device.id})
+        moved_ids = [device.id, *(row.device_id for row in contents)]
+        scan_row = ctx.audit(
+            response, details={"case_device_id": case_device.id, "affected_device_ids": moved_ids}
+        )
     else:
         zone = db.get(Zone, payload.zone_id)
         if zone is None:
             raise ScanError(404, "Location not found", "location_not_found")
         ctx.zone = zone
         movement = move_device(db, device, zone.id, user_id=ctx.user.id)
+        contents = move_case_contents(db, device, zone.id, user_id=ctx.user.id)
         device.case_device_id = None
         db.commit()
         db.refresh(device)
@@ -348,9 +357,13 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
             ctx.action, device, ctx.product, f"Moved device to {zone.name}",
             zone_id=zone.id, message_code="moved_to_zone", message_params={"zone": zone.name},
         )
-        scan_row = ctx.audit(response)
+        moved_ids = [device.id, *(row.device_id for row in contents)]
+        scan_row = ctx.audit(response, details={"affected_device_ids": moved_ids})
     if movement is not None:
         movement.scan = scan_row
+    for row in contents:
+        row.scan = scan_row
+    response.affected_device_ids = moved_ids
     db.commit()
     return response
 
@@ -364,6 +377,8 @@ def _handle_assign_component(ctx: ScanContext) -> InventoryScanResponse:
         raise ScanError(404, "Parent device not found", "parent_device_not_found")
     if parent_device.id == device.id:
         raise ScanError(400, "Device cannot be a component of itself", "component_of_itself")
+    if is_inside(db, Device.parent_component_device_id, parent_device.id, {device.id}):
+        raise ScanError(400, "A device cannot be a component of its own component", "component_of_itself")
 
     device.parent_component_device_id = parent_device.id
     db.commit()

@@ -378,7 +378,7 @@ def _find_product(query: str, db: Session) -> Product | None:
 
     exact_matches = db.scalars(
         select(Product)
-        .where(Product.name.ilike(value))
+        .where(func.lower(Product.name) == value.lower())
         .order_by(Product.name, Product.sku)
         .limit(2)
     ).all()
@@ -843,7 +843,7 @@ def _create_customer(args: dict, db: Session) -> dict:
 
     email = str(args.get("email") or "").strip() or None
     if email:
-        existing = db.scalar(select(Company).where(Company.email.ilike(email)))
+        existing = db.scalar(select(Company).where(func.lower(Company.email) == email.lower()))
         if existing:
             return {
                 "error": (

@@ -148,9 +148,13 @@ def update_defect_report(
         },
     )
     before = capture_before(report, updates)
+    previous_device_id = report.device_id
     for key, value in updates.items():
         setattr(report, key, value)
     _update_device_on_defect_change(db, report.device_id)
+    if previous_device_id != report.device_id:
+        # Reported on the wrong device: that one is not damaged after all.
+        _update_device_on_defect_change(db, previous_device_id)
     db.commit()
     track_update(
         db,

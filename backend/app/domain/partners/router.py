@@ -15,6 +15,7 @@ from app.domain.auth.models import APIKey
 from app.domain.auth.security import hash_api_key, hash_api_key_lookup
 from app.domain.cases.settings import get_date_buffers
 from app.domain.customers.models import Company
+from app.domain.inventory import bulk_stock
 from app.domain.inventory.availability import calculate_product_availability
 from app.domain.inventory.models import Device, Product
 from app.domain.partners.matching import compute_mapping_suggestions
@@ -245,6 +246,10 @@ def catalog(
             .group_by(Device.product_id)
         )
     }
+    # Products counted by quantity have no devices: what is on the shelf and out on jobs.
+    bulk_ids = [product.id for product in products if bulk_stock.is_bulk(product)]
+    on_hand, out = bulk_stock.total_on_hand(db, bulk_ids), bulk_stock.out_totals(db, bulk_ids, active_jobs_only=True)
+    quantities.update({product_id: on_hand.get(product_id, 0) + out.get(product_id, 0) for product_id in bulk_ids})
     return [
         CatalogProduct(
             sku=product.sku,

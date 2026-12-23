@@ -404,9 +404,14 @@ sources_router = APIRouter(
 
 
 @sources_router.get("/sources", response_model=list[VendorSourceRead])
-def list_vendor_sources(db: Session = Depends(get_db)) -> list[dict]:
+def list_vendor_sources(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> list[dict]:
     sources = _read_sources(db)
     for source in sources:
+        # It can hold the key to the vendor's API.
+        if current_user.role not in {"admin", "manager"}:
+            source["config"] = {}
         job_id = source.get("last_import_job_id")
         if job_id:
             job = IMPORT_JOBS.get(job_id)

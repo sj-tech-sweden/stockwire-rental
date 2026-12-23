@@ -1,5 +1,6 @@
 """Inventory import (HireHop presets and file import)."""
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -25,6 +26,8 @@ from app.domain.inventory.movements import (
 )
 from app.domain.inventory.serializers import _coerce_decimal, _to_device_read, _to_product_read
 from app.domain.realtime.events import emit_realtime_event
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depends(get_current_user)])
 
@@ -107,6 +110,7 @@ async def import_inventory(
     # persist products
     created_products = []
     updated_products = []
+    skipped_products = 0
     source_to_product_id: dict = {}
     for p in products_out:
         src_id = p.get('source_id')
@@ -153,8 +157,6 @@ async def import_inventory(
                 existing.category_id = matched_category.id
                 existing.category = matched_category.name
             try:
-                db.commit()
-                db.refresh(existing)
                 record_activity(
                     db,
                     user_id=current_user.id,
@@ -165,12 +167,16 @@ async def import_inventory(
                     message_params={'sku': existing.sku, 'name': existing.name},
                     details={'sku': existing.sku, 'name': existing.name},
                 )
+                db.commit()
+                db.refresh(existing)
                 emit_realtime_event('inventory.updated', {'entity': 'product', 'action': 'update', 'id': existing.id})
                 updated_products.append(_to_product_read(db, existing))
                 if src_id is not None:
                     source_to_product_id[src_id] = existing.id
             except Exception:
+                logger.warning("HireHop product %s could not be updated", src_id, exc_info=True)
                 db.rollback()
+                skipped_products += 1
         else:
             prod_data = {}
             prod_data['sku'] = p.get('sku') or (f"HH-{src_id}" if src_id is not None else None)
@@ -198,8 +204,6 @@ async def import_inventory(
                 db.flush()
                 if ext_ref:
                     remember_link(db, "product", product, "hirehop", ext_ref)
-                db.commit()
-                db.refresh(product)
                 record_activity(
                     db,
                     user_id=current_user.id,
@@ -210,12 +214,16 @@ async def import_inventory(
                     message_params={'sku': product.sku, 'name': product.name},
                     details={'sku': product.sku, 'name': product.name},
                 )
+                db.commit()
+                db.refresh(product)
                 emit_realtime_event('inventory.updated', {'entity': 'product', 'action': 'create', 'id': product.id})
                 created_products.append(_to_product_read(db, product))
                 if src_id is not None:
                     source_to_product_id[src_id] = product.id
             except Exception:
+                logger.warning("HireHop product %s could not be imported", src_id, exc_info=True)
                 db.rollback()
+                skipped_products += 1
 
     # persist devices
     created_devices = []
@@ -388,6 +396,7 @@ async def import_inventory(
 
     return {
         'created_products': len(created_products),
+        'skipped_products': skipped_products,
         'created_devices': len(created_devices),
         'updated_devices': len(updated_devices),
         'skipped_devices': skipped_devices,

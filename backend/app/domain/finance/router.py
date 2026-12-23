@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -23,6 +24,11 @@ from app.domain.finance.schemas import (
 from app.domain.inventory.models import Device, Product, StockLevel
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
+
+PENDING = "pending"
+COMPLETED = "completed"
+# Money given back to the customer.
+OUTGOING_TYPES = frozenset({"refund", "discount"})
 
 router = APIRouter(prefix="/finance", tags=["finance"], dependencies=[Depends(require_finance)])
 
@@ -53,6 +59,7 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
             FinancialTransaction.job_id,
             FinancialTransaction.amount,
             FinancialTransaction.status,
+            FinancialTransaction.transaction_type,
         ).where(FinancialTransaction.job_id.is_not(None))
     ).all()
 
@@ -81,16 +88,19 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
         bucket["estimated"] = Decimal(bucket["estimated"]) + (Decimal(required) * rate)
 
     tx_by_job: dict[int, dict[str, Decimal]] = {}
-    for job_id, amount, tx_status in tx_rows:
-        if job_id is None:
+    for job_id, amount, tx_status, tx_type in tx_rows:
+        if job_id is None or tx_status not in (PENDING, COMPLETED):
             continue
         bucket = tx_by_job.setdefault(int(job_id), {"all": Decimal("0.00"), "completed": Decimal("0.00")})
-        money = Decimal(str(amount or 0)).quantize(Decimal("0.01"))
+        money = _signed_amount(amount, tx_type)
         bucket["all"] = bucket["all"] + money
-        if str(tx_status or "").lower() == "completed":
+        if tx_status == COMPLETED:
             bucket["completed"] = bucket["completed"] + money
+    for job_id, back in _refunds_already_left_out(tx_rows).items():
+        tx_by_job[job_id]["all"] += back
+        tx_by_job[job_id]["completed"] += back
 
-    active_statuses = {"draft", "confirmed", "in_progress"}
+    active_statuses = {"draft", "quotation", "confirmed", "in_progress"}
     completed_statuses = {"completed"}
     cancelled_statuses = {"cancelled"}
 
@@ -122,14 +132,18 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
         completion_percent = 0 if required_total <= 0 else max(0, min(100, int(round((picked_total / required_total) * 100))))
 
         status_norm = str(job.status or "draft").lower()
-        projected_total += estimated_value
-        sales_total += sales_value
+        # A cancelled job brings in nothing and has nothing left to invoice.
+        cancelled = status_norm in cancelled_statuses
+        if not cancelled:
+            projected_total += estimated_value
+            sales_total += sales_value
         tx_total += Decimal(job_tx["all"])
         collected_total += Decimal(job_tx["completed"])
         if bool(getattr(job, "invoice_paid", False)):
             invoice_paid_jobs += 1
-            sales_paid += sales_value
-        else:
+            if not cancelled:
+                sales_paid += sales_value
+        elif not cancelled:
             invoice_unpaid_jobs += 1
             sales_unpaid += sales_value
         if status_norm in active_statuses:
@@ -233,20 +247,20 @@ def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
     completed_count = 0
 
     for tx in rows:
-        amount = Decimal(str(tx.amount or 0)).quantize(Decimal("0.01"))
-        is_completed = str(tx.status or "").lower() == "completed"
-        due = tx.due_date.date() if tx.due_date else None
-        is_overdue = bool(due and due < today and not is_completed)
-
-        if is_completed:
+        amount = _signed_amount(tx.amount, tx.transaction_type)
+        if tx.status == COMPLETED:
             completed_count += 1
             completed_amount += amount
-        else:
+        elif tx.status == PENDING:
+            # Failed, cancelled and refunded ones are neither waiting nor overdue.
             pending_count += 1
             pending_amount += amount
-            if is_overdue:
+            if _is_overdue(tx, today):
                 overdue_count += 1
                 overdue_amount += amount
+    completed_amount += sum(
+        _refunds_already_left_out([(tx.job_id, tx.amount, tx.status, tx.transaction_type) for tx in rows]).values()
+    )
 
     return FinanceSummaryRead(
         currency="SEK",
@@ -316,11 +330,11 @@ def list_transactions(
         statement = statement.where(FinancialTransaction.transaction_date <= datetime.combine(query.to_date, datetime.max.time(), tzinfo=UTC))
 
     if query.overdue_only:
-        today = datetime.now(UTC)
+        today = datetime.combine(datetime.now(UTC).date(), datetime.min.time(), tzinfo=UTC)
         statement = statement.where(
             FinancialTransaction.due_date.is_not(None),
             FinancialTransaction.due_date < today,
-            func.lower(FinancialTransaction.status) != "completed",
+            func.lower(FinancialTransaction.status) == PENDING,
         )
 
     rows = db.execute(statement).all()
@@ -419,16 +433,43 @@ def delete_transaction(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _signed_amount(amount: Decimal | float | None, transaction_type: str | None) -> Decimal:
+    """Money going back to the customer counts against what comes in."""
+    money = Decimal(str(amount or 0)).quantize(Decimal("0.01"))
+    return -money if transaction_type in OUTGOING_TYPES else money
+
+
+def _refunds_already_left_out(rows: Iterable[tuple]) -> dict[int, Decimal]:
+    """Per job, what to add back when a refund was recorded twice.
+
+    A payment marked as refunded is left out of the money that came in. If the refund is also there as a
+    transaction of its own, it would be taken off once more.
+    """
+    payments: dict[int, Decimal] = {}
+    refunds: dict[int, Decimal] = {}
+    for job_id, amount, tx_status, transaction_type in rows:
+        if job_id is None:
+            continue  # nothing says which payment the refund is for
+        money = Decimal(str(amount or 0)).quantize(Decimal("0.01"))
+        if tx_status == "refunded" and transaction_type not in OUTGOING_TYPES:
+            payments[job_id] = payments.get(job_id, Decimal("0.00")) + money
+        elif tx_status == COMPLETED and transaction_type == "refund":
+            refunds[job_id] = refunds.get(job_id, Decimal("0.00")) + money
+    return {job_id: min(money, payments[job_id]) for job_id, money in refunds.items() if job_id in payments}
+
+
+def _is_overdue(tx: FinancialTransaction, today: date) -> bool:
+    return bool(tx.status == PENDING and tx.due_date and tx.due_date.date() < today)
+
+
 def _to_financial_transaction_read(
     tx: FinancialTransaction,
     job_code: str | None,
     customer_name: str | None,
 ) -> FinancialTransactionRead:
     today = datetime.now(UTC).date()
-    due = tx.due_date.date() if tx.due_date else None
-    is_completed = str(tx.status or "").lower() == "completed"
-    is_overdue = bool(due and due < today and not is_completed)
-    days_overdue = max((today - due).days, 0) if is_overdue and due else 0
+    is_overdue = _is_overdue(tx, today)
+    days_overdue = (today - tx.due_date.date()).days if is_overdue else 0
 
     return FinancialTransactionRead(
         id=tx.id,

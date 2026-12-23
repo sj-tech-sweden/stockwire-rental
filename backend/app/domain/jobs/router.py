@@ -684,7 +684,21 @@ def create_stockwire_subrentals(
         {"product_sku": remote_sku_of(products[product_id], payload.instance_id), "quantity": quantity}
         for product_id, quantity in sorted(outstanding.items())
     ]
-    request_key = str(uuid4())
+    # The partner may have taken the last request although the answer never came. Trying the
+    # same again with the same key makes it answer for that one instead of booking twice.
+    failed = db.scalar(
+        select(PartnerSubrentalRequest)
+        .where(
+            PartnerSubrentalRequest.job_id == job.id,
+            PartnerSubrentalRequest.direction == "outbound",
+            PartnerSubrentalRequest.partner_instance_id == payload.instance_id,
+        )
+        .order_by(PartnerSubrentalRequest.id.desc())
+        .limit(1)
+    )
+    if failed is not None and failed.status != "failed":
+        failed = None
+    request_key = failed.request_key if failed is not None else str(uuid4())
     outbound_payload = {
         "request_key": request_key,
         "source_job_code": job.job_code,
@@ -693,13 +707,27 @@ def create_stockwire_subrentals(
         "end_date": job.end_date.isoformat(),
         "items": items,
     }
+    outbound_json = _subrental_payload_json(outbound_payload)
+    if failed is not None and failed.payload_json == outbound_json:
+        failed.status = "pending"
+        failed.error_message = None
+        db.commit()
+        emit_realtime_event(
+            "jobs.updated",
+            {"entity": "subrental_request", "action": "pending", "id": failed.id, "job_id": job.id},
+        )
+        return _send_stockwire_subrental(db, failed, endpoint, shared_key)
+    if failed is not None:
+        # The job changed since: the partner refuses an old key with new contents.
+        request_key = outbound_payload["request_key"] = str(uuid4())
+        outbound_json = _subrental_payload_json(outbound_payload)
     record = PartnerSubrentalRequest(
         request_key=request_key,
         direction="outbound",
         partner_instance_id=payload.instance_id,
         job_id=job.id,
         status="pending",
-        payload_json=_subrental_payload_json(outbound_payload),
+        payload_json=outbound_json,
     )
     db.add(record)
     db.flush()
@@ -1488,6 +1516,7 @@ async def sync_job_to_productionplanner(
                 message_params={"jobCode": job.job_code},
                 details={"productionplanner_project_id": result.productionplanner_project_id},
             )
+            db.commit()
         return result
     except ProductionPlannerError as e:
         return ProductionPlannerSyncResponse(success=False, message=e.message)
@@ -1736,7 +1765,7 @@ def create_job_requirement(
     product_id = payload.product_id
     if product_id is None and payload.sku:
         sku = str(payload.sku or "").strip()
-        product = db.scalars(select(Product).where(Product.sku.ilike(sku))).first()
+        product = db.scalars(select(Product).where(func.lower(Product.sku) == sku.lower()).order_by(Product.id)).first()
         if product is None:
             raise HTTPException(status_code=404, detail=f"Product not found for SKU: {payload.sku}")
         product_id = product.id

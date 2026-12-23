@@ -120,7 +120,7 @@ def light_pick_list(
     job_id: int,
     payload: PickLightRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_warehouse),
 ) -> PickLightRead:
     job = db.get(Job, job_id)
     if job is None:

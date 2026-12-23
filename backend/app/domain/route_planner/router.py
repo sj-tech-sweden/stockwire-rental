@@ -178,9 +178,12 @@ def list_vehicles(db: Session = Depends(get_db), _user: User = Depends(get_curre
 @router.post("/vehicles", response_model=VehicleRead, status_code=201)
 def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db), _user: User = Depends(require_editor)):
     existing = db.execute(select(Vehicle).where(Vehicle.name == payload.name)).scalar_one_or_none()
-    if existing:
+    if existing and existing.is_active:
         raise HTTPException(status_code=409, detail="Vehicle name already exists")
-    vehicle = Vehicle(**payload.model_dump())
+    # A deleted vehicle is only hidden and keeps its name: adding it again brings it back.
+    vehicle = existing or Vehicle()
+    for key, value in {"is_active": True, **payload.model_dump()}.items():
+        setattr(vehicle, key, value)
     db.add(vehicle)
     db.commit()
     emit_realtime_event("route_planner.updated", {"entity": "vehicle", "action": "create", "id": vehicle.id})
@@ -456,18 +459,26 @@ def _make_suggestion(
     """Build a VehicleSuggestion from a list of 1+ vehicles."""
     # For trailers use max_payload_kg (actual load capacity); for others use max_weight_kg
     combined_max_weight = Decimal(0)
+    weight_known = False
     for v in vehicles:
         if v.vehicle_type == "trailer" and v.max_payload_kg:
-            combined_max_weight += Decimal(str(v.max_payload_kg))
+            payload = Decimal(str(v.max_payload_kg))
+            towing = next((t for t in vehicles if t.vehicle_type != "trailer" and t.max_tow_weight_kg), None)
+            if towing is not None and v.curb_weight_kg:
+                # The loaded trailer, not only the empty one, must be within what the vehicle can tow.
+                payload = min(payload, Decimal(str(towing.max_tow_weight_kg)) - Decimal(str(v.curb_weight_kg)))
+            combined_max_weight += payload
+            weight_known = True
         elif v.max_weight_kg:
             combined_max_weight += Decimal(str(v.max_weight_kg))
+            weight_known = True
     combined_max_volume: Decimal | None = None
     volumes = [_vehicle_effective_volume(v) for v in vehicles]
     if any(v is not None for v in volumes):
         combined_max_volume = sum(v for v in volumes if v is not None)
 
     fits = True
-    if combined_max_weight > 0 and total_weight > combined_max_weight:
+    if weight_known and total_weight > combined_max_weight:
         fits = False
     if combined_max_volume is not None and total_volume > combined_max_volume:
         fits = False

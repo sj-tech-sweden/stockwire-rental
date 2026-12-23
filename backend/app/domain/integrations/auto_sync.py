@@ -654,6 +654,7 @@ def _notify_vendor_sync_failure(db, source: dict, exc: Exception) -> None:
     from app.domain.inventory.vendor_router import _read_sources, _write_sources
     from app.domain.notifications.service import send_notification
 
+    db.rollback()  # what failed can have been a write
     error_msg = str(exc)
     now_iso = datetime.now(UTC).isoformat()
     sync_log.record_run("vendor_catalog", "catalog", ok=False, external_id=str(source.get("id")), error=error_msg)
@@ -666,15 +667,6 @@ def _notify_vendor_sync_failure(db, source: dict, exc: Exception) -> None:
             s["last_auto_sync_error"] = error_msg
             s["last_auto_sync_failed_at"] = now_iso
             break
-    else:
-        sources.append(
-            {
-                "id": source.get("id"),
-                "last_synced_at": now_iso,
-                "last_auto_sync_error": error_msg,
-                "last_auto_sync_failed_at": now_iso,
-            }
-        )
     _write_sources(db, sources)
 
     admin = db.query(User).filter(User.is_admin.is_(True), User.is_active.is_(True)).order_by(User.id).first()

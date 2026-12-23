@@ -267,6 +267,7 @@ async def sync_project_to_productionplanner(
                 message_params={"projectName": project.name},
                 details={"productionplanner_project_id": result.productionplanner_project_id},
             )
+            db.commit()
         return result
     except ProductionPlannerError as e:
         return ProductionPlannerSyncResponse(success=False, message=e.message)

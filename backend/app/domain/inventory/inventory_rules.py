@@ -2,10 +2,11 @@
 
 
 from collections import defaultdict
+from collections.abc import Collection
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.domain.inventory import bulk_stock
 from app.domain.inventory.device_status import (
@@ -120,7 +121,20 @@ def _resolve_tracking_mode_or_error(
         raise ScanError(exc.status_code, str(exc), exc.code) from exc
 
 
-def _validate_device_product_and_location(db: Session, payload: dict) -> None:
+def is_inside(db: Session, link: InstrumentedAttribute, target_id: int, device_ids: Collection[int]) -> bool:
+    """Whether the target is one of the devices or, following the link upwards, inside one of them."""
+    seen: set[int] = set()
+    cursor: int | None = target_id
+    while cursor is not None and cursor not in seen:
+        if cursor in device_ids:
+            return True
+        seen.add(cursor)
+        cursor = db.scalar(select(link).where(Device.id == cursor))
+    return False
+
+
+def _validate_device_product_and_location(db: Session, payload: dict, device_ids: Collection[int] = ()) -> None:
+    """Check what a device, or the existing ones in ``device_ids``, would be linked to."""
     if payload.get("product_id") is not None:
         product = db.get(Product, payload["product_id"])
         if product is None:
@@ -139,6 +153,8 @@ def _validate_device_product_and_location(db: Session, payload: dict) -> None:
         case_product = db.get(Product, case_device.product_id)
         if case_product is None or case_product.product_type != "case":
             raise HTTPException(status_code=400, detail="case_device_id must point to a device whose product_type is case")
+        if is_inside(db, Device.case_device_id, case_device.id, device_ids):
+            raise HTTPException(status_code=400, detail="A case cannot be packed in itself or in a case inside it")
 
     if payload.get("parent_component_device_id") is not None:
         component_device = db.get(Device, payload["parent_component_device_id"])
@@ -147,6 +163,8 @@ def _validate_device_product_and_location(db: Session, payload: dict) -> None:
         component_product = db.get(Product, component_device.product_id)
         if component_product is None:
             raise HTTPException(status_code=400, detail="Component device has no product")
+        if is_inside(db, Device.parent_component_device_id, component_device.id, device_ids):
+            raise HTTPException(status_code=400, detail="A device cannot be a component of itself or of its own component")
 
 
 def _validate_zone_parent_assignment(db: Session, zone: Zone, parent_id: int | None) -> None:
