@@ -1,9 +1,16 @@
 from datetime import UTC, datetime, date
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Column, DateTime, Date, ForeignKey, Integer, Numeric, String, Table, Text, UniqueConstraint, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.domain.auth.models import User
+    from app.domain.customers.models import Company, Person
+    from app.domain.inventory.models import Product
+    from app.domain.jobs.models import Job
 
 
 class CrewSkill(Base):

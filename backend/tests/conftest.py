@@ -7,10 +7,13 @@ os.environ["APP_ENV"] = "test"
 import sqlite3
 from collections.abc import Generator
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, insert, inspect, update
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -26,14 +29,34 @@ sqlite3.register_adapter(datetime, lambda value: value.isoformat(" "))
 sqlite3.register_adapter(date, lambda value: value.isoformat())
 
 
+# The tests use SQLite in memory, which is fast and needs nothing. Set TEST_DATABASE_URL to run them
+# on an empty PostgreSQL database instead, with the tables that the migrations make. CI does both.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+
+def _postgres_engine(url: str):
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        if inspect(connection).get_table_names():
+            pytest.exit("TEST_DATABASE_URL must point to an empty database", returncode=2)
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
+    config.attributes["database_url"] = url
+    command.upgrade(config, "head")
+    return engine
+
+
 @pytest.fixture(scope="session")
 def test_engine():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(bind=engine)
+    if TEST_DATABASE_URL:
+        engine = _postgres_engine(TEST_DATABASE_URL)
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=engine)
     # Redirect the application's global session factory to the test database so
     # that background tasks, startup seeding, and the auto-sync scheduler query
     # the same (fully migrated) schema as the test suite, instead of the
@@ -47,7 +70,8 @@ def test_engine():
         bind=engine, autoflush=False, autocommit=False
     )
     yield engine
-    Base.metadata.drop_all(bind=engine)
+    if not TEST_DATABASE_URL:
+        Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture()
@@ -71,7 +95,7 @@ def client(test_engine) -> Generator[TestClient, None, None]:
         finally:
             db.close()
 
-    mock_admin = User(
+    mock_admin_values = dict(
         id=999,
         email="testadmin@example.com",
         password_hash="irrelevant",
@@ -83,6 +107,7 @@ def client(test_engine) -> Generator[TestClient, None, None]:
         auth_source="local",
         created_at=datetime.now(timezone.utc),
     )
+    mock_admin = User(**mock_admin_values)
 
     with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
@@ -105,8 +130,20 @@ def client(test_engine) -> Generator[TestClient, None, None]:
         assert setup.status_code == 201
         token = setup.json()["access_token"]
         test_client.headers.update({"Authorization": f"Bearer {token}"})
+        # PostgreSQL only accepts changes by a user that exists. SQLite doesn't check.
+        with test_engine.begin() as conn:
+            conn.execute(insert(User).values(**mock_admin_values))
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def one_admin(client, test_engine):
+    """Only the user from the setup is stored as an admin, not the one that ``client`` acts as."""
+    with test_engine.begin() as conn:
+        conn.execute(
+            update(User).where(User.email == "testadmin@example.com").values(role="viewer", is_admin=False)
+        )
 
 
 class FakeValkey:

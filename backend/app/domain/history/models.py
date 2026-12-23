@@ -28,7 +28,7 @@ class EntityEditHistory(Base):
     actor_user_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    # Denormalised because API-key actors are synthetic User(id=0) rows.
+    # Denormalised because API-key actors are not rows in users.
     actor_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
@@ -41,9 +41,9 @@ class EntityEditHistory(Base):
 
     client_edit_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     coalesce_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    source: Mapped[str] = mapped_column(String(24), nullable=False, default="ui", index=True)
+    source: Mapped[str] = mapped_column(String(24), nullable=False, default="ui")
     action: Mapped[str] = mapped_column(String(16), nullable=False, default="update")
-    state: Mapped[str] = mapped_column(String(16), nullable=False, default="applied", index=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="applied")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     reversible: Mapped[bool] = mapped_column(nullable=False, default=True)
     side_effects_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

@@ -26,7 +26,9 @@ Use **Conventional Commits**. This matches the existing history
   `jobs`, `settings`. Omit only when the change truly spans everything.
 - **subject**: lowercase, imperative ("add", "fix", "remove"), no trailing
   period, no issue number (use the PR body).
-- Append `!` after the scope for breaking changes, e.g. `refactor(api)!: ...`.
+- Append `!` after the scope for breaking changes, e.g. `refactor(api)!: ...`. This raises the first
+  number of the version. Never do it without a yes from a maintainer; see
+  [Changing the API](#changing-the-api).
 
 Good:
 ```
@@ -57,6 +59,42 @@ chore/llm-coding-guidance
 
 Existing loose branch names (`Better-products`, `Fix-frontend`) predate this
 convention; prefer the `type/...` form for new work.
+
+## Changing the API
+
+Other systems, such as websites, scripts and other Stockwire Rental installs, use a part of the API.
+The table under **"What is stable"** in `docs/API_REFERENCE.md` is a promise to them: from 1.0.0 it
+only breaks with a new major version. **Read it before you change a route, a schema or a status code
+in the backend.**
+
+A change to the stable part is **breaking** when a request that worked before fails or means something
+else, or an answer lacks something it had. For example:
+
+- a path, method, field or parameter is removed, renamed or moved
+- a field or parameter becomes required, or accepts less than before
+- a field in the answer gets another type, or can be empty when it couldn't before
+- the same request gives another result: other defaults, sorting, units or status codes
+- a role or an API key loses access
+
+Adding a path, an optional field or a new value is not breaking.
+
+What to do:
+
+1. **Look for a way that doesn't break.** Add the new field or path, and keep the old one working.
+2. **If it must break, stop and tell the maintainer** before you write the code: what breaks, for
+   whom, and what the alternative is. Go on only after a clear yes.
+3. **Then say so everywhere:** `!` in the commit and pull request title, a `BREAKING CHANGE:` footer
+   that says what to do instead, the same text under "Release Notes" in the pull request, and the new
+   behaviour in `docs/API_REFERENCE.md`.
+
+`backend/tests/test_stable_api.py` fails when a path, field, type or parameter breaks. It can't see
+a change of meaning, so think about that yourself. When you only added something, record it with
+`UPDATE_STABLE_API=1 pytest tests/test_stable_api.py`. After a yes to a breaking change, use
+`UPDATE_STABLE_API=breaking`. Never use that, edit `stable_api.json` by hand or change the table to
+get a test to pass.
+
+Settings, environment variables, the compose file and the database are not in the table, but people
+who upgrade depend on them. Describe what they must do in `docs/UPGRADING.md`.
 
 ## Internationalization (i18n)
 
@@ -106,8 +144,11 @@ help, it must be kept in sync with the UI:
 - Match existing code style and frameworks; don't introduce new libraries
   without checking the codebase already uses them.
 - Don't hardcode user-facing strings — route them through i18n.
-- Run the project's lint/typecheck (ruff for backend, project linter for
-  frontend) before considering a change done.
+- Run the linters (`ruff check .` in `backend/`, `npm run lint` in `frontend/`) and the tests before considering a change done.
+- After changing a model, run `alembic revision --autogenerate -m "..."` on a migrated PostgreSQL
+  database and read what it made. CI fails when the models and the migrations differ.
+- The tests run on SQLite, which doesn't check that a row points to something that exists. CI runs them on
+  PostgreSQL too. To do the same, set `TEST_DATABASE_URL` to an empty PostgreSQL database.
 
 ## Scanning (QR / NFC / OCR)
 

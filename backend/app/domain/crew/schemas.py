@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime, date
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.domain.shared_schemas import NonNegative
+
+if TYPE_CHECKING:
+    from app.domain.crew.models import CrewMember
 
 
 class CrewRoleBase(BaseModel):

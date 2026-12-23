@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_warehouse
+from app.domain.auth.deps import get_current_user, require_profile, require_warehouse
 from app.domain.auth.models import User
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
@@ -67,6 +67,7 @@ def update_warehouse_preferences(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> WarehousePreferencesRead:
+    require_profile(current_user)
     result = save_preferences(db, current_user.id, payload)
     db.commit()
     emit_realtime_event("warehouse.updated", {"entity": "preferences", "action": "update", "id": current_user.id})

@@ -10,7 +10,6 @@ consistent for deployments that already applied it. It must not create or drop t
 table.
 """
 
-from alembic import op
 
 revision = "0065"
 down_revision = "0064"

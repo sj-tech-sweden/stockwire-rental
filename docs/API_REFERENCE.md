@@ -49,7 +49,8 @@ settings, live updates (`/realtime`), the assistant and the MCP server. Tell us 
 [issue](https://github.com/sj-tech-sweden/stockwire-rental/issues/new/choose) if you need one of them
 to be stable.
 
-Until 1.0.0 is released, everything can change.
+Until 1.0.0 is released, everything can change. A test, `backend/tests/test_stable_api.py`, fails when
+something in the table breaks.
 
 ---
 

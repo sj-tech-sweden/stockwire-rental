@@ -1,4 +1,4 @@
-FROM python:3.15-slim
+FROM python:3.15-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -10,17 +10,12 @@ ENV IMAGE_TAG=$VERSION
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY pyproject.toml /app/
-RUN pip install --no-cache-dir .[dev]
+RUN pip install --no-cache-dir .
 
 COPY app /app/app
 COPY alembic /app/alembic
 COPY alembic.ini /app/alembic.ini
-COPY tests /app/tests
 COPY scripts /app/scripts
 
 # Write build-time VERSION into the image so the running app can expose it
@@ -36,3 +31,17 @@ USER appuser
 EXPOSE 8000
 
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+
+
+# For development and tests (docker-compose.dev.yml)
+FROM base AS dev
+
+USER root
+RUN pip install --no-cache-dir .[dev]
+COPY tests /app/tests
+RUN chown -R appuser:appuser /app/tests
+USER appuser
+
+
+# The published image. It must be last, because it is what a plain "docker build" makes.
+FROM base AS production

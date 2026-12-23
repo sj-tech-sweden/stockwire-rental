@@ -211,7 +211,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { confirmDeviceDelete } from '../utils/device-delete'
 import { buildScanJobLink } from '../utils/scan-workflow'
 import { useQuasar } from 'quasar'
@@ -219,7 +219,6 @@ import { useI18n } from 'vue-i18n'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
-import { useSettingsStore } from '../stores/settings'
 import SupplierPickerInline from './SupplierPickerInline.vue'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { useProductImage } from '../composables/useProductImage'
@@ -252,7 +251,6 @@ const $q = useQuasar()
 const { t } = useI18n()
 const store = useInventoryStore()
 const crewStore = useCrewStore()
-const settingsStore = useSettingsStore()
 
 const saving = ref(false)
 const generatingDeviceAssetTag = ref(false)
@@ -711,18 +709,6 @@ function normalizeOptionalDate(value) {
   return value ? value : null
 }
 
-// Field capture functions
-function focusDeviceField(field) {
-  const fieldRefMap = {
-    asset_tag: deviceAssetTagInputRef,
-    serial_number: deviceSerialInputRef,
-    barcode: deviceBarcodeInputRef,
-    qr_code: deviceQrCodeInputRef,
-    rfid: deviceRfidInputRef,
-  }
-  fieldRefMap[field]?.value?.focus?.()
-}
-
 function setCapturedDeviceFieldValue(field, value) {
   if (!field) return
   const normalized = String(value || '').trim()
@@ -755,11 +741,6 @@ function openDeviceFieldCapture(field, label) {
 
 function onFieldCaptured(value) {
   setCapturedDeviceFieldValue(deviceFieldCaptureTarget.value, value)
-}
-
-function focusDeviceCaptureTargetField() {
-  focusDeviceField(deviceFieldCaptureTarget.value)
-  $q.notify({ type: 'info', message: `Target ${deviceFieldCaptureLabel.value} focused for keyboard scanner input` })
 }
 
 watch(() => deviceForm.value.product_id, (nextProductId) => {

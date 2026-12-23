@@ -1452,6 +1452,7 @@ def test_build_extra_item_manual_supplier_counts(client):
 def test_build_extra_item_restock_flag(client):
     """A restock item sent via build's extra_items (is_restock=True) must be tagged
     as a restock line, not a manual line, so it renders/PDFs consistently."""
+    supplier = client.post("/api/v1/companies", json={"name": "Restock supplier", "company_type": "product_supplier"})
     payload = {
         "prefer_same_supplier": False,
         "extra_items": [
@@ -1460,7 +1461,7 @@ def test_build_extra_item_restock_flag(client):
                 "qty": 3,
                 "unit_cost": 10.0,
                 "currency": "SEK",
-                "vendor_company_id": 70,
+                "vendor_company_id": supplier.json()["id"],
                 "is_restock": True,
             }
         ],

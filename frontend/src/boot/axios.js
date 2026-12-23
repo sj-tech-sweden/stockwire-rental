@@ -3,7 +3,6 @@ import { Notify } from 'quasar'
 import { i18n } from '../i18n'
 import { withReadableDetail } from '../utils/api-errors'
 import { getApiBaseUrl } from '../utils/runtime-config'
-import { useAuthStore } from '../stores/auth'
 import { reconnectRealtime } from '../services/realtime/client'
 
 const apiBaseUrl = getApiBaseUrl()

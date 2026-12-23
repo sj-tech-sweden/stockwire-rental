@@ -349,7 +349,7 @@ persons_router = APIRouter(prefix="/persons", tags=["persons"], dependencies=[De
 
 
 @persons_router.get("/bootstrap")
-def bootstrap_status() -> dict[str, str]:
+def persons_bootstrap_status() -> dict[str, str]:
     return {"module": "persons", "status": "scaffolded"}
 
 

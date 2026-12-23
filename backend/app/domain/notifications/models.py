@@ -23,9 +23,10 @@ class UserNotificationPreference(Base):
 
 class NotificationTemplate(Base):
     __tablename__ = "notification_templates"
+    __table_args__ = (UniqueConstraint("template_key", "locale", name="uq_template_key_locale"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    template_key: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    template_key: Mapped[str] = mapped_column(String(120), nullable=False)
     locale: Mapped[str] = mapped_column(String(10), nullable=False, default="en")
     recipient_type: Mapped[str] = mapped_column(String(20), nullable=False, default="both")
     subject_template: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -40,9 +41,6 @@ class NotificationTemplate(Base):
 
 class NotificationPreference(Base):
     __tablename__ = "notification_preferences"
-    __table_args__ = (
-        UniqueConstraint("event_type", name="uq_notification_event_type"),
-    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     event_type: Mapped[str] = mapped_column(String(80), nullable=False, unique=True, index=True)

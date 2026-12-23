@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.api.router import api_router
+from app.app_version import app_version
 from app.config import settings, validate_jwt_secret
 from app.domain.integrations.twenty_webhook import router as twenty_webhook_router  # noqa: F401
 from app.db.request_limit import DatabaseRequestLimitMiddleware
@@ -45,7 +46,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         run_shutdown()
 
 
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version=app_version(), lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(ScanError, scan_error_handler)

@@ -10,7 +10,6 @@ alembic version chain stays consistent for deployments that already applied it.
 It must not re-create or drop the column.
 """
 
-from alembic import op
 
 revision = "0063"
 down_revision = "0062"

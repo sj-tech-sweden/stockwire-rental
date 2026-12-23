@@ -1,11 +1,15 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, PrimaryKeyConstraint, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.clock import utcnow
+
+if TYPE_CHECKING:
+    from app.domain.jobs.models import Job
 
 
 class Vehicle(Base):
@@ -55,8 +59,8 @@ class RouteVehicle(Base):
     __tablename__ = "route_vehicles"
     __table_args__ = (PrimaryKeyConstraint("route_id", "vehicle_id"),)
 
-    route_id: Mapped[int] = mapped_column(ForeignKey("delivery_routes.id", ondelete="CASCADE"))
-    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id", ondelete="CASCADE"))
+    route_id: Mapped[int] = mapped_column(ForeignKey("delivery_routes.id", ondelete="CASCADE"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id", ondelete="CASCADE"), index=True)
     load_order: Mapped[int] = mapped_column(Integer, default=0)  # lower = loaded first
     notes: Mapped[str] = mapped_column(Text, nullable=True)
 
@@ -68,8 +72,8 @@ class RouteStop(Base):
     __tablename__ = "route_stops"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    route_id: Mapped[int] = mapped_column(ForeignKey("delivery_routes.id", ondelete="CASCADE"))
-    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+    route_id: Mapped[int] = mapped_column(ForeignKey("delivery_routes.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
     vehicle_id: Mapped[int | None] = mapped_column(ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True)
     stop_order: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str] = mapped_column(Text, nullable=True)

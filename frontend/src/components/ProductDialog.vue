@@ -1329,12 +1329,10 @@ import {
   removeMixerExpansionPort,
   getStageboxSpec,
   addStageboxSpec,
-  removeStageboxSpec,
   getStageboxDigitalPorts,
   addStageboxDigitalPort,
   updateStageboxDigitalPort,
   removeStageboxDigitalPort,
-  describeStageboxSpec,
 } from '../utils/productSpecs'
 import { useProductImage } from '../composables/useProductImage'
 import { api } from '../boot/axios'
@@ -2424,16 +2422,6 @@ function onNewManufacturerValue(value, done) {
   addManufacturerToStore(normalized)
   done(normalized, 'add-unique')
   onManufacturerChanged(normalized)
-}
-
-function getBrandLink(brand) {
-  if (!brand) return ''
-  return brandLinks.value[brand] || ''
-}
-
-function getManufacturerLink(manufacturer) {
-  if (!manufacturer) return ''
-  return manufacturerLinks.value[manufacturer] || ''
 }
 
 async function saveProduct() {

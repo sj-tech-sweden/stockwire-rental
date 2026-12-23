@@ -10,7 +10,6 @@ so the alembic version chain stays consistent for deployments that already appli
 it. It must not recreate the index/constraint.
 """
 
-from alembic import op
 
 revision = "0064"
 down_revision = "0063"

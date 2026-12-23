@@ -22,7 +22,7 @@
 import { useI18n } from 'vue-i18n'
 import VendorProductTable from './VendorProductTable.vue'
 
-const props = defineProps({
+defineProps({
   modelValue: { type: Boolean, default: false },
   vendorId: { type: [Number, null], default: null },
   title: { type: String, default: '' },

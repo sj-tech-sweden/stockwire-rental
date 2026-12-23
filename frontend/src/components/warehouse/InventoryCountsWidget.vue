@@ -18,7 +18,7 @@ import { useRouter } from 'vue-router'
 
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
 
-const props = defineProps({
+defineProps({
   counts: { type: Object, default: () => ({}) },
 })
 

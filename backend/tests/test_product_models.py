@@ -245,9 +245,14 @@ def test_deleting_a_product_or_category_takes_its_model_along(client, product, d
     assert stored(local_storage) == []
 
 
-def test_managers_choose_for_products_and_only_admins_for_the_rest(client, product):
+def test_managers_choose_for_products_and_only_admins_for_the_rest(client, product, db_session):
+    colleague = User(email="x@example.com", password_hash="x")
+    db_session.add(colleague)
+    db_session.commit()
+    colleague_id = colleague.id
+
     def acting_as(role):
-        user = User(id=990, email="x@example.com", password_hash="x", full_name=role, role=role, is_active=True, is_admin=role == "admin", auth_source="local")
+        user = User(id=colleague_id, email="x@example.com", password_hash="x", full_name=role, role=role, is_active=True, is_admin=role == "admin", auth_source="local")
         app.dependency_overrides[get_current_user] = lambda: user
         app.dependency_overrides.pop(require_admin, None)
 

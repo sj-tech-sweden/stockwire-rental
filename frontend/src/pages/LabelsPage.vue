@@ -345,7 +345,6 @@ import {
   orientedDims,
   printRowsBrowser,
   printRowsDirect,
-  resolveLogoUrl,
   resolveLogoUrlBySource,
   resolveLogoUrlForElement,
   resolveValue,
@@ -362,11 +361,6 @@ const route = useRoute()
 const router = useRouter()
 
 const BROTHER_QL560_HINT = computed(() => t('labels.brotherHint'))
-
-  const PRINTER_PROFILES = {
-    auto: { key: 'auto' },
-    brother_ql560: { key: 'brother_ql560' },
-  }
 
 
 const canvasRef = ref(null)
@@ -838,10 +832,6 @@ function onCanvasKeydown(event) {
   setGuidesForItem(item)
 }
 
-function selectedIdsFromRows(rows) {
-  return [...new Set((rows || []).map(row => Number(row?.id || 0)).filter(Boolean))]
-}
-
 function parseIdsFromQuery(value) {
   return String(value || '')
     .split(',')
@@ -1141,7 +1131,6 @@ function filterSourceOptions(val, update) {
 
 async function printLabels() {
   if (!selectedRows.value.length || !templateElements.value.length) return
-  const preset = getPreset(printPreset.value)
   if (printerProfile.value === 'brother_ql560') {
     $q.notify({ type: 'info', timeout: 7000, message: BROTHER_QL560_HINT.value })
   }

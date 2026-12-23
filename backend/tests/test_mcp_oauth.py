@@ -288,14 +288,15 @@ def test_mcp_accepts_valid_token(client):
     # running task group). Instead verify the verifier the middleware delegates
     # to accepts a real app JWT and rejects garbage — the 401 cases above prove
     # the middleware itself runs and rejects invalid tokens. The ``client``
-    # fixture seeds the admin user (id 1) the token refers to.
+    # fixture seeds the admin user the token refers to.
     from app.assistant.mcp_oauth import StockwireTokenVerifier
     from app.domain.auth.security import create_access_token
 
-    token = create_access_token(1, "admin@example.com", "admin")
+    admin_id = next(u["id"] for u in client.get("/api/v1/auth/users").json() if u["email"] == "admin@example.com")
+    token = create_access_token(admin_id, "admin@example.com", "admin")
     result = asyncio.run(StockwireTokenVerifier().verify_token(token))
     assert result is not None
-    assert result.subject == "1"
+    assert result.subject == str(admin_id)
     assert "mcp" in result.scopes
     # The original JWT claims are carried on the AccessToken for the tool
     # handlers to gate on (admin-only write tools check the role).

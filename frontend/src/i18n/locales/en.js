@@ -1654,7 +1654,7 @@ export default {
       updates: 'Updates & maintenance',
       frontendVersion: 'Frontend version',
       backendVersion: 'Backend version',
-      imageTag: 'Image tag',
+      imageTag: 'Version',
       valkeyVersion: 'Valkey version',
       postgresVersion: 'Postgres version',
       checkForUpdates: 'Check for updates',

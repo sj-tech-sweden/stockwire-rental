@@ -135,7 +135,7 @@ def _state(db: Session, entity_type: str, entity_id: int, for_update: bool = Fal
 def _actor_user_id(actor: User | None) -> int | None:
     """The ``users.id`` to store as a history row's actor, or None when there is no real user.
 
-    An API-key caller (Stagewire's sync, for example) is a stand-in ``User(id=0, email="api-key:<name>")``
+    An API-key caller (Stagewire's sync, for example) is a stand-in ``User(id=None, email="api-key:<name>")``
     built by ``auth.deps._api_key_user`` and never stored, so its id is not in ``users``. Writing it
     breaks the ``entity_edit_history.actor_user_id`` foreign key on Postgres and turns every update
     made with a key into a 500 (SQLite in the tests does not enforce the key, so it went unseen). Such

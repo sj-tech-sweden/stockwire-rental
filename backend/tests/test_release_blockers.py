@@ -163,7 +163,7 @@ def test_changing_own_password_keeps_only_this_session(real_auth, db_session):
     )
 
 
-def test_last_admin_cannot_be_removed(client, db_session):
+def test_last_admin_cannot_be_removed(client, one_admin, db_session):
     admin_id = _admin(db_session).id
     url = f"/api/v1/auth/users/{admin_id}"
     deleted = client.delete(url)

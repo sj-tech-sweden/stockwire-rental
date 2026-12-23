@@ -333,7 +333,7 @@ def test_list_vendor_products_pagination_sorting_facets(client):
     assert filtered.json()[0]["brand"] == "D-Link"
 
     # Fetch by id list.
-    by_ids = client.get("/api/v1/vendor-products", params={"ids": "1,2", "limit": 10})
+    by_ids = client.get("/api/v1/vendor-products", params={"ids": f"{page.json()[0]['id']},{page.json()[1]['id']}", "limit": 10})
     assert len(by_ids.json()) == 2
 
     # Facets.

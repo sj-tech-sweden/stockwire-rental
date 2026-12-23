@@ -130,9 +130,6 @@ async function createSkill() {
     selected.value = [...selected.value, newOpt]
     emit('update:modelValue', [...selected.value])
     cancelCreate()
-  } catch (err) {
-    // Error handled by parent
-    throw err
   } finally {
     creating.value = false
   }

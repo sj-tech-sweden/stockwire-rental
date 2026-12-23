@@ -2,7 +2,6 @@
 
 import json
 import os
-from importlib import metadata
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -15,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.app_version import app_version
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
@@ -27,13 +27,6 @@ from app.domain.settings.schemas import (
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(get_current_user)])
 
 GITHUB_RELEASES_API_URL = "https://api.github.com/repos/sj-tech-sweden/stockwire-rental/releases/latest"
-
-
-def _get_backend_version() -> str:
-    try:
-        return metadata.version("stockwire-rental-backend")
-    except metadata.PackageNotFoundError:
-        return "unknown"
 
 
 def _get_image_tag() -> str | None:
@@ -103,7 +96,7 @@ def get_version(
     db: Session = Depends(get_db),
 ) -> AppVersionRead:
     """Return the current application version and, optionally, the latest available release."""
-    backend_version = _get_backend_version()
+    backend_version = app_version()
     result = AppVersionRead(
         version=backend_version,
         backend_version=backend_version,

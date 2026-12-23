@@ -136,7 +136,6 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -147,8 +146,6 @@ import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import VenueDialog from '../components/VenueDialog.vue'
 import VenueDeleteDialog from '../components/VenueDeleteDialog.vue'
 
-const $q = useQuasar()
-const isPhone = computed(() => $q.screen.lt.md)
 const compactGrid = useCompactGrid(1024)
 const route = useRoute()
 const router = useRouter()

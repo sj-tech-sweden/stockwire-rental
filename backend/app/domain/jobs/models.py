@@ -1,5 +1,6 @@
 from datetime import date, datetime, UTC
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -8,6 +9,16 @@ from sqlalchemy.orm import Session
 from app.db.base import Base
 from app.db.clock import utcnow
 from app.domain.integrations.link_props import PrimaryExternalLink
+
+if TYPE_CHECKING:
+    from app.domain.auth.models import User
+    from app.domain.crew.models import CrewMember, JobCrewRequirement
+    from app.domain.customers.models import Company, Person
+    from app.domain.finance.models import FinancialTransaction
+    from app.domain.integrations.models import ExternalLink
+    from app.domain.inventory.models import Product, VendorProduct
+    from app.domain.projects.models import Project
+    from app.domain.venues.models import Venue
 
 
 

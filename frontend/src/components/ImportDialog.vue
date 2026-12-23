@@ -116,9 +116,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
-import { useSettingsStore } from '../stores/settings'
 import { api } from '../boot/axios'
 import { collectImportSourceKeys, convertDimensionValueToCm, getImportValueBySourceKey, parseImportRows, resolveImportEntityType } from '../utils/import-data'
 
@@ -129,9 +127,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'saved'])
 
 const $q = useQuasar()
-const { t } = useI18n()
 const store = useInventoryStore()
-const settingsStore = useSettingsStore()
 
 const importing = ref(false)
 const importDialogError = ref('')

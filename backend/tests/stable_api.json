@@ -1,0 +1,1999 @@
+{
+ "DELETE /api/v1/companies/{company_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:company_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/inventory/devices/{device_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:device_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/inventory/products/{product_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:product_id": "required integer",
+   "query:delete_linked_devices": "boolean"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/jobs/requirements/{requirement_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:requirement_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/jobs/{job_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:job_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/persons/{person_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:person_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/projects/{project_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:project_id": "required integer"
+  },
+  "request": {}
+ },
+ "DELETE /api/v1/venues/{venue_id}": {
+  "answer": {
+   "204": {}
+  },
+  "parameters": {
+   "path:venue_id": "required integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/auth/me": {
+  "answer": {
+   "200": {
+    "auth_source": "required string",
+    "created_at": "required date-time",
+    "email": "required email",
+    "external_provider": "null|string",
+    "first_name": "null|string",
+    "full_name": "required string",
+    "id": "required integer",
+    "is_active": "required boolean",
+    "last_name": "null|string",
+    "notification_channel": "required string",
+    "role": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {}
+ },
+ "GET /api/v1/calendar/{token}/feed.ics": {
+  "answer": {
+   "200": {}
+  },
+  "parameters": {
+   "path:token": "required string"
+  },
+  "request": {}
+ },
+ "GET /api/v1/companies": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].address": "null|string",
+    "items[].city": "null|string",
+    "items[].country": "null|string",
+    "items[].created_at": "required date-time",
+    "items[].email": "null|string",
+    "items[].email_notifications_enabled": "boolean",
+    "items[].external_origin": "null|string",
+    "items[].external_reference": "null|string",
+    "items[].external_source": "null|string",
+    "items[].freight_cost": "null|number",
+    "items[].freight_currency": "null|string",
+    "items[].id": "required integer",
+    "items[].is_crew_supplier": "boolean",
+    "items[].is_customer": "boolean",
+    "items[].is_product_supplier": "boolean",
+    "items[].is_rental_supplier": "boolean",
+    "items[].name": "required string",
+    "items[].notes": "null|string",
+    "items[].phone": "null|string",
+    "items[].postal_code": "null|string",
+    "items[].preferred_language": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:limit": "integer",
+   "query:skip": "integer",
+   "query:type": "null|string"
+  },
+  "request": {}
+ },
+ "GET /api/v1/health/live": {
+  "answer": {
+   "200": {}
+  },
+  "parameters": {},
+  "request": {}
+ },
+ "GET /api/v1/health/ready": {
+  "answer": {
+   "200": {}
+  },
+  "parameters": {},
+  "request": {}
+ },
+ "GET /api/v1/inventory/devices": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].asset_tag": "null|string",
+    "items[].barcode": "null|string",
+    "items[].case_asset_tag": "null|string",
+    "items[].case_device_id": "integer|null",
+    "items[].condition": "string",
+    "items[].created_at": "required date-time",
+    "items[].current_job_code": "null|string",
+    "items[].current_job_id": "integer|null",
+    "items[].effective_owner": "null|object",
+    "items[].effective_owner.company": "null|string",
+    "items[].effective_owner.id": "required integer",
+    "items[].effective_owner.name": "required string",
+    "items[].finance_company": "null|string",
+    "items[].finance_ref": "null|string",
+    "items[].finance_upto": "null|string",
+    "items[].id": "required integer",
+    "items[].location_zone_id": "integer|null",
+    "items[].map_on_device_id": "integer|null",
+    "items[].map_rotation": "integer|null",
+    "items[].map_x": "integer|null",
+    "items[].map_y": "integer|null",
+    "items[].map_z": "integer|null",
+    "items[].notes": "null|string",
+    "items[].owner_crew_id": "integer|null",
+    "items[].owner_source": "null|string",
+    "items[].parent_component_asset_tag": "null|string",
+    "items[].parent_component_device_id": "integer|null",
+    "items[].pre_prep": "null|string",
+    "items[].product_id": "required integer",
+    "items[].purchase_date": "date|null",
+    "items[].purchase_price": "null|string",
+    "items[].purchased_from": "null|string",
+    "items[].qr_code": "null|string",
+    "items[].retire_date": "date|null",
+    "items[].rfid": "null|string",
+    "items[].serial_number": "null|string",
+    "items[].sold_price": "null|string",
+    "items[].status": "string",
+    "items[].supplier_id": "integer|null",
+    "items[].supplier_name": "null|string",
+    "items[].usage_hours": "null|string",
+    "items[].warranty_end_date": "date|null",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:effective_owner_crew_id": "integer|null",
+   "query:ids": "null|string",
+   "query:limit": "integer",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/inventory/devices/{device_id}": {
+  "answer": {
+   "200": {
+    "asset_tag": "null|string",
+    "barcode": "null|string",
+    "case_asset_tag": "null|string",
+    "case_device_id": "integer|null",
+    "condition": "string",
+    "created_at": "required date-time",
+    "current_job_code": "null|string",
+    "current_job_id": "integer|null",
+    "effective_owner": "null|object",
+    "effective_owner.company": "null|string",
+    "effective_owner.id": "required integer",
+    "effective_owner.name": "required string",
+    "finance_company": "null|string",
+    "finance_ref": "null|string",
+    "finance_upto": "null|string",
+    "id": "required integer",
+    "location_zone_id": "integer|null",
+    "map_on_device_id": "integer|null",
+    "map_rotation": "integer|null",
+    "map_x": "integer|null",
+    "map_y": "integer|null",
+    "map_z": "integer|null",
+    "notes": "null|string",
+    "owner_crew_id": "integer|null",
+    "owner_source": "null|string",
+    "parent_component_asset_tag": "null|string",
+    "parent_component_device_id": "integer|null",
+    "pre_prep": "null|string",
+    "product_id": "required integer",
+    "purchase_date": "date|null",
+    "purchase_price": "null|string",
+    "purchased_from": "null|string",
+    "qr_code": "null|string",
+    "retire_date": "date|null",
+    "rfid": "null|string",
+    "serial_number": "null|string",
+    "sold_price": "null|string",
+    "status": "string",
+    "supplier_id": "integer|null",
+    "supplier_name": "null|string",
+    "usage_hours": "null|string",
+    "warranty_end_date": "date|null"
+   }
+  },
+  "parameters": {
+   "path:device_id": "required integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/inventory/products": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].accessories": "array",
+    "items[].accessories[]": "required object",
+    "items[].accessories[].accessory_name": "null|string",
+    "items[].accessories[].accessory_product_id": "required integer",
+    "items[].accessories[].accessory_sku": "null|string",
+    "items[].accessories[].id": "required integer",
+    "items[].accessories[].is_scannable": "boolean",
+    "items[].accessories[].parent_product_id": "required integer",
+    "items[].accessories[].quantity": "integer",
+    "items[].accessories[].required": "boolean",
+    "items[].barcode": "null|string",
+    "items[].brand": "null|string",
+    "items[].category": "string",
+    "items[].category_id": "integer|null",
+    "items[].components": "array",
+    "items[].components[]": "required object",
+    "items[].components[].component_name": "null|string",
+    "items[].components[].component_product_id": "required integer",
+    "items[].components[].component_sku": "null|string",
+    "items[].components[].id": "required integer",
+    "items[].components[].is_scannable": "boolean",
+    "items[].components[].parent_product_id": "required integer",
+    "items[].components[].quantity": "integer",
+    "items[].created_at": "required date-time",
+    "items[].crew_certifications": "null|string",
+    "items[].crew_hourly_rate": "null|string",
+    "items[].crew_rate_type": "null|string",
+    "items[].crew_skills": "null|string",
+    "items[].daily_rate": "string",
+    "items[].damaged_devices": "integer",
+    "items[].depth_cm": "null|string",
+    "items[].eventory_available_qty": "integer",
+    "items[].eventory_packlists": "array",
+    "items[].eventory_packlists[]": "required object",
+    "items[].external_reference": "null|string",
+    "items[].external_source": "null|string",
+    "items[].height_cm": "null|string",
+    "items[].id": "required integer",
+    "items[].in_store_devices": "integer",
+    "items[].inspect_on_return": "boolean",
+    "items[].is_public": "boolean",
+    "items[].is_rental_product": "boolean",
+    "items[].maintenance_interval_days": "integer|null",
+    "items[].manufacturer": "null|string",
+    "items[].min_order_qty": "integer|null",
+    "items[].min_stock_level": "integer|null",
+    "items[].name": "required string",
+    "items[].on_hand_quantity": "integer",
+    "items[].on_site_devices": "integer",
+    "items[].out_quantity": "integer",
+    "items[].owner": "null|object",
+    "items[].owner.company": "null|string",
+    "items[].owner.id": "required integer",
+    "items[].owner.name": "required string",
+    "items[].owner_crew_id": "integer|null",
+    "items[].power_consumption_watts": "null|string",
+    "items[].product_type": "string",
+    "items[].rental_price": "string",
+    "items[].replace_cost": "null|string",
+    "items[].sku": "required string",
+    "items[].specs": "array|null|object",
+    "items[].specs[]": "required any",
+    "items[].supplier_name": "null|string",
+    "items[].suppliers": "array",
+    "items[].suppliers[]": "required object",
+    "items[].suppliers[].created_at": "date-time|null",
+    "items[].suppliers[].id": "required integer",
+    "items[].suppliers[].is_primary": "boolean",
+    "items[].suppliers[].lead_time_days": "integer|null",
+    "items[].suppliers[].notes": "null|string",
+    "items[].suppliers[].product_id": "required integer",
+    "items[].suppliers[].supplier_id": "required integer",
+    "items[].suppliers[].supplier_name": "null|string",
+    "items[].suppliers[].unit_cost": "null|string",
+    "items[].suppliers[].vendor_product": "null|object",
+    "items[].suppliers[].vendor_product.availability": "null|string",
+    "items[].suppliers[].vendor_product.brand": "null|string",
+    "items[].suppliers[].vendor_product.currency": "null|string",
+    "items[].suppliers[].vendor_product.id": "required integer",
+    "items[].suppliers[].vendor_product.image_url": "null|string",
+    "items[].suppliers[].vendor_product.name": "required string",
+    "items[].suppliers[].vendor_product.product_url": "null|string",
+    "items[].suppliers[].vendor_product.sku": "null|string",
+    "items[].suppliers[].vendor_product.stock_quantity": "integer|null",
+    "items[].suppliers[].vendor_product.unit_cost": "null|string",
+    "items[].suppliers[].vendor_product_id": "integer|null",
+    "items[].total_devices": "integer",
+    "items[].tracking_mode": "null|string",
+    "items[].weight_kg": "null|string",
+    "items[].width_cm": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:brand": "null|string",
+   "query:category": "null|string",
+   "query:category_id": "integer|null",
+   "query:exclude_rental": "boolean",
+   "query:ids": "null|string",
+   "query:limit": "integer",
+   "query:manufacturer": "null|string",
+   "query:min_bus_slots": "integer|null",
+   "query:min_inputs": "integer|null",
+   "query:min_outputs": "integer|null",
+   "query:mixer_architecture": "null|string",
+   "query:owner_crew_id": "integer|null",
+   "query:search": "null|string",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/inventory/products/{product_id}": {
+  "answer": {
+   "200": {
+    "accessories": "array",
+    "accessories[]": "required object",
+    "accessories[].accessory_name": "null|string",
+    "accessories[].accessory_product_id": "required integer",
+    "accessories[].accessory_sku": "null|string",
+    "accessories[].id": "required integer",
+    "accessories[].is_scannable": "boolean",
+    "accessories[].parent_product_id": "required integer",
+    "accessories[].quantity": "integer",
+    "accessories[].required": "boolean",
+    "barcode": "null|string",
+    "brand": "null|string",
+    "category": "string",
+    "category_id": "integer|null",
+    "components": "array",
+    "components[]": "required object",
+    "components[].component_name": "null|string",
+    "components[].component_product_id": "required integer",
+    "components[].component_sku": "null|string",
+    "components[].id": "required integer",
+    "components[].is_scannable": "boolean",
+    "components[].parent_product_id": "required integer",
+    "components[].quantity": "integer",
+    "created_at": "required date-time",
+    "crew_certifications": "null|string",
+    "crew_hourly_rate": "null|string",
+    "crew_rate_type": "null|string",
+    "crew_skills": "null|string",
+    "daily_rate": "string",
+    "damaged_devices": "integer",
+    "depth_cm": "null|string",
+    "eventory_available_qty": "integer",
+    "eventory_packlists": "array",
+    "eventory_packlists[]": "required object",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "height_cm": "null|string",
+    "id": "required integer",
+    "in_store_devices": "integer",
+    "inspect_on_return": "boolean",
+    "is_public": "boolean",
+    "is_rental_product": "boolean",
+    "maintenance_interval_days": "integer|null",
+    "manufacturer": "null|string",
+    "min_order_qty": "integer|null",
+    "min_stock_level": "integer|null",
+    "name": "required string",
+    "on_hand_quantity": "integer",
+    "on_site_devices": "integer",
+    "out_quantity": "integer",
+    "owner": "null|object",
+    "owner.company": "null|string",
+    "owner.id": "required integer",
+    "owner.name": "required string",
+    "owner_crew_id": "integer|null",
+    "power_consumption_watts": "null|string",
+    "product_type": "string",
+    "rental_price": "string",
+    "replace_cost": "null|string",
+    "sku": "required string",
+    "specs": "array|null|object",
+    "specs[]": "required any",
+    "supplier_name": "null|string",
+    "suppliers": "array",
+    "suppliers[]": "required object",
+    "suppliers[].created_at": "date-time|null",
+    "suppliers[].id": "required integer",
+    "suppliers[].is_primary": "boolean",
+    "suppliers[].lead_time_days": "integer|null",
+    "suppliers[].notes": "null|string",
+    "suppliers[].product_id": "required integer",
+    "suppliers[].supplier_id": "required integer",
+    "suppliers[].supplier_name": "null|string",
+    "suppliers[].unit_cost": "null|string",
+    "suppliers[].vendor_product": "null|object",
+    "suppliers[].vendor_product.availability": "null|string",
+    "suppliers[].vendor_product.brand": "null|string",
+    "suppliers[].vendor_product.currency": "null|string",
+    "suppliers[].vendor_product.id": "required integer",
+    "suppliers[].vendor_product.image_url": "null|string",
+    "suppliers[].vendor_product.name": "required string",
+    "suppliers[].vendor_product.product_url": "null|string",
+    "suppliers[].vendor_product.sku": "null|string",
+    "suppliers[].vendor_product.stock_quantity": "integer|null",
+    "suppliers[].vendor_product.unit_cost": "null|string",
+    "suppliers[].vendor_product_id": "integer|null",
+    "total_devices": "integer",
+    "tracking_mode": "null|string",
+    "weight_kg": "null|string",
+    "width_cm": "null|string"
+   }
+  },
+  "parameters": {
+   "path:product_id": "required integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/jobs": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].company_id": "integer|null",
+    "items[].company_name": "null|string",
+    "items[].contact_person_id": "integer|null",
+    "items[].created_at": "required date-time",
+    "items[].description": "null|string",
+    "items[].email_notifications_enabled": "boolean",
+    "items[].end_date": "date|null",
+    "items[].external_links": "array",
+    "items[].external_links[]": "required object",
+    "items[].external_links[].reference": "required string",
+    "items[].external_links[].source": "required string",
+    "items[].external_reference": "null|string",
+    "items[].external_source": "null|string",
+    "items[].id": "required integer",
+    "items[].invoice_paid": "boolean",
+    "items[].invoice_paid_at": "date|null",
+    "items[].job_code": "required string",
+    "items[].linked_records": "array",
+    "items[].linked_records[]": "required object",
+    "items[].linked_records[].external_id": "required string",
+    "items[].linked_records[].instance_id": "string",
+    "items[].linked_records[].last_synced_at": "date-time|null",
+    "items[].linked_records[].origin": "string",
+    "items[].linked_records[].system": "required string",
+    "items[].links": "array",
+    "items[].links[]": "required object",
+    "items[].links[].external_id": "required string",
+    "items[].links[].instance_id": "string",
+    "items[].links[].last_synced_at": "date-time|null",
+    "items[].links[].system": "required string",
+    "items[].location_in_venue": "null|string",
+    "items[].notes": "null|string",
+    "items[].owner_id": "integer|null",
+    "items[].productionplanner_project_id": "null|string",
+    "items[].project_id": "integer|null",
+    "items[].sales_price": "null|string",
+    "items[].site_id": "integer|null",
+    "items[].start_date": "date|null",
+    "items[].status": "string",
+    "items[].venue_id": "integer|null",
+    "items[].venue_name": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:external_reference": "null|string",
+   "query:external_source": "null|string",
+   "query:limit": "integer",
+   "query:project_id": "integer|null",
+   "query:search": "null|string",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/jobs/requirements": {
+  "answer": {
+   "200": {
+    "[]": "required object",
+    "[].id": "required integer",
+    "[].is_scannable": "boolean",
+    "[].job_id": "required integer",
+    "[].label": "null|string",
+    "[].notes": "null|string",
+    "[].product_id": "integer|null",
+    "[].quantity_picked": "integer",
+    "[].quantity_required": "integer",
+    "[].snapshot_owner_crew_id": "integer|null",
+    "[].source": "string",
+    "[].unit_price": "null|string",
+    "[].vendor_product_id": "integer|null"
+   }
+  },
+  "parameters": {
+   "query:job_id": "integer|null"
+  },
+  "request": {}
+ },
+ "GET /api/v1/jobs/{job_id}": {
+  "answer": {
+   "200": {
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "contact_person_id": "integer|null",
+    "created_at": "required date-time",
+    "description": "null|string",
+    "email_notifications_enabled": "boolean",
+    "end_date": "date|null",
+    "external_links": "array",
+    "external_links[]": "required object",
+    "external_links[].reference": "required string",
+    "external_links[].source": "required string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "id": "required integer",
+    "invoice_paid": "boolean",
+    "invoice_paid_at": "date|null",
+    "job_code": "required string",
+    "linked_records": "array",
+    "linked_records[]": "required object",
+    "linked_records[].external_id": "required string",
+    "linked_records[].instance_id": "string",
+    "linked_records[].last_synced_at": "date-time|null",
+    "linked_records[].origin": "string",
+    "linked_records[].system": "required string",
+    "links": "array",
+    "links[]": "required object",
+    "links[].external_id": "required string",
+    "links[].instance_id": "string",
+    "links[].last_synced_at": "date-time|null",
+    "links[].system": "required string",
+    "location_in_venue": "null|string",
+    "notes": "null|string",
+    "owner_id": "integer|null",
+    "productionplanner_project_id": "null|string",
+    "project_id": "integer|null",
+    "sales_price": "null|string",
+    "site_id": "integer|null",
+    "start_date": "date|null",
+    "status": "string",
+    "venue_id": "integer|null",
+    "venue_name": "null|string"
+   }
+  },
+  "parameters": {
+   "path:job_id": "required integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/partner/catalog": {
+  "answer": {
+   "200": {
+    "[]": "required object",
+    "[].barcode": "null|string",
+    "[].brand": "null|string",
+    "[].category": "string",
+    "[].daily_rate": "null|number",
+    "[].manufacturer": "null|string",
+    "[].name": "required string",
+    "[].sku": "required string",
+    "[].total_quantity": "integer|null"
+   }
+  },
+  "parameters": {
+   "query:limit": "integer",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/partner/ping": {
+  "answer": {
+   "200": {}
+  },
+  "parameters": {},
+  "request": {}
+ },
+ "GET /api/v1/persons": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].address": "null|string",
+    "items[].city": "null|string",
+    "items[].company_id": "integer|null",
+    "items[].company_name": "null|string",
+    "items[].country": "null|string",
+    "items[].created_at": "required date-time",
+    "items[].email": "null|string",
+    "items[].email_notifications_enabled": "boolean",
+    "items[].external_origin": "null|string",
+    "items[].external_reference": "null|string",
+    "items[].external_source": "null|string",
+    "items[].first_name": "required string",
+    "items[].id": "required integer",
+    "items[].last_name": "required string",
+    "items[].notes": "null|string",
+    "items[].phone": "null|string",
+    "items[].postal_code": "null|string",
+    "items[].preferred_language": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:company_id": "integer|null",
+   "query:limit": "integer",
+   "query:search": "null|string",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/persons/{person_id}": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "email_notifications_enabled": "boolean",
+    "external_origin": "null|string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "first_name": "required string",
+    "id": "required integer",
+    "last_name": "required string",
+    "notes": "null|string",
+    "phone": "null|string",
+    "postal_code": "null|string",
+    "preferred_language": "null|string"
+   }
+  },
+  "parameters": {
+   "path:person_id": "required integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/projects": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].company_id": "integer|null",
+    "items[].created_at": "required date-time",
+    "items[].description": "null|string",
+    "items[].end_date": "date|null",
+    "items[].id": "required integer",
+    "items[].name": "required string",
+    "items[].notes": "null|string",
+    "items[].productionplanner_auto_sync": "boolean",
+    "items[].productionplanner_project_id": "null|string",
+    "items[].start_date": "date|null",
+    "items[].status": "string",
+    "items[].updated_at": "required date-time",
+    "items[].venue_id": "integer|null",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:limit": "integer",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/public/products": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].brand": "null|string",
+    "items[].category": "required string",
+    "items[].daily_rate": "required string",
+    "items[].depth_cm": "null|string",
+    "items[].height_cm": "null|string",
+    "items[].id": "required integer",
+    "items[].images": "array",
+    "items[].images[]": "required object",
+    "items[].images[].content_type": "null|string",
+    "items[].images[].id": "required integer",
+    "items[].images[].original_filename": "null|string",
+    "items[].images[].url": "required string",
+    "items[].name": "required string",
+    "items[].product_type": "required string",
+    "items[].rental_price": "required string",
+    "items[].sku": "required string",
+    "items[].weight_kg": "null|string",
+    "items[].width_cm": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:category": "null|string",
+   "query:limit": "integer",
+   "query:locale": "null|string",
+   "query:max_daily_rate": "null|string",
+   "query:max_rental_price": "null|string",
+   "query:min_daily_rate": "null|string",
+   "query:min_rental_price": "null|string",
+   "query:q": "null|string",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/public/products/{product_id}": {
+  "answer": {
+   "200": {
+    "brand": "null|string",
+    "category": "required string",
+    "daily_rate": "required string",
+    "depth_cm": "null|string",
+    "height_cm": "null|string",
+    "id": "required integer",
+    "images": "array",
+    "images[]": "required object",
+    "images[].content_type": "null|string",
+    "images[].id": "required integer",
+    "images[].original_filename": "null|string",
+    "images[].url": "required string",
+    "name": "required string",
+    "product_type": "required string",
+    "rental_price": "required string",
+    "sku": "required string",
+    "weight_kg": "null|string",
+    "width_cm": "null|string"
+   }
+  },
+  "parameters": {
+   "path:product_id": "required integer",
+   "query:locale": "null|string"
+  },
+  "request": {}
+ },
+ "GET /api/v1/venues": {
+  "answer": {
+   "200": {
+    "has_more": "required boolean",
+    "items": "required array",
+    "items[]": "required object",
+    "items[].address": "null|string",
+    "items[].city": "null|string",
+    "items[].contact_person": "null|string",
+    "items[].country": "null|string",
+    "items[].created_at": "required date-time",
+    "items[].email": "null|string",
+    "items[].id": "required integer",
+    "items[].latitude": "null|number",
+    "items[].longitude": "null|number",
+    "items[].name": "required string",
+    "items[].notes": "null|string",
+    "items[].phone": "null|string",
+    "limit": "required integer",
+    "skip": "required integer",
+    "total": "required integer"
+   }
+  },
+  "parameters": {
+   "query:limit": "integer",
+   "query:search": "null|string",
+   "query:skip": "integer"
+  },
+  "request": {}
+ },
+ "GET /api/v1/venues/{venue_id}": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "contact_person": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "id": "required integer",
+    "latitude": "null|number",
+    "longitude": "null|number",
+    "name": "required string",
+    "notes": "null|string",
+    "phone": "null|string"
+   }
+  },
+  "parameters": {
+   "path:venue_id": "required integer"
+  },
+  "request": {}
+ },
+ "PATCH /api/v1/jobs/subrentals/incoming/{request_key}": {
+  "answer": {
+   "200": {
+    "job_code": "required string",
+    "job_id": "required integer",
+    "remote_job_id": "null|string",
+    "request_key": "required string",
+    "status": "required string"
+   }
+  },
+  "parameters": {
+   "path:request_key": "required string"
+  },
+  "request": {
+   "items": "required array",
+   "items[]": "required object",
+   "items[].product_sku": "required string",
+   "items[].quantity": "required integer"
+  }
+ },
+ "POST /api/v1/auth/login": {
+  "answer": {
+   "200": {
+    "access_token": "required string",
+    "refresh_token": "null|string",
+    "token_type": "string",
+    "user": "required object",
+    "user.auth_source": "required string",
+    "user.created_at": "required date-time",
+    "user.email": "required email",
+    "user.external_provider": "null|string",
+    "user.first_name": "null|string",
+    "user.full_name": "required string",
+    "user.id": "required integer",
+    "user.is_active": "required boolean",
+    "user.last_name": "null|string",
+    "user.notification_channel": "required string",
+    "user.role": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "email": "required string",
+   "password": "required string"
+  }
+ },
+ "POST /api/v1/auth/refresh": {
+  "answer": {
+   "200": {
+    "access_token": "required string",
+    "refresh_token": "null|string",
+    "token_type": "string",
+    "user": "required object",
+    "user.auth_source": "required string",
+    "user.created_at": "required date-time",
+    "user.email": "required email",
+    "user.external_provider": "null|string",
+    "user.first_name": "null|string",
+    "user.full_name": "required string",
+    "user.id": "required integer",
+    "user.is_active": "required boolean",
+    "user.last_name": "null|string",
+    "user.notification_channel": "required string",
+    "user.role": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {}
+ },
+ "POST /api/v1/companies": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "email_notifications_enabled": "boolean",
+    "external_origin": "null|string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "freight_cost": "null|number",
+    "freight_currency": "null|string",
+    "id": "required integer",
+    "is_crew_supplier": "boolean",
+    "is_customer": "boolean",
+    "is_product_supplier": "boolean",
+    "is_rental_supplier": "boolean",
+    "name": "required string",
+    "notes": "null|string",
+    "phone": "null|string",
+    "postal_code": "null|string",
+    "preferred_language": "null|string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "country": "null|string",
+   "email": "null|string",
+   "email_notifications_enabled": "boolean",
+   "freight_cost": "null|number",
+   "freight_currency": "null|string",
+   "is_crew_supplier": "boolean",
+   "is_customer": "boolean",
+   "is_product_supplier": "boolean",
+   "is_rental_supplier": "boolean",
+   "name": "required string",
+   "notes": "null|string",
+   "phone": "null|string",
+   "postal_code": "null|string",
+   "preferred_language": "null|string"
+  }
+ },
+ "POST /api/v1/inventory/devices": {
+  "answer": {
+   "200": {
+    "asset_tag": "null|string",
+    "barcode": "null|string",
+    "case_asset_tag": "null|string",
+    "case_device_id": "integer|null",
+    "condition": "string",
+    "created_at": "required date-time",
+    "current_job_code": "null|string",
+    "current_job_id": "integer|null",
+    "effective_owner": "null|object",
+    "effective_owner.company": "null|string",
+    "effective_owner.id": "required integer",
+    "effective_owner.name": "required string",
+    "finance_company": "null|string",
+    "finance_ref": "null|string",
+    "finance_upto": "null|string",
+    "id": "required integer",
+    "location_zone_id": "integer|null",
+    "map_on_device_id": "integer|null",
+    "map_rotation": "integer|null",
+    "map_x": "integer|null",
+    "map_y": "integer|null",
+    "map_z": "integer|null",
+    "notes": "null|string",
+    "owner_crew_id": "integer|null",
+    "owner_source": "null|string",
+    "parent_component_asset_tag": "null|string",
+    "parent_component_device_id": "integer|null",
+    "pre_prep": "null|string",
+    "product_id": "required integer",
+    "purchase_date": "date|null",
+    "purchase_price": "null|string",
+    "purchased_from": "null|string",
+    "qr_code": "null|string",
+    "retire_date": "date|null",
+    "rfid": "null|string",
+    "serial_number": "null|string",
+    "sold_price": "null|string",
+    "status": "string",
+    "supplier_id": "integer|null",
+    "supplier_name": "null|string",
+    "usage_hours": "null|string",
+    "warranty_end_date": "date|null"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "asset_tag": "null|string",
+   "barcode": "null|string",
+   "case_device_id": "integer|null",
+   "condition": "string",
+   "finance_company": "null|string",
+   "finance_ref": "null|string",
+   "finance_upto": "null|string",
+   "location_zone_id": "integer|null",
+   "map_on_device_id": "integer|null",
+   "map_rotation": "integer|null",
+   "map_x": "integer|null",
+   "map_y": "integer|null",
+   "map_z": "integer|null",
+   "notes": "null|string",
+   "owner_crew_id": "integer|null",
+   "parent_component_device_id": "integer|null",
+   "pre_prep": "null|string",
+   "product_id": "required integer",
+   "purchase_date": "date|null",
+   "purchase_price": "null|number|string",
+   "purchased_from": "null|string",
+   "qr_code": "null|string",
+   "retire_date": "date|null",
+   "rfid": "null|string",
+   "serial_number": "null|string",
+   "sold_price": "null|number|string",
+   "status": "string",
+   "supplier_id": "integer|null",
+   "usage_hours": "null|number|string",
+   "warranty_end_date": "date|null"
+  }
+ },
+ "POST /api/v1/inventory/products": {
+  "answer": {
+   "200": {
+    "accessories": "array",
+    "accessories[]": "required object",
+    "accessories[].accessory_name": "null|string",
+    "accessories[].accessory_product_id": "required integer",
+    "accessories[].accessory_sku": "null|string",
+    "accessories[].id": "required integer",
+    "accessories[].is_scannable": "boolean",
+    "accessories[].parent_product_id": "required integer",
+    "accessories[].quantity": "integer",
+    "accessories[].required": "boolean",
+    "barcode": "null|string",
+    "brand": "null|string",
+    "category": "string",
+    "category_id": "integer|null",
+    "components": "array",
+    "components[]": "required object",
+    "components[].component_name": "null|string",
+    "components[].component_product_id": "required integer",
+    "components[].component_sku": "null|string",
+    "components[].id": "required integer",
+    "components[].is_scannable": "boolean",
+    "components[].parent_product_id": "required integer",
+    "components[].quantity": "integer",
+    "created_at": "required date-time",
+    "crew_certifications": "null|string",
+    "crew_hourly_rate": "null|string",
+    "crew_rate_type": "null|string",
+    "crew_skills": "null|string",
+    "daily_rate": "string",
+    "damaged_devices": "integer",
+    "depth_cm": "null|string",
+    "eventory_available_qty": "integer",
+    "eventory_packlists": "array",
+    "eventory_packlists[]": "required object",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "height_cm": "null|string",
+    "id": "required integer",
+    "in_store_devices": "integer",
+    "inspect_on_return": "boolean",
+    "is_public": "boolean",
+    "is_rental_product": "boolean",
+    "maintenance_interval_days": "integer|null",
+    "manufacturer": "null|string",
+    "min_order_qty": "integer|null",
+    "min_stock_level": "integer|null",
+    "name": "required string",
+    "on_hand_quantity": "integer",
+    "on_site_devices": "integer",
+    "out_quantity": "integer",
+    "owner": "null|object",
+    "owner.company": "null|string",
+    "owner.id": "required integer",
+    "owner.name": "required string",
+    "owner_crew_id": "integer|null",
+    "power_consumption_watts": "null|string",
+    "product_type": "string",
+    "rental_price": "string",
+    "replace_cost": "null|string",
+    "sku": "required string",
+    "specs": "array|null|object",
+    "specs[]": "required any",
+    "supplier_name": "null|string",
+    "suppliers": "array",
+    "suppliers[]": "required object",
+    "suppliers[].created_at": "date-time|null",
+    "suppliers[].id": "required integer",
+    "suppliers[].is_primary": "boolean",
+    "suppliers[].lead_time_days": "integer|null",
+    "suppliers[].notes": "null|string",
+    "suppliers[].product_id": "required integer",
+    "suppliers[].supplier_id": "required integer",
+    "suppliers[].supplier_name": "null|string",
+    "suppliers[].unit_cost": "null|string",
+    "suppliers[].vendor_product": "null|object",
+    "suppliers[].vendor_product.availability": "null|string",
+    "suppliers[].vendor_product.brand": "null|string",
+    "suppliers[].vendor_product.currency": "null|string",
+    "suppliers[].vendor_product.id": "required integer",
+    "suppliers[].vendor_product.image_url": "null|string",
+    "suppliers[].vendor_product.name": "required string",
+    "suppliers[].vendor_product.product_url": "null|string",
+    "suppliers[].vendor_product.sku": "null|string",
+    "suppliers[].vendor_product.stock_quantity": "integer|null",
+    "suppliers[].vendor_product.unit_cost": "null|string",
+    "suppliers[].vendor_product_id": "integer|null",
+    "total_devices": "integer",
+    "tracking_mode": "null|string",
+    "weight_kg": "null|string",
+    "width_cm": "null|string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "barcode": "null|string",
+   "brand": "null|string",
+   "category": "string",
+   "category_id": "integer|null",
+   "crew_certifications": "null|string",
+   "crew_hourly_rate": "null|number|string",
+   "crew_rate_type": "null|string",
+   "crew_skills": "null|string",
+   "daily_rate": "number|string",
+   "depth_cm": "null|number|string",
+   "eventory_available_qty": "integer",
+   "height_cm": "null|number|string",
+   "inspect_on_return": "boolean",
+   "is_public": "boolean",
+   "is_rental_product": "boolean",
+   "maintenance_interval_days": "integer|null",
+   "manufacturer": "null|string",
+   "min_order_qty": "integer|null",
+   "min_stock_level": "integer|null",
+   "name": "required string",
+   "owner_crew_id": "integer|null",
+   "power_consumption_watts": "null|number|string",
+   "product_type": "string",
+   "rental_price": "number|string",
+   "replace_cost": "null|number|string",
+   "sku": "required string",
+   "specs": "array|null|object",
+   "specs[]": "required any",
+   "supplier_name": "null|string",
+   "tracking_mode": "null|string",
+   "weight_kg": "null|number|string",
+   "width_cm": "null|number|string"
+  }
+ },
+ "POST /api/v1/jobs": {
+  "answer": {
+   "200": {
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "contact_person_id": "integer|null",
+    "created_at": "required date-time",
+    "description": "null|string",
+    "email_notifications_enabled": "boolean",
+    "end_date": "date|null",
+    "external_links": "array",
+    "external_links[]": "required object",
+    "external_links[].reference": "required string",
+    "external_links[].source": "required string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "id": "required integer",
+    "invoice_paid": "boolean",
+    "invoice_paid_at": "date|null",
+    "job_code": "required string",
+    "linked_records": "array",
+    "linked_records[]": "required object",
+    "linked_records[].external_id": "required string",
+    "linked_records[].instance_id": "string",
+    "linked_records[].last_synced_at": "date-time|null",
+    "linked_records[].origin": "string",
+    "linked_records[].system": "required string",
+    "links": "array",
+    "links[]": "required object",
+    "links[].external_id": "required string",
+    "links[].instance_id": "string",
+    "links[].last_synced_at": "date-time|null",
+    "links[].system": "required string",
+    "location_in_venue": "null|string",
+    "notes": "null|string",
+    "owner_id": "integer|null",
+    "productionplanner_project_id": "null|string",
+    "project_id": "integer|null",
+    "sales_price": "null|string",
+    "site_id": "integer|null",
+    "start_date": "date|null",
+    "status": "string",
+    "venue_id": "integer|null",
+    "venue_name": "null|string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "company_id": "integer|null",
+   "company_name": "null|string",
+   "contact_person_id": "integer|null",
+   "description": "null|string",
+   "email_notifications_enabled": "boolean",
+   "end_date": "date|null",
+   "external_reference": "null|string",
+   "external_source": "null|string",
+   "invoice_paid": "boolean",
+   "invoice_paid_at": "date|null",
+   "job_code": "required string",
+   "location_in_venue": "null|string",
+   "notes": "null|string",
+   "owner_id": "integer|null",
+   "project_id": "integer|null",
+   "sales_price": "null|number|string",
+   "site_id": "integer|null",
+   "start_date": "date|null",
+   "status": "string",
+   "venue_id": "integer|null",
+   "venue_name": "null|string"
+  }
+ },
+ "POST /api/v1/jobs/requirements": {
+  "answer": {
+   "200": {
+    "id": "required integer",
+    "is_scannable": "boolean",
+    "job_id": "required integer",
+    "label": "null|string",
+    "notes": "null|string",
+    "product_id": "integer|null",
+    "quantity_picked": "integer",
+    "quantity_required": "integer",
+    "snapshot_owner_crew_id": "integer|null",
+    "source": "string",
+    "unit_price": "null|string",
+    "vendor_product_id": "integer|null"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "is_scannable": "boolean",
+   "job_id": "required integer",
+   "label": "null|string",
+   "notes": "null|string",
+   "product_id": "integer|null",
+   "quantity_picked": "integer",
+   "quantity_required": "integer",
+   "unit_price": "null|number|string",
+   "vendor_product_id": "integer|null"
+  }
+ },
+ "POST /api/v1/jobs/subrentals/incoming": {
+  "answer": {
+   "200": {
+    "job_code": "required string",
+    "job_id": "required integer",
+    "remote_job_id": "null|string",
+    "request_key": "required string",
+    "status": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "end_date": "required date",
+   "items": "required array",
+   "items[]": "required object",
+   "items[].product_sku": "required string",
+   "items[].quantity": "required integer",
+   "request_key": "required uuid",
+   "source_job_code": "required string",
+   "source_url": "null|string",
+   "start_date": "required date"
+  }
+ },
+ "POST /api/v1/jobs/subrentals/incoming/{request_key}/cancel": {
+  "answer": {
+   "200": {
+    "job_code": "required string",
+    "job_id": "required integer",
+    "remote_job_id": "null|string",
+    "request_key": "required string",
+    "status": "required string"
+   }
+  },
+  "parameters": {
+   "path:request_key": "required string"
+  },
+  "request": {}
+ },
+ "POST /api/v1/jobs/{job_id}/requirements": {
+  "answer": {
+   "200": {
+    "id": "required integer",
+    "is_scannable": "boolean",
+    "job_id": "required integer",
+    "label": "null|string",
+    "notes": "null|string",
+    "product_id": "integer|null",
+    "quantity_picked": "integer",
+    "quantity_required": "integer",
+    "snapshot_owner_crew_id": "integer|null",
+    "source": "string",
+    "unit_price": "null|string",
+    "vendor_product_id": "integer|null"
+   }
+  },
+  "parameters": {
+   "path:job_id": "required integer"
+  },
+  "request": {
+   "is_scannable": "boolean",
+   "label": "null|string",
+   "notes": "null|string",
+   "product_id": "integer|null",
+   "quantity_picked": "integer",
+   "quantity_required": "integer",
+   "sku": "null|string",
+   "unit_price": "null|number|string",
+   "vendor_product_id": "integer|null"
+  }
+ },
+ "POST /api/v1/partner/availability": {
+  "answer": {
+   "200": {
+    "[]": "required object",
+    "[].available_quantity": "required integer",
+    "[].sku": "required string",
+    "[].total_quantity": "required integer"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "end_date": "required date",
+   "skus": "required array",
+   "skus[]": "required string",
+   "start_date": "required date"
+  }
+ },
+ "POST /api/v1/partner/pair": {
+  "answer": {
+   "200": {
+    "api_key": "required string",
+    "instance_name": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "api_key": "required string",
+   "api_url": "required string",
+   "instance_name": "required string",
+   "token": "required string"
+  }
+ },
+ "POST /api/v1/persons": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "email_notifications_enabled": "boolean",
+    "external_origin": "null|string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "first_name": "required string",
+    "id": "required integer",
+    "last_name": "required string",
+    "notes": "null|string",
+    "phone": "null|string",
+    "postal_code": "null|string",
+    "preferred_language": "null|string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "company_id": "integer|null",
+   "country": "null|string",
+   "email": "null|string",
+   "email_notifications_enabled": "boolean",
+   "first_name": "required string",
+   "last_name": "required string",
+   "notes": "null|string",
+   "phone": "null|string",
+   "postal_code": "null|string",
+   "preferred_language": "null|string"
+  }
+ },
+ "POST /api/v1/projects": {
+  "answer": {
+   "200": {
+    "company_id": "integer|null",
+    "created_at": "required date-time",
+    "description": "null|string",
+    "end_date": "date|null",
+    "id": "required integer",
+    "name": "required string",
+    "notes": "null|string",
+    "productionplanner_auto_sync": "boolean",
+    "productionplanner_project_id": "null|string",
+    "start_date": "date|null",
+    "status": "string",
+    "updated_at": "required date-time",
+    "venue_id": "integer|null"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "company_id": "integer|null",
+   "description": "null|string",
+   "end_date": "date|null",
+   "name": "required string",
+   "notes": "null|string",
+   "productionplanner_auto_sync": "boolean",
+   "start_date": "date|null",
+   "status": "string",
+   "venue_id": "integer|null"
+  }
+ },
+ "POST /api/v1/venues": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "contact_person": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "id": "required integer",
+    "latitude": "null|number",
+    "longitude": "null|number",
+    "name": "required string",
+    "notes": "null|string",
+    "phone": "null|string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "contact_person": "null|string",
+   "country": "null|string",
+   "email": "null|string",
+   "latitude": "null|number",
+   "longitude": "null|number",
+   "name": "required string",
+   "notes": "null|string",
+   "phone": "null|string"
+  }
+ },
+ "PUT /api/v1/auth/me": {
+  "answer": {
+   "200": {
+    "auth_source": "required string",
+    "created_at": "required date-time",
+    "email": "required email",
+    "external_provider": "null|string",
+    "first_name": "null|string",
+    "full_name": "required string",
+    "id": "required integer",
+    "is_active": "required boolean",
+    "last_name": "null|string",
+    "notification_channel": "required string",
+    "role": "required string"
+   }
+  },
+  "parameters": {},
+  "request": {
+   "email": "required email",
+   "first_name": "string",
+   "full_name": "string",
+   "last_name": "string",
+   "notification_channel": "string",
+   "password": "null|string"
+  }
+ },
+ "PUT /api/v1/companies/{company_id}": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "email_notifications_enabled": "boolean",
+    "external_origin": "null|string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "freight_cost": "null|number",
+    "freight_currency": "null|string",
+    "id": "required integer",
+    "is_crew_supplier": "boolean",
+    "is_customer": "boolean",
+    "is_product_supplier": "boolean",
+    "is_rental_supplier": "boolean",
+    "name": "required string",
+    "notes": "null|string",
+    "phone": "null|string",
+    "postal_code": "null|string",
+    "preferred_language": "null|string"
+   }
+  },
+  "parameters": {
+   "path:company_id": "required integer"
+  },
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "country": "null|string",
+   "email": "null|string",
+   "email_notifications_enabled": "boolean|null",
+   "is_crew_supplier": "boolean|null",
+   "is_customer": "boolean|null",
+   "is_product_supplier": "boolean|null",
+   "is_rental_supplier": "boolean|null",
+   "name": "null|string",
+   "notes": "null|string",
+   "phone": "null|string",
+   "postal_code": "null|string",
+   "preferred_language": "null|string"
+  }
+ },
+ "PUT /api/v1/inventory/devices/{device_id}": {
+  "answer": {
+   "200": {
+    "asset_tag": "null|string",
+    "barcode": "null|string",
+    "case_asset_tag": "null|string",
+    "case_device_id": "integer|null",
+    "condition": "string",
+    "created_at": "required date-time",
+    "current_job_code": "null|string",
+    "current_job_id": "integer|null",
+    "effective_owner": "null|object",
+    "effective_owner.company": "null|string",
+    "effective_owner.id": "required integer",
+    "effective_owner.name": "required string",
+    "finance_company": "null|string",
+    "finance_ref": "null|string",
+    "finance_upto": "null|string",
+    "id": "required integer",
+    "location_zone_id": "integer|null",
+    "map_on_device_id": "integer|null",
+    "map_rotation": "integer|null",
+    "map_x": "integer|null",
+    "map_y": "integer|null",
+    "map_z": "integer|null",
+    "notes": "null|string",
+    "owner_crew_id": "integer|null",
+    "owner_source": "null|string",
+    "parent_component_asset_tag": "null|string",
+    "parent_component_device_id": "integer|null",
+    "pre_prep": "null|string",
+    "product_id": "required integer",
+    "purchase_date": "date|null",
+    "purchase_price": "null|string",
+    "purchased_from": "null|string",
+    "qr_code": "null|string",
+    "retire_date": "date|null",
+    "rfid": "null|string",
+    "serial_number": "null|string",
+    "sold_price": "null|string",
+    "status": "string",
+    "supplier_id": "integer|null",
+    "supplier_name": "null|string",
+    "usage_hours": "null|string",
+    "warranty_end_date": "date|null"
+   }
+  },
+  "parameters": {
+   "path:device_id": "required integer"
+  },
+  "request": {
+   "asset_tag": "null|string",
+   "barcode": "null|string",
+   "case_device_id": "integer|null",
+   "condition": "null|string",
+   "finance_company": "null|string",
+   "finance_ref": "null|string",
+   "finance_upto": "null|string",
+   "location_zone_id": "integer|null",
+   "map_on_device_id": "integer|null",
+   "map_rotation": "integer|null",
+   "map_x": "integer|null",
+   "map_y": "integer|null",
+   "map_z": "integer|null",
+   "notes": "null|string",
+   "owner_crew_id": "integer|null",
+   "parent_component_device_id": "integer|null",
+   "pre_prep": "null|string",
+   "product_id": "integer|null",
+   "purchase_date": "date|null",
+   "purchase_price": "null|number|string",
+   "purchased_from": "null|string",
+   "qr_code": "null|string",
+   "retire_date": "date|null",
+   "rfid": "null|string",
+   "serial_number": "null|string",
+   "sold_price": "null|number|string",
+   "status": "null|string",
+   "supplier_id": "integer|null",
+   "usage_hours": "null|number|string",
+   "warranty_end_date": "date|null"
+  }
+ },
+ "PUT /api/v1/inventory/products/{product_id}": {
+  "answer": {
+   "200": {
+    "accessories": "array",
+    "accessories[]": "required object",
+    "accessories[].accessory_name": "null|string",
+    "accessories[].accessory_product_id": "required integer",
+    "accessories[].accessory_sku": "null|string",
+    "accessories[].id": "required integer",
+    "accessories[].is_scannable": "boolean",
+    "accessories[].parent_product_id": "required integer",
+    "accessories[].quantity": "integer",
+    "accessories[].required": "boolean",
+    "barcode": "null|string",
+    "brand": "null|string",
+    "category": "string",
+    "category_id": "integer|null",
+    "components": "array",
+    "components[]": "required object",
+    "components[].component_name": "null|string",
+    "components[].component_product_id": "required integer",
+    "components[].component_sku": "null|string",
+    "components[].id": "required integer",
+    "components[].is_scannable": "boolean",
+    "components[].parent_product_id": "required integer",
+    "components[].quantity": "integer",
+    "created_at": "required date-time",
+    "crew_certifications": "null|string",
+    "crew_hourly_rate": "null|string",
+    "crew_rate_type": "null|string",
+    "crew_skills": "null|string",
+    "daily_rate": "string",
+    "damaged_devices": "integer",
+    "depth_cm": "null|string",
+    "eventory_available_qty": "integer",
+    "eventory_packlists": "array",
+    "eventory_packlists[]": "required object",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "height_cm": "null|string",
+    "id": "required integer",
+    "in_store_devices": "integer",
+    "inspect_on_return": "boolean",
+    "is_public": "boolean",
+    "is_rental_product": "boolean",
+    "maintenance_interval_days": "integer|null",
+    "manufacturer": "null|string",
+    "min_order_qty": "integer|null",
+    "min_stock_level": "integer|null",
+    "name": "required string",
+    "on_hand_quantity": "integer",
+    "on_site_devices": "integer",
+    "out_quantity": "integer",
+    "owner": "null|object",
+    "owner.company": "null|string",
+    "owner.id": "required integer",
+    "owner.name": "required string",
+    "owner_crew_id": "integer|null",
+    "power_consumption_watts": "null|string",
+    "product_type": "string",
+    "rental_price": "string",
+    "replace_cost": "null|string",
+    "sku": "required string",
+    "specs": "array|null|object",
+    "specs[]": "required any",
+    "supplier_name": "null|string",
+    "suppliers": "array",
+    "suppliers[]": "required object",
+    "suppliers[].created_at": "date-time|null",
+    "suppliers[].id": "required integer",
+    "suppliers[].is_primary": "boolean",
+    "suppliers[].lead_time_days": "integer|null",
+    "suppliers[].notes": "null|string",
+    "suppliers[].product_id": "required integer",
+    "suppliers[].supplier_id": "required integer",
+    "suppliers[].supplier_name": "null|string",
+    "suppliers[].unit_cost": "null|string",
+    "suppliers[].vendor_product": "null|object",
+    "suppliers[].vendor_product.availability": "null|string",
+    "suppliers[].vendor_product.brand": "null|string",
+    "suppliers[].vendor_product.currency": "null|string",
+    "suppliers[].vendor_product.id": "required integer",
+    "suppliers[].vendor_product.image_url": "null|string",
+    "suppliers[].vendor_product.name": "required string",
+    "suppliers[].vendor_product.product_url": "null|string",
+    "suppliers[].vendor_product.sku": "null|string",
+    "suppliers[].vendor_product.stock_quantity": "integer|null",
+    "suppliers[].vendor_product.unit_cost": "null|string",
+    "suppliers[].vendor_product_id": "integer|null",
+    "total_devices": "integer",
+    "tracking_mode": "null|string",
+    "weight_kg": "null|string",
+    "width_cm": "null|string"
+   }
+  },
+  "parameters": {
+   "path:product_id": "required integer"
+  },
+  "request": {
+   "barcode": "null|string",
+   "brand": "null|string",
+   "category": "null|string",
+   "category_id": "integer|null",
+   "crew_certifications": "null|string",
+   "crew_hourly_rate": "null|number|string",
+   "crew_rate_type": "null|string",
+   "crew_skills": "null|string",
+   "daily_rate": "null|number|string",
+   "depth_cm": "null|number|string",
+   "eventory_available_qty": "integer|null",
+   "height_cm": "null|number|string",
+   "inspect_on_return": "boolean|null",
+   "is_public": "boolean|null",
+   "is_rental_product": "boolean|null",
+   "maintenance_interval_days": "integer|null",
+   "manufacturer": "null|string",
+   "min_order_qty": "integer|null",
+   "min_stock_level": "integer|null",
+   "name": "null|string",
+   "owner_crew_id": "integer|null",
+   "power_consumption_watts": "null|number|string",
+   "product_type": "null|string",
+   "rental_price": "null|number|string",
+   "replace_cost": "null|number|string",
+   "sku": "null|string",
+   "specs": "array|null|object",
+   "specs[]": "required any",
+   "supplier_name": "null|string",
+   "tracking_mode": "null|string",
+   "weight_kg": "null|number|string",
+   "width_cm": "null|number|string"
+  }
+ },
+ "PUT /api/v1/jobs/requirements/{requirement_id}": {
+  "answer": {
+   "200": {
+    "id": "required integer",
+    "is_scannable": "boolean",
+    "job_id": "required integer",
+    "label": "null|string",
+    "notes": "null|string",
+    "product_id": "integer|null",
+    "quantity_picked": "integer",
+    "quantity_required": "integer",
+    "snapshot_owner_crew_id": "integer|null",
+    "source": "string",
+    "unit_price": "null|string",
+    "vendor_product_id": "integer|null"
+   }
+  },
+  "parameters": {
+   "path:requirement_id": "required integer"
+  },
+  "request": {
+   "job_id": "integer|null",
+   "label": "null|string",
+   "notes": "null|string",
+   "product_id": "integer|null",
+   "quantity_picked": "integer|null",
+   "quantity_required": "integer|null",
+   "unit_price": "null|number|string",
+   "vendor_product_id": "integer|null"
+  }
+ },
+ "PUT /api/v1/jobs/{job_id}": {
+  "answer": {
+   "200": {
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "contact_person_id": "integer|null",
+    "created_at": "required date-time",
+    "description": "null|string",
+    "email_notifications_enabled": "boolean",
+    "end_date": "date|null",
+    "external_links": "array",
+    "external_links[]": "required object",
+    "external_links[].reference": "required string",
+    "external_links[].source": "required string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "id": "required integer",
+    "invoice_paid": "boolean",
+    "invoice_paid_at": "date|null",
+    "job_code": "required string",
+    "linked_records": "array",
+    "linked_records[]": "required object",
+    "linked_records[].external_id": "required string",
+    "linked_records[].instance_id": "string",
+    "linked_records[].last_synced_at": "date-time|null",
+    "linked_records[].origin": "string",
+    "linked_records[].system": "required string",
+    "links": "array",
+    "links[]": "required object",
+    "links[].external_id": "required string",
+    "links[].instance_id": "string",
+    "links[].last_synced_at": "date-time|null",
+    "links[].system": "required string",
+    "location_in_venue": "null|string",
+    "notes": "null|string",
+    "owner_id": "integer|null",
+    "productionplanner_project_id": "null|string",
+    "project_id": "integer|null",
+    "sales_price": "null|string",
+    "site_id": "integer|null",
+    "start_date": "date|null",
+    "status": "string",
+    "venue_id": "integer|null",
+    "venue_name": "null|string"
+   }
+  },
+  "parameters": {
+   "path:job_id": "required integer"
+  },
+  "request": {
+   "company_id": "integer|null",
+   "company_name": "null|string",
+   "contact_person_id": "integer|null",
+   "description": "null|string",
+   "email_notifications_enabled": "boolean|null",
+   "end_date": "date|null",
+   "external_reference": "null|string",
+   "external_source": "null|string",
+   "invoice_paid": "boolean|null",
+   "invoice_paid_at": "date|null",
+   "job_code": "null|string",
+   "location_in_venue": "null|string",
+   "notes": "null|string",
+   "owner_id": "integer|null",
+   "project_id": "integer|null",
+   "sales_price": "null|number|string",
+   "site_id": "integer|null",
+   "start_date": "date|null",
+   "status": "null|string",
+   "venue_id": "integer|null",
+   "venue_name": "null|string"
+  }
+ },
+ "PUT /api/v1/persons/{person_id}": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "company_id": "integer|null",
+    "company_name": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "email_notifications_enabled": "boolean",
+    "external_origin": "null|string",
+    "external_reference": "null|string",
+    "external_source": "null|string",
+    "first_name": "required string",
+    "id": "required integer",
+    "last_name": "required string",
+    "notes": "null|string",
+    "phone": "null|string",
+    "postal_code": "null|string",
+    "preferred_language": "null|string"
+   }
+  },
+  "parameters": {
+   "path:person_id": "required integer"
+  },
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "company_id": "integer|null",
+   "country": "null|string",
+   "email": "null|string",
+   "email_notifications_enabled": "boolean|null",
+   "first_name": "null|string",
+   "last_name": "null|string",
+   "notes": "null|string",
+   "phone": "null|string",
+   "postal_code": "null|string",
+   "preferred_language": "null|string"
+  }
+ },
+ "PUT /api/v1/projects/{project_id}": {
+  "answer": {
+   "200": {
+    "company_id": "integer|null",
+    "created_at": "required date-time",
+    "description": "null|string",
+    "end_date": "date|null",
+    "id": "required integer",
+    "name": "required string",
+    "notes": "null|string",
+    "productionplanner_auto_sync": "boolean",
+    "productionplanner_project_id": "null|string",
+    "start_date": "date|null",
+    "status": "string",
+    "updated_at": "required date-time",
+    "venue_id": "integer|null"
+   }
+  },
+  "parameters": {
+   "path:project_id": "required integer"
+  },
+  "request": {
+   "company_id": "integer|null",
+   "description": "null|string",
+   "end_date": "date|null",
+   "name": "null|string",
+   "notes": "null|string",
+   "productionplanner_auto_sync": "boolean|null",
+   "start_date": "date|null",
+   "status": "null|string",
+   "venue_id": "integer|null"
+  }
+ },
+ "PUT /api/v1/venues/{venue_id}": {
+  "answer": {
+   "200": {
+    "address": "null|string",
+    "city": "null|string",
+    "contact_person": "null|string",
+    "country": "null|string",
+    "created_at": "required date-time",
+    "email": "null|string",
+    "id": "required integer",
+    "latitude": "null|number",
+    "longitude": "null|number",
+    "name": "required string",
+    "notes": "null|string",
+    "phone": "null|string"
+   }
+  },
+  "parameters": {
+   "path:venue_id": "required integer"
+  },
+  "request": {
+   "address": "null|string",
+   "city": "null|string",
+   "contact_person": "null|string",
+   "country": "null|string",
+   "email": "null|string",
+   "latitude": "null|number",
+   "longitude": "null|number",
+   "name": "null|string",
+   "notes": "null|string",
+   "phone": "null|string"
+  }
+ }
+}

@@ -12,6 +12,7 @@
 ## Checklist
 - [ ] Tests added or updated
 - [ ] OpenAPI/API docs updated (if API changed)
+- [ ] Nothing in the stable API breaks (see "Changing the API" in AGENTS.md)
 - [ ] Migration added (if schema changed)
 - [ ] Mobile viewport checked
 - [ ] Accessibility checks completed

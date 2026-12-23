@@ -307,7 +307,7 @@ async def test_connection(db=Depends(get_db), _user=Depends(get_current_user)):
                 import httpx
                 resp = httpx.post(
                     base_url + "/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    headers={"Authorization": f"Bearer {llm.get('api_key', '')}", "Content-Type": "application/json"},
                     json={"model": model, "messages": [{"role": "user", "content": "test"}], "max_tokens": 1},
                     timeout=10,
                     follow_redirects=True,
@@ -315,12 +315,6 @@ async def test_connection(db=Depends(get_db), _user=Depends(get_current_user)):
                 body = resp.json() if resp.status_code >= 400 else {}
                 api_msg = body.get("error", {}).get("message", "") if isinstance(body.get("error"), dict) else ""
                 error_msg = f"Access denied: {api_msg}" if api_msg else f"Access denied by {base_url}. Check your API key permissions and model availability."
-            except Exception:
-                error_msg = f"Access denied by {base_url}. Check your API key permissions and model availability."
-                if api_msg:
-                    error_msg = f"Access denied: {api_msg}"
-                else:
-                    error_msg = f"Access denied by {base_url}. Check your API key permissions and model availability."
             except Exception:
                 error_msg = f"Access denied by {base_url}. Check your API key permissions and model availability."
         elif "404" in raw_error_msg:
@@ -363,7 +357,7 @@ async def list_models(db=Depends(get_db), _user=Depends(get_current_user)):
     except Exception as e:
         error_msg = str(e)
         if "str" in error_msg and "_set_private_attributes" in error_msg:
-            return {"models": [], "count": 0, "error": f"API returned an unexpected response format. The server may not be fully OpenAI-compatible."}
+            return {"models": [], "count": 0, "error": "API returned an unexpected response format. The server may not be fully OpenAI-compatible."}
         logger.exception("Failed to list models from configured LLM backend")
         return {"models": [], "count": 0, "error": "Unable to list models at this time."}
 
@@ -399,7 +393,7 @@ async def test_model(
                 import httpx
                 resp = httpx.post(
                     base_url + "/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    headers={"Authorization": f"Bearer {llm.get('api_key', '')}", "Content-Type": "application/json"},
                     json={"model": model_id, "messages": [{"role": "user", "content": "test"}], "max_tokens": 1},
                     timeout=10,
                     follow_redirects=True,

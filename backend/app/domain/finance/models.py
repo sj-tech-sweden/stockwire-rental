@@ -1,10 +1,14 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.clock import utcnow
+
+if TYPE_CHECKING:
+    from app.domain.jobs.models import Job
 
 
 class FinancialTransaction(Base):

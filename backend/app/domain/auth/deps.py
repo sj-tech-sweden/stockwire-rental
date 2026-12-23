@@ -16,7 +16,15 @@ PARTNER_KEY_ALLOWED_PREFIXES = ("/api/v1/partner/", "/api/v1/jobs/subrentals/")
 def _api_key_user(candidate: APIKey, request: Request) -> User:
     if (candidate.scope or "full") == "partner" and not request.url.path.startswith(PARTNER_KEY_ALLOWED_PREFIXES):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Partner API keys cannot access this endpoint")
-    return User(id=0, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
+    # A key is not a user. Without an id, a change made with a key is saved without a user, because
+    # PostgreSQL refuses a row that points to a user that doesn't exist.
+    return User(id=None, email=f"api-key:{candidate.name}", password_hash="", full_name=candidate.name, role="admin", is_active=True, is_admin=True)
+
+
+def require_profile(user: User) -> None:
+    """Refuse an API key where someone reads or changes what belongs to themselves."""
+    if user.id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="An API key has no user profile")
 
 
 def get_current_user(

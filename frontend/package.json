@@ -1,12 +1,12 @@
 {
   "name": "stockwire-rental-frontend",
-  "version": "0.6.0",
+  "version": "0.47.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "quasar dev -m pwa",
     "build": "quasar build -m pwa",
-    "lint": "echo 'Add eslint config when app modules are in place'",
+    "lint": "eslint .",
     "postinstall": "patch-package",
     "test:smoke": "vitest run",
     "test:e2e": "playwright test --project=chromium",
@@ -37,10 +37,14 @@
     "vue-router": "^5.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.60.0",
     "@quasar/app-vite": "^3.0.0",
     "@vitejs/plugin-vue": "^6.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.14.0",
     "fake-indexeddb": "^6.0.0",
+    "globals": "^17.15.1",
     "jsdom": "^31.0.0",
     "patch-package": "^8.0.0",
     "playwright": "^1.60.0",
@@ -53,5 +57,10 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-strategies": "^7.4.1"
+  },
+  "overrides": {
+    "glob": {
+      "minimatch": "^11.0.8"
+    }
   }
 }

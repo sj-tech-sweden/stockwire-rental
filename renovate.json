@@ -11,20 +11,22 @@
       "semanticCommitType": "fix"
     },
     {
-      "description": "Minor updates use feat() so release-please bumps a MINOR version",
-      "matchUpdateTypes": ["minor"],
+      "description": "Minor and major updates use feat() so release-please bumps a MINOR version. Most new major versions of a dependency do not break anything for the people who run the app",
+      "matchUpdateTypes": ["minor", "major"],
       "semanticCommitType": "feat"
-    },
-    {
-      "description": "Major updates use feat()! (breaking) so release-please bumps a MAJOR version",
-      "matchUpdateTypes": ["major"],
-      "commitMessagePrefix": "feat(deps)!:"
     },
     {
       "matchManagers": ["dockerfile", "docker-compose"],
       "matchDatasources": ["docker"],
       "groupName": "docker image updates",
       "automerge": false
+    },
+    {
+      "description": "A new major version of PostgreSQL needs steps from the people who run the app (docs/UPGRADING.md), so it gets its own PR and is marked as breaking",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "PostgreSQL major version",
+      "commitMessagePrefix": "feat(deps)!:"
     },
     {
       "description": "Group backend updates in one PR; pyproject.toml is detected as pep621 or poetry depending on Renovate version. Keep one pin per package in pyproject.toml - duplicate pins can be updated separately by Renovate and leave pip with conflicting constraints.",

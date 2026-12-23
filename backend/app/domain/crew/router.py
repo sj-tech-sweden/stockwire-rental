@@ -3,7 +3,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor
+from app.domain.auth.deps import get_current_user, require_editor, require_profile
 from app.domain.auth.models import User
 from app.domain.history.service import (
     AutoSaveMeta,
@@ -1037,8 +1037,10 @@ def _resolve_crew_member_for_user(db: Session, user: User) -> CrewMember:
     Tries in order:
     1. Direct user_id link
     2. Person record matching the user's email (person_id link)
-    Raises 404 if neither is found.
+    Raises 404 if neither is found, and 403 for an API key, which is nobody.
     """
+    require_profile(user)
+
     # 1. Direct user_id link
     member = db.scalars(
         select(CrewMember)

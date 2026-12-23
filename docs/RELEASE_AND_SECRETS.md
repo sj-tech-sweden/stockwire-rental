@@ -29,7 +29,7 @@ Releases are fully automated with [`googleapis/release-please-action`](https://g
 How it works:
 
 - Every merged commit to `main` is inspected by `.github/workflows/release.yml`.
-- When conventional commits since the last release imply a version bump, release-please opens (and keeps up to date) a **Release PR** titled `chore: release X.Y.Z`. The PR contains the updated `CHANGELOG.md`, `.release-please-manifest.json`, and `VERSION` file.
+- When conventional commits since the last release imply a version bump, release-please opens (and keeps up to date) a **Release PR** titled `chore: release X.Y.Z`. The PR contains the updated `CHANGELOG.md`, `.release-please-manifest.json` and the version numbers in `backend/pyproject.toml` and `frontend/package.json`.
 - Merging that Release PR causes release-please to:
   - create the GitHub Release with generated release notes (categorised from the commit messages),
   - push the matching `X.Y.Z` git tag.
@@ -41,7 +41,7 @@ The release type is derived from the commits automatically:
 - `feat:` → minor
 - `feat!:` / `fix!:` / a `BREAKING CHANGE` footer → major
 
-Version configuration lives in `release-please-config.json` (release type and changelog sections) and `.release-please-manifest.json` (last released version). The `simple` release type tracks a root `VERSION` file, so no root `package.json`/`pyproject.toml` is required.
+Version configuration lives in `release-please-config.json` (release type and changelog sections) and `.release-please-manifest.json` (last released version). The `extra-files` there hold the version numbers that the app shows.
 
 Notes:
 

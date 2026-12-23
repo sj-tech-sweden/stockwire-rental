@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_admin
+from app.domain.auth.deps import get_current_user, require_admin, require_profile
 from app.domain.auth.models import PushSubscription, User
 from app.domain.notifications.models import (
     NotificationLog,
@@ -62,6 +62,7 @@ def create_subscription(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    require_profile(current_user)
     if not payload.endpoint.lower().startswith("https://"):
         raise HTTPException(status_code=422, detail="Push endpoint must use https")
     sub = db.scalar(
@@ -258,6 +259,7 @@ def update_my_preference(
     current_user: User = Depends(get_current_user),
 ) -> MyNotificationPreferenceRead:
     """Set (or update) the current user's override for a single event type."""
+    require_profile(current_user)
     override = db.scalar(
         select(UserNotificationPreference).where(
             UserNotificationPreference.user_id == current_user.id,

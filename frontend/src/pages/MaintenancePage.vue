@@ -387,7 +387,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -434,8 +434,6 @@ const overdueTaskCount = computed(() => {
   return store.maintenances.filter(m => m.status !== 'completed' && m.status !== 'canceled' && m.scheduled_date && m.scheduled_date < today).length
 })
 const activeScheduleCount = computed(() => store.maintenanceSchedules.filter(s => s.is_active !== false).length)
-
-const { defectReports: _dr } = store
 
 function formatDateTime(val) {
   if (!val) return '-'
