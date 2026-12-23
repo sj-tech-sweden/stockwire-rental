@@ -97,6 +97,15 @@ jobs:
             frontend/playwright-report
             frontend/tests/e2e/artifacts
 
+  # The rules for the main branch require this one job, so that the jobs above can change.
+  frontend-result:
+    if: always()
+    needs: [frontend-tests, e2e-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every job passed
+        run: test "${{ !contains(join(needs.*.result, ' '), 'failure') && !contains(join(needs.*.result, ' '), 'cancelled') && !contains(join(needs.*.result, ' '), 'skipped') }}" = "true"
+
   pr-screenshots:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
