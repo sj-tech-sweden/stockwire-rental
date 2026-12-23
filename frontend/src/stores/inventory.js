@@ -194,8 +194,9 @@ export const useInventoryStore = defineStore('inventory', () => {
     return categories.value
   }
 
-  async function prefillCategories() {
-    await api.post('/api/v1/inventory/categories/prefill')
+  // Without paths, the suggestions saved in Settings > Inventory are created.
+  async function prefillCategories(paths = null) {
+    await api.post('/api/v1/inventory/categories/prefill', paths ? { paths } : undefined)
     await fetchCategories()
   }
 

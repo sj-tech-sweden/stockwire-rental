@@ -6,6 +6,7 @@ from app.domain.settings.routes.auth_sso import router as auth_sso_router
 from app.domain.settings.routes.company import router as company_router
 from app.domain.settings.routes.email import router as email_router
 from app.domain.settings.routes.eventory import router as eventory_router
+from app.domain.settings.routes.first_start import router as first_start_router
 from app.domain.settings.routes.integrations import router as integrations_router
 from app.domain.settings.routes.inventory_options import router as inventory_options_router
 from app.domain.settings.routes.modules import router as modules_router
@@ -18,6 +19,7 @@ router = APIRouter()
 for _area in (
     system_router,
     modules_router,
+    first_start_router,
     inventory_options_router,
     integrations_router,
     auth_sso_router,

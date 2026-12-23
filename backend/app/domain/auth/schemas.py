@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, EmailStr, StringConstraints
+from pydantic import AnyHttpUrl, BaseModel, BeforeValidator, EmailStr, StringConstraints
 
 VALID_ROLES = {"admin", "manager", "warehouse", "viewer"}
 
@@ -93,3 +93,51 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: NewPassword
+
+
+class InvitationCreate(BaseModel):
+    email: EmailStr
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    role: Literal["admin", "manager", "warehouse", "viewer"] = "viewer"
+    # Where the admin has the app open. Used for the link when no public address is configured.
+    app_url: AnyHttpUrl | None = None
+
+
+class InvitationResend(BaseModel):
+    # False only makes a new link, for the admin to pass on.
+    send_email: bool = True
+    app_url: AnyHttpUrl | None = None
+
+
+class InvitationRead(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    email_status: Literal["sent", "failed", "not_sent"]
+    expires_at: datetime
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class InvitationWithLink(BaseModel):
+    """The only answer that holds the link: the server can't show it again later."""
+
+    invitation: InvitationRead
+    link: str
+    email_error: str | None = None
+
+
+class InvitationToken(BaseModel):
+    token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class InvitationSummary(BaseModel):
+    email: str
+    full_name: str
+    company_name: str | None = None
+
+
+class InvitationAccept(InvitationToken):
+    password: NewPassword

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.domain.crew.schemas import CrewSummary
 from app.domain.inventory.device_status import DeviceStatus
@@ -50,6 +50,15 @@ class InventoryCategoryTreeRead(BaseModel):
     children: list["InventoryCategoryTreeRead"] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
+
+
+CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class CategoryPrefill(BaseModel):
+    """Paths from the top category down, such as ["Audio", "Cables", "XLR"]."""
+
+    paths: list[Annotated[list[CategoryName], Field(min_length=1, max_length=10)]] = Field(max_length=1000)
 
 
 class CategoryTranslationCreate(BaseModel):

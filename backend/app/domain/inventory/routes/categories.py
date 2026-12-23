@@ -25,6 +25,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.inventory.product_models import delete_stored, forget_models
 from app.domain.inventory.schemas import (
+    CategoryPrefill,
     CategoryTranslationCreate,
     CategoryTranslationRead,
     InventoryCategoryCreate,
@@ -268,12 +269,14 @@ def delete_category_translation(
 
 @router.post("/categories/prefill", response_model=list[InventoryCategoryRead])
 def prefill_categories(
+    payload: CategoryPrefill | None = None,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> list[InventoryCategory]:
-    defaults = _get_category_prefill_paths(db)
+    """Create the categories that are missing: the chosen ones, or else the saved suggestions."""
+    paths = _get_category_prefill_paths(db) if payload is None else payload.paths
 
-    for path in defaults:
+    for path in paths:
         parent_id: int | None = None
         for depth, name in enumerate(path):
             existing = db.scalar(

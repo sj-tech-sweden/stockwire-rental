@@ -139,7 +139,7 @@ async function submit() {
   loading.value = true
   try {
     await authStore.setup(email.value, password.value, fullName.value)
-    router.push('/')
+    router.push('/first-start')
   } catch (e) {
     error.value = e?.response?.data?.detail || t('setup.failed')
   } finally {

@@ -160,6 +160,14 @@ def _get_backend(cfg: SmtpConfig) -> EmailBackend:
     )
 
 
+def is_email_configured(db: Session | None = None) -> bool:
+    try:
+        _get_backend(resolve_smtp_config(db))
+    except RuntimeError:
+        return False
+    return True
+
+
 def send_email(message: EmailMessage, db: Session | None = None) -> str | None:
     cfg = resolve_smtp_config(db)
     try:

@@ -119,6 +119,50 @@ export const useAuthStore = defineStore('auth', () => {
     _setSession(data)
   }
 
+  async function lookUpInvitation(invitationToken) {
+    const { data } = await publicApi.post('/api/v1/auth/invitations/lookup', { token: invitationToken })
+    return data
+  }
+
+  async function acceptInvitation(invitationToken, password) {
+    const { data } = await api.post('/api/v1/auth/invitations/accept', { token: invitationToken, password })
+    _setSession(data)
+  }
+
+  // Invitations always need a connection: the server makes the link and sends the e-mail.
+  const invitations = ref([])
+
+  async function fetchInvitations() {
+    const { data } = await api.get('/api/v1/auth/invitations')
+    invitations.value = Array.isArray(data) ? data : []
+    return invitations.value
+  }
+
+  function _storeInvitation(invitation) {
+    invitations.value = [...invitations.value.filter(item => item.id !== invitation.id), invitation]
+      .sort((a, b) => a.id - b.id)
+  }
+
+  async function inviteUser(payload) {
+    const { data } = await api.post('/api/v1/auth/invitations', { ...payload, app_url: window.location.origin })
+    _storeInvitation(data.invitation)
+    return data
+  }
+
+  async function resendInvitation(id, sendEmail = true) {
+    const { data } = await api.post(`/api/v1/auth/invitations/${id}/resend`, {
+      send_email: sendEmail,
+      app_url: window.location.origin,
+    })
+    _storeInvitation(data.invitation)
+    return data
+  }
+
+  async function withdrawInvitation(id) {
+    await api.delete(`/api/v1/auth/invitations/${id}`)
+    invitations.value = invitations.value.filter(item => item.id !== id)
+  }
+
   // User list (admin-only)
   const users = ref([])
   const apiKeys = ref([])
@@ -322,6 +366,13 @@ export const useAuthStore = defineStore('auth', () => {
     getOidcAuthorizeUrl,
     oidcExchange,
     samlLogin,
+    lookUpInvitation,
+    acceptInvitation,
+    invitations,
+    fetchInvitations,
+    inviteUser,
+    resendInvitation,
+    withdrawInvitation,
     users,
     fetchUsers,
     createUser,
