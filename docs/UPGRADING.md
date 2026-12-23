@@ -21,6 +21,9 @@ Run all commands from the `stockwire-rental` folder.
    git checkout X.Y.Z
    ```
 
+   Do you use the [ready-made images](INSTALL.md#without-building)? Then change `STOCKWIRE_VERSION`
+   in `infra/env/.env` to the same number now.
+
    Never choose a version that is older than the one you run. If step 3 showed something like
    `0.47.0-20-g31fc903`, you run changes made after 0.47.0. Then wait for a release with a higher
    number, or use `git pull` instead.
@@ -34,8 +37,7 @@ Run all commands from the `stockwire-rental` folder.
    docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
    ```
 
-   Do you use the [ready-made images](INSTALL.md#without-building)? Then change `STOCKWIRE_VERSION`
-   in `infra/env/.env` to the new number first, and leave out `--build`.
+   With the [ready-made images](INSTALL.md#without-building), write `--no-build` instead of `--build`.
 
 The backend updates the database when it starts. The app can't be used during that time, usually for a few
 minutes. You can skip versions: all updates in between run in order.

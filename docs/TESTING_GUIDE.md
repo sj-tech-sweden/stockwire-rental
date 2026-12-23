@@ -334,6 +334,11 @@ export async function loginAsAdmin(page: Page) {
 1. Install dependencies
 2. Run pytest
 3. Validate Alembic migrations
+4. Run pytest on PostgreSQL
+5. Build the image on ARM
+
+The jobs `frontend-result` and `backend-result` sum up each workflow. The rules for `main` can require
+those two.
 
 ### Running CI Locally
 

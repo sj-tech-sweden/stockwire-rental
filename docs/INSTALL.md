@@ -35,11 +35,11 @@ number:
 ```bash
 git checkout X.Y.Z
 echo "STOCKWIRE_VERSION=X.Y.Z" >> infra/env/.env
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --no-build --wait
 ```
 
-Leave out `--build` in all commands from now on, also in the other guides. The two numbers must
-always be the same.
+From now on, write `--no-build` where a guide says `--build`. Then the app is never built on your
+computer: if a download fails, the command stops, and you can run it again. The two numbers must always be the same.
 
 ## 2. Create the first account
 

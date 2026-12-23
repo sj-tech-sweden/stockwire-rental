@@ -106,6 +106,9 @@ commands expect the three files in `backup/`.
      tar -xzf - -C /app/data < backup/uploads.tar.gz
    ```
 
+   With the [ready-made images](INSTALL.md#without-building), write `--no-build` instead of `--build`,
+   and check that `STOCKWIRE_VERSION` in `infra/env/.env` is the version from step 1.
+
 4. Sign in, and open a job and one of its files.
 
 ## Try your backup
