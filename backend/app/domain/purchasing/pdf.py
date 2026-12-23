@@ -3,6 +3,7 @@
 import json
 from collections import defaultdict
 from decimal import Decimal
+from html import escape
 from io import BytesIO
 from typing import Any
 
@@ -71,7 +72,7 @@ def generate_purchase_order_pdf(db: Any, po: PurchaseOrder) -> bytes:
     if profile.get("email"):
         seller_lines.append(profile["email"])
 
-    seller = "<br/>".join(seller_lines)
+    seller = "<br/>".join(escape(str(text)) for text in seller_lines)
     buyer_lines = [supplier.name if supplier else "—"]
     if supplier and supplier.address:
         buyer_lines.append(supplier.address)
@@ -79,7 +80,7 @@ def generate_purchase_order_pdf(db: Any, po: PurchaseOrder) -> bytes:
             buyer_lines.append(f"{supplier.postal_code or ''} {supplier.city or ''}".strip())
         if supplier.country:
             buyer_lines.append(supplier.country)
-    buyer = "<br/>".join(buyer_lines)
+    buyer = "<br/>".join(escape(text) for text in buyer_lines)
 
     header = Table(
         [[Paragraph("<b>Purchase Order</b>", styles["Title"]), Paragraph(seller, cell)]],
@@ -93,7 +94,7 @@ def generate_purchase_order_pdf(db: Any, po: PurchaseOrder) -> bytes:
         [
             [Paragraph("<b>PO number</b>", cell), Paragraph(po.po_number, cell)],
             [Paragraph("<b>Supplier</b>", cell), Paragraph(buyer, cell)],
-            [Paragraph("<b>Status</b>", cell), Paragraph(po.status, cell)],
+            [Paragraph("<b>Status</b>", cell), Paragraph(escape(po.status), cell)],
             [
                 Paragraph("<b>Order date</b>", cell),
                 Paragraph(str(po.order_date.date()) if po.order_date else "—", cell),
@@ -140,8 +141,8 @@ def generate_purchase_order_pdf(db: Any, po: PurchaseOrder) -> bytes:
         data.append(
             [
                 Paragraph(str(idx), cell),
-                Paragraph(f"{(line.name or '')}{tag}", cell),
-                Paragraph(line.sku or "—", cell),
+                Paragraph(f"{escape(line.name or '')}{tag}", cell),
+                Paragraph(escape(line.sku or "—"), cell),
                 Paragraph(str(line.qty), cell),
                 Paragraph(unit, cell),
                 Paragraph(total, cell),

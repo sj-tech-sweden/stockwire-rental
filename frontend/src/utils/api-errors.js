@@ -36,6 +36,11 @@ export function inputErrorText(t, data) {
     return t('inputErrors.taken', { field: fieldName(t, data.message_params?.field) })
   }
   if (data?.message_code === 'dates_reversed') return t('inputErrors.datesReversed')
+  if (data?.message_code === 'value_missing') {
+    return t('inputErrors.missing', { field: fieldName(t, data.message_params?.field) })
+  }
+  if (data?.message_code === 'value_not_storable') return t('inputErrors.notStorable')
+  if (data?.message_code === 'reference_missing') return t('inputErrors.referenceMissing')
   if (data?.message_code === 'invalid_status') return t('inputErrors.invalidStatus')
   if (Array.isArray(data?.detail) && data.detail.length) {
     return data.detail.map(item => validationText(t, item)).join('; ')

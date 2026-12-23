@@ -201,10 +201,20 @@ def test_withdrawn_while_the_email_is_being_sent(client, db_session, monkeypatch
     assert client.get(URL).json() == []
 
 
-@pytest.mark.parametrize(("directory_decides", "role"), [(False, "warehouse"), (True, "viewer")])
-def test_an_invited_person_who_signs_in_with_sso_gets_the_role(client, db_session, directory_decides, role):
+@pytest.mark.parametrize(
+    ("sync_roles", "group_roles", "role"),
+    [
+        (False, {"Admins": "admin"}, "warehouse"),
+        (True, {"Admins": "admin"}, "viewer"),
+        # Without a group mapping the directory says nothing about roles.
+        (True, {}, "warehouse"),
+    ],
+)
+def test_an_invited_person_who_signs_in_with_sso_gets_the_role(client, db_session, sync_roles, group_roles, role):
     invite(client)
-    runtime = replace(get_runtime_sso_config(db_session), sync_roles_on_login=directory_decides)
+    runtime = replace(
+        get_runtime_sso_config(db_session), sync_roles_on_login=sync_roles, group_role_map=group_roles
+    )
     user = upsert_external_user(
         db_session,
         provider_key="entra",
@@ -218,3 +228,21 @@ def test_an_invited_person_who_signs_in_with_sso_gets_the_role(client, db_sessio
     )
     assert (user.role, user.is_admin) == (role, False)
     assert client.get(URL).json() == []
+
+
+def test_an_unconfirmed_address_cannot_claim_an_invitation(client, db_session):
+    invite(client)
+    user = upsert_external_user(
+        db_session,
+        provider_key="entra",
+        source="oidc",
+        subject="stranger",
+        email="kim@example.com",
+        full_name="Kim",
+        groups=[],
+        allow_auto_create=True,
+        runtime=get_runtime_sso_config(db_session),
+        email_verified=False,
+    )
+    assert user.role == "viewer"
+    assert len(client.get(URL).json()) == 1

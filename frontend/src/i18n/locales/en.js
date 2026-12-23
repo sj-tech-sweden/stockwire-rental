@@ -129,6 +129,8 @@ export default {
     tooLow: '{field} must be {min} or more.',
     missing: '{field} is required.',
     datesReversed: 'The end date is before the start date.',
+    notStorable: 'A value is too large, too long or has a character that cannot be saved.',
+    referenceMissing: 'Something you chose does not exist, or was just deleted. Reload and try again.',
     invalidStatus: 'That status does not exist.',
   },
   autosave: {
@@ -326,7 +328,7 @@ export default {
       scanPlaceholder: 'Scan or type a device code, then press Enter',
       camera: 'Camera',
       savedOffline: 'Saved offline. It will sync when you reconnect.',
-      offlineScansRejected: 'The server refused {count} scan(s) saved offline. See Settings → Offline Queue for the reason.',
+      offlineScansRejected: 'The server refused {count} change(s) saved offline. See Settings → Offline Queue for the reason.',
       alreadyPacked: 'Already packed. Nothing changed.',
       alreadyProcessed: 'This scan was already processed.',
       overPackWarning: 'Packed one more than the job needs. Check the quantities.',
@@ -734,6 +736,14 @@ export default {
     actionMove: 'Move',
     actionUnknown: 'Unknown',
     messageFormat: {
+      company_created: 'Created company {name}',
+      company_updated: 'Updated company {name}',
+      company_deleted: 'Deleted company {name}',
+      person_created: 'Created person {name}',
+      person_updated: 'Updated person {name}',
+      person_deleted: 'Deleted person {name}',
+      job_synced_productionplanner: 'Synced job {jobCode} with ProductionPlanner',
+      project_synced_productionplanner: 'Synced project {projectName} with ProductionPlanner',
       customer_created: 'Created customer {name}',
       customer_updated: 'Updated customer {name}',
       customer_deleted: 'Deleted customer {name}',
@@ -6528,7 +6538,7 @@ export default {
             body: [
               'Create user accounts and assign a role: Admin, Manager, Warehouse, or Viewer. The role controls what each person can see and change.',
               'Admins manage the system; Managers run day-to-day operations; Warehouse staff scan, pack, receive, count and check in gear, but cannot change prices, products or jobs; Viewers can browse but not edit. Only Admins and Managers see prices, costs and the Finance page.',
-        'Viewers can still use Warehouse LEDs to locate gear, but cannot Receive goods or change Purchase orders.',
+        'Everyone can set their own skills and certifications under Profile. Adding new ones to the list takes an Admin or a Manager. Viewers cannot control the Warehouse LEDs.',
             ],
           },
           {

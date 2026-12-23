@@ -393,11 +393,14 @@ const STOCKTAKE_COUNT_URL = /^\/api\/v1\/stocktakes\/\d+\/(scan|devices|devices\
 // cancelled in the meantime will never succeed.
 const TRANSFER_STEP_URL = /^\/api\/v1\/transfers\/\d+\/(pack|receive|ship|cancel|close-short)$/
 
+// And receiving an order: a serial number that is already used stays used.
+const RECEIVE_URL = /^\/api\/v1\/purchasing\/purchase-orders\/\d+\/receive$/
+
 export function isScanMutation(mutation) {
   const method = String(mutation?.method || '').toLowerCase()
   const url = String(mutation?.url || '')
   if (STOCKTAKE_COUNT_URL.test(url)) return ['post', 'put', 'delete'].includes(method)
-  return method === 'post' && [...SCAN_URLS, TRANSFER_STEP_URL].some(pattern => pattern.test(url))
+  return method === 'post' && [...SCAN_URLS, TRANSFER_STEP_URL, RECEIVE_URL].some(pattern => pattern.test(url))
 }
 
 // A client error the same request will always get again. Not: no response,

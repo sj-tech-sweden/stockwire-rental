@@ -330,7 +330,7 @@ def list_skills(
 
 
 @router.post("/skills", response_model=CrewSkillRead, status_code=status.HTTP_201_CREATED)
-def create_skill(payload: CrewSkillCreate, db: Session = Depends(get_db)) -> CrewSkillRead:
+def create_skill(payload: CrewSkillCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)) -> CrewSkillRead:
     existing = db.scalar(select(CrewSkill).where(CrewSkill.name == payload.name.strip()))
     if existing:
         raise HTTPException(status_code=409, detail="Skill with this name already exists")
@@ -375,7 +375,9 @@ def list_certifications(
 
 
 @router.post("/certifications", response_model=CrewCertificationRead, status_code=status.HTTP_201_CREATED)
-def create_certification(payload: CrewCertificationCreate, db: Session = Depends(get_db)) -> CrewCertificationRead:
+def create_certification(
+    payload: CrewCertificationCreate, db: Session = Depends(get_db), _editor: User = Depends(require_editor)
+) -> CrewCertificationRead:
     existing = db.scalar(select(CrewCertification).where(CrewCertification.name == payload.name.strip()))
     if existing:
         raise HTTPException(status_code=409, detail="Certification with this name already exists")
@@ -527,15 +529,27 @@ def update_crew_member(member_id: int, payload: CrewMemberUpdate, db: Session = 
                 db.add(CrewMemberSkill(crew_member_id=member.id, skill_id=skill_id))
 
     if payload.certification_items is not None:
-        db.execute(delete(CrewMemberCertification).where(CrewMemberCertification.crew_member_id == member_id))
+        # What the person entered themselves (number, date, document) stays on the ones that are kept.
+        kept = list(
+            db.scalars(
+                select(CrewMemberCertification)
+                .where(CrewMemberCertification.crew_member_id == member_id)
+                .order_by(CrewMemberCertification.id)
+            )
+        )
         for cert_item in payload.certification_items:
-            cert = db.get(CrewCertification, cert_item.certification_id)
-            if cert:
+            row = next((c for c in kept if c.certification_id == cert_item.certification_id), None)
+            if row:
+                kept.remove(row)
+                row.expiry_date = cert_item.expiry_date
+            elif db.get(CrewCertification, cert_item.certification_id):
                 db.add(CrewMemberCertification(
                     crew_member_id=member.id,
                     certification_id=cert_item.certification_id,
                     expiry_date=cert_item.expiry_date,
                 ))
+        for row in kept:
+            db.delete(row)
 
     if payload.preferred_role_ids is not None:
         _ensure_default_roles(db)
@@ -1074,6 +1088,13 @@ def _resolve_crew_member_for_user(db: Session, user: User) -> CrewMember:
     raise HTTPException(status_code=404, detail="No crew member profile is linked to your account")
 
 
+def may_change_certification(db: Session, user: User, cert: CrewMemberCertification) -> bool:
+    """Editors may change everyone's, others only their own."""
+    if user.role in {"admin", "manager"}:
+        return True
+    return cert.crew_member_id == _resolve_crew_member_for_user(db, user).id
+
+
 @router.get("/users/me/skills", response_model=list[CrewSkillRead])
 def get_my_skills(
     current_user: User = Depends(get_current_user),
@@ -1201,9 +1222,9 @@ def update_my_certification(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SelfCertificationRead:
-    member = _resolve_crew_member_for_user(db, current_user)
+    # The crew page uses this too, when an editor attaches the document for someone else.
     cert = db.get(CrewMemberCertification, cert_id)
-    if not cert or cert.crew_member_id != member.id:
+    if not cert or not may_change_certification(db, current_user, cert):
         raise HTTPException(status_code=404, detail="Certification not found")
     if payload.document_url is not None:
         cert.document_url = payload.document_url
@@ -1271,7 +1292,7 @@ def set_equipment_required_certs(
     db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(EquipmentRequiredCertification).where(EquipmentRequiredCertification.product_id == product_id))
-    for cert_id in cert_ids:
+    for cert_id in dict.fromkeys(cert_ids):
         cert = db.get(CrewCertification, cert_id)
         if cert:
             db.add(EquipmentRequiredCertification(product_id=product_id, certification_type_id=cert_id))
@@ -1305,7 +1326,7 @@ def set_role_required_certs(
     db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(JobRoleRequiredCertification).where(JobRoleRequiredCertification.job_role_id == role_id))
-    for cert_id in cert_ids:
+    for cert_id in dict.fromkeys(cert_ids):
         cert = db.get(CrewCertification, cert_id)
         if cert:
             db.add(JobRoleRequiredCertification(job_role_id=role_id, certification_type_id=cert_id))

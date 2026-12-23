@@ -286,7 +286,8 @@
             type="application/pdf"
             class="preview-object"
           />
-          <div v-else-if="previewHtml" class="preview-html" v-html="previewHtml" />
+          <!-- In a sandbox: a template can hold any HTML, and none of it may run as the signed-in user. -->
+          <iframe v-else-if="previewHtml" class="preview-html" sandbox="" :srcdoc="previewHtml" :title="t('reports.html')" />
         </div>
       </div>
     </q-expansion-item>
@@ -894,7 +895,7 @@ onUnmounted(() => {
 }
 .preview-html {
   background: white;
-  padding: 20px;
+  border: 0;
   min-width: 210mm;
   min-height: 297mm;
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);

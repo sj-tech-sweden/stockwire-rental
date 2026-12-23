@@ -114,7 +114,7 @@ import { useCompactGrid } from '../composables/useCompactGrid'
 
 const compactGrid = useCompactGrid(1024)
 const store = useActivityStore()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const search = ref('')
 const entityFilter = ref(null)
 
@@ -191,7 +191,8 @@ function messageLabel(log) {
     const format = log.message_format.replace(/\./g, '_')
     const key = 'activity.messageFormat.' + format
     const params = log.message_params || {}
-    return t(key, params)
+    // A kind of entry this version has no text for still says what the server wrote.
+    return te(key) ? t(key, params) : log.message || '-'
   }
   return log.message || '-'
 }

@@ -73,6 +73,7 @@ describe('receiving units with their own asset tag', () => {
     await click('Receive')
     await addUnit('T-1', 'S-1')
     await addUnit('T-1', 'S-1') // the same tag twice is ignored
+    await addUnit('T-9', 'S-1') // so is the same serial number
     await addUnit('', 'S-2')
     await addUnit('T-3', 'S-3') // only two are left
     await click('Finish receiving')

@@ -2,12 +2,14 @@ import json
 import re
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.pagination import PaginatedResponse, PaginationParams, paginate_query
 from app.db.session import get_db
+from app.domain.auth.deps import bearer, get_current_user
 from app.domain.inventory.category_segment_translations import CATEGORY_SEGMENT_SV
 from app.domain.inventory.mixer_spec import normalize_mixer_spec
 from app.domain.inventory.models import (
@@ -451,11 +453,31 @@ def get_public_product(
     )
 
 
-@stockwire_router.get("/products/{product_id}/device-specs")
-def get_stagewire_device_specs(product_id: int, db: Session = Depends(get_db)) -> dict[str, object]:
+def _is_signed_in(
+    request: Request,
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> bool:
+    """Whether the caller sent a valid token or API key. Not having one is fine here."""
+    try:
+        get_current_user(request, creds, db)
+    except HTTPException:
+        return False
+    return True
+
+
+def _product_with_specs(
+    product_id: int, db: Session = Depends(get_db), signed_in: bool = Depends(_is_signed_in)
+) -> Product:
+    """The product, unless it isn't public and nobody is signed in."""
     product = db.get(Product, product_id)
-    if product is None:
+    if product is None or not (product.is_public or signed_in):
         raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+@stockwire_router.get("/products/{product_id}/device-specs")
+def get_stagewire_device_specs(product: Product = Depends(_product_with_specs)) -> dict[str, object]:
 
     specs = product.specs if isinstance(product.specs, dict) else {}
     if isinstance(product.specs, list):
@@ -481,23 +503,18 @@ def get_stagewire_device_specs(product_id: int, db: Session = Depends(get_db)) -
 
 
 # Registered on both the public product API (the documented Stagewire entry point)
-# and the stockwire namespace next to device-specs; both are unauthenticated reads
-# with identical payloads, so consumers of either convention work unchanged.
+# and the stockwire namespace next to device-specs, with identical payloads. Products that
+# aren't public need a signed-in user or an API key.
 @router.get("/products/{product_id}/video-specs")
 @stockwire_router.get("/products/{product_id}/video-specs")
 def get_video_specs(
-    product_id: int,
-    db: Session = Depends(get_db),  # noqa: B008 - FastAPI DI pattern
+    product: Product = Depends(_product_with_specs),  # noqa: B008 - FastAPI DI pattern
 ) -> dict[str, object]:
     """Return the normalized ``specs.video`` block plus its role.
 
     The response is flat (mirroring device-specs) and also carries the same data
     under ``video`` so callers can consume the nested shape used in Product.specs.
     """
-    product = db.get(Product, product_id)
-    if product is None:
-        raise HTTPException(status_code=404, detail="Product not found")
-
     specs = product.specs if isinstance(product.specs, dict) else {}
     video = _normalize_stagewire_video(specs) or {}
     return {"role": video.get("role"), "video": video, **video}

@@ -152,6 +152,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
 import { useAuthStore } from '../stores/auth'
 import { useStorageStore } from '../stores/storage'
+import { opensInBrowser, saveBlobUrl } from '../utils/stored-file'
 
 const props = defineProps({
   entityType: {
@@ -258,7 +259,9 @@ async function ensureBlobUrl(item) {
   if (blobUrlsById.value[fileId]) return blobUrlsById.value[fileId]
 
   const { data } = await api.get(item.download_url, { responseType: 'blob', timeout: 60000 })
-  const blobUrl = URL.createObjectURL(data)
+  // A preview is shown on this page, so it gets the type the preview expects, not the one the
+  // uploader chose. A page that calls itself a PDF would otherwise run here.
+  const blobUrl = URL.createObjectURL(isPdfFile(item) ? new Blob([data], { type: 'application/pdf' }) : data)
   blobUrlsById.value = {
     ...blobUrlsById.value,
     [fileId]: blobUrl,
@@ -278,6 +281,7 @@ async function preloadPreviewBlobs(fileRows) {
 }
 
 async function openFile(item) {
+  if (!opensInBrowser(item?.content_type)) return downloadFile(item)
   try {
     const blobUrl = await ensureBlobUrl(item)
     if (!blobUrl) return
@@ -291,12 +295,7 @@ async function downloadFile(item) {
   try {
     const blobUrl = await ensureBlobUrl(item)
     if (!blobUrl) return
-    const anchor = document.createElement('a')
-    anchor.href = blobUrl
-    anchor.download = String(item?.original_filename || 'download')
-    document.body.appendChild(anchor)
-    anchor.click()
-    document.body.removeChild(anchor)
+    saveBlobUrl(blobUrl, item?.original_filename)
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('attachments.failedDownload') })
   }

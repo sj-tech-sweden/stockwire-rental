@@ -447,9 +447,11 @@ function emptyDevice() {
 
 const canAddDevice = computed(() => {
   const tag = deviceDraft.value.asset_tag.trim()
-  return Boolean(tag || deviceDraft.value.serial_number.trim())
+  const serial = deviceDraft.value.serial_number.trim()
+  return Boolean(tag || serial)
     && createdDevices.value.length < (activeLine.value?.remaining || 0)
     && !(tag && createdDevices.value.some(device => device.asset_tag === tag))
+    && !(serial && createdDevices.value.some(device => device.serial_number === serial))
 })
 
 function addDevice() {

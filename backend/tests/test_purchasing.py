@@ -512,6 +512,28 @@ def test_receive_po_with_scanned_devices(client):
         db.close()
 
 
+def test_receive_po_refuses_a_serial_number_that_is_used(client):
+    _seed_po_fixture()
+    po = client.post(
+        "/api/v1/purchasing/purchase-orders/combined",
+        json={"job_ids": [50], "include_restock": False},
+    ).json()[0]
+
+    def receive(count, *serials):
+        line = {"line_id": po["lines"][0]["id"], "received_qty": count}
+        line["devices"] = [{"serial_number": serial} for serial in serials]
+        return client.post(f"/api/v1/purchasing/purchase-orders/{po['id']}/receive", json={"lines": [line]})
+
+    twice = receive(2, "SN-9", "SN-9")
+    assert twice.status_code == 400
+    assert "SN-9" in twice.json()["detail"]
+    assert receive(1, "SN-9").status_code == 200
+    # Sending the same receipt again creates nothing, so it is not refused.
+    assert receive(1, "SN-9").status_code == 200
+    assert receive(2, "SN-9").status_code == 400
+    assert receive(2, "SN-10").status_code == 200
+
+
 def test_receive_po_ignores_lower_received_qty(client):
     """A receive payload that lowers received_qty must not decrease the recorded
     count or remove already-minted Device/stock records (stock desync guard)."""
