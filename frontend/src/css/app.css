@@ -630,22 +630,22 @@ body.body--dark .ec-card .q-table tbody td {
 
 .ec-chip--success {
   background: rgba(63, 135, 63, 0.16);
-  color: #43C36B;
+  color: var(--ec-text-success);
 }
 
 .ec-chip--warning {
   background: rgba(247, 184, 75, 0.16);
-  color: #F7B84B;
+  color: var(--ec-text-warning);
 }
 
 .ec-chip--danger {
   background: rgba(230, 86, 86, 0.16);
-  color: #E65656;
+  color: var(--ec-text-danger);
 }
 
 .ec-chip--info {
   background: rgba(63, 135, 63, 0.16);
-  color: #43C36B;
+  color: var(--ec-text-success);
 }
 
 .ec-chip--neutral {
@@ -686,9 +686,9 @@ body.body--dark .ec-card .q-table tbody td {
    boxes on complex components like q-field. */
 
 /* Status text helpers */
-.ec-text-success { color: #43C36B !important; }
-.ec-text-warning { color: #F7B84B !important; }
-.ec-text-danger { color: #E65656 !important; }
+.ec-text-success { color: var(--ec-text-success) !important; }
+.ec-text-warning { color: var(--ec-text-warning) !important; }
+.ec-text-danger { color: var(--ec-text-danger) !important; }
 .ec-text-info { color: var(--ec-profile-blue) !important; }
 .ec-text-muted { color: var(--ec-text-secondary) !important; }
 
