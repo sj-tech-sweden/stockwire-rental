@@ -96,6 +96,23 @@ get a test to pass.
 Settings, environment variables, the compose file and the database are not in the table, but people
 who upgrade depend on them. Describe what they must do in `docs/UPGRADING.md`.
 
+## Design system
+
+**Design lives in the shared repository [sj-tech-sweden/ui](https://github.com/sj-tech-sweden/ui)**, which
+Stockwire Rental, Stagewire and HyperDeck Tools all use as the npm package `@sj-tech-sweden/ui`.
+
+- **Change design there, not here.** Colours, fonts, spacing, corners, shadows, icons, logos and shared
+  component styles are updated in the `ui` repository. This app then takes the new version. Never
+  copy or override a shared value in this repository.
+- **Move as many design components as possible to `ui`.** Before you build or restyle a component, check
+  whether `ui` has it. If it could be useful in another app, add it to `ui` and use it from there. When
+  you work on a design component that still lives here, move it if you can.
+- **Keep here only what belongs to this app:** screens, business logic, API calls and translations.
+  A shared component gets its text and data from the app.
+
+`frontend/quasar.config.js` loads the package. `frontend/src/css/app.css` holds the styles that have not
+been moved yet and those that belong to this app.
+
 ## Internationalization (i18n)
 
 **Reuse existing terms before creating new ones.** Full rules live in

@@ -1,32 +1,7 @@
+/* The colours, fonts, spacing and corners (--ec-*) come from the shared package
+   @sj-tech-sweden/ui (tokens.css and fonts.css, loaded in quasar.config.js). Change them there.
+   Only values that belong to this app are set here. */
 :root {
-  /* Brand green from grafiskProfil */
-  --ec-primary: #3F873F;
-  --ec-primary-600: #2D9148;
-  --ec-accent: #35A853;
-  --ec-profile-blue: #4F80FF;
-
-  /* Semantic colors */
-  --ec-success: #3F873F;
-  --ec-warning: #F7B84B;
-  --ec-danger: #E65656;
-  --ec-info: #3F873F;
-
-  /* Surfaces */
-  --ec-bg-900: #0c1114;
-  --ec-surface-900: #0C1114;
-  --ec-bg-800: #11181d;
-  --ec-surface-800: #11181D;
-  --ec-surface: #182228;
-  --ec-surface-700: #182228;
-
-  /* Text */
-  --ec-text: #e9f1ee;
-  --ec-text-primary: #E9F1EE;
-  --ec-text-secondary: #A8BAB1;
-
-  /* Border */
-  --ec-border-subtle: #243138;
-
   /* Header (defaults to dark theme; overridden below for light) */
   --ec-header-bg: #182228;
   --ec-header-text: #e9f1ee;
@@ -37,43 +12,28 @@
   --ec-header-text-dark: #e9f1ee;
   --ec-header-bg-light: #f3f9f3;
   --ec-header-text-light: #0f1720;
+
+  /* Quasar primary color variables */
+  --q-color-primary: var(--ec-primary);
+  --q-color-primary-7: #2f6b30;
+  --q-color-primary-9: #1f4d21;
 }
 
-/* Some environments put Quasar's dark class on the <html> element instead of <body>.
-   Mirror the same variables for html.q-dark and html.body--dark so CSS works
-   regardless of where Quasar applies the class. */
+/* Some environments put Quasar's dark class on the <html> element instead of <body>. */
 html.q-dark,
 body.q-dark,
 html.body--dark,
 body.body--dark {
-  --ec-bg: radial-gradient(circle at top left, #14222a 0%, #0c1114 55%, #090d10 100%);
-  --ec-surface: #182228;
-  --ec-drawer-bg: #11181d;
-  --ec-drawer-text: #b8ccc4;
-  --ec-text: #e9f1ee;
   --ec-header-bg: #182228;
   --ec-header-text: #e9f1ee;
 }
 
-/* Light mode variables when Quasar dark is not active (handle html variants too) */
 html:not(.q-dark):not(.body--dark),
 body:not(.q-dark):not(.body--dark),
 html.body--light,
 body.body--light {
-  --ec-bg: linear-gradient(90deg,#f7fcf7,#f3f9f3 40%);
-  --ec-surface: #ffffff;
-  --ec-drawer-bg: #f6faf6;
-  --ec-drawer-text: #2f3a3a;
-  --ec-text: #111827;
   --ec-header-bg: #f3f9f3;
   --ec-header-text: #0f1720;
-}
-
-/* Map Quasar primary color variables to brand green */
-:root {
-  --q-color-primary: #3F873F;
-  --q-color-primary-7: #2f6b30;
-  --q-color-primary-9: #1f4d21;
 }
 
 body {
@@ -352,17 +312,6 @@ body:not(.q-dark) .q-field__native {
   font-size: 0.95rem;
 }
 
-/* Support Quasar's body--dark / body--light body classes too */
-body.body--dark {
-  --ec-bg: radial-gradient(circle at top left, #14222a 0%, #0c1114 55%, #090d10 100%);
-  --ec-surface: #182228;
-  --ec-drawer-bg: #11181d;
-  --ec-drawer-text: #b8ccc4;
-  --ec-text: #e9f1ee;
-  --ec-header-bg: #182228;
-  --ec-header-text: #e9f1ee;
-}
-
 /* Header username visibility */
 .ec-username {
   opacity: 1 !important;
@@ -422,16 +371,6 @@ body.body--dark .ec-username {
 
 .ec-header .q-btn--flat.q-btn--dense .q-icon {
   font-size: 18px;
-}
-
-body.body--light {
-  --ec-bg: linear-gradient(90deg,#f7fcf7,#f3f9f3 40%);
-  --ec-surface: #ffffff;
-  --ec-drawer-bg: #f6faf6;
-  --ec-drawer-text: #2f3a3a;
-  --ec-text: #111827;
-  --ec-header-bg: #f3f9f3;
-  --ec-header-text: #0f1720;
 }
 
 body.body--dark .q-field__label,
@@ -606,6 +545,7 @@ body.body--dark .ec-card .q-table tbody td {
 
 .ec-page-title {
   font-family: var(--ec-font-heading);
+  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
   font-size: 1.5rem;
   font-weight: var(--ec-font-semibold);
   color: var(--ec-text);
@@ -615,6 +555,7 @@ body.body--dark .ec-card .q-table tbody td {
 /* Card / section title */
 .ec-card-title {
   font-family: var(--ec-font-heading);
+  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
   font-size: 1.1rem;
   font-weight: var(--ec-font-semibold);
   color: var(--ec-text);
@@ -633,6 +574,7 @@ body.body--dark .ec-card .q-table tbody td {
 
 .ec-metric-value {
   font-family: var(--ec-font-heading);
+  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
   font-size: 1.5rem;
   font-weight: var(--ec-font-semibold);
   color: var(--ec-text);

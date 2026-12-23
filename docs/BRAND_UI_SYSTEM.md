@@ -86,19 +86,9 @@ If the profile is revised, replace in one place:
 
 ## Design system artifacts
 
-The canonical design tokens, SVG assets, and Penpot import guide live in:
-
-- `design/README.md` — overview of the design system
-- `design/tokens/tokens.json` — W3C Design Tokens Format (Penpot-compatible)
-- `design/tokens/tokens.css` — CSS custom properties
-- `design/tokens/quasar-brand.json` — Quasar brand config mapping
-- `design/assets/*.svg` — logo, mark, cable motif
-- `design/penpot/IMPORT_GUIDE.md` — how to build a Penpot library
-- `design/penpot/components.md` — component library spec
-- `design/penpot/templates.md` — page templates and improvement ideas
-- `scripts/validate_design_tokens.py` — token sync validator
-
-Use these files as the single source of truth when designing in Penpot or implementing new UI in the Quasar frontend.
+The design tokens, logos, Penpot files and contrast check live in the shared repository
+[sj-tech-sweden/ui](https://github.com/sj-tech-sweden/ui), which Stagewire and HyperDeck Tools use too.
+This app gets them from the npm package `@sj-tech-sweden/ui`. See `design/README.md`.
 
 ## Related docs
 
