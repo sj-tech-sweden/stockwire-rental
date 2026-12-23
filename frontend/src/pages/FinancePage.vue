@@ -300,7 +300,10 @@
       </template>
 
       <template #body-cell-amount="props">
-        <q-td :props="props">{{ formatMoney(props.value, props.row.currency) }}</q-td>
+        <q-td :props="props">
+          {{ formatMoney(props.value, props.row.currency) }}
+          <div v-if="props.row.original_currency" class="text-caption ec-text-muted">{{ transactionNote(t, props.row) }}</div>
+        </q-td>
       </template>
 
       <template #body-cell-transaction_date="props">
@@ -364,6 +367,7 @@
                 <div class="col-6">
                   <div class="text-caption ec-text-muted">{{ t('finance.amount') }}</div>
                   <div class="text-caption">{{ formatMoney(props.row.amount, props.row.currency) }}</div>
+                  <div v-if="props.row.original_currency" class="text-caption ec-text-muted">{{ transactionNote(t, props.row) }}</div>
                 </div>
                 <div class="col-6">
                   <div class="text-caption ec-text-muted">{{ t('finance.currencyShort') }}</div>
@@ -419,6 +423,7 @@ import { useFinanceStore } from '../stores/finance'
 import { useJobsStore } from '../stores/jobs'
 import { useSettingsStore } from '../stores/settings'
 import { normalizeCurrencyCode } from '../constants/currencies'
+import { transactionNote } from '../utils/converted-amount'
 import { useCompactGrid } from '../composables/useCompactGrid'
 
 const $q = useQuasar()

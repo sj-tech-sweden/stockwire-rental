@@ -12,6 +12,7 @@ from fastapi import (
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.domain.finance.conversion import original_purchase_price
 from app.domain.cases.settings import get_date_buffers
 from app.domain.crew.models import CrewMember
 from app.domain.crew.schemas import to_crew_summary
@@ -356,6 +357,7 @@ def _to_device_read(
             "condition": device.condition,
             "purchase_date": device.purchase_date,
             "purchase_price": device.purchase_price,
+            **original_purchase_price(device),
             "purchased_from": device.purchased_from,
             "sold_price": device.sold_price,
             "finance_upto": device.finance_upto,
@@ -404,6 +406,7 @@ def _build_lookup_details(db: Session, device: Device, product: Product | None) 
             "condition": device.condition,
             "purchase_date": device.purchase_date,
             "purchase_price": device.purchase_price,
+            **original_purchase_price(device),
             "purchased_from": device.purchased_from,
             "sold_price": device.sold_price,
             "finance_upto": device.finance_upto,

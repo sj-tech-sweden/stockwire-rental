@@ -110,6 +110,10 @@ class FinancialTransactionRead(FinancialTransactionBase):
     created_at: datetime
     job_code: str | None = None
     customer_name: str | None = None
+    # What was entered, when the amount was converted to the default currency.
+    original_amount: Decimal | None = None
+    original_currency: str | None = None
+    exchange_rate: Decimal | None = None
     days_overdue: int = 0
     is_overdue: bool = False
 

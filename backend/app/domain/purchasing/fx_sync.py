@@ -66,6 +66,12 @@ def fetch_fx_rates(base: str = "EUR") -> dict[str, Any] | None:
     return {"base": base, "rates": rates}
 
 
+def _convert_waiting(db: Any) -> None:
+    from app.domain.finance.conversion import convert_waiting
+
+    convert_waiting(db)
+
+
 def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
     """Fetch fresh rates and persist them, preserving any manually-added
     currencies the provider does not cover. Returns the stored data or None.
@@ -117,6 +123,7 @@ def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
         # The same rates as yesterday (a weekend) are still a refresh.
         existing.updated_at = datetime.now(UTC)
         db.commit()
+        _convert_waiting(db)
         emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
         logger.info(f"FX rates refreshed (base {base}, {len(data['rates'])} currencies)")
         sync_log.record_run("fx", "rates", ok=True, external_id=base, payload={"currencies": len(data["rates"])})
@@ -143,14 +150,15 @@ def run_fx_refresh_if_due() -> None:
     Raises when the provider could not be reached, so the job runner backs off instead of
     asking it again every minute.
     """
-    if os.getenv("FX_AUTO_SYNC", "true").lower() == "false":
-        return
     from app.db import session as db_session_module
 
+    automatic = os.getenv("FX_AUTO_SYNC", "true").lower() != "false"
     db = db_session_module.SessionLocal()  # looked up at call time so it can be rebound
     try:
-        if not fx_refresh_due(db):
+        if not automatic or not fx_refresh_due(db):
+            _convert_waiting(db)
             return
+        # Amounts are converted once, so not with the old rates just before the new ones arrive.
         if refresh_fx_rates(db) is None:
             raise RuntimeError("Could not fetch FX rates from the provider")
     finally:

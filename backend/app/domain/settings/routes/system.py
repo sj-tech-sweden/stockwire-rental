@@ -18,6 +18,7 @@ from app.app_version import app_version
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
+from app.domain.finance.conversion import convert_waiting
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.models import AppSetting
 from app.domain.settings.schemas import (
@@ -200,5 +201,6 @@ def update_fx_rates(
         db.add(setting)
     setting.value_json = json.dumps(data)
     db.commit()
+    convert_waiting(db)
     emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
     return FxRatesRead(**data)

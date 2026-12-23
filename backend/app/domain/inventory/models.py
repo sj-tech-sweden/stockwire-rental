@@ -217,7 +217,13 @@ class Device(Base):
     )
     condition: Mapped[str] = mapped_column(String(50), default="good", index=True)
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # In the company's default currency.
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # What the supplier's price was, when it was converted. Without a rate the price above is
+    # empty until there is one. Read through ``original_purchase_price`` in finance/conversion.py.
+    purchase_price_original: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    purchase_price_original_currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    purchase_price_rate: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     purchased_from: Mapped[str | None] = mapped_column(String(255), nullable=True)
     supplier_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
     # Explicit owner for this device. When null, the device inherits the parent

@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import require_editor
 from app.domain.auth.finance_access import require_finance
 from app.domain.auth.models import User
-from app.domain.finance.conversion import DefaultCurrency
+from app.domain.finance.conversion import DefaultCurrency, original_values, save_in_default_currency
 from app.domain.finance.models import FinancialTransaction
 from app.domain.finance.schemas import (
     ALLOWED_TRANSACTION_STATUSES,
@@ -370,6 +370,7 @@ def create_transaction(
         raise HTTPException(status_code=422, detail="due_date cannot be before transaction_date")
 
     tx = FinancialTransaction(**data)
+    save_in_default_currency(db, tx)
     db.add(tx)
     db.commit()
     emit_realtime_event("finance.updated", {"entity": "transaction", "action": "create", "id": tx.id})
@@ -398,8 +399,17 @@ def update_transaction(
     if next_due_date and next_tx_date and next_due_date < next_tx_date:
         raise HTTPException(status_code=422, detail="due_date cannot be before transaction_date")
 
+    entered = original_values(tx)
+    if (updates.get("amount"), updates.get("currency")) == (entered["original_amount"], entered["original_currency"]):
+        # Sent by someone who opened the transaction before it was converted: the amount is the same.
+        updates.pop("amount", None)
+        updates.pop("currency", None)
+    updates = {key: value for key, value in updates.items() if value is not None or key not in ("amount", "currency")}
+    before = (tx.amount, tx.currency)
     for key, value in updates.items():
         setattr(tx, key, value)
+    if (tx.amount, tx.currency) != before:
+        save_in_default_currency(db, tx)
 
     db.commit()
     emit_realtime_event("finance.updated", {"entity": "transaction", "action": "update", "id": transaction_id})
@@ -507,6 +517,7 @@ def _to_financial_transaction_read(
         status=tx.status,
         amount=Decimal(str(tx.amount or 0)).quantize(Decimal("0.01")),
         currency=(tx.currency or "SEK").upper(),
+        **original_values(tx),
         transaction_date=tx.transaction_date,
         due_date=tx.due_date,
         created_at=tx.created_at,

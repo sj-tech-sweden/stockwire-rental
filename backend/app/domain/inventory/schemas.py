@@ -418,6 +418,10 @@ class DeviceRead(DeviceBase):
     created_at: datetime
     case_asset_tag: str | None = None
     parent_component_asset_tag: str | None = None
+    # The price in the supplier's currency, when purchase_price was converted from it.
+    purchase_price_original: Decimal | None = None
+    purchase_price_original_currency: str | None = None
+    purchase_price_rate: Decimal | None = None
     current_job_id: int | None = None
     current_job_code: str | None = None
     supplier_name: str | None = None
