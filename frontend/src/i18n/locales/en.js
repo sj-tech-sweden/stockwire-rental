@@ -130,6 +130,7 @@ export default {
     missing: '{field} is required.',
     datesReversed: 'The end date is before the start date.',
     notStorable: 'A value is too large, too long or has a character that cannot be saved.',
+    maybeSaved: 'The server was interrupted while it saved this change. Check if it was saved: if so, remove it here, otherwise choose Retry failed.',
     referenceMissing: 'Something you chose does not exist, or was just deleted. Reload and try again.',
     invalidStatus: 'That status does not exist.',
   },

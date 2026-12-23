@@ -212,6 +212,10 @@ clients when a change lands on the server.
   - When you queue something that creates a row, pass the optimistic row's id
     (`-Date.now()`) as `clientTempId`, or `clientTempIds` for several. Later requests
     that use it, in the URL or the data, then get the real id.
+  - Every queued change is sent with its id in `X-Change-Id`, and the server saves a change with the
+    same id only once (`backend/app/domain/offline/saved_changes.py`). A request that is queued after
+    it got no answer must keep its id: send it with `changeHeaders(id)` and pass the same `id` to
+    `queueMutation` (see `processScan` in `inventory.js`).
   - Never surface an offline save as a hard error — reflect the queued or
     optimistic state in the UI instead.
 - **Emit a realtime event on every server-side change.** The backend broadcasts

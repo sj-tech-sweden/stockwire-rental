@@ -20,6 +20,7 @@ from app.domain.crew.models import (
 from app.domain.reports.models import Letterhead, ReportTemplate, GeneratedReportLog
 from app.domain.finance.models import FinancialTransaction
 from app.domain.history.models import EntityEditHistory, EntityEditState
+from app.domain.offline.models import SavedChange
 from app.domain.integrations.models import TwentyConfig, TwentySyncLog
 from app.domain.route_planner.models import DeliveryRoute, RouteStop, RouteVehicle, Vehicle
 from app.domain.warehouse.models import DashboardPreset, Display, PackingScan, PackingSession, UserWarehousePreference

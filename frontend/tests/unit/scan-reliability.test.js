@@ -15,6 +15,8 @@ vi.mock('../../src/boot/axios', () => ({
 }))
 vi.mock('../../src/services/offline/orbitSync', () => ({
   isOnline: () => m.online.value,
+  newChangeId: () => 'change-1',
+  changeHeaders: id => ({ 'X-Change-Id': id }),
   queueMutation: (...a) => m.queueMutation(...a),
   listQueuedMutations: vi.fn(async () => []),
   cacheSnapshot: vi.fn(async () => {}),
@@ -54,7 +56,9 @@ describe('inventory processScan', () => {
 
     expect(response.queued).toBe(true)
     expect(response.message).toBe('')
-    expect(m.queueMutation).toHaveBeenCalledWith({ method: 'post', url: '/api/v1/inventory/scan/process', data: SCAN })
+    expect(m.queueMutation).toHaveBeenCalledWith({ id: 'change-1', method: 'post', url: '/api/v1/inventory/scan/process', data: SCAN })
+    // The server may have saved it: it recognises the scan by the id of the first try.
+    expect(m.post.mock.calls[0][2]).toEqual({ headers: { 'X-Change-Id': 'change-1' } })
   })
 
   it('still surfaces server rejections and never queues a lookup', async () => {

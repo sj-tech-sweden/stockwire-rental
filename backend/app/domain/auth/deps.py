@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domain.auth.models import User, APIKey
+from app.domain.offline.saved_changes import recognise
 from app.domain.auth.security import decode_token, verify_api_key_hash, hash_api_key_lookup
 
 # Make bearer optional so we can accept either JWT or API keys
@@ -43,6 +44,7 @@ def get_current_user(
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
             # Read by FinanceRedactionMiddleware (see finance_access.py).
             request.state.hide_finances = user.role not in {"admin", "manager"}
+            recognise(request, db)
             return user
         except (JWTError, KeyError, ValueError):
             # Fall through to API key handling
@@ -65,7 +67,9 @@ def get_current_user(
         )
         for candidate in candidates:
             if verify_api_key_hash(api_key_raw, candidate.api_key_hash):
-                return _api_key_user(candidate, request)
+                user = _api_key_user(candidate, request)
+                recognise(request, db)
+                return user
 
         # Fallback: scan for keys created before the lookup-digest migration.
         # On a successful match the lookup digest is backfilled so future requests
@@ -86,7 +90,9 @@ def get_current_user(
                     db.commit()
                 except Exception:
                     db.rollback()
-                return _api_key_user(candidate, request)
+                user = _api_key_user(candidate, request)
+                recognise(request, db)
+                return user
 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
 

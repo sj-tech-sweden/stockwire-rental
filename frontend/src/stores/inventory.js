@@ -3,6 +3,8 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import {
+  changeHeaders,
+  newChangeId,
   cacheSnapshot,
   isOnline,
   listQueuedMutations,
@@ -930,8 +932,8 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   // Queued scans carry no server message; the page shows its own localized
   // "saved offline" text when `queued` is set.
-  async function queueScan(payload) {
-    await queueMutation({ method: 'post', url: '/api/v1/inventory/scan/process', data: payload })
+  async function queueScan(payload, id = newChangeId()) {
+    await queueMutation({ id, method: 'post', url: '/api/v1/inventory/scan/process', data: payload })
     return {
       success: true,
       queued: true,
@@ -943,14 +945,16 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   async function processScan(payload) {
     if (!isOnline()) return queueScan(payload)
+    const id = newChangeId()
     let data
     try {
-      ({ data } = await api.post('/api/v1/inventory/scan/process', payload))
+      ({ data } = await api.post('/api/v1/inventory/scan/process', payload, { headers: changeHeaders(id) }))
     } catch (error) {
       // No response means the request never got an answer (flaky venue wifi):
-      // keep the scan instead of dropping it. A lookup has nothing to replay.
+      // keep the scan instead of dropping it, with the same id because the server
+      // may have saved it. A lookup has nothing to replay.
       if (error?.response || (payload?.action || 'lookup') === 'lookup') throw error
-      return queueScan(payload)
+      return queueScan(payload, id)
     }
     // The scan is saved at this point: show its result right away and refresh
     // in the background. A failed refresh must not turn it into an error, or

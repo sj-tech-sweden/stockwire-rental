@@ -13,6 +13,11 @@ from app.domain.integrations.twenty_webhook import router as twenty_webhook_rout
 from app.db.request_limit import DatabaseRequestLimitMiddleware
 from app.db.session import MAX_CONCURRENT_DB_REQUESTS, engine
 from app.domain.auth.finance_access import FinanceRedactionMiddleware
+from app.domain.offline.saved_changes import (
+    AlreadySaved,
+    SavedChangeMiddleware,
+    already_saved_handler,
+)
 from app.domain.auth.security import validate_api_key_pepper, validate_password_pepper
 from app.domain.backups.closed import ClosedForRestoreMiddleware
 from app.domain.input_errors import data_error_handler, integrity_error_handler
@@ -51,12 +56,15 @@ app = FastAPI(title=settings.app_name, version=app_version(), lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(ScanError, scan_error_handler)
+app.add_exception_handler(AlreadySaved, already_saved_handler)
 app.add_exception_handler(IntegrityError, integrity_error_handler)
 app.add_exception_handler(DataError, data_error_handler)
 
 # ---------------------------------------------------------------------------
 # CORS (restricted methods and headers)
 # ---------------------------------------------------------------------------
+# Innermost, so that the answer is kept before anything is sent.
+app.add_middleware(SavedChangeMiddleware)
 app.add_middleware(FinanceRedactionMiddleware)
 # Before CORS, so that a browser may read the answer on an install where the API has its own address.
 app.add_middleware(ClosedForRestoreMiddleware)
@@ -71,6 +79,7 @@ app.add_middleware(
         "X-API-Key",
         "X-Refresh-Token",
         "X-Auto-Save-Meta",
+        "X-Change-Id",
         "X-Display-Token",
         "mcp-session-id",
         "mcp-protocol-version",
