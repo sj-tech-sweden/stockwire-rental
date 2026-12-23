@@ -1,5 +1,7 @@
 import asyncio
+import threading
 
+from app.domain.realtime import events
 from app.domain.realtime.hub import RealtimeHub
 
 
@@ -103,3 +105,24 @@ def test_emitting_from_a_request_thread_never_waits_for_delivery(monkeypatch):
 
     assert elapsed < 0.2
     assert delivered == ["jobs.updated"]
+
+
+def test_an_event_from_a_background_thread_reaches_the_sockets(monkeypatch):
+    hub = RealtimeHub()
+    monkeypatch.setattr(events, "realtime_hub", hub)
+    monkeypatch.setattr(hub, "_listen", lambda: asyncio.sleep(60))
+    socket = FakeWebSocket()
+
+    async def run():
+        await hub.start_pubsub()
+        await hub.connect(socket)
+        thread = threading.Thread(target=events.emit_realtime_event, args=("settings.updated", {"entity": "fx_rates"}))
+        thread.start()
+        while not socket.messages:
+            await asyncio.sleep(0.01)
+        await hub.stop_pubsub()
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
+    assert socket.messages[0]["payload"] == {"entity": "fx_rates"}
+    # The app has stopped: nothing to send to, and no error.
+    events.emit_realtime_event("settings.updated", {})
