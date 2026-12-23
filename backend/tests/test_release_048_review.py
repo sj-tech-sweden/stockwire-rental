@@ -21,9 +21,9 @@ from app.domain.jobs.models import PartnerSubrentalRequest
 from app.domain.purchasing.models import PurchaseOrder, PurchaseOrderLine
 from app.domain.reports.models import ReportTemplate
 from app.domain.route_planner.models import Vehicle
-from tests.test_partner_catalog_sync import _FakeResponse, _seed_partner
-from tests.test_release_047_review import SCAN, World
-from tests.test_roles import as_role  # noqa: F401 - a fixture
+from test_partner_catalog_sync import _FakeResponse, _seed_partner
+from test_release_047_review import SCAN, World
+from test_roles import as_role  # noqa: F401 - a fixture
 
 
 @pytest.fixture()
