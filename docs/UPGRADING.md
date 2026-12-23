@@ -34,6 +34,9 @@ Run all commands from the `stockwire-rental` folder.
    docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
    ```
 
+   Do you use the [ready-made images](INSTALL.md#without-building)? Then change `STOCKWIRE_VERSION`
+   in `infra/env/.env` to the new number first, and leave out `--build`.
+
 The backend updates the database when it starts. The app can't be used during that time, usually for a few
 minutes. You can skip versions: all updates in between run in order.
 
@@ -49,7 +52,7 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env log
 ```
 
 To go back, check out the version from step 3 with `git checkout`, and copy `backup/env` to
-`infra/env/.env`. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
+`infra/env/.env`. That also brings back the old `STOCKWIRE_VERSION`, if you use it. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
 newer version has updated. After an upgrade of PostgreSQL itself, keep the new PostgreSQL version:
 put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.env`.
 

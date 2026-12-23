@@ -138,9 +138,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.image_tags.outputs.backend_tags }}
           context: ./backend
           file: ./backend/Dockerfile
+          # Installing the packages for ARM takes about six minutes in the emulator. Keep the result.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ steps.image_tags.outputs.build_version }}
 
@@ -148,6 +152,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.image_tags.outputs.frontend_tags }}
           context: ./frontend
           file: ./frontend/Dockerfile

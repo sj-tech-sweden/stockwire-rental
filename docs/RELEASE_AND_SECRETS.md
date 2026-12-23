@@ -65,7 +65,7 @@ Notes:
 - **How to verify a release**:
 	- Check the Actions run for `.github/workflows/release.yml` to see the release-please output and the triggered image build.
 	- Confirm a Release is created in the repository `Releases` UI with the computed tag.
-	- Verify the `docker-build-and-push` workflow run was triggered and completed (it will push images to `ghcr.io/${{ github.repository_owner }}/...`).
+	- Verify the `docker-build-and-push` workflow run was triggered and completed (it will push images to `ghcr.io/${{ github.repository_owner }}/...`, for x86-64 and ARM). ARM packages are installed in an emulator, which takes about six minutes.
 
 - **Troubleshooting**:
 	- If no Release PR appears, check that commits on `main` follow the Conventional Commits convention and that the workflow has the required permissions.

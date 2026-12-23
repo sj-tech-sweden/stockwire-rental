@@ -68,6 +68,9 @@ services:
 
   backend:
     restart: unless-stopped
+    # Without STOCKWIRE_VERSION the app is built from this folder. With a version, such as 1.0.0, the
+    # ready-made image is downloaded (docs/INSTALL.md).
+    image: ghcr.io/sj-tech-sweden/stockwire-rental-backend:${STOCKWIRE_VERSION:-local}
     build:
       context: ../../backend
       dockerfile: Dockerfile
@@ -128,6 +131,7 @@ services:
 
   frontend:
     restart: unless-stopped
+    image: ghcr.io/sj-tech-sweden/stockwire-rental-frontend:${STOCKWIRE_VERSION:-local}
     build:
       context: ../../frontend
       dockerfile: Dockerfile

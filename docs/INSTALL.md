@@ -24,6 +24,23 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up 
 The first start builds the app and prepares the database, which takes several minutes. `generate-secrets.sh` creates
 `infra/env/.env`, which holds your settings and secrets. Keep a copy of that file somewhere safe.
 
+### Without building
+
+For every release after 0.47.0 there are ready-made images, for ordinary computers (x86-64) and for
+ARM, such as a Raspberry Pi with a 64-bit system or a newer Mac. They start much faster, and suit a small computer
+that has too little memory to build the app. Choose a
+[release](https://github.com/sj-tech-sweden/stockwire-rental/releases), and replace `X.Y.Z` with its
+number:
+
+```bash
+git checkout X.Y.Z
+echo "STOCKWIRE_VERSION=X.Y.Z" >> infra/env/.env
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
+```
+
+Leave out `--build` in all commands from now on, also in the other guides. The two numbers must
+always be the same.
+
 ## 2. Create the first account
 
 Open <http://localhost:9000>. The app asks you to create the administrator account. Do this right
