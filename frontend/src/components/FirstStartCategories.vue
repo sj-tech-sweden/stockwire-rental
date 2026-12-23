@@ -8,7 +8,7 @@
 
     <div class="row items-center q-gutter-sm q-mb-sm">
       <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.tickAll')" @click="tickAll" />
-      <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.untickAll')" @click="ticked = []" />
+      <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.untickAll')" @click="untickAll" />
       <q-space />
       <div class="text-caption ec-text-muted" data-test="chosen-count">
         {{ t('firstStart.categories.chosen', { count: chosen.length }) }}
@@ -16,13 +16,14 @@
     </div>
 
     <q-tree
-      v-model:ticked="ticked"
+      :ticked="ticked"
       v-model:expanded="expanded"
       :nodes="nodes"
       node-key="id"
       label-key="label"
-      tick-strategy="leaf"
+      tick-strategy="strict"
       class="q-mb-md"
+      @update:ticked="ticked = toggle(tree, ticked, $event)"
     />
 
     <q-form class="row q-col-gutter-sm items-start" @submit.prevent="add">
@@ -54,7 +55,7 @@ import { useI18n } from 'vue-i18n'
 import { translatePrefillCategorySegment } from '../i18n/prefillContent'
 import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
-import { addPath, buildTree, leaves, parsePath } from '../utils/category-choice'
+import { addPath, buildTree, flatten, parsePath, tick, toggle } from '../utils/category-choice'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -79,23 +80,24 @@ const toNode = node => ({
 })
 const nodes = computed(() => tree.value.map(toNode))
 const hasExisting = computed(() => tree.value.some(node => node.existing))
-const newLeaves = computed(() => leaves(tree.value).filter(node => !node.existing))
-const chosen = computed(() => newLeaves.value.filter(node => ticked.value.includes(node.id)))
+const chosen = computed(() => flatten(tree.value).filter(node => !node.existing && ticked.value.includes(node.id)))
 
 function tickAll() {
-  ticked.value = newLeaves.value.map(node => node.id)
+  ticked.value = flatten(tree.value).map(node => node.id)
 }
 
+function untickAll() {
+  ticked.value = flatten(tree.value).filter(node => node.existing).map(node => node.id)
+}
+
+// Only the category that was typed, also when it has suggestions below it.
 function add() {
   const path = parsePath(ownText.value)
   if (!path.length) return
   const node = addPath(tree.value, path, t)
+  ticked.value = tick(tree.value, ticked.value, node.id, { below: false })
   const above = path.slice(0, -1).map((_, index) => addPath(tree.value, path.slice(0, index + 1), t).id)
   expanded.value = [...new Set([...expanded.value, ...above])]
-  if (!node.existing) {
-    const added = leaves([node]).filter(leaf => !leaf.existing).map(leaf => leaf.id)
-    ticked.value = [...new Set([...ticked.value, ...added])]
-  }
   ownText.value = ''
 }
 
@@ -109,8 +111,8 @@ async function load() {
     ])
     tree.value = buildTree(suggestions, inventoryStore.categoryTree, t)
     // An install that has categories already chose them, so don't suggest everything again.
-    ticked.value = []
-    if (!hasExisting.value) tickAll()
+    if (hasExisting.value) untickAll()
+    else tickAll()
   } catch {
     loadFailed.value = true
     $q.notify({ type: 'negative', message: t('firstStart.loadFailed') })
@@ -125,6 +127,8 @@ async function saveStep() {
     await load()
     return false
   }
+  // Typed but not added yet.
+  add()
   if (!chosen.value.length) return 'done'
   try {
     await inventoryStore.prefillCategories(chosen.value.map(node => node.path))

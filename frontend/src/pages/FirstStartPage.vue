@@ -211,8 +211,8 @@ async function start() {
     await Promise.all([store.fetch(), settingsStore.fetchCompanyProfile()])
     const profile = settingsStore.companyProfile
     const language = String(locale.value).split(/[-_]/)[0]
-    // Nobody has chosen a language yet: suggest the one the admin reads this in.
-    if (!store.steps.company && !profile.company_name && profile.default_language !== language) {
+    // A new install where nobody has chosen a language yet: suggest the one the admin reads this in.
+    if (!store.hidden && !store.steps.company && !profile.company_name && profile.default_language !== language) {
       await settingsStore.updateCompanyProfile({ ...profile, default_language: language })
     }
     current.value = store.nextStep || 'summary'

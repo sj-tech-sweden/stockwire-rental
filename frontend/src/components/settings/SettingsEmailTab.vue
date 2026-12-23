@@ -219,10 +219,12 @@ async function testSmtpSettings() {
 // The first start guide saves the step when moving on. Without a mail server it counts as skipped.
 async function saveStep() {
   if (settingsStore.smtpSettings.env_managed) return 'done'
-  const draft = smtpDraft.value
-  if (!draft.host && !draft.resend_api_key && !settingsStore.smtpSettings.has_resend_api_key) return 'skipped'
+  const stored = settingsStore.smtpSettings
+  const configured = Boolean(smtpDraft.value.host || smtpDraft.value.resend_api_key || stored.has_resend_api_key)
+  if (!configured && !stored.host) return 'skipped'
   await saveSmtpSettings()
-  return smtpError.value ? false : 'done'
+  if (smtpError.value) return false
+  return configured ? 'done' : 'skipped'
 }
 
 defineExpose({ saveStep })

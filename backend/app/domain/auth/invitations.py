@@ -8,14 +8,14 @@ from html import escape
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.deps import require_admin
-from app.domain.auth.models import User, UserInvitation
+from app.domain.auth.models import User, UserInvitation, is_expired
 from app.domain.auth.router import _make_token_response, limiter
 from app.domain.auth.schemas import (
     InvitationAccept,
@@ -44,7 +44,7 @@ EMAIL_TEXTS = {
         "body": "You have been invited to {company} in Stockwire Rental. Choose a password to get started.",
         "button": "Choose a password",
         "expires": "The link works once, and for {days} days.",
-        "ignore": "If you did not expect this invitation, you can ignore this e-mail.",
+        "ignore": "If you did not expect this invitation, you can ignore this email.",
     },
     "sv": {
         "subject": "Du är inbjuden till {company}",
@@ -87,7 +87,7 @@ def _renew(invitation: UserInvitation) -> str:
     return token
 
 
-def _email(invitation: UserInvitation, link: str, db: Session) -> EmailMessage:
+def _email(invitation: InvitationRead, link: str, db: Session) -> EmailMessage:
     texts = EMAIL_TEXTS.get(get_company_profile_default_language(db), EMAIL_TEXTS["en"])
     values = {
         "company": _company_name(db) or "Stockwire Rental",
@@ -121,30 +121,36 @@ def _email(invitation: UserInvitation, link: str, db: Session) -> EmailMessage:
     )
 
 
-def _answer(db: Session, invitation: UserInvitation, link: str, *, email: bool) -> InvitationWithLink:
-    """Send the e-mail, once the invitation is saved, and say how it went."""
+def _answer(
+    db: Session, invitation: InvitationRead, token: str, app_url: object | None, *, email: bool
+) -> InvitationWithLink:
+    """Send the email, once the invitation is saved, and say how it went."""
+    link = _link(token, app_url)
     error = None
     if email and is_email_configured(db):
         error = send_email(_email(invitation, link, db), db=db)
         invitation.email_status = "failed" if error else "sent"
+        # A mail server can take its time. Meanwhile someone may have withdrawn or renewed it.
+        updated = db.execute(
+            update(UserInvitation)
+            .where(UserInvitation.id == invitation.id, UserInvitation.token_hash == _hash_token(token))
+            .values(email_status=invitation.email_status)
+        )
         db.commit()
-    db.refresh(invitation)
-    return InvitationWithLink(
-        invitation=InvitationRead.model_validate(invitation), link=link, email_error=error
-    )
+        if not updated.rowcount:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The invitation was changed or withdrawn while the email was being sent",
+            )
+    return InvitationWithLink(invitation=invitation, link=link, email_error=error)
 
 
 def _open_invitation(db: Session, token: str, *, lock: bool = False) -> UserInvitation:
     query = select(UserInvitation).where(UserInvitation.token_hash == _hash_token(token))
     # Locked so that two uses of the same link cannot both pass.
     invitation = db.scalar(query.with_for_update() if lock else query)
-    if invitation is not None:
-        expires_at = invitation.expires_at
-        # SQLite returns times without a time zone.
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at > datetime.now(UTC):
-            return invitation
+    if invitation is not None and not is_expired(invitation):
+        return invitation
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="This invitation has been used, withdrawn or has expired. Ask for a new one.",
@@ -176,13 +182,14 @@ def create_invitation(
     token = _renew(invitation)
     db.add(invitation)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Already invited") from None
-    answer = _answer(db, invitation, _link(token, payload.app_url), email=True)
-    emit_realtime_event("auth.updated", {"entity": "invitation", "action": "create", "id": invitation.id})
-    return answer
+    saved = InvitationRead.model_validate(invitation)
+    db.commit()
+    emit_realtime_event("auth.updated", {"entity": "invitation", "action": "create", "id": saved.id})
+    return _answer(db, saved, token, payload.app_url, email=True)
 
 
 @router.post("/lookup", response_model=InvitationSummary)
@@ -204,7 +211,7 @@ def accept_invitation(
 ) -> Token:
     invitation = _open_invitation(db, payload.token, lock=True)
     registered = HTTPException(
-        status_code=status.HTTP_409_CONFLICT, detail="There is already an account with this e-mail address"
+        status_code=status.HTTP_409_CONFLICT, detail="There is already an account with this email address"
     )
     if db.scalar(select(User.id).where(func.lower(User.email) == invitation.email)) is not None:
         raise registered
@@ -238,13 +245,13 @@ def resend_invitation(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> InvitationWithLink:
-    """Make a new link that is valid from now, and e-mail it if asked to. The old link stops working."""
+    """Make a new link that is valid from now, and email it if asked to. The old link stops working."""
     invitation = _get(db, invitation_id)
     token = _renew(invitation)
+    saved = InvitationRead.model_validate(invitation)
     db.commit()
-    answer = _answer(db, invitation, _link(token, payload.app_url), email=payload.send_email)
     emit_realtime_event("auth.updated", {"entity": "invitation", "action": "update", "id": invitation_id})
-    return answer
+    return _answer(db, saved, token, payload.app_url, email=payload.send_email)
 
 
 @router.delete("/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)

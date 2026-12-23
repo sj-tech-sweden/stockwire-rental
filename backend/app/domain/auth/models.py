@@ -94,6 +94,14 @@ class UserInvitation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
 
+def is_expired(invitation: UserInvitation) -> bool:
+    expires_at = invitation.expires_at
+    # SQLite returns times without a time zone.
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at <= datetime.now(UTC)
+
+
 class APIKey(Base):
     __tablename__ = "api_keys"
 

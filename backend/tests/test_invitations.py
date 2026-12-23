@@ -1,13 +1,15 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.config import settings
 from app.domain.auth import invitations
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User, UserInvitation
 from app.domain.auth.security import create_access_token
+from app.domain.auth.sso import get_runtime_sso_config, upsert_external_user
 from app.main import app
 
 URL = "/api/v1/auth/invitations"
@@ -186,3 +188,33 @@ def test_only_admins_invite(client, db_session):
         assert client.post(URL, headers=headers, json=PERSON).status_code == 403
         assert client.post(f"{URL}/{invitation_id}/resend", headers=headers, json={}).status_code == 403
         assert client.delete(f"{URL}/{invitation_id}", headers=headers).status_code == 403
+
+
+def test_withdrawn_while_the_email_is_being_sent(client, db_session, monkeypatch):
+    def slow_mail_server(message, db=None):
+        db_session.execute(delete(UserInvitation))
+        db_session.commit()
+
+    monkeypatch.setattr(invitations, "is_email_configured", lambda db=None: True)
+    monkeypatch.setattr(invitations, "send_email", slow_mail_server)
+    assert client.post(URL, json=PERSON).status_code == 404
+    assert client.get(URL).json() == []
+
+
+@pytest.mark.parametrize(("directory_decides", "role"), [(False, "warehouse"), (True, "viewer")])
+def test_an_invited_person_who_signs_in_with_sso_gets_the_role(client, db_session, directory_decides, role):
+    invite(client)
+    runtime = replace(get_runtime_sso_config(db_session), sync_roles_on_login=directory_decides)
+    user = upsert_external_user(
+        db_session,
+        provider_key="entra",
+        source="oidc",
+        subject="kim-1",
+        email="Kim@example.com",
+        full_name="Kim",
+        groups=[],
+        allow_auto_create=True,
+        runtime=runtime,
+    )
+    assert (user.role, user.is_admin) == (role, False)
+    assert client.get(URL).json() == []

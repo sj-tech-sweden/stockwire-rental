@@ -21,7 +21,7 @@ import { api } from '../../src/boot/axios'
 import UserInvitations from '../../src/components/UserInvitations.vue'
 import { isOnline, queueMutation } from '../../src/services/offline/orbitSync'
 import { useFirstStartStore } from '../../src/stores/firstStart'
-import { addPath, buildTree, leaves, parsePath } from '../../src/utils/category-choice'
+import { addPath, buildTree, flatten, parsePath, tick, toggle } from '../../src/utils/category-choice'
 import { isLocalLink } from '../../src/utils/local-link'
 
 const URL_ = '/api/v1/settings/first-start'
@@ -70,20 +70,32 @@ describe('category choice', () => {
     const tree = buildTree([['Audio', 'Speakers'], ['Audio', 'Cables', 'XLR']], [], t)
     const node = addPath(tree, parsePath(` ${t('settings.prefill.categories.audio').toLowerCase()} >  Megafoner > `), t)
     expect(node.path).toEqual(['Audio', 'Megafoner'])
-    expect(leaves(tree).map(leaf => leaf.path)).toEqual([
-      ['Audio', 'Speakers'], ['Audio', 'Cables', 'XLR'], ['Audio', 'Megafoner'],
-    ])
     // Adding the same one twice doesn't double it.
+    const count = flatten(tree).length
     addPath(tree, ['Audio', 'megafoner'], t)
-    expect(leaves(tree)).toHaveLength(3)
+    expect(flatten(tree)).toHaveLength(count)
   })
 
-  it('shows existing categories next to the suggestions', () => {
-    const existing = [{ name: 'audio', children: [{ name: 'Speakers', children: [] }] }, { name: 'Tents' }]
+  it('shows existing categories next to the suggestions, also when they are named in Swedish', () => {
+    const existing = [{ name: 'Ljud', children: [{ name: 'Speakers', children: [] }] }, { name: 'Tents' }]
     const tree = buildTree([['Audio', 'Speakers'], ['Audio', 'Mixers']], existing, t)
-    expect(leaves(tree).map(leaf => [leaf.path.join('>'), !!leaf.existing])).toEqual([
-      ['audio>Speakers', true], ['audio>Mixers', false], ['Tents', true],
+    expect(flatten(tree).map(node => [node.path.join('>'), !!node.existing])).toEqual([
+      ['Ljud', true], ['Ljud>Speakers', true], ['Ljud>Mixers', false], ['Tents', true],
     ])
+  })
+
+  it('ticks what is above and below, and lets a category go without what is below it', () => {
+    const tree = buildTree([['A', 'B', 'C'], ['A', 'D']], [], t)
+    expect(toggle(tree, [], ['/a'])).toEqual(['/a', '/a/b', '/a/b/c', '/a/d'])
+    expect(toggle(tree, [], ['/a/b/c'])).toEqual(['/a', '/a/b', '/a/b/c'])
+    expect(toggle(tree, ['/a', '/a/b', '/a/b/c'], ['/a', '/a/b/c'])).toEqual(['/a'])
+    expect(tick(tree, [], '/a/b', { below: false })).toEqual(['/a', '/a/b'])
+  })
+
+  it('keeps an existing category ticked and switches what is below it', () => {
+    const tree = buildTree([['A', 'B'], ['A', 'C']], [{ name: 'A', children: [] }], t)
+    expect(toggle(tree, ['/a'], [])).toEqual(['/a', '/a/b', '/a/c'])
+    expect(toggle(tree, ['/a', '/a/b', '/a/c'], ['/a/b', '/a/c'])).toEqual(['/a'])
   })
 
   it('ignores empty input', () => {

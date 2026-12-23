@@ -441,8 +441,11 @@ async function saveStep() {
 
 defineExpose({ saveStep })
 
-onMounted(async () => {
-  await settingsStore.fetchCompanyProfile()
+async function load() {
+  // The guide has just loaded the profile. Loading it again would undo what is typed meanwhile.
+  if (!props.guide) await settingsStore.fetchCompanyProfile()
   applyCompanyProfileDraft(settingsStore.companyProfile)
-})
+}
+
+onMounted(load)
 </script>
