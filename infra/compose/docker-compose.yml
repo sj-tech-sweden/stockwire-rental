@@ -109,6 +109,7 @@ services:
       PROMETHEUS_METRICS_USER: ${PROMETHEUS_METRICS_USER-prometheus}
       PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD-metrics}
       STORAGE_LOCAL_PATH: /app/data/uploads
+      BACKUP_LOCAL_PATH: /app/data/backups
     command: sh -c "alembic upgrade head && FORWARDED_ALLOW_IPS=$$(python -m app.allowed_proxies) uvicorn app.main:app --host 0.0.0.0 --port 8000"
     # The first start prepares the database, which can take a few minutes.
     healthcheck:
@@ -121,6 +122,7 @@ services:
       - "8000:8000"
     volumes:
       - stockwire-rental-uploads:/app/data/uploads
+      - stockwire-rental-backups:/app/data/backups
     depends_on:
       postgres:
         condition: service_healthy
@@ -186,6 +188,7 @@ volumes:
   stockwire-rental-postgres18-data:
   stockwire-rental-valkey9-data:
   stockwire-rental-uploads:
+  stockwire-rental-backups:
   prometheus-data:
   grafana-data:
   mosquitto-data:

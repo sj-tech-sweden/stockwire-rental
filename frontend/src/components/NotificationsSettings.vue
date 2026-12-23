@@ -310,6 +310,7 @@ const templateKeyOptions = [
   { label: t('settings.notifications.eventDefectReported'), value: 'defect.reported' },
   { label: t('settings.notifications.eventCrewAssigned'), value: 'crew.assigned' },
   { label: t('settings.notifications.eventReturnFollowUpOverdue'), value: 'returns.follow_up_overdue' },
+  { label: t('settings.notifications.eventBackupFailed'), value: 'backup.failed' },
 ]
 
 const localeOptions = [
@@ -377,6 +378,7 @@ function translateKey(key) {
     'defect.reported': t('settings.notifications.eventDefectReported'),
     'crew.assigned': t('settings.notifications.eventCrewAssigned'),
     'returns.follow_up_overdue': t('settings.notifications.eventReturnFollowUpOverdue'),
+    'backup.failed': t('settings.notifications.eventBackupFailed'),
   }
   return map[key] || key
 }

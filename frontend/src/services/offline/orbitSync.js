@@ -271,12 +271,29 @@ export async function clearQueuedMutations() {
   }
 }
 
+// After a backup was restored, the queued changes were made to other data. They wait until someone
+// has looked at them (HeldChangesBanner).
+export async function holdQueuedMutations() {
+  await setHeld(row => !row.held, true)
+}
+
+export async function releaseHeldMutations() {
+  await setHeld(row => row.held, false, { releasedAt: new Date().toISOString() })
+}
+
+async function setHeld(match, held, extra = {}) {
+  const rows = (await listQueuedMutations()).filter(match)
+  await withStore(QUEUE_STORE, 'readwrite', async (store) => {
+    for (const row of rows) await putRequest(store, { ...row, held, ...extra })
+  })
+}
+
 export async function flushQueuedMutations(executor) {
   if (!isOnline()) return { flushed: 0, failed: 0, failedIds: [], deferred: 0, deferredIds: [], pruned: 0, prunedIds: [], rejected: 0, rejectedIds: [] }
 
   const pruneResult = await pruneStaleBlockedQueuedMutations()
 
-  const { rows, supersededIds } = normalizeQueuedMutations(await listQueuedMutations())
+  const { rows, supersededIds } = normalizeQueuedMutations((await listQueuedMutations()).filter(row => !row?.held))
   let flushed = 0
   let failed = 0
   const failedIds = []
@@ -436,8 +453,8 @@ export async function pruneStaleBlockedQueuedMutations({ maxAgeHours = BLOCKED_T
 
   for (const row of rows) {
     if (!row?.id) continue
-    if (!mutationContainsTempProductReference(row)) continue
-    const createdAtMs = toTimestamp(row?.createdAt)
+    if (row.held || !mutationContainsTempProductReference(row)) continue
+    const createdAtMs = toTimestamp(row.releasedAt || row.createdAt)
     if (createdAtMs == null) continue
     if (createdAtMs > cutoff) continue
     await removeQueuedMutation(row.id)

@@ -71,6 +71,12 @@ hard-linked files and the old cluster must never be started again. Once you
 have verified the new cluster, delete it with the `delete_old_cluster.sh`
 script that `pg_upgrade` leaves in the volume root.
 
+## For maintainers: the backup tools
+
+The backend image holds `pg_dump` and `pg_restore` for the built-in backups, copied from
+`postgres:19-trixie` in `backend/Dockerfile`. They must be at least as new as the server, so raise that
+tag together with the one in the compose files. The CI job for PostgreSQL uses the same version.
+
 ## Verify
 
 ```bash

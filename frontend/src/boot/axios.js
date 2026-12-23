@@ -4,6 +4,7 @@ import { i18n } from '../i18n'
 import { withReadableDetail } from '../utils/api-errors'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { reconnectRealtime } from '../services/realtime/client'
+import { checkRestore, isClosedForRestore } from '../services/restore'
 
 const apiBaseUrl = getApiBaseUrl()
 
@@ -234,7 +235,16 @@ function setupProactiveRefresh() {
   document.addEventListener('visibilitychange', onVisible)
 }
 
+// While a backup is being restored, every request is refused: cover the app until it is over.
+function installRestoreInterceptor() {
+  api.interceptors.response.use(response => response, (error) => {
+    if (isClosedForRestore(error)) void checkRestore()
+    return Promise.reject(error)
+  })
+}
+
 export default ({ app }) => {
+  installRestoreInterceptor()
   installUnauthorizedInterceptor()
   installErrorTextInterceptor()
   setupProactiveRefresh()

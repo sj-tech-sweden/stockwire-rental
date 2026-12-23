@@ -19,6 +19,8 @@ frontend/playwright-report/
 # Local storage uploads
 backend/data/uploads/
 data/uploads/
+backend/data/backups/
+data/backups/
 
 # Env
 .env

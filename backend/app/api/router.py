@@ -5,6 +5,7 @@ from app.api.v1.metrics import router as metrics_router
 from app.domain.audit.router import router as audit_router
 from app.domain.auth.invitations import router as invitations_router
 from app.domain.auth.router import router as auth_router
+from app.domain.backups.router import router as backups_router
 from app.domain.custom_fields.router import router as custom_fields_router
 from app.domain.customers.router import companies_router, persons_router
 from app.domain.crew.router import router as crew_router
@@ -51,6 +52,7 @@ api_router.include_router(metrics_router)
 api_router.include_router(auth_router)
 api_router.include_router(invitations_router)
 api_router.include_router(audit_router)
+api_router.include_router(backups_router)
 api_router.include_router(inventory_router)
 api_router.include_router(sites_router)
 api_router.include_router(transfers_router)

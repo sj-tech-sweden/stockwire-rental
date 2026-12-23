@@ -217,6 +217,7 @@
     </q-drawer>
 
     <q-page-container>
+      <HeldChangesBanner />
       <router-view />
     </q-page-container>
 
@@ -243,6 +244,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useAssistantStore } from '../stores/assistantStore'
 import { getUserLocalePreference, resolveAppLocale, setLocale } from '../i18n'
 import AssistantDrawer from '../components/AssistantDrawer.vue'
+import HeldChangesBanner from '../components/HeldChangesBanner.vue'
 import HelpTour from '../components/HelpTour.vue'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'

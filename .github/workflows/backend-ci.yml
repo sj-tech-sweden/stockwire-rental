@@ -110,6 +110,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[dev]
 
+      # The backup tests need programs that are as new as the server. They are in its own image.
+      - name: Use the PostgreSQL programs of the server
+        run: |
+          mkdir -p "$HOME/pgtools"
+          for tool in pg_dump pg_restore psql; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE postgres:19-alpine %s "$@"\n' "$tool" > "$HOME/pgtools/$tool"
+            chmod +x "$HOME/pgtools/$tool"
+          done
+          echo "$HOME/pgtools" >> "$GITHUB_PATH"
+
       - name: Run a third of the tests on PostgreSQL
         env:
           TEST_DATABASE_URL: postgresql+psycopg://stockwire_rental:stockwire_rental@localhost:5432/stockwire_rental_test

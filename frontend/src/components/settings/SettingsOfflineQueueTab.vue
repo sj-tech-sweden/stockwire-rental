@@ -136,6 +136,8 @@ async function loadOfflineQueue() {
     ...row,
     status: row.rejected || offlineQueueFailedIdSet.value.has(row.id)
       ? 'failed'
+      : row.held
+        ? 'waiting'
       : offlineQueueDeferredIdSet.value.has(row.id)
         ? 'blocked'
         : 'pending',

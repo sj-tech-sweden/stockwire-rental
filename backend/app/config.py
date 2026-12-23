@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     storage_max_upload_mb: int = 25
     storage_local_path: str = "./data/uploads"
 
+    backup_local_path: str = "./data/backups"
+
     storage_s3_bucket: str | None = None
     storage_s3_region: str | None = None
     storage_s3_endpoint_url: str | None = None

@@ -25,6 +25,7 @@ import { useAutoSaveStore } from '../stores/autoSave'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useStorageStore } from '../stores/storage'
 import { usePersonsStore } from '../stores/persons'
+import { useBackupsStore } from '../stores/backups'
 import { useProjectsStore } from '../stores/projects'
 import { useDisplaysStore } from '../stores/displays'
 import { useCustomFieldsStore } from '../stores/customFields'
@@ -34,6 +35,7 @@ import { usePackingStore } from '../stores/packing'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
 import { setBackendReachable } from '../services/offline/orbitSync'
+import { checkRestore } from '../services/restore'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
 function debounce(fn, waitMs = 350) {
@@ -93,6 +95,7 @@ export default ({ store }) => {
   const caseSuggestionsStore = useCaseSuggestionsStore(store)
   const personsStore = usePersonsStore(store)
   const projectsStore = useProjectsStore(store)
+  const backupsStore = useBackupsStore(store)
   const displaysStore = useDisplaysStore(store)
   const customFieldsStore = useCustomFieldsStore(store)
   const stocktakeStore = useStocktakeStore(store)
@@ -418,6 +421,14 @@ export default ({ store }) => {
     await Promise.allSettled(ids.map(id => jobsStore.refreshJob(id)))
   })
 
+  const refreshBackups = debounce(() => backupsStore.refreshLoaded())
+
+  function onBackupsEvent(payload) {
+    // A restore closes the app for everyone, and afterwards everyone has to sign in again.
+    if (payload?.entity === 'restore') void checkRestore()
+    refreshBackups()
+  }
+
   function onJobsEvent(payload) {
     // Scans only change one job's picked counts.
     if (payload?.entity === 'job_requirement' && ['scan_out', 'scan_in'].includes(payload?.action) && payload?.id) {
@@ -519,6 +530,7 @@ export default ({ store }) => {
     if (topic.startsWith('storage.')) refreshStorage()
     if (topic.startsWith('history.')) autoSaveStore.applyRemoteRevision(event?.payload)
     if (topic.startsWith('cases.')) { refreshCaseSuggestions(); refreshWarehouse() }
+    if (topic.startsWith('backups.')) onBackupsEvent(event?.payload)
     if (topic.startsWith('settings.')) refreshSettings(event?.payload?.entity)
     if (topic.startsWith('persons.')) refreshPersons()
     if (topic.startsWith('projects.')) refreshProjects()

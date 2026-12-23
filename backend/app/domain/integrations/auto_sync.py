@@ -469,10 +469,35 @@ def _run_return_reminders() -> None:
     run_overdue_reminders()
 
 
+def _paused_after_restore() -> bool:
+    """After a restore, nothing is sent or fetched until an admin turns it on again (Settings > Backup)."""
+    from app.db.session import SessionLocal
+    from app.domain.backups.config import paused
+
+    try:
+        with SessionLocal() as db:
+            return paused(db) is not None
+    except Exception:
+        logger.exception("Could not read whether the syncs are paused")
+        return True
+
+
 def _scheduler_loop() -> None:
     """Every worker runs this loop; job_runner makes each job run on one worker at a time."""
+    from app.domain.backups.folder import is_closed
+    from app.domain.backups.service import start_if_due
+    from app.domain.backups.stale_work import begin_work
+
     logger.info("Periodic integration scheduler started")
     while not _stop_event.is_set():
+        if is_closed():
+            _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
+            continue
+        begin_work()
+        run_job("backup", start_if_due)
+        if _paused_after_restore():
+            _stop_event.wait(timeout=_CHECK_INTERVAL_SECONDS)
+            continue
         for name, job in (
             ("twenty-outbox", _run_twenty_outbox),
             ("twenty-sync", _check_and_sync),

@@ -14,6 +14,7 @@ from app.db.request_limit import DatabaseRequestLimitMiddleware
 from app.db.session import MAX_CONCURRENT_DB_REQUESTS, engine
 from app.domain.auth.finance_access import FinanceRedactionMiddleware
 from app.domain.auth.security import validate_api_key_pepper, validate_password_pepper
+from app.domain.backups.closed import ClosedForRestoreMiddleware
 from app.domain.input_errors import data_error_handler, integrity_error_handler
 from app.domain.inventory.scan_errors import ScanError, scan_error_handler
 from app.domain.integrations.auto_sync import start_twenty_auto_sync, stop_twenty_auto_sync
@@ -57,6 +58,8 @@ app.add_exception_handler(DataError, data_error_handler)
 # CORS (restricted methods and headers)
 # ---------------------------------------------------------------------------
 app.add_middleware(FinanceRedactionMiddleware)
+# Before CORS, so that a browser may read the answer on an install where the API has its own address.
+app.add_middleware(ClosedForRestoreMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -221,21 +224,10 @@ def run_startup_checks() -> None:
             alembic_command.upgrade(cfg, "head")
         else:
             print("alembic.ini not found; skipping automatic migrations")
-    # Seed default report templates (idempotent, safe to run on every startup)
     try:
-        from app.db.session import SessionLocal
-        from app.domain.reports.seed import seed_report_templates
-        with SessionLocal() as db:
-            count = seed_report_templates(db)
-            if count:
-                print(f"Seeded {count} default report templates")
-            # Ensure the default Quote template exists/is up to date (letterhead
-            # opt-out, daily-rate labour layout, Swedish translation).
-            from app.domain.quotes.templates import ensure_default_quote_template
-            ensure_default_quote_template(db)
-            # Seed default notification templates/preferences (idempotent)
-            from app.domain.notifications.seed import seed_notification_defaults
-            seed_notification_defaults(db)
+        from app.db.startup_seed import seed_defaults
+
+        seed_defaults()
     except Exception as exc:
         print(f"Report template seeding skipped: {exc}")
 

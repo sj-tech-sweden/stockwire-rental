@@ -7,7 +7,8 @@ Run all commands from the `stockwire-rental` folder.
 1. Read the notes below for the version you come from, and the
    [release notes](https://github.com/sj-tech-sweden/stockwire-rental/releases) of every version in
    between.
-2. [Make a backup](BACKUP.md#back-up-by-hand). It is the only way back.
+2. [Make a backup with commands](BACKUP.md#back-up-by-hand). It is the only way back. A backup from
+   **Settings → Backup** holds the same, but the old version has to run before you can restore it.
 3. Write down the version you run, in case you need to go back to it:
 
    ```bash
@@ -52,7 +53,7 @@ docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env log
 ```
 
 To go back, check out the version from step 3 with `git checkout`, and copy `backup/env` to
-`infra/env/.env`. Then [restore the backup](BACKUP.md#restore) from its step 2. An older version can't use a database that a
+`infra/env/.env`. Then [restore the backup](BACKUP.md#restore-with-commands) from its step 2. An older version can't use a database that a
 newer version has updated. After an upgrade of PostgreSQL itself, keep the new PostgreSQL version:
 put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.env`.
 
@@ -95,12 +96,16 @@ What else changes:
 - **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set
   `INTERNAL_BIND_ADDRESS=0.0.0.0` if another computer needs them, and change their passwords first.
 - **Containers start again after a reboot.** Use `docker compose ... down` to stop them for good.
+- **Backups are built in.** Turn them on in **Settings → Backup**. They are kept in a new volume,
+  `stockwire-rental-backups`. Keep your own backup script until you have tried them.
 - **Uploads.** If uploading a file fails, run the `chown` command in the
   [installation guide](INSTALL.md#if-something-doesnt-work) once.
 
 If you run the images without this compose file, for example in Kubernetes:
 
 - Set `APP_ENV=production` and the three secrets on the backend.
+- Mount a lasting folder on `/app/data/backups` (`BACKUP_LOCAL_PATH`), which user 1000 can write to.
+  Several backend containers must share it, because it also tells them that a restore is running.
 - Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and
   `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress
   sends `/api` to the backend, or while `API_BASE_URL` points to it.

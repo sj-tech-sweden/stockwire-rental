@@ -56,17 +56,34 @@ vi.mock('../../src/stores/persons', () => ({ usePersonsStore: () => fakeStore('p
 vi.mock('../../src/stores/stocktake', () => ({ useStocktakeStore: () => fakeStore('stocktake') }))
 vi.mock('../../src/stores/warehouseReports', () => ({ useWarehouseReportsStore: () => fakeStore('warehouseReports') }))
 vi.mock('../../src/stores/projects', () => ({ useProjectsStore: () => fakeStore('projects') }))
+vi.mock('../../src/stores/backups', () => ({ useBackupsStore: () => fakeStore('backups') }))
+vi.mock('../../src/services/restore', () => ({ checkRestore: vi.fn() }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))
 vi.mock('../../src/stores/packing', () => ({ usePackingStore: () => fakeStore('packing') }))
 
 import boot from '../../src/boot/realtime-sync'
+import { checkRestore } from '../../src/services/restore'
 
 const store = (name) => h.fakeStore(name)
 async function emit(topic, payload = {}) {
   h.handler.current({ topic, payload })
   await vi.advanceTimersByTimeAsync(400)
 }
+
+describe('backups', () => {
+  it('reloads the list, and closes the app during a restore', async () => {
+    vi.useFakeTimers()
+    h.stores.clear()
+    boot({ store: {} })
+    await emit('backups.updated', { entity: 'backup', action: 'create' })
+    expect(store('backups').refreshLoaded).toHaveBeenCalledOnce()
+    expect(checkRestore).not.toHaveBeenCalled()
+    await emit('backups.updated', { entity: 'restore', action: 'started' })
+    expect(checkRestore).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+  })
+})
 
 describe('realtime subscribers (#956)', () => {
   beforeEach(() => {

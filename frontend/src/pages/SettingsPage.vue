@@ -19,6 +19,7 @@
       <q-tab name="calendar-feeds" icon="calendar_month" :label="t('settings.tabs.calendarFeeds')" />
       <q-tab v-if="modulesStore.isOn('leds')" name="warehouse-leds" icon="developer_board" :label="t('settings.tabs.warehouseLeds')" />
 
+      <q-tab v-if="authStore.isAdmin" name="backup" icon="backup" :label="t('backup.title')" />
       <q-tab v-if="authStore.isAdmin" name="sites" icon="warehouse" :label="t('settings.tabs.sites')" />
       <q-tab v-if="authStore.isAdmin" name="sync-log" icon="history" :label="t('settings.tabs.syncLog')" />
       <q-tab name="llm" icon="smart_toy" :label="t('settings.tabs.llm')" />
@@ -85,6 +86,10 @@
         <SettingsAboutTab />
       </q-tab-panel>
 
+      <q-tab-panel v-if="authStore.isAdmin" name="backup" class="q-pa-none">
+        <SettingsBackupTab />
+      </q-tab-panel>
+
       <q-tab-panel v-if="authStore.isAdmin" name="sites" class="q-pa-md">
         <div class="text-h6 q-mb-md">{{ t('sites.title') }}</div>
         <SitesSettings />
@@ -133,17 +138,18 @@ import SettingsIntegrationsTab from '../components/settings/SettingsIntegrations
 import SettingsEmailTab from '../components/settings/SettingsEmailTab.vue'
 import SettingsOfflineQueueTab from '../components/settings/SettingsOfflineQueueTab.vue'
 import SettingsLlmTab from '../components/settings/SettingsLlmTab.vue'
+import SettingsBackupTab from '../components/settings/SettingsBackupTab.vue'
 import SettingsAboutTab from '../components/settings/SettingsAboutTab.vue'
 
 const route = useRoute()
-const DRAFT_TABS = ['auth', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'email', 'llm']
+const DRAFT_TABS = ['auth', 'backup', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'email', 'llm']
 
 const { t } = useI18n()
 
 const authStore = useAuthStore()
 const modulesStore = useModulesStore()
 
-const ADMIN_TABS = ['sites', 'sync-log']
+const ADMIN_TABS = ['backup', 'sites', 'sync-log']
 const knownTabs = new Set([
   ...DRAFT_TABS, 'notifications', 'offline-queue', 'calendar-feeds', 'fxRates', 'about', 'modules',
   ...(modulesStore.isOn('leds') ? ['warehouse-leds'] : []),

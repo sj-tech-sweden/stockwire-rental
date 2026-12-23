@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.clock import utcnow
+from app.domain.backups.stale_work import begin_work
 from app.domain.customers.models import Company
 from app.domain.integrations.eventory.client import apply_margin_price, fetch_products
 from app.domain.integrations.links import ExternalLinkConflict, linked_to, remember_link
@@ -188,6 +189,8 @@ def _log_run(db: Session, instance_id: str, error: str | None, message: str | No
 
 
 def run_sync_in_background(instance_id: str) -> None:
+    # A new thread doesn't know that it must stop when a backup is restored meanwhile.
+    begin_work()
     db = _session_local()()
     try:
         result = run_sync(db, instance_id)

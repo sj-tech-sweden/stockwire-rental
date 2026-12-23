@@ -93,7 +93,7 @@ Notes:
 - The container runs as a non-root user (`appuser`, id 1000). A new named volume
   gets the right owner by itself. A host bind mount, or a volume that an older
   version filled as root, needs `chown -R 1000:1000` once.
-- Back up the volume (or use `s3`) before deleting it.
+- Back up the volume (or use `s3`) before deleting it. The [built-in backups](BACKUP.md) include it.
 - For a single-node or dev setup you can also point `STORAGE_LOCAL_PATH` at a
   host bind mount instead of a named volume.
 

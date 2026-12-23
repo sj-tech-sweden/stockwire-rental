@@ -134,6 +134,22 @@ DEFAULT_TEMPLATES = [
         "html_template": "<h2>Utrustning har inte kommit tillbaka</h2><p>Jobb <strong>{{ job_code }}</strong> har {{ item_count }} artikel/artiklar som varit öppna i mer än {{ days }} dagar.</p>{% if missing_items %}<p>Saknas: {{ missing_items }}</p>{% endif %}{% if later_items %}<p>Väntas tillbaka senare: {{ later_items }}</p>{% endif %}<p>Se Returuppföljning.</p>",
         "text_template": "Jobb {{ job_code }} har {{ item_count }} artikel/artiklar som varit öppna i mer än {{ days }} dagar.{% if missing_items %}\nSaknas: {{ missing_items }}{% endif %}{% if later_items %}\nVäntas tillbaka senare: {{ later_items }}{% endif %}",
     },
+    {
+        "template_key": "backup.failed",
+        "locale": "en",
+        "recipient_type": "staff",
+        "subject_template": "The automatic backup failed",
+        "html_template": "<h2>The automatic backup failed</h2><p>Last successful backup: {{ last_success | default('none yet') }}</p><p>Error: {{ error }}</p><p>The app tries again every hour. See Settings, Backup.</p>",
+        "text_template": "The automatic backup failed.\nLast successful backup: {{ last_success | default('none yet') }}\nError: {{ error }}\nThe app tries again every hour. See Settings, Backup.",
+    },
+    {
+        "template_key": "backup.failed",
+        "locale": "sv",
+        "recipient_type": "staff",
+        "subject_template": "Den automatiska säkerhetskopieringen misslyckades",
+        "html_template": "<h2>Den automatiska säkerhetskopieringen misslyckades</h2><p>Senaste lyckade säkerhetskopia: {{ last_success | default('ingen ännu') }}</p><p>Fel: {{ error }}</p><p>Appen försöker igen varje timme. Se Inställningar, Säkerhetskopiering.</p>",
+        "text_template": "Den automatiska säkerhetskopieringen misslyckades.\nSenaste lyckade säkerhetskopia: {{ last_success | default('ingen ännu') }}\nFel: {{ error }}\nAppen försöker igen varje timme. Se Inställningar, Säkerhetskopiering.",
+    },
 ]
 
 DEFAULT_PREFERENCES = [
@@ -144,6 +160,7 @@ DEFAULT_PREFERENCES = [
     {"event_type": "defect.reported", "label": "Defect reported", "description": "When a defect is reported"},
     {"event_type": "crew.assigned", "label": "Crew assigned", "description": "When crew is assigned to a job"},
     {"event_type": "returns.follow_up_overdue", "label": "Return follow-up overdue", "description": "When missing or expected-later gear has not come back after the set number of days"},
+    {"event_type": "backup.failed", "label": "Backup failed", "description": "When an automatic backup fails. Sent to admins"},
     {"event_type": "vendor_catalog_sync_failed", "label": "Vendor catalog sync failed", "description": "When a scheduled vendor-catalog auto-sync fails"},
 ]
 

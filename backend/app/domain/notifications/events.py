@@ -118,6 +118,10 @@ def maintenance_scheduled(maintenance_ids: Iterable[int], actor_id: int | None =
         _submit(_send_maintenance_scheduled, ids, actor_id)
 
 
+def backup_failed(error: str, last_success_at: str | None) -> None:
+    _submit(_send_backup_failed, error, last_success_at)
+
+
 def _submit(send: Callable[..., None], *args: Any) -> None:
     try:
         _pool.submit(_run, send, *args)
@@ -196,6 +200,12 @@ def _managers(db: Session) -> list[User]:
             select(User).where(User.role.in_(("admin", "manager")), User.is_active.is_(True)).order_by(User.id)
         ).all()
     )
+
+
+def _send_backup_failed(db: Session, error: str, last_success_at: str | None) -> None:
+    admins = [user for user in _managers(db) if user.role == "admin"]
+    context = {"error": error, "last_success": (last_success_at or "")[:10]}
+    _send(db, "backup.failed", admins, context)
 
 
 def _job_people(db: Session, job: Any) -> list[User]:
