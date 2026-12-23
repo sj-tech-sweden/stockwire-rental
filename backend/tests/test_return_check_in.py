@@ -476,7 +476,9 @@ def test_undoing_a_close_warns_that_the_gear_stays_missing(client, db_session):
 
     db_session.expire_all()
     entry = db_session.scalars(
-        select(EntityEditHistory).where(EntityEditHistory.entity_type == "job", EntityEditHistory.entity_id == job.id)
+        select(EntityEditHistory)
+        .where(EntityEditHistory.entity_type == "job", EntityEditHistory.entity_id == job.id)
+        .order_by(EntityEditHistory.id)
     ).all()[-1]
     assert entry.reversible is False
     assert "gear marked missing (not undone)" in entry.side_effects_json

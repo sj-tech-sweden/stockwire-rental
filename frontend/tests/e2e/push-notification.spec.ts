@@ -17,19 +17,26 @@ test('a push message shows a notification', async () => {
   })
   await cdp.send('ServiceWorker.enable')
   await page.goto(`${base}/login`)
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  // `ready` is there while the worker still starts. A push that comes before it is done gets lost.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
+    .toBe('activated')
   await expect.poll(() => registrationId).not.toBe('')
-
-  await cdp.send('ServiceWorker.deliverPushMessage', {
-    origin: base,
-    registrationId,
-    data: JSON.stringify({ title: 'Return overdue: JOB-1', body: 'Two items', url: '/jobs/1' }),
-  })
 
   const shown = () => page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready
     return (await registration.getNotifications()).map(({ title, body, data }) => ({ title, body, url: data.url }))
   })
-  await expect.poll(shown).toEqual([{ title: 'Return overdue: JOB-1', body: 'Two items', url: '/jobs/1' }])
+  // Asking for the notifications while one is just being shown can make Chromium forget it, so
+  // give it a moment first, and send a new push if it still got lost.
+  await expect(async () => {
+    await cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: base,
+      registrationId,
+      data: JSON.stringify({ title: 'Return overdue: JOB-1', body: 'Two items', url: '/jobs/1' }),
+    })
+    await page.waitForTimeout(1000)
+    expect(await shown()).toContainEqual({ title: 'Return overdue: JOB-1', body: 'Two items', url: '/jobs/1' })
+  }).toPass({ timeout: 15_000 })
   await browser.close()
 })
