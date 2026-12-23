@@ -10,6 +10,19 @@
 
     <div class="text-subtitle2 q-mb-sm">{{ t('settings.company.branding') }}</div>
     <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12 col-md-3">
+        <q-select
+          v-model="companyProfileDraft.default_language"
+          v-on="companyProfileAuto.discrete('default_language')"
+          @update:model-value="emit('language', $event)"
+          :options="languageOptions"
+          :label="t('settings.company.defaultLanguage')"
+          outlined
+          dense
+          emit-value
+          map-options
+        />
+      </div>
       <div class="col-12 col-md-6">
         <q-input v-model="companyProfileDraft.company_name" v-on="companyProfileAuto.typed('company_name')" :label="t('settings.company.companyName')" outlined dense />
       </div>
@@ -25,6 +38,7 @@
           map-options
           use-input
           fill-input
+          hide-selected
           input-debounce="0"
           @filter="filterCompanyCurrencyOptions"
         />
@@ -32,19 +46,7 @@
       <div class="col-12 col-md-3">
         <q-input v-model="companyProfileDraft.vat_number" v-on="companyProfileAuto.typed('vat_number')" :label="t('settings.company.vatNumber')" outlined dense />
       </div>
-      <div class="col-12 col-md-3">
-        <q-select
-          v-model="companyProfileDraft.default_language"
-          v-on="companyProfileAuto.discrete('default_language')"
-          :options="languageOptions"
-          :label="t('settings.company.defaultLanguage')"
-          outlined
-          dense
-          emit-value
-          map-options
-        />
-      </div>
-      <div class="col-12 col-md-6">
+      <div v-if="!guide" class="col-12 col-md-6">
         <div class="text-caption ec-text-muted">{{ t('settings.company.logoHint') }}</div>
       </div>
       <div class="col-12">
@@ -53,11 +55,11 @@
     </div>
 
     <div class="row q-col-gutter-md q-mb-sm">
-      <div v-for="slot in companyLogoSlots" :key="slot.key" class="col-12 col-md-6">
+      <div v-for="slot in shownLogoSlots" :key="slot.key" class="col-12 col-md-6">
         <q-card flat bordered class="q-pa-sm">
           <div class="text-subtitle2">{{ slot.label }}</div>
-          <div class="text-caption ec-text-muted q-mb-sm">{{ slot.hint }}</div>
-          <div class="row q-gutter-xs q-mb-sm">
+          <div class="text-caption ec-text-muted q-mb-sm">{{ guide ? t('firstStart.logoHint') : slot.hint }}</div>
+          <div v-if="!guide" class="row q-gutter-xs q-mb-sm">
             <q-chip v-for="usage in slot.usage" :key="`${slot.key}-${usage}`" dense color="blue-1" text-color="blue-10">
               {{ usage }}
             </q-chip>
@@ -90,7 +92,7 @@
       </div>
     </div>
 
-    <div class="row items-center q-gutter-sm q-mb-sm">
+    <div v-if="!guide" class="row items-center q-gutter-sm q-mb-sm">
       <q-btn color="positive" icon="save" :label="t('settings.company.save')" unelevated @click="saveCompanyProfile" />
     </div>
 
@@ -109,7 +111,7 @@
       <div class="col-12 col-md-6"><q-input v-model="companyProfileDraft.website" v-on="companyProfileAuto.typed('website')" :label="t('settings.company.website')" outlined dense /></div>
     </div>
 
-    <div class="row q-mt-md">
+    <div v-if="!guide" class="row q-mt-md">
       <q-btn color="positive" icon="save" :label="t('settings.company.save')" unelevated @click="saveCompanyProfile" />
     </div>
   </q-card>
@@ -140,6 +142,10 @@ import { COUNTRIES } from '../../constants/countries'
 import { getApiBaseUrl } from '../../utils/runtime-config'
 
 const apiBaseUrl = getApiBaseUrl()
+
+// In the first start guide: one logo, and no save buttons because the guide saves when moving on.
+const props = defineProps({ guide: Boolean })
+const emit = defineEmits(['language'])
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -275,6 +281,7 @@ const companyLogoSlots = computed(() => [
     category: 'logo-dark-small',
   },
 ])
+const shownLogoSlots = computed(() => props.guide ? companyLogoSlots.value.slice(0, 1) : companyLogoSlots.value)
 const companyLogoSlotByKey = computed(() => Object.fromEntries(companyLogoSlots.value.map(slot => [slot.key, slot]))
 )
 const companyLogoFiles = ref({
@@ -413,11 +420,26 @@ async function saveCompanyProfile() {
       website: companyProfileDraft.value.website,
     })
     applyCompanyProfileDraft(saved)
-    $q.notify({ type: 'positive', message: t('settings.company.saved') })
+    if (!props.guide) $q.notify({ type: 'positive', message: t('settings.company.saved') })
+    return true
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.company.failedSave') })
+    return false
   }
 }
+
+// For the first start guide. Without a name the step counts as skipped.
+async function saveStep() {
+  if (companyLogoFiles.value.default) {
+    await uploadCompanyLogo('default')
+    // Still there: the upload failed and said why.
+    if (companyLogoFiles.value.default) return false
+  }
+  if (!await saveCompanyProfile()) return false
+  return companyProfileDraft.value.company_name ? 'done' : 'skipped'
+}
+
+defineExpose({ saveStep })
 
 onMounted(async () => {
   await settingsStore.fetchCompanyProfile()

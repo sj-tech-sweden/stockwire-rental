@@ -3,7 +3,8 @@ import { startMetricsFlush, trackPageView, trackApiTiming, trackError } from '..
 
 export default ({ router }) => {
   router.afterEach((to) => {
-    trackPageView(to.fullPath)
+    // The token in a reset or invitation link is a secret, so only count the page.
+    trackPageView(to.params.token ? to.matched.at(-1).path : to.fullPath)
   })
 
   api.interceptors.response.use(

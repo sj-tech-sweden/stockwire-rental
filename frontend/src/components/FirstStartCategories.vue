@@ -1,0 +1,142 @@
+<template>
+  <q-card class="ec-card q-pa-md">
+    <div class="ec-card-title q-mb-sm">{{ t('firstStart.categories.title') }}</div>
+    <div class="text-body2 q-mb-md">{{ t('firstStart.categories.intro') }}</div>
+    <q-banner v-if="hasExisting" dense class="q-mb-md rounded-borders ec-card--inset">
+      {{ t('firstStart.categories.existing') }}
+    </q-banner>
+
+    <div class="row items-center q-gutter-sm q-mb-sm">
+      <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.tickAll')" @click="tickAll" />
+      <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.untickAll')" @click="ticked = []" />
+      <q-space />
+      <div class="text-caption ec-text-muted" data-test="chosen-count">
+        {{ t('firstStart.categories.chosen', { count: chosen.length }) }}
+      </div>
+    </div>
+
+    <q-tree
+      v-model:ticked="ticked"
+      v-model:expanded="expanded"
+      :nodes="nodes"
+      node-key="id"
+      label-key="label"
+      tick-strategy="leaf"
+      class="q-mb-md"
+    />
+
+    <q-form class="row q-col-gutter-sm items-start" @submit.prevent="add">
+      <div class="col-12 col-sm">
+        <q-input
+          v-model="ownText"
+          :label="t('firstStart.categories.addOwn')"
+          :hint="t('firstStart.categories.addOwnHint')"
+          maxlength="400"
+          outlined
+          dense
+        />
+      </div>
+      <div class="col-auto">
+        <q-btn type="submit" color="primary" icon="add" unelevated :label="t('app.actions.add')" :disable="!parsePath(ownText).length" />
+      </div>
+    </q-form>
+
+    <q-inner-loading :showing="loading" />
+  </q-card>
+</template>
+
+<script setup>
+// First start guide: which categories to begin with.
+import { computed, onMounted, ref } from 'vue'
+import { useQuasar } from 'quasar'
+import { useI18n } from 'vue-i18n'
+
+import { translatePrefillCategorySegment } from '../i18n/prefillContent'
+import { useInventoryStore } from '../stores/inventory'
+import { useSettingsStore } from '../stores/settings'
+import { addPath, buildTree, leaves, parsePath } from '../utils/category-choice'
+
+const $q = useQuasar()
+const { t } = useI18n()
+const inventoryStore = useInventoryStore()
+const settingsStore = useSettingsStore()
+
+const tree = ref([])
+const ticked = ref([])
+const expanded = ref([])
+const ownText = ref('')
+const loading = ref(true)
+const loadFailed = ref(false)
+
+// Categories that exist already can't be unticked here: the guide only adds.
+const toNode = node => ({
+  id: node.id,
+  label: node.existing
+    ? t('firstStart.categories.existingLabel', { name: translatePrefillCategorySegment(node.name, t) })
+    : translatePrefillCategorySegment(node.name, t),
+  tickable: !(node.existing && !node.children.length),
+  children: node.children.map(toNode),
+})
+const nodes = computed(() => tree.value.map(toNode))
+const hasExisting = computed(() => tree.value.some(node => node.existing))
+const newLeaves = computed(() => leaves(tree.value).filter(node => !node.existing))
+const chosen = computed(() => newLeaves.value.filter(node => ticked.value.includes(node.id)))
+
+function tickAll() {
+  ticked.value = newLeaves.value.map(node => node.id)
+}
+
+function add() {
+  const path = parsePath(ownText.value)
+  if (!path.length) return
+  const node = addPath(tree.value, path, t)
+  const above = path.slice(0, -1).map((_, index) => addPath(tree.value, path.slice(0, index + 1), t).id)
+  expanded.value = [...new Set([...expanded.value, ...above])]
+  if (!node.existing) {
+    const added = leaves([node]).filter(leaf => !leaf.existing).map(leaf => leaf.id)
+    ticked.value = [...new Set([...ticked.value, ...added])]
+  }
+  ownText.value = ''
+}
+
+async function load() {
+  loading.value = true
+  loadFailed.value = false
+  try {
+    const [suggestions] = await Promise.all([
+      settingsStore.fetchCategoryPrefillPaths(),
+      inventoryStore.fetchCategories(),
+    ])
+    tree.value = buildTree(suggestions, inventoryStore.categoryTree, t)
+    // An install that has categories already chose them, so don't suggest everything again.
+    ticked.value = []
+    if (!hasExisting.value) tickAll()
+  } catch {
+    loadFailed.value = true
+    $q.notify({ type: 'negative', message: t('firstStart.loadFailed') })
+  } finally {
+    loading.value = false
+  }
+}
+
+async function saveStep() {
+  if (loading.value) return false
+  if (loadFailed.value) {
+    await load()
+    return false
+  }
+  if (!chosen.value.length) return 'done'
+  try {
+    await inventoryStore.prefillCategories(chosen.value.map(node => node.path))
+    await load()
+    return 'done'
+  } catch (error) {
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('app.actions.saveFailed') })
+    return false
+  }
+}
+
+defineExpose({ saveStep })
+
+onMounted(load)
+</script>

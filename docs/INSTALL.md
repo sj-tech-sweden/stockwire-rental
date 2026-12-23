@@ -37,12 +37,12 @@ away: until then, anyone who can reach the address can create it.
 If the page doesn't work, `docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env logs backend`
 shows what is wrong.
 
-Next steps in the app:
+The first start guide then takes you through the company details, modules, categories, e-mail and
+colleagues. You can skip any step, and open the guide again from **Settings**.
 
-- **Settings > Company**: your name, logo and currency.
-- **Settings > Modules**: turn off the parts you don't use.
-- **Settings > Auth**: create accounts for your colleagues. The Warehouse role can scan and pack, but
-  does not see prices.
+Invitation links use the address in `FRONTEND_BASE_URL`, or else the address where you have the app
+open. A link made on `localhost` only works on that computer, so open the app at the address of the
+server (step 3) before you invite others.
 
 ## 3. Use it from phones and other computers
 

@@ -5,6 +5,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
 import { useModulesStore } from '../stores/modules'
+import { useFirstStartStore } from '../stores/firstStart'
 import { useTransfersStore } from '../stores/transfers'
 import { useJobsStore } from '../stores/jobs'
 import { usePurchasingStore } from '../stores/purchasing'
@@ -60,6 +61,7 @@ export default ({ store }) => {
   const productModelsStore = useProductModelsStore(store)
   const sitesStore = useSitesStore(store)
   const modulesStore = useModulesStore(store)
+  const firstStartStore = useFirstStartStore(store)
   const transfersStore = useTransfersStore(store)
   const jobsStore = useJobsStore(store)
   const companiesStore = useCompaniesStore(store)
@@ -195,6 +197,7 @@ export default ({ store }) => {
     await Promise.allSettled([
       authStore.fetchUsers(),
       authStore.fetchApiKeys(),
+      ...(authStore.isAdmin ? [authStore.fetchInvitations()] : []),
       usersStore.fetchUsers(),
       usersStore.listRoles(),
       usersStore.listApiKeys(),
@@ -245,6 +248,7 @@ export default ({ store }) => {
     product_defaults: [() => settingsStore.fetchProductDefaults()],
     company_profile: [() => settingsStore.fetchCompanyProfile()],
     modules: [() => modulesStore.fetch()],
+    first_start: [() => firstStartStore.fetch()],
     label_template: [() => settingsStore.fetchLabelTemplates()],
     integrations: [fetchIntegrations],
     partner: [fetchIntegrations],
@@ -252,7 +256,7 @@ export default ({ store }) => {
     auth_sso: [() => settingsStore.fetchAuthSsoSettings()],
     smtp: [() => settingsStore.fetchSmtpSettings()],
   }
-  const ADMIN_ONLY_SETTINGS = new Set(['twenty', 'auth_sso', 'smtp'])
+  const ADMIN_ONLY_SETTINGS = new Set(['twenty', 'auth_sso', 'smtp', 'first_start'])
   const pendingSettings = new Set()
   const flushSettings = debounce(async () => {
     const entities = [...pendingSettings]

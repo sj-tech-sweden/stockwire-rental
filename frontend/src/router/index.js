@@ -47,6 +47,13 @@ const routes = [
     children: [{ path: '', component: () => import('../pages/ResetPasswordPage.vue') }]
   },
   {
+    path: '/invitation/:token',
+    name: 'invitation',
+    component: AuthLayout,
+    meta: { public: true },
+    children: [{ path: '', component: () => import('../pages/InvitationPage.vue') }]
+  },
+  {
     path: '/',
     component: MainLayout,
     children: [
@@ -90,6 +97,7 @@ const routes = [
       { path: 'reports', component: () => import('../pages/ReportsPage.vue') },
       { path: 'profile', component: () => import('../pages/ProfilePage.vue') },
       { path: 'settings', component: () => import('../pages/SettingsPage.vue') },
+      { path: 'first-start', component: () => import('../pages/FirstStartPage.vue') },
       { path: 'finance', component: () => import('../pages/FinancePage.vue') },
       { path: 'route-planner', component: () => import('../pages/RoutePlannerPage.vue') },
       { path: 'help', component: () => import('../pages/HelpPage.vue') },
@@ -138,6 +146,10 @@ router.beforeEach(async (to, from) => {
 
   if (to.path.startsWith('/settings') && !authStore.canManageSettings) {
     return '/jobs'
+  }
+
+  if (to.path.startsWith('/first-start') && !authStore.isAdmin) {
+    return '/'
   }
 
   if (to.path.startsWith('/finance') && !authStore.canSeeFinances) {

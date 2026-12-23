@@ -15,13 +15,13 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException, status
 import jwt
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
 from app.config import settings
-from app.domain.auth.models import Role, User
+from app.domain.auth.models import Role, User, UserInvitation
 from app.domain.auth.schemas import SSOProviderSummary
 from app.domain.auth.security import hash_password
 from app.domain.settings.models import AppSetting
@@ -602,6 +602,7 @@ def upsert_external_user(
             created_at=datetime.now(timezone.utc),
         )
         db.add(existing)
+        db.execute(delete(UserInvitation).where(UserInvitation.email == email.strip().lower()))
     else:
         existing.auth_source = source
         if provider_key and subject:

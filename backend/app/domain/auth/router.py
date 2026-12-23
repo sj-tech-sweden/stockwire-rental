@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_profile
-from app.domain.auth.models import APIKey, Role, User, UserRole, UserSession
+from app.domain.auth.models import APIKey, Role, User, UserInvitation, UserRole, UserSession
 from app.domain.auth.schemas import (
     ForgotPasswordRequest,
     OIDCExchangeRequest,
@@ -60,6 +60,7 @@ from app.domain.auth.sso import (
     verify_oidc_state,
 )
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.settings.first_start import start_guide
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -399,6 +400,7 @@ def setup_admin(request: Request, payload: UserCreate, response: Response, db: S
         created_at=datetime.now(UTC),
     )
     db.add(user)
+    start_guide(db)
     db.commit()
     db.refresh(user)
     return _make_token_response(user, response, db)
@@ -681,6 +683,7 @@ def create_user(
         created_at=datetime.now(UTC),
     )
     db.add(user)
+    db.execute(delete(UserInvitation).where(UserInvitation.email == normalized_email))
     db.commit()
     emit_realtime_event("auth.updated", {"entity": "user", "action": "create", "id": user.id})
     db.refresh(user)
