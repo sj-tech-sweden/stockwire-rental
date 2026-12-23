@@ -9,7 +9,8 @@
         { "type": "toml", "path": "backend/pyproject.toml", "jsonpath": "$.project.version" },
         { "type": "json", "path": "frontend/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "frontend/package-lock.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "frontend/package-lock.json", "jsonpath": "$.packages[''].version" }
+        { "type": "json", "path": "frontend/package-lock.json", "jsonpath": "$.packages[''].version" },
+        { "type": "generic", "path": "infra/compose/docker-compose.yml" }
       ]
     }
   },

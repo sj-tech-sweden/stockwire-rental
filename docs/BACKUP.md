@@ -101,10 +101,12 @@ commands expect the three files in `backup/`.
    ```bash
    docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T postgres \
      sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < backup/database.dump
-   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
    docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env exec -T backend \
      tar -xzf - -C /app/data < backup/uploads.tar.gz
    ```
+
+   Add `--build` after `up -d` if the version from step 1 is 0.47.0 or older, or isn't a release.
 
 4. Sign in, and open a job and one of its files.
 

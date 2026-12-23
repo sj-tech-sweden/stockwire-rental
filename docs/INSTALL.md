@@ -18,11 +18,16 @@ code itself, see the [Development Guide](DEVELOPMENT_GUIDE.md).
 git clone https://github.com/sj-tech-sweden/stockwire-rental.git
 cd stockwire-rental
 ./infra/env/generate-secrets.sh
-docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --wait
 ```
 
-The first start builds the app and prepares the database, which takes several minutes. `generate-secrets.sh` creates
+The first start downloads the app and prepares the database, which takes a few minutes. `generate-secrets.sh` creates
 `infra/env/.env`, which holds your settings and secrets. Keep a copy of that file somewhere safe.
+
+Docker downloads the last release, for ordinary computers (x86-64) and for ARM, such as a Raspberry Pi
+with a 64-bit system or a newer Mac. To run the newest source code instead, add `--build` to the
+command. If a download fails, Docker builds the app as well, which needs several gigabytes of
+memory. On a small computer, add `--no-build` to stop instead.
 
 ## 2. Create the first account
 

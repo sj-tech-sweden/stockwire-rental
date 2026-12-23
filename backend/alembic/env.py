@@ -17,8 +17,8 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# Columns that the app no longer uses, but that can still hold data. Without this list, every new
-# migration would try to drop them.
+# Columns that the app no longer uses. Migration 0149 keeps one if it still holds values. Without this
+# list, every new migration would try to drop it.
 LEGACY_COLUMNS = {"vehicles": {"length_cm", "width_cm", "height_cm"}}
 
 

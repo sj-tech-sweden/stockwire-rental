@@ -22,6 +22,11 @@
       "automerge": false
     },
     {
+      "description": "Our own images: release-please updates the number in docker-compose.yml",
+      "matchPackageNames": ["ghcr.io/sj-tech-sweden/**"],
+      "enabled": false
+    },
+    {
       "description": "A new major version of PostgreSQL needs steps from the people who run the app (docs/UPGRADING.md), so it gets its own PR and is marked as breaking",
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["major"],

@@ -3,17 +3,13 @@ name: Backend CI
 permissions:
   contents: read
 
+# On every pull request, also one that doesn't touch the backend. A required check that doesn't start
+# would block the merge for ever.
 on:
   push:
-    paths:
-      - 'backend/**'
-      - 'docs/API_REFERENCE.md'
-      - '.github/workflows/backend-ci.yml'
+    branches: [ main ]
   pull_request:
-    paths:
-      - 'backend/**'
-      - 'docs/API_REFERENCE.md'
-      - '.github/workflows/backend-ci.yml'
+    branches: [ main ]
 
 jobs:
   backend:
@@ -118,3 +114,26 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+psycopg://stockwire_rental:stockwire_rental@localhost:5432/stockwire_rental_test
         run: ls tests/test_*.py | awk 'NR % 3 == ${{ matrix.part }}' | xargs pytest
+
+  # The published images are also for ARM (Raspberry Pi, newer Macs). A package without a ready-made
+  # file for ARM would stop a release, so find out here.
+  backend-arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t backend-arm backend
+
+      - name: Load the app
+        run: docker run --rm -e APP_ENV=development backend-arm python -c "import app.main"
+
+  # The rules for the main branch require this one job, so that the jobs above can change.
+  backend-result:
+    if: always()
+    needs: [backend, backend-postgres, backend-arm]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every job passed
+        run: test "${{ !contains(join(needs.*.result, ' '), 'failure') && !contains(join(needs.*.result, ' '), 'cancelled') && !contains(join(needs.*.result, ' '), 'skipped') }}" = "true"

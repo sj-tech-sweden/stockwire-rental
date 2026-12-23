@@ -68,6 +68,9 @@ services:
 
   backend:
     restart: unless-stopped
+    # The ready-made image of the last release. Each release updates the number, here and for the
+    # frontend. "up --build" builds the app from this folder instead.
+    image: ghcr.io/sj-tech-sweden/stockwire-rental-backend:${STOCKWIRE_VERSION:-0.48.0} # x-release-please-version
     build:
       context: ../../backend
       dockerfile: Dockerfile
@@ -128,6 +131,7 @@ services:
 
   frontend:
     restart: unless-stopped
+    image: ghcr.io/sj-tech-sweden/stockwire-rental-frontend:${STOCKWIRE_VERSION:-0.48.0} # x-release-please-version
     build:
       context: ../../frontend
       dockerfile: Dockerfile

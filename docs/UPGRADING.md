@@ -28,11 +28,14 @@ Run all commands from the `stockwire-rental` folder.
 5. If the PostgreSQL version in `infra/compose/docker-compose.yml` has a new first number, follow the
    [PostgreSQL upgrade guide](POSTGRES_UPGRADE.md) before the next step. Otherwise the app starts
    with an empty database.
-6. Build and start it:
+6. Download and start it:
 
    ```bash
-   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --build --wait
+   docker compose -f infra/compose/docker-compose.yml --env-file infra/env/.env up -d --pull always --wait
    ```
+
+   If you use `git pull` instead of a release, write `--build` instead of `--pull always`. Without it,
+   you get the last release, which can be older than the version you run.
 
 The backend updates the database when it starts. The app can't be used during that time, usually for a few
 minutes. You can skip versions: all updates in between run in order.
