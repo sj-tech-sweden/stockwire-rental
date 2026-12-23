@@ -48,7 +48,8 @@ def test_the_default_crew_roles_can_be_used_and_deleted_on_a_new_install(client,
     )
     assert created.status_code == 201, created.text
 
-    assert client.delete(f"/api/v1/crew/roles/{roles[1]['id']}").status_code == 204
+    deleted = client.delete(f"/api/v1/crew/roles/{roles[1]['id']}")
+    assert deleted.status_code == 204
     assert roles[1]["name"] not in [role["name"] for role in client.get("/api/v1/crew/roles").json()]
 
 
@@ -222,8 +223,6 @@ def test_a_subrental_without_an_answer_is_tried_again_with_the_same_key(client, 
     sent = []
 
     def fake_open(req, timeout, **kwargs):
-        import json
-
         body = json.loads(req.data)
         sent.append(body["request_key"])
         if len(sent) == 1:
@@ -264,7 +263,8 @@ def test_a_deleted_vehicle_can_be_added_again(client, db_session):
     url = "/api/v1/route-planner/vehicles"
     first = client.post(url, json={"name": "Van again", "vehicle_type": "van"}).json()
     assert client.post(url, json={"name": "Van again", "vehicle_type": "van"}).status_code == 409
-    assert client.delete(f"{url}/{first['id']}").status_code == 204
+    deleted = client.delete(f"{url}/{first['id']}")
+    assert deleted.status_code == 204
     again = client.post(url, json={"name": "Van again", "vehicle_type": "truck"})
     assert again.status_code == 201, again.text
     assert (again.json()["vehicle_type"], again.json()["is_active"]) == ("truck", True)
