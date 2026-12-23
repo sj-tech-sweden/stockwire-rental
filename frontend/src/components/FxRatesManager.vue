@@ -132,7 +132,8 @@ async function save() {
   try {
     const rates = {}
     for (const r of rows.value) {
-      if (r.currency) rates[r.currency.toUpperCase()] = Number(r.rate)
+      // A currency added without a rate has none: 0 would make its amounts worth nothing.
+      if (r.currency && Number(r.rate) > 0) rates[r.currency.toUpperCase()] = Number(r.rate)
     }
     await api.put('/api/v1/settings/fx-rates', {
       base: (base.value || companyCurrency.value || 'SEK').toUpperCase(),

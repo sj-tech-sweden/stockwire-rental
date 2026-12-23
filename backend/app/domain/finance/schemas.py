@@ -51,7 +51,9 @@ class FinancialTransactionBase(BaseModel):
 
     @field_validator("currency")
     @classmethod
-    def _validate_currency(cls, value: str) -> str:
+    def _validate_currency(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = str(value or "").strip().upper()
         if len(normalized) != 3:
             raise ValueError("currency must be a 3-letter code")
@@ -59,7 +61,8 @@ class FinancialTransactionBase(BaseModel):
 
 
 class FinancialTransactionCreate(FinancialTransactionBase):
-    pass
+    # Left out: the company's default currency.
+    currency: str | None = None
 
 
 class FinancialTransactionUpdate(BaseModel):
@@ -123,8 +126,17 @@ class FinancialTransactionListQuery(BaseModel):
     overdue_only: bool = False
 
 
-class FinanceSummaryRead(BaseModel):
+class ConvertedTotals(BaseModel):
+    """Totals in the company's default currency."""
+
     currency: str = "SEK"
+    # Currencies without an exchange rate. Their transactions are not part of the totals.
+    missing_rates: list[str] = Field(default_factory=list)
+    # When the rates were written. Empty when nothing had to be converted.
+    rates_updated_at: datetime | None = None
+
+
+class FinanceSummaryRead(ConvertedTotals):
     total_transactions: int = 0
     pending_count: int = 0
     overdue_count: int = 0
@@ -154,7 +166,7 @@ class JobFinanceInsightRead(BaseModel):
     completed_transaction_total: Decimal = Decimal("0.00")
 
 
-class FinanceJobInsightsRead(BaseModel):
+class FinanceJobInsightsRead(ConvertedTotals):
     jobs_total: int = 0
     jobs_active: int = 0
     jobs_completed: int = 0

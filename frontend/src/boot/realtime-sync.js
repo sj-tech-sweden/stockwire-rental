@@ -245,11 +245,16 @@ export default ({ store }) => {
   // settings.updated carries the changed area in payload.entity; reload just
   // that part. Admin-only areas are skipped for other roles (their GET is 403).
   const fetchIntegrations = () => settingsStore.fetchIntegrations()
+  // The finance totals are converted to the company's currency with the saved exchange rates.
+  const refreshFinanceTotals = () => authStore.canSeeFinances
+    ? Promise.allSettled([financeStore.fetchSummary(), financeStore.fetchJobInsights()])
+    : null
   const SETTINGS_REFRESHERS = {
     location_types: [() => settingsStore.fetchLocationTypes()],
     category_prefill: [() => settingsStore.fetchCategoryPrefillPaths()],
     product_defaults: [() => settingsStore.fetchProductDefaults()],
-    company_profile: [() => settingsStore.fetchCompanyProfile()],
+    company_profile: [() => settingsStore.fetchCompanyProfile(), refreshFinanceTotals],
+    fx_rates: [refreshFinanceTotals],
     modules: [() => modulesStore.fetch()],
     first_start: [() => firstStartStore.fetch()],
     label_template: [() => settingsStore.fetchLabelTemplates()],

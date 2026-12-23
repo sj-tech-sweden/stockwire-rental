@@ -12,7 +12,9 @@ import {
 export const useFinanceStore = defineStore('finance', () => {
   const transactions = ref([])
   const summary = ref({
-    currency: 'SEK',
+    currency: null,
+    missing_rates: [],
+    rates_updated_at: null,
     total_transactions: 0,
     pending_count: 0,
     overdue_count: 0,

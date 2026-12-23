@@ -15,6 +15,16 @@
       </div>
     </div>
 
+    <q-banner v-if="missingRates.length" class="bg-warning text-dark rounded-borders q-mb-md" data-testid="finance-missing-rates">
+      {{ t('finance.missingRates', { currencies: missingRates.join(', '), currency: totalsCurrency }) }}
+      <template v-if="authStore.isAdmin" #action>
+        <q-btn flat no-caps color="dark" :label="t('purchasing.editRates')" :to="{ path: '/settings', query: { tab: 'fxRates' } }" />
+      </template>
+    </q-banner>
+    <div v-if="summary.rates_updated_at" class="text-caption ec-text-muted q-mb-sm" data-testid="finance-converted-note">
+      {{ t('finance.convertedNote', { currency: totalsCurrency, date: formatDateTime(summary.rates_updated_at) }) }}
+    </div>
+
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-sm-6 col-lg-3">
         <q-card flat bordered class="ec-card">
@@ -499,10 +509,14 @@ const jobOptions = computed(() => {
   }))
 })
 
+// The totals are in the currency the server converted them to.
+const totalsCurrency = computed(() => normalizeCurrencyCode(summary.value.currency || settingsStore.companyProfile?.currency, 'SEK'))
+// The job totals use the same transactions, so the summary knows every missing rate.
+const missingRates = computed(() => summary.value.missing_rates || [])
+
 function formatMoney(value, currency) {
   const amount = Number(value || 0)
-  const companyCurrency = normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK')
-  const curr = normalizeCurrencyCode(currency || companyCurrency || summary.value.currency, 'SEK')
+  const curr = normalizeCurrencyCode(currency || totalsCurrency.value, 'SEK')
   try {
     return new Intl.NumberFormat('sv-SE', {
       style: 'currency',
@@ -589,7 +603,7 @@ async function onTransactionSaved() {
   dialogOpen.value = false
   editing.value = null
   try {
-    await store.fetchTransactions({ ...filters })
+    await Promise.all([store.fetchSummary(), store.fetchJobInsights(), store.fetchTransactions({ ...filters })])
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || error?.message || t('finance.failedFilterTransactions') })
   }

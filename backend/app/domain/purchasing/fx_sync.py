@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.domain.integrations import sync_log
+from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.accessors import get_company_profile_currency
 from app.domain.settings.models import AppSetting
 
@@ -113,7 +114,10 @@ def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
             existing = AppSetting(key=FX_RATES_KEY, value_json="{}")
             db.add(existing)
         existing.value_json = json.dumps(data)
+        # The same rates as yesterday (a weekend) are still a refresh.
+        existing.updated_at = datetime.now(UTC)
         db.commit()
+        emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
         logger.info(f"FX rates refreshed (base {base}, {len(data['rates'])} currencies)")
         sync_log.record_run("fx", "rates", ok=True, external_id=base, payload={"currencies": len(data["rates"])})
         return data

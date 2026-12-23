@@ -2266,6 +2266,8 @@ export default {
     deleteTransactionPrompt: 'Ta bort transaktion #{id}?',
     transactionDeleted: 'Transaktion borttagen',
     failedDeleteTransaction: 'Kunde inte ta bort transaktion',
+    missingRates: '{currencies} kunde inte räknas om till {currency} eftersom växelkursen saknas. Transaktioner i {currencies} ingår inte i summorna.',
+    convertedNote: 'Belopp i andra valutor är omräknade till {currency} med växelkurserna från {date}.',
     failedLoadFinanceData: 'Kunde inte läsa in ekonomidata',
   },
   jobs: {
@@ -4841,6 +4843,7 @@ export default {
     notes: 'Anteckningar',
     addDevice: 'Lägg till enhet',
     remove: 'Ta bort',
+    priceNotConverted: 'Växelkursen för {currencies} saknas, så de nya enheterna har inget inköpspris. Det kan fyllas i på varje enhet.',
     receivedOk: 'Tog emot {count} enhet(er)',
     receiveFailed: 'Mottagning misslyckades',
     tooMany: 'Fler enheter skannade än vad som återstår på raden',
@@ -6104,6 +6107,7 @@ export default {
             heading: 'Översikt och filter',
             body: [
               'Översikten visar väntande, försenade och slutförda belopp, plus det beräknade värdet av aktiva jobb och värdet av ditt lager.',
+              'Alla summor visas i standardvalutan från företagsinställningarna. Transaktioner i andra valutor räknas om med de senaste valutakurserna, så en summa kan ändras när kurserna gör det. Om en kurs saknas säger sidan vilken det är och räknar inte med de transaktionerna.',
               'Filtrera transaktioner efter kund, tidsintervall, status eller endast försenade för att jaga det som är obetalt.',
             ],
           },
@@ -7237,7 +7241,7 @@ export default {
             heading: 'Valutakurser',
             body: [
               'Ställ in basvaluta och växelkurser så att inköpsordrar och ekonomi i andra valutor konverteras korrekt.',
-              'Uppdatera kurserna för att uppdatera konverterade summor; saknade kurser visas i sin ursprungliga valuta.',
+              'Uppdatera kurserna för att uppdatera konverterade summor. På en inköpsorder visas ett belopp utan kurs i sin ursprungliga valuta. I Ekonomi räknas det inte med i summorna, och sidan säger det.',
             ],
           },
         ],

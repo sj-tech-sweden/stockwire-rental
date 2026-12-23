@@ -493,11 +493,18 @@ async function submitReceive() {
     } else {
       payload.serials = saleSerials.value
     }
-    await store.receivePurchaseOrder(line.po_id, [payload])
+    const order = await store.receivePurchaseOrder(line.po_id, [payload])
     $q.notify({
       type: 'positive',
       message: t('receiving.receivedOk', { count: receivedQty.value }),
     })
+    if (order?.missing_rates?.length) {
+      $q.notify({
+        type: 'warning',
+        timeout: 10000,
+        message: t('receiving.priceNotConverted', { currencies: order.missing_rates.join(', ') }),
+      })
+    }
     receiveDialog.value = false
     if (mode.value === 'scan' && scanCode.value.trim()) await doLookup()
     if (mode.value === 'po' && selectedPoId.value) await loadPo(selectedPoId.value)

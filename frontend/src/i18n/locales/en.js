@@ -2266,6 +2266,8 @@ export default {
     deleteTransactionPrompt: 'Delete transaction #{id}?',
     transactionDeleted: 'Transaction deleted',
     failedDeleteTransaction: 'Failed to delete transaction',
+    missingRates: 'Could not convert {currencies} to {currency} because the exchange rate is missing. Transactions in {currencies} are not part of the totals.',
+    convertedNote: 'Amounts in other currencies are converted to {currency} with the exchange rates from {date}.',
     failedLoadFinanceData: 'Failed to load finance data',
   },
   jobs: {
@@ -4841,6 +4843,7 @@ export default {
     notes: 'Notes',
     addDevice: 'Add device',
     remove: 'Remove',
+    priceNotConverted: 'The exchange rate for {currencies} is missing, so the new devices have no purchase price. It can be filled in on each device.',
     receivedOk: 'Received {count} device(s)',
     receiveFailed: 'Receive failed',
     tooMany: 'More devices scanned than remaining on the line',
@@ -6104,6 +6107,7 @@ export default {
             heading: 'Overview and filters',
             body: [
               'The overview shows pending, overdue, and completed amounts, plus the projected value of active jobs and the value of your warehouse stock.',
+              'All totals are in the default currency from the company settings. Transactions in other currencies are converted with the latest FX rates, so a total can change when the rates do. If a rate is missing, the page says which one and leaves those transactions out of the totals.',
               'Filter transactions by customer, date range, status, or overdue only to chase what is owed.',
             ],
           },
@@ -7237,7 +7241,7 @@ export default {
             heading: 'FX rates',
             body: [
               'Set the base currency and exchange rates so purchase orders and finance in other currencies convert correctly.',
-              'Refresh the rates to update converted totals; missing rates are shown in their original currency.',
+              'Refresh the rates to update converted totals. On a purchase order, an amount without a rate is shown in its original currency. In Finance it is left out of the totals, and the page says so.',
             ],
           },
         ],

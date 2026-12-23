@@ -181,7 +181,6 @@ def refresh_fx_rates_endpoint(
     data = refresh_fx_rates(db)
     if data is None:
         raise HTTPException(status_code=502, detail="Unable to fetch FX rates from provider")
-    emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
     return FxRatesRead(**data)
 
 
