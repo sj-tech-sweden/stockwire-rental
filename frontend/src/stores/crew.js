@@ -20,41 +20,42 @@ export const useCrewStore = defineStore('crew', () => {
   // Shape: { [jobId]: { requirements: [] | null, assignments: [] | null } }
   const jobCrew = ref({})
 
-  // Mirror inventory's offline snapshot pattern: each store persists its own
-  // collections to IndexedDB via the shared cacheSnapshot helper so they can be
-  // restored when a live fetch fails (e.g. offline on reload).
-  async function persistFetchAllSnapshot() {
-    await cacheSnapshot('crew.fetchAll', {
-      roles: roles.value,
-      members: members.value,
-      skills: skills.value,
-      certifications: certifications.value,
-    })
+  // Each list is kept in IndexedDB when it is loaded, on its own because the pages load them one
+  // by one, and comes back when a live fetch fails (e.g. offline on reload).
+  const collections = { roles, members, skills, certifications }
+
+  async function persistCollection(name) {
+    await cacheSnapshot(`crew.${name}`, collections[name].value)
   }
 
-  async function restoreFetchAllSnapshot() {
-    const cached = await readSnapshot('crew.fetchAll')
-    if (!cached || typeof cached !== 'object') {
-      return false
+  async function persistFetchAllSnapshot() {
+    for (const name of Object.keys(collections)) {
+      if (collections[name].value.length) await persistCollection(name)
     }
-    roles.value = Array.isArray(cached.roles) ? cached.roles : roles.value
-    members.value = Array.isArray(cached.members) ? cached.members : members.value
-    skills.value = Array.isArray(cached.skills) ? cached.skills : skills.value
-    certifications.value = Array.isArray(cached.certifications) ? cached.certifications : certifications.value
-    return true
+  }
+
+  // A filtered list is neither kept nor replaced by the whole one.
+  async function fetchCollection(name, params = {}) {
+    const filtered = Object.keys(params).length > 0
+    try {
+      const { data } = await api.get(`/api/v1/crew/${name}`, { params })
+      collections[name].value = data
+      if (!filtered) await persistCollection(name)
+    } catch (error) {
+      const cached = filtered ? null : await readSnapshot(`crew.${name}`)
+      if (!Array.isArray(cached)) {
+        console.error(`Failed to fetch crew ${name}:`, error)
+        throw error
+      }
+      collections[name].value = cached
+    }
+    return collections[name].value
   }
 
   async function fetchRoles() {
     loadingRoles.value = true
     try {
-      const { data } = await api.get('/api/v1/crew/roles')
-      roles.value = data
-    } catch (error) {
-      const restored = await restoreFetchAllSnapshot()
-      if (!restored) {
-        console.error('Failed to fetch crew roles:', error)
-        throw error
-      }
+      await fetchCollection('roles')
     } finally {
       loadingRoles.value = false
     }
@@ -97,11 +98,7 @@ export const useCrewStore = defineStore('crew', () => {
   async function fetchMembers(params = {}) {
     loadingMembers.value = true
     try {
-      const { data } = await api.get('/api/v1/crew/members', { params })
-      members.value = data
-    } catch (error) {
-      console.error('Failed to fetch crew members:', error)
-      throw error
+      await fetchCollection('members', params)
     } finally {
       loadingMembers.value = false
     }
@@ -147,9 +144,7 @@ export const useCrewStore = defineStore('crew', () => {
   }
 
   async function fetchSkills(params = {}) {
-    const { data } = await api.get('/api/v1/crew/skills', { params })
-    skills.value = data
-    return data
+    return fetchCollection('skills', params)
   }
 
   async function createSkill(payload) {
@@ -174,9 +169,7 @@ export const useCrewStore = defineStore('crew', () => {
   }
 
   async function fetchCertifications(params = {}) {
-    const { data } = await api.get('/api/v1/crew/certifications', { params })
-    certifications.value = data
-    return data
+    return fetchCollection('certifications', params)
   }
 
   async function createCertification(payload) {
@@ -574,7 +567,6 @@ export const useCrewStore = defineStore('crew', () => {
     crewRevision,
     jobCrew,
     persistFetchAllSnapshot,
-    restoreFetchAllSnapshot,
     fetchJobCrewAssignments,
     createCrewAssignment,
     updateCrewAssignment,

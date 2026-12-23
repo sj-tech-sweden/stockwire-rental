@@ -129,6 +129,8 @@ export default {
     tooLow: '{field} must be {min} or more.',
     missing: '{field} is required.',
     datesReversed: 'The end date is before the start date.',
+    notStorable: 'A value is too large, too long or has a character that cannot be saved.',
+    referenceMissing: 'Something you chose does not exist, or was just deleted. Reload and try again.',
     invalidStatus: 'That status does not exist.',
   },
   autosave: {
@@ -734,6 +736,14 @@ export default {
     actionMove: 'Move',
     actionUnknown: 'Unknown',
     messageFormat: {
+      company_created: 'Created company {name}',
+      company_updated: 'Updated company {name}',
+      company_deleted: 'Deleted company {name}',
+      person_created: 'Created person {name}',
+      person_updated: 'Updated person {name}',
+      person_deleted: 'Deleted person {name}',
+      job_synced_productionplanner: 'Synced job {jobCode} with ProductionPlanner',
+      project_synced_productionplanner: 'Synced project {projectName} with ProductionPlanner',
       customer_created: 'Created customer {name}',
       customer_updated: 'Updated customer {name}',
       customer_deleted: 'Deleted customer {name}',

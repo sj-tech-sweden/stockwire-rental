@@ -54,3 +54,11 @@ describe('locale integrity (#955)', () => {
     expect([...svKeys].filter(key => !enKeys.has(key))).toEqual([])
   })
 })
+
+describe('Swedish texts', () => {
+  it('keep the letters å, ä and ö', () => {
+    const texts = obj => Object.values(obj).flatMap(value => (value && typeof value === 'object' ? texts(value) : [String(value)]))
+    const bare = /\b(lagg|anvand|losenord|aterstall|varumarke|tillgangsetikett|tillganglig|leverantor|underhall|maste|kravs\b|oppna|slutford)/i
+    expect(texts(sv).filter(text => bare.test(text))).toEqual([])
+  })
+})

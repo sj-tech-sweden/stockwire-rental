@@ -277,7 +277,12 @@ async function preloadPreviewBlobs(fileRows) {
   }
 }
 
+// Opened files belong to the app's own address, so a page or drawing with a script in it could
+// act as the signed-in person. Only kinds that cannot run anything are opened; the rest download.
+const OPENS_IN_BROWSER = /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp|avif)|text\/plain)\b/i
+
 async function openFile(item) {
+  if (!OPENS_IN_BROWSER.test(String(item?.content_type || ''))) return downloadFile(item)
   try {
     const blobUrl = await ensureBlobUrl(item)
     if (!blobUrl) return

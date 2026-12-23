@@ -2007,7 +2007,9 @@ async function loadAll() {
       crewStore.fetchMembers().catch(() => {}),
     ])
   } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Failed to load inventory' })
+    // Offline, the store has already put the saved copy back.
+    if (!isOnline()) return
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('reports.failedLoad') })
   }
 }
 
@@ -3103,7 +3105,8 @@ async function onLocationDropToRoot() {
   position: sticky;
   right: 0;
   z-index: 2;
-  background: inherit;
+  /* Opaque, or the columns that scroll under the buttons show through them. */
+  background: #fff;
 }
 
 .inventory-products-table :deep(th:last-child) {
