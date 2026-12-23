@@ -11,11 +11,18 @@ import asyncio
 import base64
 import hashlib
 import json
+import re
 import secrets
+import zlib
 from datetime import UTC
-from urllib.parse import unquote
+from html import unescape
+from urllib.parse import parse_qs, unquote, urlparse
 
-from app.assistant.mcp_oauth import MCP_AUTH_CLAIMS, get_mcp_claims
+import jwt
+import pytest
+
+from app.assistant.mcp_oauth import MCP_AUTH_CLAIMS, StockwireTokenVerifier, get_mcp_claims
+from app.assistant.mcp_oauth_router import _decode_saml_relay_state
 from app.assistant.mcp_server import WRITE_TOOLS, _build_handler, iter_mcp_specs
 
 
@@ -29,6 +36,16 @@ def _new_verifier() -> str:
 
 
 REDIRECT_URI = "http://localhost/callback"
+
+
+def _allow(client, page, decision="allow", **changes):
+    """Answer the page that asks if the app may use the account."""
+    assert page.status_code == 200 and "Allow Test MCP Client" in page.text, page.text
+    fields = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', page.text))
+    fields = {key: unescape(value) for key, value in fields.items()}
+    return client.post(
+        "/oauth/authorize", data={**fields, "decision": decision, **changes}, follow_redirects=False
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -117,8 +134,8 @@ def _authorize_and_exchange(client, client_id):
     assert login.status_code == 302
     assert "mcp_session" in client.cookies
 
-    # 3. Authorize again with the session cookie -> 302 to redirect_uri with code.
-    resp2 = client.get("/oauth/authorize", params=auth_params, follow_redirects=False)
+    # 3. Authorize again with the session cookie, and allow the app -> 302 to redirect_uri with code.
+    resp2 = _allow(client, client.get("/oauth/authorize", params=auth_params, follow_redirects=False))
     assert resp2.status_code == 302
     location = resp2.headers["location"]
     assert location.startswith(REDIRECT_URI + "?")
@@ -172,7 +189,7 @@ def test_token_exchange_rejects_bad_pkce(client):
         data={"email": "admin@example.com", "password": "secret123", "next": "/oauth/authorize"},
         follow_redirects=False,
     )
-    resp2 = client.get("/oauth/authorize", params=auth_params, follow_redirects=False)
+    resp2 = _allow(client, client.get("/oauth/authorize", params=auth_params, follow_redirects=False))
     code = resp2.headers["location"].split("code=", 1)[1].split("&")[0]
 
     # Wrong verifier -> invalid_grant.
@@ -188,6 +205,49 @@ def test_token_exchange_rejects_bad_pkce(client):
     )
     assert bad.status_code == 400
     assert bad.json()["detail"] == "invalid_grant"
+
+
+def test_app_gets_no_code_without_a_yes(client):
+    client_id = _register(client)
+    params = {"client_id": client_id, "redirect_uri": REDIRECT_URI, "code_challenge": "c" * 43, "state": "s1"}
+    client.post("/oauth/login", data={"email": "ADMIN@example.com", "password": "secret123"}, follow_redirects=False)
+    page = client.get("/oauth/authorize", params=params, follow_redirects=False)
+    # The page says who asks, for which account, and where the access goes.
+    assert "Test MCP Client" in page.text and "admin@example.com" in page.text
+    assert "<strong>localhost</strong>" in page.text
+
+    # A form made by another site has no valid answer in it, and an answer fits one request only.
+    forged = client.post("/oauth/authorize", data={**params, "decision": "allow"}, follow_redirects=False)
+    assert forged.status_code == 200
+    assert _allow(client, page, code_challenge="d" * 43).status_code == 200
+
+    no = _allow(client, page, decision="deny")
+    assert "error=access_denied" in no.headers["location"] and "state=s1" in no.headers["location"]
+    assert "code=" in _allow(client, page).headers["location"]
+
+
+def test_app_name_is_shown_as_text(client):
+    body = {"client_name": "<script>x</script>", "redirect_uris": [REDIRECT_URI + "?a=1"]}
+    client_id = client.post("/oauth/register", json=body).json()["client_id"]
+    client.post("/oauth/login", data={"email": "admin@example.com", "password": "secret123"}, follow_redirects=False)
+    params = {"client_id": client_id, "code_challenge": "c" * 43}
+    assert "<script>" not in client.get("/oauth/authorize", params=params).text
+    # An address that already has a query keeps it.
+    refused = client.get("/oauth/authorize", params={"client_id": client_id}, follow_redirects=False)
+    assert refused.headers["location"].startswith(REDIRECT_URI + "?a=1&error=")
+
+
+def test_mcp_token_does_not_open_the_rest_of_the_api(client):
+    from app.domain.auth.security import create_access_token, decode_token
+
+    tokens = _authorize_and_exchange(client, _register(client))
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_token(tokens["access_token"])
+    verify = StockwireTokenVerifier().verify_token
+    assert asyncio.run(verify(tokens["access_token"])) is not None
+    user_id = int(decode_token(tokens["access_token"], allow_mcp=True)["sub"])
+    ordinary = create_access_token(user_id, "admin@example.com", "admin")
+    assert asyncio.run(verify(ordinary)) is not None
 
 
 def test_authorize_rejects_plain_pkce(client):
@@ -439,6 +499,7 @@ def _enable_sso_settings(monkeypatch, *, oidc: bool = True, saml: bool = False):
                 {
                     "testsaml": {
                         "display_name": "Test SAML",
+                        "idp_entity_id": "https://idp.example",
                         "idp_sso_url": "https://idp.example/saml/login",
                         "idp_x509_cert": "cert",
                         "sp_entity_id": "sp",
@@ -517,6 +578,7 @@ def test_oidc_callback_sets_mcp_session_cookie(client, monkeypatch):
         lambda provider, claims: {
             "subject": "s",
             "email": "sso@example.com",
+            "email_verified": True,
             "full_name": "SSO User",
             "groups": [],
         },
@@ -562,4 +624,9 @@ def test_saml_start_redirects_to_idp(client, monkeypatch):
     location = resp.headers["location"]
     assert location.startswith("https://idp.example/saml/login")
     # RelayState carries the provider + the bounce-back URL.
-    assert "RelayState=" in location
+    query = parse_qs(urlparse(location).query)
+    state = _decode_saml_relay_state(query["RelayState"][0])
+    assert state == {"provider": "testsaml", "redirect": "/oauth/authorize"}
+    # The provider gets a request that says where the answer goes.
+    request = zlib.decompress(base64.b64decode(query["SAMLRequest"][0]), -15).decode()
+    assert "/oauth/sso/saml/callback" in request

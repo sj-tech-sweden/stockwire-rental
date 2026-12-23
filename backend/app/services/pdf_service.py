@@ -6,6 +6,7 @@ import io
 import json
 import logging
 from datetime import date
+from html import escape, unescape
 from typing import Any
 
 from jinja2.sandbox import SandboxedEnvironment
@@ -30,10 +31,12 @@ from app.services.report_i18n import get_translator, translate_flowables
 
 logger = logging.getLogger(__name__)
 
-_jinja_env = SandboxedEnvironment()
+# Paragraphs understand tags such as <b>, so a "<" or "&" in a name must be escaped. What the
+# template itself says is left alone.
+_jinja_env = SandboxedEnvironment(autoescape=True)
 # For reports made by someone who may not see amounts: a hidden amount is None.
 _HIDE_AMOUNTS = "_hide_amounts"
-_hidden_env = SandboxedEnvironment(finalize=lambda value: "—" if value is None else value)
+_hidden_env = SandboxedEnvironment(autoescape=True, finalize=lambda value: "—" if value is None else value)
 
 MM_TO_PT = 2.83465
 
@@ -250,7 +253,7 @@ def _build_key_value_table(flowable_def: dict, context: dict, styles: dict, alig
             val = "—"
         rows.append([
             Paragraph(f"<b>{label}</b>", styles["body"]),
-            Paragraph(str(val), styles["body"]),
+            Paragraph(escape(str(val)), styles["body"]),
         ])
 
     if not rows:
@@ -908,7 +911,7 @@ class PDFService:
 
             elif ftype == "barcode":
                 try:
-                    value = _render_jinja(fdef.get("value", ""), context)
+                    value = unescape(_render_jinja(fdef.get("value", ""), context))
                     if value:
                         barcode_type = str(fdef.get("barcode_type", "code128")).lower().strip()
                         if barcode_type == "qr":
@@ -965,7 +968,7 @@ class PDFService:
                     val = ", ".join(str(v) for v in val)
                 rows.append([
                     Paragraph(f"<b>{label}</b>", styles["small"]),
-                    Paragraph(str(val if val is not None else "—"), styles["small"]),
+                    Paragraph(escape(str(val if val is not None else "—")), styles["small"]),
                 ])
             t = Table(rows, colWidths=[30 * mm, None])
             t.setStyle(TableStyle([
@@ -1303,7 +1306,7 @@ class PDFService:
                             out.append("<tr>")
                             for col in columns:
                                 val = _resolve_value(item, col.get("key", "")) or ""
-                                out.append(f"<td>{val}</td>")
+                                out.append(f"<td>{escape(str(val))}</td>")
                             out.append("</tr>")
                         out.append("</tbody></table>")
                 elif ftype == "key_value":
@@ -1314,7 +1317,7 @@ class PDFService:
                     for field in fields:
                         label = field.get("label", field.get("key", ""))
                         val = _resolve_value(source_data, field.get("key", "")) if isinstance(source_data, dict) else ""
-                        out.append(f"<dt>{label}</dt><dd>{val or '—'}</dd>")
+                        out.append(f"<dt>{label}</dt><dd>{escape(str(val or '—'))}</dd>")
                     out.append("</div>")
                 elif ftype == "line":
                     out.append("<hr>")
@@ -1351,7 +1354,7 @@ class PDFService:
                                 val = _resolve_value(item, f.get("key", ""))
                                 if isinstance(val, (list, tuple)):
                                     val = ", ".join(map(str, val))
-                                out.append(f"<div><b>{label}:</b> {val if val is not None else '—'}</div>")
+                                out.append(f"<div><b>{label}:</b> {escape(str(val if val is not None else '—'))}</div>")
                             out.append('</div>')
                         out.append('</div>')
             return out

@@ -4,12 +4,13 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from fastapi import HTTPException, status
@@ -30,6 +31,8 @@ from app.domain.settings.models import AppSetting
 VALID_ROLES = {"admin", "manager", "warehouse", "viewer"}
 _ROLE_PRIORITY = {"admin": 4, "manager": 3, "warehouse": 2, "viewer": 1}
 SSO_SETTINGS_KEY = "auth.sso"
+
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+")
 
 # State expiry: 5 minutes
 _OIDC_STATE_EXPIRY_SECONDS = 300
@@ -499,15 +502,13 @@ def exchange_oidc_code(provider: OIDCProvider, code: str, redirect_uri: str) -> 
         )
 
     # Audience check. Accept the configured client_id, an Entra App ID URI
-    # (api://<client_id>), or the token's azp (Keycloak/Entra commonly populate
-    # azp instead of putting the client_id in aud).
+    # (api://<client_id>), or a token whose azp says it was issued to us
+    # (Keycloak/Entra can put the client_id there instead of in aud).
     aud = claims.get("aud")
     aud_list = aud if isinstance(aud, list) else ([aud] if aud else [])
     azp = str(claims.get("azp") or "")
     accepted_audiences = {provider.client_id, f"api://{provider.client_id}"}
-    if azp:
-        accepted_audiences.add(azp)
-    if not any(a and a in aud_list for a in accepted_audiences if a):
+    if azp != provider.client_id and not accepted_audiences.intersection(map(str, aud_list)):
         logger.warning(
             "OIDC audience mismatch: token aud=%r, azp=%r, expected client_id=%r",
             aud,
@@ -560,6 +561,16 @@ def _find_existing_user(db: Session, provider_key: str, subject: str, email: str
     return None
 
 
+def _is_last_active_admin(db: Session, user: User) -> bool:
+    if user.role != "admin" or not user.is_active:
+        return False
+    # Locked in the same order as when an admin edits users, so two changes cannot cross.
+    admin_ids = db.scalars(
+        select(User.id).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id).with_for_update()
+    ).all()
+    return all(admin_id == user.id for admin_id in admin_ids)
+
+
 def upsert_external_user(
     db: Session,
     *,
@@ -571,9 +582,20 @@ def upsert_external_user(
     groups: list[str],
     allow_auto_create: bool,
     runtime: SSORuntimeConfig,
+    email_verified: bool = True,
 ) -> User:
     desired_role = resolve_role_from_groups(groups, runtime)
     existing = _find_existing_user(db, provider_key, subject, email)
+    if (
+        existing is not None
+        and not email_verified
+        and (existing.external_provider, existing.external_subject) != (provider_key, subject)
+    ):
+        # Matched on the address alone, which the provider says nobody has confirmed.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The email address is not verified with the sign-in provider",
+        )
 
     if existing is None and not allow_auto_create:
         raise HTTPException(
@@ -612,7 +634,15 @@ def upsert_external_user(
             existing.last_name = last_name
             existing.full_name = full_name
 
-    if runtime.sync_roles_on_login and desired_role in VALID_ROLES:
+    # Without a group mapping the provider says nothing about roles, so the one set here stays.
+    # The last admin stays admin: nobody else could correct a wrong mapping.
+    if (
+        runtime.sync_roles_on_login
+        and runtime.group_role_map
+        and desired_role in VALID_ROLES
+        and desired_role != existing.role
+        and not _is_last_active_admin(db, existing)
+    ):
         existing.role = desired_role
         existing.is_admin = desired_role == "admin"
 
@@ -622,7 +652,7 @@ def upsert_external_user(
     if not existing.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
 
-    _ensure_mapped_role_exists(db, existing, desired_role)
+    _ensure_mapped_role_exists(db, existing, existing.role)
     return existing
 
 
@@ -640,22 +670,25 @@ def _ensure_mapped_role_exists(db: Session, user: User, role_name: str) -> None:
     db.refresh(user)
 
 
-def parse_saml_response(provider: SAMLProvider, saml_response: str) -> dict[str, Any]:
+def _saml_auth(provider: SAMLProvider, post_data: dict[str, str]) -> Any:
     try:
         from onelogin.saml2.auth import OneLogin_Saml2_Auth
+        from onelogin.saml2.errors import OneLogin_Saml2_Error
     except Exception as exc:  # pragma: no cover
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="SAML support requires python3-saml package",
         ) from exc
 
+    # The library compares the address the response was sent to with this one. It is taken from
+    # the settings, because a proxy in front of the app can change what the request says.
+    acs = urlparse(provider.acs_url)
     request_data = {
-        "https": "on",
-        "http_host": "localhost",
-        "server_port": "443",
-        "script_name": provider.acs_url,
+        "https": "on" if acs.scheme == "https" else "off",
+        "http_host": acs.netloc,
+        "script_name": acs.path,
         "get_data": {},
-        "post_data": {"SAMLResponse": saml_response},
+        "post_data": post_data,
     }
 
     saml_settings = {
@@ -678,10 +711,26 @@ def parse_saml_response(provider: SAMLProvider, saml_response: str) -> dict[str,
         },
     }
 
-    auth = OneLogin_Saml2_Auth(request_data, old_settings=saml_settings)
+    try:
+        return OneLogin_Saml2_Auth(request_data, old_settings=saml_settings)
+    except OneLogin_Saml2_Error as exc:
+        logger.warning("SAML provider %s is not set up right: %s", provider.key, exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="The SAML provider is not fully configured"
+        ) from exc
+
+
+def build_saml_login_url(provider: SAMLProvider, relay_state: str) -> str:
+    """The provider's sign-in address with a SAML request that asks for an answer at ``acs_url``."""
+    return _saml_auth(provider, {}).login(return_to=relay_state)
+
+
+def parse_saml_response(provider: SAMLProvider, saml_response: str) -> dict[str, Any]:
+    auth = _saml_auth(provider, {"SAMLResponse": saml_response})
     auth.process_response()
     errors = auth.get_errors()
     if errors:
+        logger.warning("SAML response refused: %s", auth.get_last_error_reason())
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid SAML response: {','.join(errors)}")
     if not auth.is_authenticated():
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SAML authentication failed")
@@ -694,12 +743,13 @@ def parse_saml_response(provider: SAMLProvider, saml_response: str) -> dict[str,
 
     if not subject:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing SAML subject")
-    if not email:
+    if not _EMAIL.fullmatch(email):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing SAML email")
 
     return {
         "subject": subject,
         "email": email,
+        "email_verified": True,
         "full_name": full_name,
         "groups": groups,
     }
@@ -713,12 +763,14 @@ def claims_to_identity(provider: OIDCProvider, claims: dict[str, Any]) -> dict[s
 
     if not subject:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing OIDC subject claim")
-    if not email:
+    if not _EMAIL.fullmatch(email):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing OIDC email claim")
 
     return {
         "subject": subject,
         "email": email,
+        # Many providers leave it out. Only a clear no counts as one.
+        "email_verified": str(claims.get("email_verified", True)).lower() != "false",
         "full_name": full_name,
         "groups": groups,
     }

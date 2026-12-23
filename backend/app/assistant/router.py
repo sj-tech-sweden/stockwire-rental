@@ -366,7 +366,7 @@ async def list_models(db=Depends(get_db), _user=Depends(get_current_user)):
 async def test_model(
     payload: dict,
     db=Depends(get_db),
-    _user=Depends(get_current_user),
+    _user=Depends(require_admin),
 ):
     """Test a specific model with a simple prompt."""
     model_id = payload.get("model", "")

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import logging
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -128,6 +129,22 @@ def _mask_signature(signature: str | None) -> str:
     return f"{signature[:4]}...{signature[-4:]}"
 
 
+_REST_NAMES = {"company": "companies", "person": "people", "opportunity": "opportunities"}
+_HANDLED_EVENTS = {f"{name}.{action}" for name in _REST_NAMES for action in ("created", "updated")}
+
+
+async def _fetch_record(client: TwentyClient, event_type: str, record_id: object) -> dict[str, Any]:
+    """The record as Twenty itself has it."""
+    name = event_type.split(".")[0]
+    # Parsed as a UUID, because it becomes a part of the address.
+    answer = await client.get_object(_REST_NAMES[name], str(UUID(str(record_id))))
+    data = answer.get("data")
+    record = data.get(name) if isinstance(data, dict) else None
+    if not isinstance(record, dict):
+        raise ValueError(f"Twenty has no {name} {record_id}")
+    return record
+
+
 @router.post("/webhook")
 async def twenty_webhook(
     request: Request,
@@ -135,9 +152,8 @@ async def twenty_webhook(
 ) -> dict[str, str]:
     """Handle inbound webhooks from Twenty CRM.
 
-    Verifies the webhook signature against the configured secret, then processes
-    the event using the data already present in the webhook payload. No extra
-    API calls to Twenty are needed for the actual sync.
+    With a valid signature the data in the event is used as it is. An event without
+    one is not trusted: the record is read from Twenty instead.
     """
     config = _get_config(db)
     if not config:
@@ -192,7 +208,8 @@ async def twenty_webhook(
         logger.warning("Twenty webhook missing event name: payload keys=%s", payload_keys)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing event name")
 
-    if webhook_secret and signature and not _verify_webhook_signature(body, signature, webhook_secret, dict(request.headers)):
+    signed = bool(webhook_secret and signature)
+    if signed and not _verify_webhook_signature(body, signature, webhook_secret, dict(request.headers)):
         logger.warning(
             "Twenty webhook signature verification failed: header=%s ts=%s nonce=%s body_preview=%s",
             _mask_signature(signature),
@@ -213,6 +230,9 @@ async def twenty_webhook(
     client = TwentyClient(api_key=config.api_key, base_url=config.base_url)
 
     try:
+        if not signed and event_type in _HANDLED_EVENTS:
+            # Anyone can post here, so an unsigned event only tells us which record to look at.
+            record = await _fetch_record(client, event_type, record_id)
         if event_type in ("company.created", "company.updated"):
             await _handle_company_event(db, client, event_type, record)
         elif event_type in ("person.created", "person.updated"):

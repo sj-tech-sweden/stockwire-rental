@@ -1271,7 +1271,7 @@ def set_equipment_required_certs(
     db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(EquipmentRequiredCertification).where(EquipmentRequiredCertification.product_id == product_id))
-    for cert_id in cert_ids:
+    for cert_id in dict.fromkeys(cert_ids):
         cert = db.get(CrewCertification, cert_id)
         if cert:
             db.add(EquipmentRequiredCertification(product_id=product_id, certification_type_id=cert_id))
@@ -1305,7 +1305,7 @@ def set_role_required_certs(
     db: Session = Depends(get_db), _editor: User = Depends(require_editor),
 ) -> list[CrewCertificationRead]:
     db.execute(delete(JobRoleRequiredCertification).where(JobRoleRequiredCertification.job_role_id == role_id))
-    for cert_id in cert_ids:
+    for cert_id in dict.fromkeys(cert_ids):
         cert = db.get(CrewCertification, cert_id)
         if cert:
             db.add(JobRoleRequiredCertification(job_role_id=role_id, certification_type_id=cert_id))

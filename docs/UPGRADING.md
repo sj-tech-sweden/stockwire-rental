@@ -81,6 +81,10 @@ What else changes:
 - **Everyone has to sign in again.** A password longer than 72 bytes has to be reset.
 - **Single sign-on needs HTTPS**, because sign-in cookies are now marked as secure. `localhost` is an
   exception in most browsers. See [HTTPS](HTTPS.md).
+- **Single sign-on roles.** Without a group mapping, people now keep the role an admin gave them.
+  Earlier, every sign-in set it back to the default role.
+- **AI apps connected through MCP** now ask for permission when you connect them. Apps that are
+  already connected keep working, but their access can no longer be used for the rest of the API.
 - **One address.** The frontend container forwards `/api` to the backend, so the app only needs port
   9000. An install with its own API address keeps working as it is.
 - **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set

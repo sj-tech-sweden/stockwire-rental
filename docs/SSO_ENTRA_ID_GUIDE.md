@@ -21,12 +21,15 @@ On successful SSO login, Stockwire reads identity claims/attributes and applies:
 
 1. User lookup order:
 - external_provider + external_subject
-- fallback by email
+- fallback by email, unless the identity provider says that the address is not verified
 
 2. Role resolution:
 - external groups are matched against Group to Role Mapping
 - highest role wins: admin > manager > warehouse > viewer
 - if no match, Default role is used
+- without any rows in Group to Role Mapping, new users get the Default role, and existing users keep
+  the role they have in Stockwire
+- the last active admin always stays admin, so nobody gets locked out
 
 3. Auto-provisioning:
 - if Auto-create users is disabled, unknown SSO users are rejected

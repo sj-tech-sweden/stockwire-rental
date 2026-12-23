@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, EmailStr, StringConstraints
+from pydantic import BaseModel, BeforeValidator, EmailStr, StringConstraints, WithJsonSchema
 
 VALID_ROLES = {"admin", "manager", "warehouse", "viewer"}
 
@@ -12,11 +12,14 @@ OptionalNewPassword = Annotated[
     NewPassword | None,
     BeforeValidator(lambda value: None if isinstance(value, str) and not value.strip() else value),
 ]
+# For answers. The address was checked when it was saved, and is not checked again: EmailStr refuses
+# internal addresses like name@company.local, which single sign-on accepts.
+SavedEmail = Annotated[str, WithJsonSchema({"type": "string", "format": "email"})]
 
 
 class UserSummary(BaseModel):
     id: int
-    email: EmailStr
+    email: SavedEmail
     first_name: str | None = None
     last_name: str | None = None
     full_name: str

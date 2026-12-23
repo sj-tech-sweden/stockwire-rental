@@ -1167,6 +1167,8 @@ def create_pos_from_job(
     if job is None:
         raise ValueError("Job not found")
     if selections:
+        if any(not sel.get("requirement_id") or not sel.get("vendor_product_id") for sel in selections):
+            raise ValueError("Each selection needs a requirement_id and a vendor_product_id")
         return build_purchase_orders(db, selections)
     reqs = db.scalars(
         select(JobRequirement)
@@ -1314,7 +1316,8 @@ def _line_creates_device(db: Session, line) -> bool:
 
 
 def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
-    po = db.get(PurchaseOrder, po_id)
+    # Locked, so that two people (or a double tap) cannot both book the same units.
+    po = db.get(PurchaseOrder, po_id, with_for_update=True, populate_existing=True)
     if po is None:
         raise ValueError("Purchase order not found")
     if po.status == "received":
