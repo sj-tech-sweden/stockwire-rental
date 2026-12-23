@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page">
     <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
       <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="t('companies.backToCompanies')" @click="goBack" />
+        <q-btn flat icon="arrow_back" :label="$q.screen.lt.sm ? undefined : t('companies.backToCompanies')" :aria-label="t('companies.backToCompanies')" @click="goBack" />
       </div>
       <div class="col">
         <div class="ec-page-title">{{ isNewCompany ? t('companies.newCompany') : (currentCompany?.name || t('companies.title')) }}</div>

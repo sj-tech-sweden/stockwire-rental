@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page">
     <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
       <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="t('crew.backToMembers')" @click="goBack" />
+        <q-btn flat icon="arrow_back" :label="$q.screen.lt.sm ? undefined : t('crew.backToMembers')" :aria-label="t('crew.backToMembers')" @click="goBack" />
       </div>
       <div class="col">
         <div class="ec-page-title">{{ isNew ? t('crew.newMember') : (member?.name || t('crew.members')) }}</div>
@@ -113,14 +113,11 @@
                 {{ cert.certification?.name || cert.certification }}
                 <span v-if="cert.expiry_date" class="text-caption q-ml-xs">({{ t('crew.expires') }}: {{ formatDate(cert.expiry_date) }})</span>
               </q-badge>
-              <a
-                v-if="cert.document_url"
-                :href="cert.document_url"
-                target="_blank"
-                class="text-caption text-primary"
-              >
-                <q-icon name="description" size="xs" class="q-mr-xs" />{{ t('crew.viewDocument') }}
-              </a>
+              <q-btn
+                v-if="cert.document_url && authStore.canEdit"
+                flat dense no-caps color="primary" icon="description" size="sm" :label="t('crew.viewDocument')"
+                @click="viewCertDocument(cert)"
+              />
               <q-btn
                 v-if="authStore.canEdit"
                 flat dense icon="upload" :aria-label="t('app.actions.upload')" size="xs" color="secondary"
@@ -223,6 +220,7 @@ import { useUsersStore } from '../stores/users'
 import { useAuthStore } from '../stores/auth'
 import { api } from '../boot/axios'
 import { getApiBaseUrl } from '../utils/runtime-config'
+import { openDocument } from '../utils/stored-file'
 import SkillAutocomplete from '../components/SkillAutocomplete.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'
@@ -604,6 +602,14 @@ function cancelCert() {
 function removeCertification(cert) {
   form.value.certification_items = form.value.certification_items.filter(c => c.certification_id !== (cert.certification?.id || cert.certification_id))
   autoForm.markDirty('certification_items', form.value.certification_items, 'discrete', null)
+}
+
+async function viewCertDocument(cert) {
+  try {
+    await openDocument(cert.document_url)
+  } catch (err) {
+    $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('attachments.failedOpen') })
+  }
 }
 
 function uploadCertDocument(cert) {

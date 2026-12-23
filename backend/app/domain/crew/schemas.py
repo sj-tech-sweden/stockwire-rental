@@ -305,7 +305,10 @@ class SelfCertificationCreate(BaseModel):
 
 
 class SelfCertificationUpdate(BaseModel):
-    document_url: str | None = None
+    # Shown as a link, so nothing but a web address or a file in the app.
+    document_url: str | None = Field(
+        default=None, max_length=500, pattern=r"^(https?://\S+|/api/v1/storage/files/\d+/download)$"
+    )
     certificate_number: str | None = None
     issued_at: date | None = None
     expiry_date: date | None = None

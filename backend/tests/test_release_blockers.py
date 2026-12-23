@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from slowapi import Limiter
 
 from app import config
+from app.assistant.mcp_oauth import create_auth_code
 from app.assistant.mcp_oauth_models import McpAuthCode
 from app.config import settings
 from app.domain.auth.deps import get_current_user, require_admin
@@ -371,17 +372,23 @@ def test_password_change_closes_the_mcp_sign_in(real_auth, db_session):
     user = _admin(db_session)
     session = create_single_purpose_token(MCP_SESSION, user.id, user.password_hash, minutes=15)
     # An ordinary access token is not a session for this flow.
-    assert (
-        _authorize(real_auth, create_access_token(user.id, user.email, user.role)).status_code
-        == 200
+    access = create_access_token(user.id, user.email, user.role)
+    assert "Sign in" in _authorize(real_auth, access).text
+    assert "Allow" in _authorize(real_auth, session).text
+    create_auth_code(
+        db_session,
+        client_id="app",
+        user_id=user.id,
+        code_challenge="x",
+        redirect_uri="http://localhost:9999/cb",
+        scopes=["mcp"],
     )
-    assert _authorize(real_auth, session).status_code in {302, 303}
     assert db_session.scalar(sa.select(sa.func.count()).select_from(McpAuthCode)) == 1
 
     reset = {"token": _reset_token(user), "new_password": "brand-new-pass"}
     assert real_auth.post("/api/v1/auth/reset-password", json=reset).status_code == 204
     assert db_session.scalar(sa.select(sa.func.count()).select_from(McpAuthCode)) == 0
-    assert _authorize(real_auth, session).status_code == 200
+    assert "Sign in" in _authorize(real_auth, session).text
 
 
 def test_deleting_a_company_keeps_its_contacts(client, db_session):

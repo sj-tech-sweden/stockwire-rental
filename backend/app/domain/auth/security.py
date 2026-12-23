@@ -70,10 +70,13 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, email: str, role: str) -> str:
+def create_access_token(user_id: int, email: str, role: str, *, mcp_only: bool = False) -> str:
+    """Sign an access token. With ``mcp_only`` it works for the MCP endpoint and not for the rest of the API."""
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=settings.jwt_access_expire_minutes)
     payload = {"sub": str(user_id), "email": email, "role": role, "iat": now, "exp": expire}
+    if mcp_only:
+        payload["purpose"] = MCP_ACCESS
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
@@ -90,10 +93,14 @@ def _refuse_from_before_restore(claims: dict) -> None:
         raise jwt.InvalidTokenError("Made before a backup was restored")
 
 
-def decode_token(token: str) -> dict:
-    """Decode an access token. Single-purpose tokens, such as reset links, are refused."""
+def decode_token(token: str, *, allow_mcp: bool = False) -> dict:
+    """Decode an access token. Single-purpose tokens, such as reset links, are refused.
+
+    So are the tokens given to MCP apps, unless ``allow_mcp`` is set.
+    """
     claims = _decode(token)
-    if claims.get("purpose"):
+    purpose = claims.get("purpose")
+    if purpose and not (allow_mcp and purpose == MCP_ACCESS):
         raise jwt.InvalidTokenError("Not an access token")
     _refuse_from_before_restore(claims)
     return claims
@@ -101,6 +108,7 @@ def decode_token(token: str) -> dict:
 
 PASSWORD_RESET = "password_reset"
 MCP_SESSION = "mcp_session"
+MCP_ACCESS = "mcp_access"
 
 
 def _password_fingerprint(password_hash: str) -> str:

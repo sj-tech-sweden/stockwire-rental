@@ -18,6 +18,12 @@ describe('input errors from the server', () => {
     expect(textOf({ detail: 'x', message_code: 'invalid_status' })).toBe('That status does not exist.')
   })
 
+  it('explains what the database could not save', () => {
+    expect(textOf({ detail: 'x', message_code: 'value_missing', message_params: { field: 'start_date' } })).toBe('Start date is required.')
+    expect(textOf({ detail: 'x', message_code: 'value_not_storable' })).toContain('cannot be saved')
+    expect(textOf({ detail: 'x', message_code: 'reference_missing' })).toContain('does not exist')
+  })
+
   it('turns a list of validation errors into one text', () => {
     const detail = [
       { type: 'greater_than_equal', loc: ['body', 'daily_rate'], msg: 'x', ctx: { ge: 0 } },

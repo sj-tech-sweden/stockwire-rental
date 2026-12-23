@@ -162,13 +162,16 @@ def create_refresh_token(
     return raw
 
 
-def consume_refresh_token(db: Session, raw: str) -> McpRefreshToken | None:
+def consume_refresh_token(db: Session, raw: str, client_id: str | None = None) -> McpRefreshToken | None:
+    """Use up a refresh token. One that belongs to another app than ``client_id`` is refused."""
     record = db.scalar(
         select(McpRefreshToken).where(
             McpRefreshToken.token_hash == hashlib.sha256(raw.encode()).hexdigest()
         )
     )
     if record is None or record.revoked or _as_aware(record.expires_at) < _utcnow():
+        return None
+    if client_id and record.client_id != client_id:
         return None
     record.revoked = True
     db.commit()
@@ -195,7 +198,7 @@ class StockwireTokenVerifier(TokenVerifier):
 
     async def verify_token(self, token: str) -> AccessToken | None:
         try:
-            payload = decode_token(token)
+            payload = decode_token(token, allow_mcp=True)
         except jwt.PyJWTError:
             # Any malformed / expired / non-JWT value is simply an invalid token.
             return None

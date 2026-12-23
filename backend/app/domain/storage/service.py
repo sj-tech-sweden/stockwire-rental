@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -8,6 +9,11 @@ from fastapi import HTTPException, status
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from app.config import settings
+
+
+def _folder_name(value: str | None, fallback: str) -> str:
+    """One folder name. People choose the category, so nothing in it may lead to another folder."""
+    return re.sub(r"[^\w-]+", "_", (value or "").strip().lower()).strip("_")[:80] or fallback
 
 
 @dataclass
@@ -31,11 +37,11 @@ class StorageService:
         ext = ""
         name = Path(original_filename or "file").name
         if "." in name:
-            ext = "." + name.split(".")[-1].lower()
+            ext = "." + re.sub(r"[^a-z0-9]", "", name.split(".")[-1].lower())[:12]
         stored_filename = f"{uuid4().hex}{ext}"
 
-        safe_entity = (entity_type or "misc").strip().lower().replace(" ", "_")
-        safe_category = (category or "general").strip().lower().replace(" ", "_")
+        safe_entity = _folder_name(entity_type, "misc")
+        safe_category = _folder_name(category, "general")
         key = f"{safe_entity}/{safe_category}/{stored_filename}"
         return key, stored_filename
 

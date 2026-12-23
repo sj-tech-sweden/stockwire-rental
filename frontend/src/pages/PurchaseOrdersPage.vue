@@ -258,9 +258,9 @@ function goReceive(poId) {
   router.push({ path: '/receive', query: { po: String(poId) } })
 }
 
-// `orders` is the purchasing store's reactive list so realtime events
+// Computed, because the store puts a new list in place each time it loads: realtime events
 // (purchasing.updated) refresh the table without a manual reload.
-const orders = purchasingStore.purchaseOrders
+const orders = computed(() => purchasingStore.purchaseOrders)
 const jobs = ref([])
 const loading = ref(false)
 

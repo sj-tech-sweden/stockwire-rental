@@ -35,7 +35,7 @@
         @filter="filterSkills"
         @update:model-value="addSkill"
       >
-        <template #after>
+        <template v-if="authStore.canEdit" #after>
           <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="skillCreateDialogOpen = true" />
         </template>
         <template #no-option>
@@ -53,6 +53,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import SkillCreateDialog from './SkillCreateDialog.vue'
 
@@ -65,6 +66,7 @@ const emit = defineEmits(['update:modelValue'])
 const $q = useQuasar()
 const { t } = useI18n()
 const crewStore = useCrewStore()
+const authStore = useAuthStore()
 
 const loading = ref(false)
 const mySkills = ref([])

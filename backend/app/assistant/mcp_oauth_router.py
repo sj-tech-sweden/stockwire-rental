@@ -9,7 +9,8 @@ They implement the browser-facing half of the MCP OAuth flow:
   – discovery metadata clients use to "add" the server automatically.
 * ``/oauth/register`` – dynamic client registration (public + confidential).
 * ``/oauth/authorize`` – authenticates the user (via a backend login page that
-  issues a session cookie) and returns an authorization code.
+  issues a session cookie), asks them to allow the app, and returns an
+  authorization code.
 * ``/oauth/token`` – exchanges the code (+ PKCE verifier) for an access token, or
   refreshes an access token.
 * ``/oauth/login`` – minimal backend login page for the authorize step.
@@ -22,8 +23,11 @@ The MCP *protocol* endpoint itself (``/mcp``) is mounted separately from
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import html
 import json
+from dataclasses import replace
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlparse
 
@@ -32,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.assistant.mcp_oauth import (
@@ -63,7 +67,9 @@ from app.domain.auth.security import (
     verify_password,
 )
 from app.domain.auth.sso import (
+    SAMLProvider,
     build_oidc_authorize_url,
+    build_saml_login_url,
     claims_to_identity,
     exchange_oidc_code,
     get_oidc_provider,
@@ -244,26 +250,37 @@ async def oauth_authorize(
 
     # Authenticate the user via the session cookie set by /oauth/login.
     session_token = request.cookies.get(SESSION_COOKIE)
-    user_id: int | None = None
+    user: User | None = None
     if session_token:
         try:
             claims = decode_single_purpose_token(MCP_SESSION, session_token)
-            user = db.get(User, int(claims["sub"]))
-            if user is not None and user.is_active and token_matches_password(claims, user.password_hash):
-                user_id = user.id
+            found = db.get(User, int(claims["sub"]))
+            if found is not None and found.is_active and token_matches_password(claims, found.password_hash):
+                user = found
         except jwt.PyJWTError:
             # Malformed / expired session cookie — treat as unauthenticated.
-            user_id = None
+            user = None
 
-    if user_id is None:
+    if user is None or not session_token:
         # Send the user to the login page; return here afterwards.
         authorize_url = f"/oauth/authorize?{urlencode(params)}"
         return _login_page(next_url=authorize_url, error=None, db=db)
 
+    # Anyone can register an app, so the user must see which one asks and where the
+    # access goes. Only the form on that page, made for this session and this exact
+    # request, is a yes.
+    asked = [client.client_id, redirect_uri, code_challenge, scope, state or ""]
+    consent = _consent_signature(session_token, asked)
+    answered = request.method == "POST" and hmac.compare_digest(str(params.get("consent") or "").encode(), consent.encode())
+    if not answered:
+        return _consent_page(client, user, redirect_uri=redirect_uri, asked=asked, consent=consent)
+    if params.get("decision") != "allow":
+        return _authorize_error(redirect_uri, state, "access_denied", "The user did not allow the app")
+
     code = create_auth_code(
         db,
         client_id=client.client_id,
-        user_id=user_id,
+        user_id=user.id,
         code_challenge=code_challenge,
         redirect_uri=redirect_uri,
         scopes=[s.strip() for s in scope.split() if s.strip()] or [SCOPE],
@@ -276,14 +293,21 @@ async def oauth_authorize(
 
 
 def _redirect(redirect_uri: str, params: dict) -> RedirectResponse:
-    return RedirectResponse(url=f"{redirect_uri}?{urlencode(params)}", status_code=302)
+    separator = "&" if "?" in redirect_uri else "?"
+    return RedirectResponse(url=f"{redirect_uri}{separator}{urlencode(params)}", status_code=302)
+
+
+def _consent_signature(session_token: str, asked: list[str]) -> str:
+    """Ties the answer to this browser session and to what the page showed."""
+    message = json.dumps([session_token, *asked]).encode("utf-8")
+    return hmac.new(settings.jwt_secret_key.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
 def _authorize_error(redirect_uri: str, state: str | None, error: str, description: str) -> RedirectResponse:
     params = {"error": error, "error_description": description}
     if state:
         params["state"] = state
-    return RedirectResponse(url=f"{redirect_uri}?{urlencode(params)}", status_code=302)
+    return _redirect(redirect_uri, params)
 
 
 # ---------------------------------------------------------------------------
@@ -333,7 +357,7 @@ async def _token_from_code(body: dict, db: Session) -> JSONResponse:
         raise HTTPException(status_code=400, detail="invalid_grant")
 
     scopes = record.scopes.split() or [SCOPE]
-    access_token = create_access_token(user.id, user.email, user.role)
+    access_token = create_access_token(user.id, user.email, user.role, mcp_only=True)
     refresh_token = create_refresh_token(
         db, client_id=client_id, user_id=user.id, scopes=scopes
     )
@@ -343,7 +367,7 @@ async def _token_from_code(body: dict, db: Session) -> JSONResponse:
 async def _token_from_refresh(body: dict, db: Session) -> JSONResponse:
     raw_refresh = body.get("refresh_token", "")
 
-    record = consume_refresh_token(db, raw_refresh)
+    record = consume_refresh_token(db, raw_refresh, body.get("client_id"))
     if record is None:
         raise HTTPException(status_code=400, detail="invalid_grant")
 
@@ -352,7 +376,7 @@ async def _token_from_refresh(body: dict, db: Session) -> JSONResponse:
         raise HTTPException(status_code=400, detail="invalid_grant")
 
     scopes = record.scopes.split() or [SCOPE]
-    access_token = create_access_token(user.id, user.email, user.role)
+    access_token = create_access_token(user.id, user.email, user.role, mcp_only=True)
     refresh_token = create_refresh_token(
         db, client_id=record.client_id, user_id=user.id, scopes=scopes
     )
@@ -437,6 +461,54 @@ def _enabled_sso_providers(db: Session) -> list[SSOProviderSummary]:
     return list_enabled_providers(db)
 
 
+_PAGE_STYLE = """
+  body { font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; align-items:center; justify-content:center; }
+  .card { background:#1e293b; padding:2rem; border-radius:12px; width:340px; box-shadow:0 10px 30px rgba(0,0,0,.4); overflow-wrap:anywhere; }
+  h1 { font-size:1.2rem; margin-top:0; }
+  label { display:block; margin:1rem 0 .25rem; font-size:.85rem; }
+  input { width:100%; padding:.55rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; box-sizing:border-box; }
+  button { margin-top:1.25rem; width:100%; padding:.6rem; border:0; border-radius:8px; background:#38bdf8; color:#0f172a; font-weight:600; cursor:pointer; }
+  button.secondary { margin-top:.75rem; background:#334155; color:#e2e8f0; }
+  .error { color:#f87171; font-size:.85rem; }
+  .sso { margin-top:1.5rem; }
+  .sso-divider { display:flex; align-items:center; color:#64748b; font-size:.8rem; }
+  .sso-divider::before, .sso-divider::after { content:""; flex:1; height:1px; background:#334155; }
+  .sso-divider span { padding:0 .75rem; }
+  .sso-btn { display:block; text-align:center; margin-top:.75rem; padding:.6rem; border-radius:8px; background:#334155; color:#e2e8f0; text-decoration:none; font-size:.9rem; }
+  .sso-btn:hover { background:#475569; }
+"""
+
+
+def _consent_page(
+    client: McpOAuthClient, user: User, *, redirect_uri: str, asked: list[str], consent: str
+) -> HTMLResponse:
+    destination = html.escape(urlparse(redirect_uri).netloc or "this server")
+    name = html.escape(client.client_name)
+    names = ("client_id", "redirect_uri", "code_challenge", "scope", "state")
+    fields = "".join(
+        f'<input type="hidden" name="{key}" value="{html.escape(value, quote=True)}">'
+        for key, value in (*zip(names, asked, strict=True), ("code_challenge_method", "S256"), ("consent", consent))
+        if value
+    )
+    page = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stockwire — Allow access</title>
+<style>{_PAGE_STYLE}</style></head>
+<body><div class="card">
+  <h1>Allow {name} to use your account?</h1>
+  <p>The app will be able to use Stockwire as <strong>{html.escape(user.email)}</strong>, through the AI assistant tools.</p>
+  <p>The access is sent to <strong>{destination}</strong>.</p>
+  <p class="error">Only allow this if you just started connecting this app yourself. Anyone can choose an app's name.</p>
+  <form method="post" action="/oauth/authorize">
+    {fields}
+    <button type="submit" name="decision" value="allow">Allow</button>
+    <button type="submit" name="decision" value="deny" class="secondary">Cancel</button>
+  </form>
+</div></body></html>"""
+    return HTMLResponse(page)
+
+
 def _login_page(*, next_url: str, error: str | None, db: Session) -> HTMLResponse:
     providers = _enabled_sso_providers(db)
     err_html = (
@@ -448,24 +520,10 @@ def _login_page(*, next_url: str, error: str | None, db: Session) -> HTMLRespons
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stockwire — Authorize MCP</title>
-<style>
-  body {{ font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; align-items:center; justify-content:center; }}
-  .card {{ background:#1e293b; padding:2rem; border-radius:12px; width:340px; box-shadow:0 10px 30px rgba(0,0,0,.4); }}
-  h1 {{ font-size:1.2rem; margin-top:0; }}
-  label {{ display:block; margin:1rem 0 .25rem; font-size:.85rem; }}
-  input {{ width:100%; padding:.55rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; box-sizing:border-box; }}
-  button {{ margin-top:1.25rem; width:100%; padding:.6rem; border:0; border-radius:8px; background:#38bdf8; color:#0f172a; font-weight:600; cursor:pointer; }}
-  .error {{ color:#f87171; font-size:.85rem; }}
-  .sso {{ margin-top:1.5rem; }}
-  .sso-divider {{ display:flex; align-items:center; color:#64748b; font-size:.8rem; }}
-  .sso-divider::before, .sso-divider::after {{ content:""; flex:1; height:1px; background:#334155; }}
-  .sso-divider span {{ padding:0 .75rem; }}
-  .sso-btn {{ display:block; text-align:center; margin-top:.75rem; padding:.6rem; border-radius:8px; background:#334155; color:#e2e8f0; text-decoration:none; font-size:.9rem; }}
-  .sso-btn:hover {{ background:#475569; }}
-</style></head>
+<style>{_PAGE_STYLE}</style></head>
 <body><div class="card">
   <h1>Sign in to authorize MCP</h1>
-  <p style="font-size:.85rem;color:#94a3b8">This grants the AI assistant access to your Stockwire account.</p>
+  <p style="font-size:.85rem;color:#94a3b8">Sign in, then choose if the app may use your Stockwire account.</p>
   {err_html}
   <form method="post" action="/oauth/login">
     <input type="hidden" name="next" value="{safe_next}">
@@ -496,7 +554,7 @@ async def oauth_login(
     password = str(form.get("password", ""))
     next_url = str(form.get("next", "")) or "/oauth/authorize"
 
-    user = db.scalar(select(User).where(User.email == email)) if email else None
+    user = db.scalar(select(User).where(func.lower(User.email) == email.lower())) if email else None
     if user is None or not user.is_active or not verify_password(password, user.password_hash):
         return _login_page(next_url=next_url, error="invalid", db=db)
 
@@ -534,7 +592,9 @@ def _decode_saml_relay_state(relay_state: str) -> dict[str, Any]:
     if not relay_state:
         return {}
     try:
-        decoded = base64.urlsafe_b64decode(relay_state.encode()).decode("utf-8")
+        # The padding is taken off when the state is made.
+        padded = relay_state + "=" * (-len(relay_state) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode()).decode("utf-8")
         parsed = json.loads(decoded)
         return parsed if isinstance(parsed, dict) else {}
     except (ValueError, base64.binascii.Error):
@@ -610,6 +670,7 @@ async def oauth_sso_oidc_callback(
         source="oidc",
         subject=identity["subject"],
         email=identity["email"],
+        email_verified=identity["email_verified"],
         full_name=identity["full_name"],
         groups=identity["groups"],
         allow_auto_create=oidc.allow_auto_create,
@@ -642,9 +703,12 @@ async def oauth_sso_saml_start(
         .decode()
         .rstrip("=")
     )
-    separator = "&" if "?" in saml.idp_sso_url else "?"
-    redirect_url = f"{saml.idp_sso_url}{separator}RelayState={quote(relay_state, safe='')}"
-    return RedirectResponse(url=redirect_url, status_code=302)
+    return RedirectResponse(url=build_saml_login_url(_with_mcp_callback(saml), relay_state), status_code=302)
+
+
+def _with_mcp_callback(saml: SAMLProvider) -> SAMLProvider:
+    """The provider as this flow uses it: the answer goes to the callback below, not to the SPA's."""
+    return replace(saml, acs_url=f"{mcp_issuer_url()}/oauth/sso/saml/callback")
 
 
 @router.post("/oauth/sso/saml/callback")
@@ -668,13 +732,14 @@ async def oauth_sso_saml_callback(
     safe_next = _safe_next(redirect) if redirect else "/oauth/authorize"
 
     saml = get_saml_provider(provider_key, db)
-    identity = parse_saml_response(saml, saml_response)
+    identity = parse_saml_response(_with_mcp_callback(saml), saml_response)
     user = upsert_external_user(
         db,
         provider_key=saml.key,
         source="saml",
         subject=identity["subject"],
         email=identity["email"],
+        email_verified=identity["email_verified"],
         full_name=identity["full_name"],
         groups=identity["groups"],
         allow_auto_create=saml.allow_auto_create,

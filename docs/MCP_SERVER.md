@@ -34,8 +34,8 @@ upper bound, so `mcp` v3+ is allowed; any API drift will be fixed when we bump.
 
 The server uses **full MCP OAuth** so agents can "add the server" in a
 browser-based flow, exactly like any other OAuth-protected resource. Access
-tokens are the application's existing JWTs (issued by the login/user store), so
-no separate token database is needed.
+tokens are JWTs signed by the app, so no separate token database is needed. They
+only work for `/mcp`: the REST API and the realtime connection refuse them.
 
 Authorization model:
 
@@ -80,10 +80,11 @@ on write tools.
 2. If the user has no `mcp_session` cookie, they are shown the `/oauth/login`
    page and authenticate with their Stockwire credentials. On success a short-
    lived, httpOnly `mcp_session` cookie is set.
-3. `/oauth/authorize` issues a single-use authorization code bound to the PKCE
-   challenge.
+3. `/oauth/authorize` shows which app asks for access and where the answer is
+   sent. The user chooses **Allow** or **Deny** every time. After **Allow** it
+   issues a single-use authorization code bound to the PKCE challenge.
 4. The client exchanges the code (plus `code_verifier`) at `/oauth/token` for an
-   access token (the app JWT) and a refresh token.
+   access token and a refresh token.
 5. The client calls `/mcp` with `Authorization: Bearer <access_token>`.
 
 ### Configuration
@@ -142,7 +143,7 @@ Endpoints (all under the MCP OAuth router):
 | --- | --- | --- |
 | `/oauth/sso/oidc/start/{provider}` | GET | Builds the OIDC authorize URL for `{provider}` and redirects to the IdP. Binds a short-lived `oidc_state` cookie (HttpOnly) for CSRF protection. |
 | `/oauth/sso/oidc/callback` | GET | IdP redirect target. Verifies `state`, exchanges the code, upserts the external user, sets the `mcp_session` cookie, then redirects to `next`. |
-| `/oauth/sso/saml/start/{provider}` | GET | Redirects to the IdP SSO URL, carrying `provider` + `next` in a base64 `RelayState`. |
+| `/oauth/sso/saml/start/{provider}` | GET | Sends the IdP a sign-in request that names this callback, carrying `provider` + `next` in a base64 `RelayState`. |
 | `/oauth/sso/saml/callback` | POST | IdP ACS target. Parses the SAML response, upserts the external user, sets the `mcp_session` cookie, then redirects to `next`. |
 
 ### IdP registration requirement

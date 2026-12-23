@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '../boot/axios'
+import { useAuthStore } from './auth'
 import { useModulesStore } from './modules'
 import { isOnline, queueMutation, cacheSnapshot, readSnapshot } from '../services/offline/orbitSync'
 
@@ -36,7 +37,9 @@ export const useWarehouseLedsStore = defineStore('warehouseLeds', () => {
     mappings.value.filter(m => activeControllerIds.value.has(m.controller_id)).map(m => m.zone_id),
   ))
   const modulesStore = useModulesStore()
-  const hasLeds = computed(() => modulesStore.isOn('leds') && ledZoneIds.value.size > 0)
+  // Lighting them takes the warehouse role, so viewers are not offered the buttons.
+  const authStore = useAuthStore()
+  const hasLeds = computed(() => modulesStore.isOn('leds') && authStore.canScan && ledZoneIds.value.size > 0)
   const zoneHasLed = zoneId => hasLeds.value && zoneId != null && ledZoneIds.value.has(zoneId)
   // The server lights the bins of the device's own location, so that is the one that counts.
   const deviceHasLed = device => zoneHasLed(device?.location_zone_id)

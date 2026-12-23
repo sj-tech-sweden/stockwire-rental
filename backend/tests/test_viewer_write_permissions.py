@@ -42,6 +42,9 @@ EDITOR_ONLY = [
     # Quotes
     ("post", "/api/v1/quotes/jobs/1/generate"),
     ("post", "/api/v1/quotes/jobs/1/sync-twenty"),
+    # The shared lists of skills and certifications
+    ("post", "/api/v1/crew/skills"),
+    ("post", "/api/v1/crew/certifications"),
 ]
 ADMIN_ONLY = [
     ("put", "/api/v1/quotes/settings"),
@@ -54,7 +57,7 @@ ADMIN_ONLY = [
     ("delete", "/api/v1/warehouse-leds/mappings/1"),
     ("post", "/api/v1/warehouse-leds/mappings/bulk"),
 ]
-VIEWER_ALLOWED_LED_ACTIONS = [
+LED_ACTIONS = [
     ("post", "/api/v1/warehouse-leds/highlight"),
     ("post", "/api/v1/warehouse-leds/locate/1"),
     ("post", "/api/v1/warehouse-leds/return/1"),
@@ -94,6 +97,7 @@ def test_manager_passes_the_role_check(client, method, path):
     assert _call(_as(client, "manager"), method, path).status_code != 403
 
 
-@pytest.mark.parametrize(("method", "path"), VIEWER_ALLOWED_LED_ACTIONS)
-def test_viewer_may_use_led_actions(client, method, path):
-    assert _call(_as(client, "viewer"), method, path).status_code != 403
+@pytest.mark.parametrize(("method", "path"), LED_ACTIONS)
+def test_led_actions_are_for_those_who_work_in_the_warehouse(client, method, path):
+    assert _call(_as(client, "viewer"), method, path).status_code == 403
+    assert _call(_as(client, "warehouse"), method, path).status_code != 403

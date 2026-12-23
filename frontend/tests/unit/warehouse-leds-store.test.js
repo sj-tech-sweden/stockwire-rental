@@ -11,6 +11,9 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
   queueMutation: vi.fn(),
 }))
 
+const auth = { canScan: true }
+vi.mock('../../src/stores/auth', () => ({ useAuthStore: () => auth }))
+
 const CONTROLLERS = [{ id: 1, is_active: true }, { id: 2, is_active: false }]
 const MAPPINGS = [
   { id: 1, controller_id: 1, zone_id: 100 },
@@ -24,6 +27,7 @@ const answer = (controllers, mappings) => get.mockImplementation(async url => (
 let useWarehouseLedsStore
 beforeEach(async () => {
   get.mockReset()
+  auth.canScan = true
   snapshot.value = null
   setActivePinia(createPinia())
   ;({ useWarehouseLedsStore } = await import('../../src/stores/warehouseLeds'))
@@ -52,6 +56,15 @@ describe('LED availability', () => {
     expect(store.zoneHasLed(200)).toBe(false)
     expect(store.zoneHasLed(300)).toBe(false)
     expect(store.zoneHasLed(null)).toBe(false)
+  })
+
+  it('offers nothing to a viewer, who may not light them', async () => {
+    auth.canScan = false
+    answer(CONTROLLERS, MAPPINGS)
+    const store = useWarehouseLedsStore()
+    await store.ensureLoaded()
+    expect(store.hasLeds).toBe(false)
+    expect(store.zoneHasLed(100)).toBe(false)
   })
 
   it('looks at the device\'s own location, which is what the server lights', async () => {

@@ -338,6 +338,7 @@ def test_twenty_can_not_change_anything_until_the_syncs_are_turned_on_again(clie
 
     handler = AsyncMock()
     monkeypatch.setattr(twenty_webhook, "_handle_company_event", handler)
+    monkeypatch.setattr(twenty_webhook, "_fetch_record", AsyncMock(return_value={"id": "1"}))
     with db_session.SessionLocal() as db:
         db.add(TwentyConfig(api_key="k", base_url="https://twenty.example.com", is_active=True))
         db.commit()

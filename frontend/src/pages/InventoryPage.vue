@@ -2007,7 +2007,9 @@ async function loadAll() {
       crewStore.fetchMembers().catch(() => {}),
     ])
   } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Failed to load inventory' })
+    // Offline, the store has already put the saved copy back.
+    if (!isOnline()) return
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('reports.failedLoad') })
   }
 }
 
@@ -3103,16 +3105,17 @@ async function onLocationDropToRoot() {
   position: sticky;
   right: 0;
   z-index: 2;
-  background: inherit;
+  /* Opaque, or the columns that scroll under the buttons show through them. */
+  background: #fff;
 }
 
 .inventory-products-table :deep(th:last-child) {
   z-index: 3;
 }
 
-:global(body.body--dark) .inventory-products-table :deep(th:last-child),
-:global(body.body--dark) .inventory-products-table :deep(td:last-child) {
-  background: #1f1f1f;
+:global(body.body--dark .inventory-products-table th:last-child),
+:global(body.body--dark .inventory-products-table td:last-child) {
+  background: #182228;
 }
 
 .inventory-action-contrast {
@@ -3157,14 +3160,14 @@ async function onLocationDropToRoot() {
   background: rgba(63, 135, 63, 0.07);
 }
 
-:global(body.body--dark) .inventory-action-contrast {
+:global(body.body--dark .inventory-action-contrast) {
   border-color: rgba(129, 186, 165, 0.7);
   background: rgba(74, 122, 104, 0.24);
   color: #cfe7dd !important;
   box-shadow: 0 0 0 1px rgba(129, 186, 165, 0.22) inset;
 }
 
-:global(body.q-dark) .inventory-action-contrast {
+:global(body.q-dark .inventory-action-contrast) {
   border-color: rgba(129, 186, 165, 0.7);
   background: rgba(74, 122, 104, 0.24);
   color: #cfe7dd !important;

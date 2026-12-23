@@ -602,6 +602,7 @@ def _update_manufacturer(args: dict, db: Session) -> dict:
         return {"error": f"Product not found: {item_name}"}
     product.manufacturer = manufacturer.strip()
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": product.id})
     return {"success": True, "product_id": product.id, "sku": product.sku, "name": product.name, "manufacturer": product.manufacturer}
 
 
@@ -615,6 +616,7 @@ def _update_category(args: dict, db: Session) -> dict:
         return {"error": f"Product not found: {item_name}"}
     product.category = category.strip()
     db.commit()
+    emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": product.id})
     return {"success": True, "product_id": product.id, "sku": product.sku, "name": product.name, "category": product.category}
 
 
@@ -624,14 +626,18 @@ def _batch_update_manufacturers(args: dict, db: Session) -> dict:
     if not product_names or not manufacturer:
         return {"error": "product_names and manufacturer are required"}
     results = []
+    changed_ids: list[int] = []
     for name in product_names:
         product = _find_product(name, db)
         if product:
             product.manufacturer = manufacturer.strip()
+            changed_ids.append(product.id)
             results.append({"sku": product.sku, "name": product.name, "success": True})
         else:
             results.append({"name": name, "success": False, "error": "Not found"})
     db.commit()
+    for product_id in changed_ids:
+        emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": product_id})
     return {"updated": len([r for r in results if r["success"]]), "results": results}
 
 
@@ -735,6 +741,12 @@ def _get_job_manifest(args: dict, db: Session) -> dict:
     }
 
 
+def _emit_requirement_change(action: str, requirement_id: int, job_id: int) -> None:
+    emit_realtime_event(
+        "jobs.updated", {"entity": "requirement", "action": action, "id": requirement_id, "job_id": job_id}
+    )
+
+
 def _add_item_to_job(args: dict, db: Session) -> dict:
     job_code = str(args.get("job_code") or "").strip()
     item_name = str(args.get("item_name") or "").strip()
@@ -760,6 +772,7 @@ def _add_item_to_job(args: dict, db: Session) -> dict:
     )
     db.add(requirement)
     db.commit()
+    _emit_requirement_change("create", requirement.id, job.id)
     db.refresh(requirement)
     return {
         "success": True,
@@ -791,6 +804,7 @@ def _update_job_manifest(args: dict, db: Session) -> dict:
     if action == "remove":
         db.delete(requirement)
         db.commit()
+        _emit_requirement_change("delete", requirement_id, job.id)
         return {"success": True, "action": "remove", "requirement_id": requirement_id}
 
     updates = False
@@ -809,6 +823,7 @@ def _update_job_manifest(args: dict, db: Session) -> dict:
         return {"error": "Provide quantity, label, or notes to update"}
 
     db.commit()
+    _emit_requirement_change("update", requirement.id, job.id)
     db.refresh(requirement)
     return {
         "success": True,
@@ -850,6 +865,7 @@ def _create_customer(args: dict, db: Session) -> dict:
     )
     db.add(customer)
     db.commit()
+    emit_realtime_event("companies.updated", {"entity": "company", "action": "create", "id": customer.id})
     db.refresh(customer)
     return {
         "success": True,
@@ -881,6 +897,7 @@ def _update_customer(args: dict, db: Session) -> dict:
         return {"error": "At least one customer field is required"}
 
     db.commit()
+    emit_realtime_event("companies.updated", {"entity": "company", "action": "update", "id": customer.id})
     db.refresh(customer)
     return {
         "success": True,

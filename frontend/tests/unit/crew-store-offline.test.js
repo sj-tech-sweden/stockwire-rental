@@ -129,3 +129,45 @@ describe('offline-created crew rows in the UI (#945)', () => {
     expect(dialog).toContain('requirements.value = (reqs || []).filter(r => r.id > 0)')
   })
 })
+
+describe('crew store offline lists', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    snapshots.clear()
+    getMock.mockReset()
+    online.value = true
+  })
+
+  it('brings back each list that was loaded, after a reload without a connection', async () => {
+    getMock.mockImplementation(url => Promise.resolve({ data: [{ id: 1, name: url }] }))
+    const store = useCrewStore()
+    await store.fetchRoles()
+    await store.fetchMembers()
+    // A search must not replace the whole list that is kept.
+    getMock.mockResolvedValue({ data: [] })
+    await store.fetchMembers({ search: 'zzz' })
+    expect(store.members).toEqual([])
+
+    setActivePinia(createPinia())
+    getMock.mockRejectedValue(new Error('Network Error'))
+    const fresh = useCrewStore()
+    await fresh.fetchRoles()
+    await fresh.fetchMembers()
+    expect(fresh.roles).toEqual([{ id: 1, name: '/api/v1/crew/roles' }])
+    expect(fresh.members).toEqual([{ id: 1, name: '/api/v1/crew/members' }])
+    // Never loaded, so there is nothing to show in its place.
+    await expect(fresh.fetchSkills()).rejects.toThrow('Network Error')
+  })
+
+  it('does not keep a filtered list when a change is saved offline', async () => {
+    getMock.mockResolvedValue({ data: [{ id: 1 }, { id: 2 }] })
+    const store = useCrewStore()
+    await store.fetchMembers()
+    getMock.mockResolvedValue({ data: [{ id: 1 }] })
+    await store.fetchMembers({ active_only: true })
+    online.value = false
+    await store.updateMember(1, { notes: 'x' })
+    online.value = true
+    expect(snapshots.get('crew.members')).toEqual([{ id: 1 }, { id: 2 }])
+  })
+})
