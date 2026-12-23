@@ -7,10 +7,12 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
+from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.finance_access import can_see_finances, is_finance_file_category
 from app.domain.auth.models import User
 from app.domain.inventory.models import Product, Site
+from app.domain.crew.models import CrewMemberCertification
+from app.domain.crew.router import may_change_certification
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.models import AppSetting
 from app.domain.storage.models import AssetFile
@@ -37,6 +39,18 @@ def _may_open(file_row: AssetFile, user: User) -> bool:
     if can_see_finances(user) or file_row.created_by_user_id == user.id:
         return True
     return file_row.entity_type != "report" and not is_finance_file_category(file_row.category)
+
+
+def _may_upload(db: Session, user: User, entity_type: str | None, entity_id: int | None) -> bool:
+    if user.role in {"admin", "manager"}:
+        return True
+    if user.role == "warehouse" and entity_type in WAREHOUSE_UPLOAD_TYPES:
+        return True
+    if entity_type != "crew_certification":
+        return False
+    # Everyone may attach the proof of their own certification.
+    cert = db.get(CrewMemberCertification, entity_id)
+    return cert is not None and may_change_certification(db, user, cert)
 
 
 def _to_schema(file_row: AssetFile) -> AssetFileRead:
@@ -229,10 +243,10 @@ async def upload_file(
     entity_id: int | None = Form(default=None),
     category: str | None = Form(default=None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_warehouse),
+    current_user: User = Depends(get_current_user),
 ) -> AssetFileRead:
     entity_type, entity_id = _validate_entity(entity_type, entity_id)
-    if current_user.role == "warehouse" and entity_type not in WAREHOUSE_UPLOAD_TYPES:
+    if not _may_upload(db, current_user, entity_type, entity_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Editor role required")
     if entity_type == "site" and db.get(Site, entity_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found")

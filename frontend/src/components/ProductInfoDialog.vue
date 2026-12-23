@@ -144,7 +144,7 @@
         <div class="text-subtitle2 q-mb-sm row items-center">
           <span class="col">{{ t('inventory.infoDialogs.linkedDevices') }}</span>
           <q-btn
-            v-if="linkedDevices.some(device => warehouseLedsStore.deviceHasLed(device))"
+            v-if="authStore.canScan && linkedDevices.some(device => warehouseLedsStore.deviceHasLed(device))"
             flat dense color="orange" icon="lightbulb" size="sm"
             :label="t('warehouseLeds.actions.locateAll')"
             @click="locateAllDevicesLed"
@@ -168,7 +168,7 @@
                 <q-btn v-if="getEffectiveDeviceZoneId(row)" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openDeviceLocate(row)">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" @click="locateDeviceLed(row.id)">
+                <q-btn v-if="authStore.canScan && warehouseLedsStore.deviceHasLed(row)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" @click="locateDeviceLed(row.id)">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
                 <q-btn

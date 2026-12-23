@@ -103,7 +103,7 @@
                 <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
                   <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                 </q-btn>
-                <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
+                <q-btn v-if="authStore.canScan && effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
                   <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
                 </q-btn>
               </q-item-label>

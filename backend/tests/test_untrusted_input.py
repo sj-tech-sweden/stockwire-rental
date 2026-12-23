@@ -202,3 +202,20 @@ def test_order_from_job_needs_complete_selections(client, db_session):
     answer = client.post(f"/api/v1/purchasing/purchase-orders/from-job/{job.id}", json=[{}])
     assert answer.status_code == 400
     assert "requirement_id" in answer.json()["detail"]
+
+
+def test_specs_of_products_that_are_not_public_need_a_sign_in(client, db_session):
+    _, product, _ = _job_with_odd_names(db_session)
+    paths = [f"/api/v1/{path}" for path in (
+        f"stockwire/products/{product.id}/device-specs",
+        f"stockwire/products/{product.id}/video-specs",
+        f"public/products/{product.id}/video-specs",
+    )]
+    for path in paths:
+        assert client.get(path).status_code == 200
+        for value in ("", "Bearer nonsense"):
+            assert client.get(path, headers={"Authorization": value}).status_code == 404
+    product.is_public = True
+    db_session.commit()
+    for path in paths:
+        assert client.get(path, headers={"Authorization": ""}).status_code == 200

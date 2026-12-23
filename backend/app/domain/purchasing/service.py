@@ -1315,6 +1315,34 @@ def _line_creates_device(db: Session, line) -> bool:
     return True
 
 
+def _refuse_used_serials(db: Session, po: PurchaseOrder, requested: dict) -> None:
+    """Two units of the same product can't have the same serial number."""
+    serials: dict[int, list[str]] = {}
+    for line in po.lines:
+        # Units beyond what is left on the line are never created.
+        item = requested.get(line.id)
+        if item is None or not _line_creates_device(db, line):
+            continue
+        new_units = max(0, min(int(item.received_qty), line.qty) - line.received_qty)
+        serials.setdefault(line.product_id, []).extend(
+            spec.serial_number for spec in (item.devices or [])[:new_units] if spec.serial_number
+        )
+    taken: set[str] = set()
+    for product_id, numbers in serials.items():
+        if not numbers:
+            continue
+        taken |= {number for number in numbers if numbers.count(number) > 1}
+        taken |= set(
+            db.scalars(
+                select(Device.serial_number).where(
+                    Device.product_id == product_id, Device.serial_number.in_(numbers)
+                )
+            )
+        )
+    if taken:
+        raise ValueError(f"Serial number already in use: {', '.join(sorted(taken))}")
+
+
 def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
     # Locked, so that two people (or a double tap) cannot both book the same units.
     po = db.get(PurchaseOrder, po_id, with_for_update=True, populate_existing=True)
@@ -1334,6 +1362,7 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
     taken |= {tag for tag in tags if tags.count(tag) > 1}
     if taken:
         raise ValueError(f"Asset tag already in use: {', '.join(sorted(taken))}")
+    _refuse_used_serials(db, po, requested)
     today = datetime.now(UTC).date()
     for line in po.lines:
         if line.id not in requested:

@@ -3,7 +3,14 @@ import pytest
 
 from app.domain.auth.deps import get_current_user
 from app.domain.auth.models import User
-from app.domain.crew.models import CrewRole, CrewSkill, JobCrewRequirement
+from app.domain.crew.models import (
+    CrewCertification,
+    CrewMember,
+    CrewMemberCertification,
+    CrewRole,
+    CrewSkill,
+    JobCrewRequirement,
+)
 from app.domain.history.models import EntityEditHistory
 from app.domain.jobs.models import Job
 from app.main import app
@@ -65,10 +72,66 @@ def test_viewer_cannot_mutate_crew(as_viewer, ids, method, path, body):
     assert resp.status_code == 403, f"{method.upper()} {path}: {resp.status_code} {resp.text}"
 
 
-def test_viewer_can_still_create_skill_and_certification_types(as_viewer):
-    # The profile page lets any signed-in user create these types inline.
-    assert as_viewer.post("/api/v1/crew/skills", json={"name": "Viewer skill"}).status_code in (200, 201)
-    assert as_viewer.post("/api/v1/crew/certifications", json={"name": "Viewer cert"}).status_code in (200, 201)
+def test_people_change_only_their_own_skills_and_certifications(as_viewer, db_session, ids):
+    viewer_row = User(id=999, email="viewer@example.com", password_hash="x", full_name="V", role="viewer")
+    if db_session.get(User, 999) is None:
+        db_session.add(viewer_row)
+    kind = CrewCertification(name="Truck licence")
+    mine, other = CrewMember(user_id=999), CrewMember()
+    db_session.add_all([kind, mine, other])
+    db_session.flush()
+    theirs = CrewMemberCertification(crew_member_id=other.id, certification_id=kind.id)
+    db_session.add(theirs)
+    db_session.commit()
+
+    assert as_viewer.post("/api/v1/crew/users/me/skills", json={"skill_id": ids["skill"]}).status_code == 200
+    added = as_viewer.post("/api/v1/crew/users/me/certifications", json={"certification_type_id": kind.id})
+    assert added.status_code == 201, added.text
+
+    def upload(cert_id):
+        return as_viewer.post(
+            "/api/v1/storage/files",
+            files={"file": ("proof.pdf", b"%PDF-", "application/pdf")},
+            data={"entity_type": "crew_certification", "entity_id": str(cert_id), "category": "proof"},
+        )
+
+    def attach(cert_id, url):
+        return as_viewer.patch(f"/api/v1/crew/users/me/certifications/{cert_id}", json={"document_url": url})
+
+    proof = upload(added.json()["id"])
+    assert proof.status_code == 201, proof.text
+    assert attach(added.json()["id"], proof.json()["download_url"]).status_code == 200
+    assert attach(added.json()["id"], "javascript:alert(1)").status_code == 422
+    assert upload(theirs.id).status_code == 403
+    assert attach(theirs.id, proof.json()["download_url"]).status_code == 404
+    assert as_viewer.delete(f"/api/v1/crew/users/me/certifications/{theirs.id}").status_code == 404
+
+
+def test_editing_a_member_keeps_what_they_entered_themselves(client, db_session):
+    kinds = [CrewCertification(name=f"Kept {n}") for n in range(3)]
+    member = CrewMember()
+    db_session.add_all([*kinds, member])
+    db_session.flush()
+    for kind in kinds[:2]:
+        db_session.add(
+            CrewMemberCertification(
+                crew_member_id=member.id, certification_id=kind.id, certificate_number="A-1", document_url="https://x.se/a"
+            )
+        )
+    db_session.commit()
+
+    items = [{"certification_id": kinds[0].id, "expiry_date": "2028-01-01"}, {"certification_id": kinds[2].id}]
+    saved = client.put(f"/api/v1/crew/members/{member.id}", json={"certification_items": items})
+    assert saved.status_code == 200, saved.text
+    db_session.expire_all()
+    rows = {c.certification_id: c for c in db_session.query(CrewMemberCertification).filter_by(crew_member_id=member.id)}
+    assert set(rows) == {kinds[0].id, kinds[2].id}
+    kept = rows[kinds[0].id]
+    assert (kept.certificate_number, kept.document_url, str(kept.expiry_date)) == ("A-1", "https://x.se/a", "2028-01-01")
+
+    # An editor may attach a document for someone else.
+    patch = client.patch(f"/api/v1/crew/users/me/certifications/{kept.id}", json={"document_url": "https://x.se/b"})
+    assert patch.status_code == 200, patch.text
 
 
 def test_viewer_can_still_read_crew(as_viewer, ids):

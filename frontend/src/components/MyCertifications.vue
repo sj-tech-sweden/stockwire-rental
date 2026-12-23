@@ -66,7 +66,7 @@
             :rules="[v => !!v || t('common.required')]"
             @filter="filterCertTypes"
           >
-            <template #after>
+            <template v-if="authStore.canEdit" #after>
               <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
             </template>
             <template #no-option>
@@ -102,13 +102,16 @@
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
+import { openDocument } from '../utils/stored-file'
 import CertificationCreateDialog from './CertificationCreateDialog.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const crewStore = useCrewStore()
+const authStore = useAuthStore()
 
 const loading = ref(false)
 const certifications = ref([])
@@ -238,9 +241,11 @@ async function removeCert(cert) {
   })
 }
 
-function downloadDocument(cert) {
-  if (cert.document_url) {
-    window.open(cert.document_url, '_blank')
+async function downloadDocument(cert) {
+  try {
+    await openDocument(cert.document_url)
+  } catch (err) {
+    $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('attachments.failedOpen') })
   }
 }
 

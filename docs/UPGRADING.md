@@ -85,6 +85,11 @@ What else changes:
   Earlier, every sign-in set it back to the default role.
 - **AI apps connected through MCP** now ask for permission when you connect them. Apps that are
   already connected keep working, but their access can no longer be used for the rest of the API.
+- **Viewers** can no longer control the LED lights or add new skills and certifications to the shared
+  lists. They still set their own under Profile.
+- **Technical specs** (`/stockwire/products/{id}/device-specs` and `video-specs`) of products that
+  aren't public now need an API key or a signed-in user. If Stagewire stops showing them, check that
+  it has an API key.
 - **One address.** The frontend container forwards `/api` to the backend, so the app only needs port
   9000. An install with its own API address keeps working as it is.
 - **PostgreSQL, Valkey, Prometheus and Grafana** can only be reached from the server itself. Set

@@ -152,6 +152,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../boot/axios'
 import { useAuthStore } from '../stores/auth'
 import { useStorageStore } from '../stores/storage'
+import { opensInBrowser, saveBlobUrl } from '../utils/stored-file'
 
 const props = defineProps({
   entityType: {
@@ -279,12 +280,8 @@ async function preloadPreviewBlobs(fileRows) {
   }
 }
 
-// Opened files belong to the app's own address, so a page or drawing with a script in it could
-// act as the signed-in person. Only kinds that cannot run anything are opened; the rest download.
-const OPENS_IN_BROWSER = /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp|avif)|text\/plain)\s*(;|$)/i
-
 async function openFile(item) {
-  if (!OPENS_IN_BROWSER.test(String(item?.content_type || ''))) return downloadFile(item)
+  if (!opensInBrowser(item?.content_type)) return downloadFile(item)
   try {
     const blobUrl = await ensureBlobUrl(item)
     if (!blobUrl) return
@@ -298,12 +295,7 @@ async function downloadFile(item) {
   try {
     const blobUrl = await ensureBlobUrl(item)
     if (!blobUrl) return
-    const anchor = document.createElement('a')
-    anchor.href = blobUrl
-    anchor.download = String(item?.original_filename || 'download')
-    document.body.appendChild(anchor)
-    anchor.click()
-    document.body.removeChild(anchor)
+    saveBlobUrl(blobUrl, item?.original_filename)
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('attachments.failedDownload') })
   }

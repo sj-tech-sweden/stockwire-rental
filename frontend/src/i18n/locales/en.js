@@ -6429,7 +6429,7 @@ export default {
             body: [
               'Create user accounts and assign a role: Admin, Manager, Warehouse, or Viewer. The role controls what each person can see and change.',
               'Admins manage the system; Managers run day-to-day operations; Warehouse staff scan, pack, receive, count and check in gear, but cannot change prices, products or jobs; Viewers can browse but not edit. Only Admins and Managers see prices, costs and the Finance page.',
-        'Viewers can still use Warehouse LEDs to locate gear, but cannot Receive goods or change Purchase orders.',
+        'Everyone can set their own skills and certifications under Profile. Adding new ones to the list takes an Admin or a Manager. Viewers cannot control the Warehouse LEDs.',
             ],
           },
           {

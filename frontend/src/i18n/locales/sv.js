@@ -6429,7 +6429,7 @@ export default {
             body: [
               'Skapa användarkonton och tilldela en roll: Admin, Manager, Lager eller Viewer. Rollen styr vad varje person kan se och ändra.',
               'Admins hanterar systemet; Managers sköter den dagliga driften; Lager kan skanna, packa, ta emot, inventera och checka in utrustning, men inte ändra priser, produkter eller jobb; Viewers kan bläddra men inte redigera. Bara Admins och Managers ser priser, kostnader och sidan Ekonomi.',
-        'Viewers kan fortfarande använda Lager-LED för att hitta utrustning, men kan inte Ta emot gods eller ändra Inköpsordrar.',
+        'Alla kan ange sina egna färdigheter och certifieringar under Profil. För att lägga till nya i listan krävs en Admin eller Manager. Viewers kan inte styra Lager-LED.',
             ],
           },
           {

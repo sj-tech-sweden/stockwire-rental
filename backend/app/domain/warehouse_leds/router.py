@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import require_admin
+from app.domain.auth.deps import require_admin, require_warehouse
 from app.domain.auth.models import User
 from app.domain.auth.router import get_current_user
 from app.domain.inventory.models import Device, Zone
@@ -306,7 +306,7 @@ def bulk_create_bin_mappings(
 # LED actions (highlight, locate, return, highlight-job, clear, identify) only light
 # up bins to help find gear, so any signed-in user may use them, including viewers.
 # Controller and bin-mapping configuration above is admin-only. (#953)
-@router.post("/highlight")
+@router.post("/highlight", dependencies=[Depends(require_warehouse)])
 def highlight_bins(
     body: LEDHighlightRequest,
     db: Session = Depends(get_db),
@@ -338,7 +338,7 @@ def highlight_bins(
     }
 
 
-@router.post("/locate/{device_id}")
+@router.post("/locate/{device_id}", dependencies=[Depends(require_warehouse)])
 def locate_device(
     device_id: int,
     db: Session = Depends(get_db),
@@ -377,7 +377,7 @@ def locate_device(
     }
 
 
-@router.post("/return/{zone_id}")
+@router.post("/return/{zone_id}", dependencies=[Depends(require_warehouse)])
 def show_return_location(
     zone_id: int,
     db: Session = Depends(get_db),
@@ -409,7 +409,7 @@ def show_return_location(
     }
 
 
-@router.post("/highlight-job/{job_id}", response_model=LEDHighlightJobResponse)
+@router.post("/highlight-job/{job_id}", response_model=LEDHighlightJobResponse, dependencies=[Depends(require_warehouse)])
 def highlight_job_bins(
     job_id: int,
     db: Session = Depends(get_db),
@@ -495,7 +495,7 @@ def highlight_job_bins(
     )
 
 
-@router.post("/clear")
+@router.post("/clear", dependencies=[Depends(require_warehouse)])
 def clear_all_leds(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
@@ -512,7 +512,7 @@ def clear_all_leds(
     return {"controllers_cleared": cleared}
 
 
-@router.post("/identify")
+@router.post("/identify", dependencies=[Depends(require_warehouse)])
 def identify_all_leds(
     body: LEDIdentifyRequest | None = None,
     db: Session = Depends(get_db),
