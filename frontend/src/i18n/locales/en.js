@@ -328,7 +328,7 @@ export default {
       scanPlaceholder: 'Scan or type a device code, then press Enter',
       camera: 'Camera',
       savedOffline: 'Saved offline. It will sync when you reconnect.',
-      offlineScansRejected: 'The server refused {count} scan(s) saved offline. See Settings → Offline Queue for the reason.',
+      offlineScansRejected: 'The server refused {count} change(s) saved offline. See Settings → Offline Queue for the reason.',
       alreadyPacked: 'Already packed. Nothing changed.',
       alreadyProcessed: 'This scan was already processed.',
       overPackWarning: 'Packed one more than the job needs. Check the quantities.',

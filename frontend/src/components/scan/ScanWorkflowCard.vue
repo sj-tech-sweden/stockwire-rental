@@ -60,7 +60,7 @@
           <PickList v-if="scanAction === 'job_out' && workflowPickList" :pick-list="workflowPickList" class="q-mb-md" />
           <div v-if="scanAction === 'job_out' || scanAction === 'rental_job_out'" class="row q-gutter-sm q-mb-sm">
             <q-btn v-if="warehouseLedsStore.hasLeds" color="orange" icon="lightbulb" :label="t('warehouseLeds.actions.highlight')" unelevated no-caps size="sm" @click="highlightJobBins" />
-            <q-btn color="grey-7" icon="clear_all" :label="t('warehouseLeds.clearAll')" unelevated no-caps size="sm" @click="clearWarehouseLeds" />
+            <q-btn v-if="warehouseLedsStore.hasLeds" color="grey-7" icon="clear_all" :label="t('warehouseLeds.clearAll')" unelevated no-caps size="sm" @click="clearWarehouseLeds" />
           </div>
           <div class="text-caption text-grey-5 q-mb-sm">
             {{ t(workflowHelpKey) }}

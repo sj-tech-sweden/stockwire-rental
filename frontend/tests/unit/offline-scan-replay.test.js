@@ -73,8 +73,10 @@ describe('replaying scans saved offline', () => {
     expect(result).toMatchObject({ flushed: 1, rejected: 1 })
   })
 
-  it('a transfer step the server refuses for good is set aside and does not block the queue', async () => {
-    const STEP = '/api/v1/transfers/5/pack'
+  it.each([
+    '/api/v1/transfers/5/pack',
+    '/api/v1/purchasing/purchase-orders/5/receive',
+  ])('a step the server refuses for good is set aside and does not block the queue: %s', async (STEP) => {
     await queueMutation({ method: 'post', url: STEP, data: { code: 'D-1' }, ordered: true })
     await queueMutation({ method: 'post', url: SCAN, data: { scan_code: 'D-3', action: 'job_in' } })
     const calls = []

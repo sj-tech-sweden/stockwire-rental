@@ -114,7 +114,7 @@
                 <span v-if="cert.expiry_date" class="text-caption q-ml-xs">({{ t('crew.expires') }}: {{ formatDate(cert.expiry_date) }})</span>
               </q-badge>
               <q-btn
-                v-if="cert.document_url"
+                v-if="cert.document_url && authStore.canEdit"
                 flat dense no-caps color="primary" icon="description" size="sm" :label="t('crew.viewDocument')"
                 @click="viewCertDocument(cert)"
               />

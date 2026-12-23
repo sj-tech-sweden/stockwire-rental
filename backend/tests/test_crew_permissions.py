@@ -11,8 +11,10 @@ from app.domain.crew.models import (
     CrewSkill,
     JobCrewRequirement,
 )
+from app.domain.customers.models import Person
 from app.domain.history.models import EntityEditHistory
 from app.domain.jobs.models import Job
+from app.domain.storage.models import AssetFile
 from app.main import app
 
 EDITOR_ONLY = [
@@ -77,11 +79,20 @@ def test_people_change_only_their_own_skills_and_certifications(as_viewer, db_se
     if db_session.get(User, 999) is None:
         db_session.add(viewer_row)
     kind = CrewCertification(name="Truck licence")
-    mine, other = CrewMember(user_id=999), CrewMember()
-    db_session.add_all([kind, mine, other])
+    person = Person(first_name="Other", last_name="One")
+    db_session.add_all([kind, person])
+    db_session.flush()
+    mine, other = CrewMember(user_id=999), CrewMember(person_id=person.id)
+    db_session.add_all([mine, other])
     db_session.flush()
     theirs = CrewMemberCertification(crew_member_id=other.id, certification_id=kind.id)
     db_session.add(theirs)
+    db_session.flush()
+    hidden = AssetFile(
+        entity_type="crew_certification", entity_id=theirs.id, original_filename="licence.pdf", stored_filename="a.pdf",
+        size_bytes=1, storage_backend="local", storage_key="a.pdf",
+    )
+    db_session.add(hidden)
     db_session.commit()
 
     assert as_viewer.post("/api/v1/crew/users/me/skills", json={"skill_id": ids["skill"]}).status_code == 200
@@ -103,14 +114,20 @@ def test_people_change_only_their_own_skills_and_certifications(as_viewer, db_se
     assert attach(added.json()["id"], proof.json()["download_url"]).status_code == 200
     assert attach(added.json()["id"], "javascript:alert(1)").status_code == 422
     assert upload(theirs.id).status_code == 403
+    listed = as_viewer.get("/api/v1/storage/files?entity_type=crew_certification").json()
+    assert [row["id"] for row in listed] == [proof.json()["id"]]
+    assert as_viewer.get(f"/api/v1/storage/files/{hidden.id}/download").status_code == 404
     assert attach(theirs.id, proof.json()["download_url"]).status_code == 404
     assert as_viewer.delete(f"/api/v1/crew/users/me/certifications/{theirs.id}").status_code == 404
 
 
 def test_editing_a_member_keeps_what_they_entered_themselves(client, db_session):
     kinds = [CrewCertification(name=f"Kept {n}") for n in range(3)]
-    member = CrewMember()
-    db_session.add_all([*kinds, member])
+    person = Person(first_name="Kept", last_name="One")
+    db_session.add_all([*kinds, person])
+    db_session.flush()
+    member = CrewMember(person_id=person.id)
+    db_session.add(member)
     db_session.flush()
     for kind in kinds[:2]:
         db_session.add(

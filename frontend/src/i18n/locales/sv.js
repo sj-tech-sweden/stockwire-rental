@@ -328,7 +328,7 @@ export default {
       scanPlaceholder: 'Skanna eller skriv en enhetskod och tryck Enter',
       camera: 'Kamera',
       savedOffline: 'Sparad offline. Den synkas när du är ansluten igen.',
-      offlineScansRejected: 'Servern nekade {count} skanning(ar) som sparats offline. Se Inställningar → Offline-kö för orsaken.',
+      offlineScansRejected: 'Servern nekade {count} ändring(ar) som sparats offline. Se Inställningar → Offline-kö för orsaken.',
       alreadyPacked: 'Redan packad. Inget ändrades.',
       alreadyProcessed: 'Den här skanningen har redan behandlats.',
       overPackWarning: 'Packade en extra. Kontrollera antalen.',

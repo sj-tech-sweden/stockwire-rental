@@ -34,11 +34,15 @@ LOGO_VARIANT_TO_FIELD = {
 }
 
 
-def _may_open(file_row: AssetFile, user: User) -> bool:
-    """Files about money, and reports made by someone else, are only for those who may see amounts."""
-    if can_see_finances(user) or file_row.created_by_user_id == user.id:
-        return True
-    return file_row.entity_type != "report" and not is_finance_file_category(file_row.category)
+def _is_own_certification(db: Session, user: User, cert_id: int | None) -> bool:
+    cert = db.get(CrewMemberCertification, cert_id) if cert_id else None
+    if cert is None:
+        return False
+    try:
+        return may_change_certification(db, user, cert)
+    except HTTPException:
+        # No crew profile, so nothing is theirs.
+        return False
 
 
 def _may_upload(db: Session, user: User, entity_type: str | None, entity_id: int | None) -> bool:
@@ -46,11 +50,18 @@ def _may_upload(db: Session, user: User, entity_type: str | None, entity_id: int
         return True
     if user.role == "warehouse" and entity_type in WAREHOUSE_UPLOAD_TYPES:
         return True
-    if entity_type != "crew_certification":
-        return False
     # Everyone may attach the proof of their own certification.
-    cert = db.get(CrewMemberCertification, entity_id)
-    return cert is not None and may_change_certification(db, user, cert)
+    return entity_type == "crew_certification" and _is_own_certification(db, user, entity_id)
+
+
+def _may_open(db: Session, file_row: AssetFile, user: User) -> bool:
+    """Files about money, reports made by someone else and proof of other people's certifications
+    are only for admins and managers."""
+    if can_see_finances(user) or file_row.created_by_user_id == user.id:
+        return True
+    if file_row.entity_type == "crew_certification":
+        return _is_own_certification(db, user, file_row.entity_id)
+    return file_row.entity_type != "report" and not is_finance_file_category(file_row.category)
 
 
 def _to_schema(file_row: AssetFile) -> AssetFileRead:
@@ -307,13 +318,13 @@ def list_files(
         stmt = stmt.where(AssetFile.category == category.strip().lower())
 
     rows = db.execute(stmt.order_by(AssetFile.created_at.desc())).scalars().all()
-    return [_to_schema(r) for r in rows if _may_open(r, current_user)]
+    return [_to_schema(r) for r in rows if _may_open(db, r, current_user)]
 
 
 @router.get("/files/{file_id}", response_model=AssetFileRead)
 def get_file_meta(file_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> AssetFileRead:
     row = db.get(AssetFile, file_id)
-    if not row or row.is_deleted or not _may_open(row, user):
+    if not row or row.is_deleted or not _may_open(db, row, user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     return _to_schema(row)
 
@@ -321,7 +332,7 @@ def get_file_meta(file_id: int, db: Session = Depends(get_db), user: User = Depe
 @router.get("/files/{file_id}/download")
 def download_file(file_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     row = db.get(AssetFile, file_id)
-    if not row or row.is_deleted or not _may_open(row, user):
+    if not row or row.is_deleted or not _may_open(db, row, user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     storage = StorageService()
