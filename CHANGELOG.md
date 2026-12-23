@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.48.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.47.0...0.48.0) (2026-12-23)
+
+
+### Features
+
+* **auth:** add a warehouse role and hide finances from viewers ([#1121](https://github.com/sj-tech-sweden/stockwire-rental/issues/1121)) ([20ac7a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/20ac7a0af2f41b4f4fd51bfbb4531d21e5b52b79))
+* **deps:** update dependency axios to v1.23.0 ([#1127](https://github.com/sj-tech-sweden/stockwire-rental/issues/1127)) ([18cc00b](https://github.com/sj-tech-sweden/stockwire-rental/commit/18cc00b52635c22d606481214a59f0b9ed23a958))
+* **deps:** update dependency openai to &gt;=3.75.0,&lt;3.76.0 ([#1130](https://github.com/sj-tech-sweden/stockwire-rental/issues/1130)) ([48782b3](https://github.com/sj-tech-sweden/stockwire-rental/commit/48782b3373ec8daebcad58ebaa880e8ecf683682))
+* **deps:** update dependency openai to &gt;=3.76.1,&lt;3.77.0 ([#1138](https://github.com/sj-tech-sweden/stockwire-rental/issues/1138)) ([dfa651f](https://github.com/sj-tech-sweden/stockwire-rental/commit/dfa651f4ea68cce32973db11ca7a42a7a6626560))
+* **deps:** update dependency reportlab to &gt;=5,&lt;5.3 ([#1120](https://github.com/sj-tech-sweden/stockwire-rental/issues/1120)) ([77316a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/77316a0bff40676b9891eb0714b3639acdc83d59))
+* **deps:** update dependency ubuntu to v26 ([#1141](https://github.com/sj-tech-sweden/stockwire-rental/issues/1141)) ([fe72655](https://github.com/sj-tech-sweden/stockwire-rental/commit/fe7265526ed35af59a53eaf8ce1c9f35e89d27cb))
+* **deps:** update frontend dependencies ([#1118](https://github.com/sj-tech-sweden/stockwire-rental/issues/1118)) ([0c9ed8e](https://github.com/sj-tech-sweden/stockwire-rental/commit/0c9ed8e07a457b82f06c8c053d9b73c1dfc970a3))
+* **jobs:** let a job have an owner who gets its notifications ([#1131](https://github.com/sj-tech-sweden/stockwire-rental/issues/1131)) ([524e6b7](https://github.com/sj-tech-sweden/stockwire-rental/commit/524e6b759e3ef93b259ce9e9e8e7aa506a8f3ae0))
+* **notifications:** tell staff about jobs, crew, defects and maintenance ([#1129](https://github.com/sj-tech-sweden/stockwire-rental/issues/1129)) ([e9bd52c](https://github.com/sj-tech-sweden/stockwire-rental/commit/e9bd52c95d766ff2d02c1b0b10f89aa332738171))
+* publish images for arm and install without building ([#1139](https://github.com/sj-tech-sweden/stockwire-rental/issues/1139)) ([f6e58ed](https://github.com/sj-tech-sweden/stockwire-rental/commit/f6e58ed2d11a25bb62ea1ff8ccfff9f7d9a609f8))
+* **settings:** add a first start guide and user invitations ([#1142](https://github.com/sj-tech-sweden/stockwire-rental/issues/1142)) ([21c2b62](https://github.com/sj-tech-sweden/stockwire-rental/commit/21c2b62fd17190262d5a21d430239a2738f9a223))
+* **settings:** add built-in backup and restore ([#1144](https://github.com/sj-tech-sweden/stockwire-rental/issues/1144)) ([05616e5](https://github.com/sj-tech-sweden/stockwire-rental/commit/05616e5444f4b34992b73f0b6a2ef924f054f94a))
+* **settings:** let admins turn modules on and off ([#1122](https://github.com/sj-tech-sweden/stockwire-rental/issues/1122)) ([317b4f4](https://github.com/sj-tech-sweden/stockwire-rental/commit/317b4f4d4b791f889967b3d7eb1f0dfb0435a9c5))
+
+
+### Bug Fixes
+
+* close security gaps and page errors found in the second 1.0.0 review ([#1143](https://github.com/sj-tech-sweden/stockwire-rental/issues/1143)) ([8e02245](https://github.com/sj-tech-sweden/stockwire-rental/commit/8e022453b9b3e7b778f0ddab7f582c317256c154))
+* **custom-fields:** make company fields work and let managers fill fields in ([#1124](https://github.com/sj-tech-sweden/stockwire-rental/issues/1124)) ([793320c](https://github.com/sj-tech-sweden/stockwire-rental/commit/793320cc2f62f647e7f6afbc5df8ff21f12b3f42))
+* **deps:** update dependency boto3 to v1.45.7 ([#1134](https://github.com/sj-tech-sweden/stockwire-rental/issues/1134)) ([6569422](https://github.com/sj-tech-sweden/stockwire-rental/commit/6569422076fd842a51115feeaa054d90b87af5d0))
+* **docker:** make a fresh install work from phones and other computers ([#1125](https://github.com/sj-tech-sweden/stockwire-rental/issues/1125)) ([d0d0aee](https://github.com/sj-tech-sweden/stockwire-rental/commit/d0d0aeeff111a202889963d3e29530499259d9f0))
+* **notifications:** show browser notifications ([#1128](https://github.com/sj-tech-sweden/stockwire-rental/issues/1128)) ([519d897](https://github.com/sj-tech-sweden/stockwire-rental/commit/519d8975b431c8c2de49fd7067f718d0e752378f))
+* refuse wrong input with a clear reason ([#1133](https://github.com/sj-tech-sweden/stockwire-rental/issues/1133)) ([c36e00d](https://github.com/sj-tech-sweden/stockwire-rental/commit/c36e00d337764d5a280687559138a72d6371de65))
+* save changes made with an api key, and clean up before 1.0.0 ([#1137](https://github.com/sj-tech-sweden/stockwire-rental/issues/1137)) ([aa47e5a](https://github.com/sj-tech-sweden/stockwire-rental/commit/aa47e5a8d791e61c878840264019d9f0d5b44b0f))
+* security and reliability fixes before 1.0.0 ([#1117](https://github.com/sj-tech-sweden/stockwire-rental/issues/1117)) ([5ed9907](https://github.com/sj-tech-sweden/stockwire-rental/commit/5ed99077b4824f53eeb67235ae078ebb5dba0df4))
+* show notification settings again and fix menu, phone layout and button names ([#1135](https://github.com/sj-tech-sweden/stockwire-rental/issues/1135)) ([2f6011d](https://github.com/sj-tech-sweden/stockwire-rental/commit/2f6011d6df5a24460a001ab076c683f0547cc1cd))
+* **ui:** show every row in long lists ([#1123](https://github.com/sj-tech-sweden/stockwire-rental/issues/1123)) ([ab2cbe6](https://github.com/sj-tech-sweden/stockwire-rental/commit/ab2cbe6fd209787c9cc2e2ad9548a896ee94f75a))
+
+
+### Performance Improvements
+
+* load lists, shortages and pages faster ([#1132](https://github.com/sj-tech-sweden/stockwire-rental/issues/1132)) ([1cf9074](https://github.com/sj-tech-sweden/stockwire-rental/commit/1cf9074e91171c5c36ab43845f44a42d349ea067))
+
+
+### Documentation
+
+* write the readme for rental companies and add guides for https, backups and upgrades ([#1136](https://github.com/sj-tech-sweden/stockwire-rental/issues/1136)) ([ee6ef2f](https://github.com/sj-tech-sweden/stockwire-rental/commit/ee6ef2f5c4c328773c5aa777564ac9187264ef28))
+
 ## [0.47.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.46.0...0.47.0) (2026-12-22)
 
 
