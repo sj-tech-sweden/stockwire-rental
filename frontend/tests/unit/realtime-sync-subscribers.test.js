@@ -33,6 +33,7 @@ vi.mock('../../src/stores/inventory', () => ({ useInventoryStore: () => fakeStor
 vi.mock('../../src/stores/productModels', () => ({ useProductModelsStore: () => fakeStore('productModels') }))
 vi.mock('../../src/stores/sites', () => ({ useSitesStore: () => fakeStore('sites') }))
 vi.mock('../../src/stores/modules', () => ({ useModulesStore: () => fakeStore('modules') }))
+vi.mock('../../src/stores/firstStart', () => ({ useFirstStartStore: () => fakeStore('firstStart') }))
 vi.mock('../../src/stores/transfers', () => ({ useTransfersStore: () => fakeStore('transfers') }))
 vi.mock('../../src/stores/jobs', () => ({ useJobsStore: () => fakeStore('jobs') }))
 vi.mock('../../src/stores/purchasing', () => ({ usePurchasingStore: () => fakeStore('purchasing') }))
@@ -124,6 +125,21 @@ describe('realtime subscribers (#956)', () => {
   it('hides or shows a module on every open screen when an admin switches it', async () => {
     await emit('settings.updated', { entity: 'modules', action: 'update' })
     expect(store('modules').fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the progress of the first start guide and the invitations to admins only', async () => {
+    store('auth').isAdmin = false
+    await emit('settings.updated', { entity: 'first_start' })
+    await emit('auth.updated', { entity: 'invitation' })
+    expect(store('firstStart').fetch).not.toHaveBeenCalled()
+    expect(store('auth').fetchInvitations).not.toHaveBeenCalled()
+
+    store('auth').isAdmin = true
+    store('auth').canManageSettings = true
+    await emit('settings.updated', { entity: 'first_start' })
+    await emit('auth.updated', { entity: 'invitation' })
+    expect(store('firstStart').fetch).toHaveBeenCalledTimes(1)
+    expect(store('auth').fetchInvitations).toHaveBeenCalledTimes(1)
   })
 
   it('skips admin-only settings for other roles', async () => {

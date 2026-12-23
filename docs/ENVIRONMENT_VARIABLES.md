@@ -26,7 +26,7 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL` and `STORAGE_LOCAL_PATH`).
 | `APP_PORT` | `8000` | Backend listen port |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Addresses or networks of your reverse proxy (comma-separated). Without it, all users behind the proxy share one sign-in limit. Use `172.16.0.0/12` for a proxy on the same server as Docker Compose. The compose files always trust the frontend container |
 | `CORS_ORIGINS` | `http://localhost:9000,http://localhost:3000` | Allowed CORS origins (comma-separated) |
-| `FRONTEND_BASE_URL` | `PASSWORD_RESET_BASE_URL`, else `http://localhost:9000` | Public address of the app, used in e-mails, single sign-on and links in other systems |
+| `FRONTEND_BASE_URL` | `PASSWORD_RESET_BASE_URL`, else `http://localhost:9000` | Public address of the app, used in e-mails, invitation links, single sign-on and links in other systems |
 | `API_BASE_URL` | *(`FRONTEND_BASE_URL`)* | Public address of the backend, only when it has its own. The browser and webhooks use it |
 | `STOCKWIRE_VERSION` | *(the last release)* | Compose only: another version of the images to download. Leave it empty, so that the images match the compose file |
 | `INTERNAL_BIND_ADDRESS` | `127.0.0.1` | Compose only: address on which PostgreSQL, Valkey, Prometheus and Grafana listen |

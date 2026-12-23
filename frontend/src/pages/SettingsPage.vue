@@ -1,6 +1,9 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="ec-page-title q-mb-md">{{ t('settings.title') }}</div>
+    <div class="row items-center q-mb-md">
+      <div class="ec-page-title col">{{ t('settings.title') }}</div>
+      <q-btn v-if="authStore.isAdmin" flat no-caps color="primary" icon="checklist" :label="t('firstStart.title')" to="/first-start" />
+    </div>
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="auth" icon="manage_accounts" :label="t('settings.tabs.auth')" />

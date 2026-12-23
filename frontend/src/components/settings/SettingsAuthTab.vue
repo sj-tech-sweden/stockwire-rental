@@ -79,6 +79,8 @@
     </q-table>
   </q-card>
 
+  <UserInvitations v-if="authStore.isAdmin" class="q-mt-md" />
+
   <q-card class="ec-card q-pa-md q-mt-md">
     <div class="row items-center q-mb-sm">
       <div class="ec-card-title col">{{ t('settings.auth.apiKeys') }}</div>
@@ -281,6 +283,7 @@ import { useCompactGrid } from '../../composables/useCompactGrid'
 import SettingsUserDialog from '../SettingsUserDialog.vue'
 import SettingsDeleteUserDialog from '../SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../ApiKeyDialog.vue'
+import UserInvitations from '../UserInvitations.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

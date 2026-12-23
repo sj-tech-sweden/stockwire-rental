@@ -17,6 +17,8 @@
       </div>
     </div>
 
+    <FirstStartCard />
+
     <q-card class="ec-card q-pa-sm q-mb-md">
       <div class="row q-col-gutter-sm items-center">
         <div class="col-12 col-md-4">
@@ -147,6 +149,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 
+import FirstStartCard from '../components/FirstStartCard.vue'
 import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'
 import CrewAvailabilityWidget from '../components/warehouse/CrewAvailabilityWidget.vue'
 import InventoryCountsWidget from '../components/warehouse/InventoryCountsWidget.vue'

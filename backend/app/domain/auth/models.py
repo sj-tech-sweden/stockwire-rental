@@ -77,6 +77,31 @@ class UserSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
 
+class UserInvitation(Base):
+    """Someone who may create their own account. Accepting or withdrawing it removes the row."""
+
+    __tablename__ = "user_invitations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    role: Mapped[str] = mapped_column(String(50), default="viewer", nullable=False)
+    # Only a hash of the token in the link is stored, so the database holds no working links.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    # sent, failed or not_sent
+    email_status: Mapped[str] = mapped_column(String(20), default="not_sent", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+def is_expired(invitation: UserInvitation) -> bool:
+    expires_at = invitation.expires_at
+    # SQLite returns times without a time zone.
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at <= datetime.now(UTC)
+
+
 class APIKey(Base):
     __tablename__ = "api_keys"
 

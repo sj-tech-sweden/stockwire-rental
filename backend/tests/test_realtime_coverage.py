@@ -37,6 +37,7 @@ SKIP = {
     ("POST", "/auth/forgot-password"): AUTH,
     ("POST", "/auth/reset-password"): AUTH,
     ("POST", "/auth/refresh"): AUTH,
+    ("POST", "/auth/invitations/lookup"): AUTH,
     ("POST", "/auth/logout"): AUTH,
     ("POST", "/integrations/twenty/test"): TEST,
     ("POST", "/integrations/twenty/sync"): BACKGROUND,

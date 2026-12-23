@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 from app.config import settings
-from app.domain.auth.models import Role, User
+from app.domain.auth.models import Role, User, UserInvitation, is_expired
 from app.domain.auth.schemas import SSOProviderSummary
 from app.domain.auth.security import hash_password
 from app.domain.settings.models import AppSetting
@@ -609,6 +609,17 @@ def upsert_external_user(
     last_name = name_parts[1] if len(name_parts) > 1 else ""
 
     if existing is None:
+        invitation = db.scalar(
+            select(UserInvitation).where(UserInvitation.email == email.strip().lower()).with_for_update()
+        )
+        # An address that nobody has confirmed can't be used to claim someone else's invitation.
+        if invitation is not None and email_verified:
+            # An admin chose a role for this person. When the directory decides the roles at every
+            # sign-in, it decides here too.
+            directory_decides = runtime.sync_roles_on_login and runtime.group_role_map
+            if not directory_decides and not is_expired(invitation):
+                desired_role = invitation.role
+            db.delete(invitation)
         existing = User(
             email=email,
             password_hash=hash_password(secrets.token_urlsafe(48)),
