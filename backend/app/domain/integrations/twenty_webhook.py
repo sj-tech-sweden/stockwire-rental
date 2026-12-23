@@ -3,6 +3,8 @@
 import hashlib
 import hmac
 import logging
+import time
+from collections import deque
 from typing import Any
 from uuid import UUID
 
@@ -133,6 +135,24 @@ _REST_NAMES = {"company": "companies", "person": "people", "opportunity": "oppor
 _HANDLED_EVENTS = {f"{name}.{action}" for name in _REST_NAMES for action in ("created", "updated")}
 
 
+# Each unsigned event costs a request to Twenty, which allows about 100 a minute. This leaves room
+# for the ordinary sync when someone floods the endpoint.
+UNSIGNED_EVENTS_PER_MINUTE = 40
+_unsigned_events: deque[float] = deque()
+
+
+def _limit_unsigned_events() -> None:
+    now = time.monotonic()
+    while _unsigned_events and now - _unsigned_events[0] > 60:
+        _unsigned_events.popleft()
+    if len(_unsigned_events) >= UNSIGNED_EVENTS_PER_MINUTE:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many events without a signature. Set a webhook secret in both systems.",
+        )
+    _unsigned_events.append(now)
+
+
 async def _fetch_record(client: TwentyClient, event_type: str, record_id: object) -> dict[str, Any]:
     """The record as Twenty itself has it."""
     name = event_type.split(".")[0]
@@ -226,6 +246,9 @@ async def twenty_webhook(
         record_id,
         list(record.keys()),
     )
+
+    if not signed:
+        _limit_unsigned_events()
 
     client = TwentyClient(api_key=config.api_key, base_url=config.base_url)
 

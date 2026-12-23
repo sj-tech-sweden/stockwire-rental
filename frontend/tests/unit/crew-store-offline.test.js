@@ -135,6 +135,7 @@ describe('crew store offline lists', () => {
     setActivePinia(createPinia())
     snapshots.clear()
     getMock.mockReset()
+    online.value = true
   })
 
   it('brings back each list that was loaded, after a reload without a connection', async () => {
@@ -156,5 +157,17 @@ describe('crew store offline lists', () => {
     expect(fresh.members).toEqual([{ id: 1, name: '/api/v1/crew/members' }])
     // Never loaded, so there is nothing to show in its place.
     await expect(fresh.fetchSkills()).rejects.toThrow('Network Error')
+  })
+
+  it('does not keep a filtered list when a change is saved offline', async () => {
+    getMock.mockResolvedValue({ data: [{ id: 1 }, { id: 2 }] })
+    const store = useCrewStore()
+    await store.fetchMembers()
+    getMock.mockResolvedValue({ data: [{ id: 1 }] })
+    await store.fetchMembers({ active_only: true })
+    online.value = false
+    await store.updateMember(1, { notes: 'x' })
+    online.value = true
+    expect(snapshots.get('crew.members')).toEqual([{ id: 1 }, { id: 2 }])
   })
 })

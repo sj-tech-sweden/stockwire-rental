@@ -258,7 +258,9 @@ async function ensureBlobUrl(item) {
   if (blobUrlsById.value[fileId]) return blobUrlsById.value[fileId]
 
   const { data } = await api.get(item.download_url, { responseType: 'blob', timeout: 60000 })
-  const blobUrl = URL.createObjectURL(data)
+  // A preview is shown on this page, so it gets the type the preview expects, not the one the
+  // uploader chose. A page that calls itself a PDF would otherwise run here.
+  const blobUrl = URL.createObjectURL(isPdfFile(item) ? new Blob([data], { type: 'application/pdf' }) : data)
   blobUrlsById.value = {
     ...blobUrlsById.value,
     [fileId]: blobUrl,
@@ -279,7 +281,7 @@ async function preloadPreviewBlobs(fileRows) {
 
 // Opened files belong to the app's own address, so a page or drawing with a script in it could
 // act as the signed-in person. Only kinds that cannot run anything are opened; the rest download.
-const OPENS_IN_BROWSER = /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp|avif)|text\/plain)\b/i
+const OPENS_IN_BROWSER = /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp|avif)|text\/plain)\s*(;|$)/i
 
 async function openFile(item) {
   if (!OPENS_IN_BROWSER.test(String(item?.content_type || ''))) return downloadFile(item)

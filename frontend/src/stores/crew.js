@@ -23,6 +23,7 @@ export const useCrewStore = defineStore('crew', () => {
   // Each list is kept in IndexedDB when it is loaded, on its own because the pages load them one
   // by one, and comes back when a live fetch fails (e.g. offline on reload).
   const collections = { roles, members, skills, certifications }
+  const filteredLists = new Set()
 
   async function persistCollection(name) {
     await cacheSnapshot(`crew.${name}`, collections[name].value)
@@ -30,7 +31,7 @@ export const useCrewStore = defineStore('crew', () => {
 
   async function persistFetchAllSnapshot() {
     for (const name of Object.keys(collections)) {
-      if (collections[name].value.length) await persistCollection(name)
+      if (collections[name].value.length && !filteredLists.has(name)) await persistCollection(name)
     }
   }
 
@@ -40,13 +41,20 @@ export const useCrewStore = defineStore('crew', () => {
     try {
       const { data } = await api.get(`/api/v1/crew/${name}`, { params })
       collections[name].value = data
-      if (!filtered) await persistCollection(name)
+      if (filtered) {
+        filteredLists.add(name)
+        return data
+      }
+      filteredLists.delete(name)
+      // A browser that cannot store anything still gets its list.
+      await persistCollection(name).catch(error => console.warn(`Failed to keep crew ${name}:`, error))
     } catch (error) {
       const cached = filtered ? null : await readSnapshot(`crew.${name}`)
       if (!Array.isArray(cached)) {
         console.error(`Failed to fetch crew ${name}:`, error)
         throw error
       }
+      filteredLists.delete(name)
       collections[name].value = cached
     }
     return collections[name].value

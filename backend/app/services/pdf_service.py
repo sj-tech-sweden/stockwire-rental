@@ -9,7 +9,9 @@ from datetime import date
 from html import escape, unescape
 from typing import Any
 
+from jinja2 import nodes
 from jinja2.sandbox import SandboxedEnvironment
+from jinja2.visitor import NodeTransformer
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4, A3, LETTER
@@ -31,12 +33,33 @@ from app.services.report_i18n import get_translator, translate_flowables
 
 logger = logging.getLogger(__name__)
 
-# Paragraphs understand tags such as <b>, so a "<" or "&" in a name must be escaped. What the
-# template itself says is left alone.
-_jinja_env = SandboxedEnvironment(autoescape=True)
+
+class _TemplateEnvironment(SandboxedEnvironment):
+    """Escapes the data, not what the template itself says.
+
+    Paragraphs understand tags such as <b>, so a "<" or "&" in a name must be escaped. Tags written
+    in the template stay tags, also inside an expression: {{ job.notes | replace("\\n", "<br/>") }}.
+    """
+
+    def __init__(self, **options):
+        super().__init__(autoescape=True, **options)
+
+    def _parse(self, source, name, filename):
+        tree = super()._parse(source, name, filename)
+        return _TagsInTemplate().visit(tree)
+
+
+class _TagsInTemplate(NodeTransformer):
+    def visit_Const(self, node):
+        if isinstance(node.value, str) and "<" in node.value:
+            return nodes.MarkSafe(node, lineno=node.lineno, environment=node.environment)
+        return node
+
+
+_jinja_env = _TemplateEnvironment()
 # For reports made by someone who may not see amounts: a hidden amount is None.
 _HIDE_AMOUNTS = "_hide_amounts"
-_hidden_env = SandboxedEnvironment(autoescape=True, finalize=lambda value: "—" if value is None else value)
+_hidden_env = _TemplateEnvironment(finalize=lambda value: "—" if value is None else value)
 
 MM_TO_PT = 2.83465
 

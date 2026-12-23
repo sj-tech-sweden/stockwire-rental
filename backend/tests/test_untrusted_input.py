@@ -21,6 +21,7 @@ from app.domain.purchasing.pdf import generate_purchase_order_pdf
 from app.domain.reports.models import ReportTemplate
 from app.domain.reports.seed import seed_report_templates
 from app.domain.storage.service import StorageService
+from app.services.pdf_service import _render_jinja
 
 NAME = 'R&D <Ljud> <img src=x onerror=alert(1)> <b> & Co'
 
@@ -67,6 +68,7 @@ def twenty(db_session, monkeypatch):
 
     monkeypatch.setattr(twenty_webhook.TwentyClient, "get_object", get_object)
     monkeypatch.setattr(twenty_webhook, "_handle_company_event", handle)
+    twenty_webhook._unsigned_events.clear()
     yield record, seen
     db_session.delete(config)
     db_session.commit()
@@ -87,6 +89,14 @@ def test_unsigned_event_only_says_which_record_to_read(client, twenty):
     # An id that is not one cannot steer the request to another address.
     answer, _ = _post_event(client, {"id": "../../metadata", "name": "Forged"})
     assert answer.json()["status"] == "error"
+    assert len(seen) == 1
+
+
+def test_a_flood_of_unsigned_events_is_stopped(client, twenty, monkeypatch):
+    monkeypatch.setattr(twenty_webhook, "UNSIGNED_EVENTS_PER_MINUTE", 1)
+    record, seen = twenty
+    assert _post_event(client, record)[0].status_code == 200
+    assert _post_event(client, record)[0].status_code == 429
     assert len(seen) == 1
 
 
@@ -137,6 +147,13 @@ def test_names_are_text_in_every_job_report(client, db_session):
                 assert "<img" not in answer.text, template.name
             else:
                 assert answer.content.startswith(b"%PDF")
+
+
+def test_tags_in_a_template_stay_tags():
+    notes = {"notes": "a <b>\nc", "paid": True}
+    line_breaks = "{{ notes | replace('\\n', '<br/>') }}"
+    assert _render_jinja(line_breaks, notes) == "a &lt;b&gt;<br/>c"
+    assert _render_jinja("<i>{{ '<b>Paid</b>' if paid else notes }}</i>", notes) == "<i><b>Paid</b></i>"
 
 
 def test_purchase_order_pdf_takes_any_name(db_session):
