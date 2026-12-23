@@ -5,7 +5,7 @@ These opportunities are based on the design system in `design/` and the current 
 ## 1. Consistent token usage
 
 **Current state:** Some colors are hardcoded across components and pages.
-**Improvement:** Use the design tokens everywhere. The validation script (`scripts/validate_design_tokens.py`) can catch drift between `design/tokens/tokens.json`, `frontend/src/css/app.css`, and `frontend/quasar.config.js`.
+**Improvement:** Use the design tokens everywhere. They come from the shared package `@sj-tech-sweden/ui`.
 
 **Status:** In progress. Added reusable utility classes in `frontend/src/css/app.css` and aligned Quasar brand colors with the tokens.
 
@@ -37,7 +37,7 @@ These opportunities are based on the design system in `design/` and the current 
 
 **Current state:** Empty list views can feel bare.
 **Improvement:** Add branded empty states using:
-- The cable motif (`design/assets/cable-motif.svg`) as a subtle background.
+- The cable motif (`@sj-tech-sweden/ui/assets/cable-motif.svg`) as a subtle background.
 - A clear headline in `Heading / H3`.
 - A primary CTA button.
 
@@ -150,7 +150,7 @@ These opportunities are based on the design system in `design/` and the current 
 **Status:** Partially done / revised.
 - Added a `prefers-reduced-motion: reduce` media query that disables animations and transitions for users who request reduced motion.
 - Replaced low-contrast Quasar `text-grey-*` muted captions with `.ec-text-muted` (which uses `--ec-text-secondary`) in `FinancePage.vue`, `CrewPage.vue`, `ProfilePage.vue`, `WarehouseLedsPage.vue`, and `ProjectsPage.vue`.
-- Added `scripts/verify_contrast.py` to check WCAG contrast ratios for design tokens against both dark and light surfaces. All token pairs pass the required thresholds.
+- Added a contrast check (now in the `ui` repository) to test WCAG contrast ratios for design tokens against both dark and light surfaces. All token pairs pass the required thresholds.
 - NOTE: A broad global `:focus-visible` override was added then reverted. It stacked multiple focus boxes on complex components like `q-field` (the browser/Quasar default outline plus the custom one). Focus styling is now left to Quasar's built-in defaults, which already provide visible focus indicators.
 
 ## 12. Scan experience — tactile polish
@@ -163,7 +163,7 @@ These opportunities are based on the design system in `design/` and the current 
 - Use `Scanner / Target` and `Scan Feedback / Success` components from the library.
 
 **Status:** Done.
-- Created `frontend/src/components/ScannerTarget.vue` and `frontend/src/components/ScanFeedback.vue` matching the library specs (`design/penpot/components.md` §Scanner).
+- Created `frontend/src/components/ScannerTarget.vue` and `frontend/src/components/ScanFeedback.vue` matching the library specs (`docs/penpot/components.md` §Scanner).
 - `ScanPage.vue` now renders the `ScannerTarget` component; on a scan result a `ScanFeedback` (success/error) with optional product/device thumbnail is shown with a pulse animation.
 - Added tactile feedback: visual pulse on the target plus `navigator.vibrate()` haptics on success/error (gracefully no-op when unsupported).
 - Increased touch targets: primary scan submit button and scan action toggles to 64px min-height; toggles to 56px.
@@ -171,7 +171,7 @@ These opportunities are based on the design system in `design/` and the current 
 
 ## How to use Penpot for these
 
-1. Open the `Stockwire Library` in Penpot (see `design/penpot/IMPORT_GUIDE.md`).
+1. Open the `Stockwire Library` in Penpot (see `docs/penpot/IMPORT_GUIDE.md`).
 2. Create a new file for each improvement area (e.g., `Stockwire / Dashboard Improvements`).
 3. Enable the shared library.
 4. Build variants using the components and tokens.

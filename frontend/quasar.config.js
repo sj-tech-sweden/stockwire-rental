@@ -24,7 +24,7 @@ export default configure(function () {
   return {
     supportTS: false,
     boot: ['axios', 'i18n', 'theme', 'realtime-sync', 'orbit-sync', 'auto-save', 'metrics'],
-    css: ['app.css'],
+    css: ['~@sj-tech-sweden/ui/fonts.css', '~@sj-tech-sweden/ui/tokens.css', 'app.css'],
     extras: ['material-icons'],
     build: {
       target: {
@@ -173,16 +173,7 @@ export default configure(function () {
     },
     framework: {
       config: {
-        brand: {
-          primary: '#3F873F',
-          secondary: '#26A69A',
-          accent: '#35A853',
-          dark: '#0C1114',
-          positive: '#3F873F',
-          negative: '#E65656',
-          info: '#3F873F',
-          warning: '#F7B84B'
-        }
+        brand: require('@sj-tech-sweden/ui/brand.json')
       },
       plugins: ['Dark', 'Notify', 'Dialog']
     }
