@@ -116,10 +116,11 @@ describe('replaying scans saved offline', () => {
     expect(isFinalRejection(new Error('Network Error'))).toBe(false)
   })
 
-  it('does not set aside other kinds of queued changes', async () => {
+  it('sets a refused edit aside too, but keeps trying what would be created', async () => {
     await queueMutation({ method: 'put', url: '/api/v1/inventory/products/3', data: { name: 'x' } })
+    await queueMutation({ method: 'post', url: '/api/v1/inventory/products', data: { name: 'y' } })
     const result = await flushQueuedMutations(async () => { throw httpError(422, 'bad') })
-    expect(result).toMatchObject({ failed: 1, rejected: 0 })
+    expect(result).toMatchObject({ failed: 1, rejected: 1 })
   })
 })
 

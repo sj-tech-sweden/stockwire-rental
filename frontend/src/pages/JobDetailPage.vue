@@ -2141,7 +2141,7 @@ async function createJob() {
     const savedJob = await jobsStore.createJob(payload)
     // A new job has no id yet, so requirements added in the dialog stay local
     // until the job is created — persist them as soon as it exists.
-    if (savedJob.id > 0 && (requirementRows.value.length || rentalRequirementRows.value.length)) {
+    if (requirementRows.value.length || rentalRequirementRows.value.length) {
       await jobsStore.persistJobRequirements(savedJob.id, [
         ...requirementRows.value,
         ...rentalRequirementRows.value,

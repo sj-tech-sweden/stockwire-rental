@@ -34,7 +34,7 @@ export const useVenuesStore = defineStore('venues', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       venues.value = [...venues.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/venues', data: payload, headers: config.headers })
+      await queueMutation({ method: 'post', url: '/api/v1/venues', data: payload, headers: config.headers, clientTempId: optimistic.id })
       await cacheSnapshot('venues.fetchAll', venues.value)
       return optimistic
     }

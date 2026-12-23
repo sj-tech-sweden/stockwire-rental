@@ -96,7 +96,7 @@ export const useTransfersStore = defineStore('transfers', () => {
         lines: wireLines(payload.lines),
       }
       replace(optimistic)
-      await queueMutation({ method: 'post', url: '/api/v1/transfers', data })
+      await queueMutation({ method: 'post', url: '/api/v1/transfers', data, clientTempId: optimistic.id })
       await persist()
       return optimistic
     }

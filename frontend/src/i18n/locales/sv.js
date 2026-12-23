@@ -5808,7 +5808,7 @@ export default {
             body: [
               'I en telefon, öppna Skanna och rikta kameran mot koden; motsvarande produkt-, enhets- eller personpost öppnas automatiskt.',
               'Använd tangentbordsgenvägen (se hjälpen för genvägar i appen) för att öppna skannern var som helst utan att lämna sidan du är på.',
-              'Skanna ut nekar en enhet som är ute på ett annat jobb eller står på Underhåll, och säger varför. Att skanna ut ett case skannar ut allt som ligger i det, även case i caset, och lämnar kvar det som redan är ute. Skanna in räknar returen mot jobbet enheten gick ut på, och en enhet som redan är inskannad räknas inte två gånger. Inget kan skannas ut till ett avbrutet eller slutfört jobb, men saker kan fortfarande skannas in från det. Jobblistan för utskanning visar först jobb som pågår i dag och sedan de som börjar härnäst, med datum.',
+              'Skanna ut nekar en enhet som är ute på ett annat jobb eller står på Underhåll, och säger varför. Att skanna ut ett case skannar ut allt som ligger i det, även case i caset, och lämnar kvar det som redan är ute. När du flyttar ett case till en annan plats flyttas även det som ligger i det. Skanna in räknar returen mot jobbet enheten gick ut på, och en enhet som redan är inskannad räknas inte två gånger. Inget kan skannas ut till ett avbrutet eller slutfört jobb, men saker kan fortfarande skannas in från det. Jobblistan för utskanning visar först jobb som pågår i dag och sedan de som börjar härnäst, med datum.',
               'Skanna kommer ihåg vilken åtgärd och vilket jobb du använde på den här enheten, så att du fortsätter där du var om sidan laddas om eller appen öppnas igen.',
               'Om anslutningen bryts medan du skannar sparas skanningen i telefonen och skickas när den är ansluten igen.',
               'Plocklistan visar var varje produkt finns: varje plats med enheter och hur många som finns där, eller vilket case en enhet är packad i och var det caset står. Vid utskanning räknas bara enheter som går att plocka. Föreslagna case visar var caset står.',
@@ -7192,8 +7192,8 @@ export default {
             heading: 'Hantera kön',
             body: [
               'Töm nu skickar köade operationer; Försök igen gör om operationer som misslyckades; Rensa blockerade tar bort operationer som inte kan lösas.',
-              'Konfliktpolicyer (sammanfoga, senaste skriver vinner, skyddad) avgör hur överlappande redigeringar kombineras när de når servern.',
-              'En skanning som servern nekar när den skickas (till exempel om enheten redan skannats ut av någon annan eller packningssessionen har stängts) visas som misslyckad med orsaken och försöks inte igen. Den håller inte längre upp resten av kön; ta bort den när du har kontrollerat den.',
+              'Alla ändringar skickas, i den ordning du gjorde dem. Om två ändringar gäller samma fält räknas den sista. Det du lägger till på något nytt, till exempel utrustning på ett jobb du skapade offline, skickas när det nya jobbet har sparats.',
+              'En skanning eller redigering som servern nekar när den skickas (till exempel om enheten redan skannats ut av någon annan eller packningssessionen har stängts) visas som misslyckad med orsaken och skickas inte igen av sig själv. Den håller inte längre upp resten av kön; ta bort den när du har kontrollerat den, eller använd Försök igen.',
             ],
           },
         ],

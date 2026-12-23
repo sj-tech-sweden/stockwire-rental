@@ -3,7 +3,7 @@ const DB_NAME = 'stockwire-offline'
 const DB_VERSION = 1
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
-const BLOCKED_TEMP_PRODUCT_TTL_HOURS = 24
+const BLOCKED_TEMPORARY_ID_TTL_HOURS = 24
 
 let orbitInitialized = false
 let orbitAvailable = false
@@ -227,7 +227,8 @@ export async function clearSnapshots() {
 // Rows queued within the same millisecond keep their queue order on replay.
 let queueSequence = 0
 
-export async function queueMutation(mutation) {
+export async function queueMutation(request) {
+  const mutation = withCreatedIds(request)
   const conflictPolicy = mutation.conflictPolicy || inferConflictPolicy(mutation)
   const resourceKey = mutation.resourceKey || inferResourceKey(mutation)
   const queued = {
@@ -288,57 +289,78 @@ async function setHeld(match, held, extra = {}) {
   })
 }
 
-export async function flushQueuedMutations(executor) {
-  if (!isOnline()) return { flushed: 0, failed: 0, failedIds: [], deferred: 0, deferredIds: [], pruned: 0, prunedIds: [], rejected: 0, rejectedIds: [] }
+let activeFlush = null
 
+// What was created offline has a temporary id until the server gives it a real one. Remembered after
+// the flush, because a page can still show it under the temporary one.
+const createdIds = new Map()
+
+// The server's id for something created offline, or the id as it is.
+export function realId(id) {
+  return createdIds.get(asTemporaryId(id)) ?? id
+}
+
+// One flush at a time. Going online, the live connection and a page can all ask for one at the same
+// moment; two of them would send every change twice.
+export function flushQueuedMutations(executor) {
+  if (!isOnline()) return Promise.resolve(emptyFlushResult())
+  if (!activeFlush) {
+    activeFlush = withFlushLock(() => sendQueuedMutations(executor)).finally(() => {
+      activeFlush = null
+    })
+  }
+  return activeFlush
+}
+
+function emptyFlushResult() {
+  return { flushed: 0, failed: 0, failedIds: [], deferred: 0, deferredIds: [], pruned: 0, prunedIds: [], rejected: 0, rejectedIds: [] }
+}
+
+// Other tabs share the queue, so they wait for each other too.
+async function withFlushLock(run) {
+  const locks = typeof navigator === 'undefined' ? null : navigator.locks
+  return locks?.request ? locks.request('stockwire-offline-flush', run) : run()
+}
+
+// Sends every saved change, in the order they were made. None is left out in favour of a later one to
+// the same address: each holds only the fields, the scan or the counted item it was made for.
+async function sendQueuedMutations(executor) {
   const pruneResult = await pruneStaleBlockedQueuedMutations()
-
-  const { rows, supersededIds } = normalizeQueuedMutations((await listQueuedMutations()).filter(row => !row?.held))
-  let flushed = 0
-  let failed = 0
+  const rows = []
+  // Something can be saved while this is sending: go on until there is nothing new.
+  const addNewRows = async () => {
+    const known = new Set(rows.map(row => row.id))
+    const added = (await listQueuedMutations()).filter(row => !row.held && !known.has(row.id))
+    rows.push(...added)
+    return added.length > 0
+  }
   const failedIds = []
   const rejectedIds = []
-  const tempProductIdMap = new Map()
-  const pendingCreatedProductIds = []
-  // Defect reports created offline get a temporary negative id; requests queued
-  // after them (photos, comments, edits) refer to it and are remapped here.
-  const tempDefectIdMap = new Map()
+  const deferredIds = []
+  const failedUrls = new Set()
+  let flushed = 0
 
-  for (const id of supersededIds) {
-    await removeQueuedMutation(id)
-  }
-
-  const deferredRows = []
-
-  for (const row of rows) {
+  for (let index = 0; index < rows.length || await addNewRows(); index += 1) {
+    const row = rows[index]
     // The server already refused this row; retrying cannot change that.
     if (row?.rejected) {
       rejectedIds.push(row.id)
       continue
     }
-    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap)
-    if (hasUnresolvedTempProductReference(replayMutation) || hasUnresolvedTempDefectReference(replayMutation)) {
-      deferredRows.push(row)
+    const mutation = withCreatedIds(row)
+    if (temporaryIdsIn(mutation).size) {
+      deferredIds.push(row.id)
       continue
     }
+    // An older edit that waits for a new try must not land on top of this one.
+    if (isEdit(mutation) && failedUrls.has(mutation.url)) continue
     try {
-      const result = await executor(toRequestMutation(replayMutation))
-      const createdDefectId = extractCreatedDefectId(replayMutation, result)
-      const tempDefectId = Number(row?.meta?.tempDefectId)
-      if (createdDefectId != null && Number.isFinite(tempDefectId) && tempDefectId < 0) {
-        tempDefectIdMap.set(tempDefectId, createdDefectId)
-        // Persist the mapping into the queue so rows that fail now (e.g. a photo
-        // upload) can still be replayed against the real id in a later flush.
-        await rewriteQueuedTempDefectReferences(tempDefectId, createdDefectId, row.id)
-      }
-      const createdProductId = extractCreatedProductId(replayMutation, result)
-      if (createdProductId != null) {
-        const tempId = extractQueuedTempProductId(row)
-        if (tempId != null) {
-          tempProductIdMap.set(tempId, createdProductId)
-        } else {
-          pendingCreatedProductIds.push(createdProductId)
-        }
+      const result = await executor(toRequestMutation(mutation))
+      const created = createdBy(row, result?.data)
+      if (created.length) {
+        for (const [temporaryId, id] of created) createdIds.set(temporaryId, id)
+        // Saved in the queue too, so what fails now can be sent later.
+        await rewriteQueuedTemporaryIds(row.id)
       }
       await removeQueuedMutation(row.id)
       flushed += 1
@@ -346,49 +368,22 @@ export async function flushQueuedMutations(executor) {
       // A scan the server refuses for good (device already out, packing
       // session closed, ...) is set aside with the reason instead of being
       // retried on every flush, and no longer holds up the rows behind it.
-      if (row?.id && isScanMutation(replayMutation) && isFinalRejection(error)) {
-        await markQueuedMutationRejected(row, error)
+      // So is an edit: if it was let through later, it would undo newer ones.
+      if ((isScanMutation(mutation) || isEdit(mutation)) && isFinalRejection(error)) {
+        await markQueuedMutationRejected(mutation, error)
         rejectedIds.push(row.id)
         continue
       }
-      failed += 1
-      if (row?.id) {
-        failedIds.push(row.id)
-      }
+      failedIds.push(row.id)
       // Ordered rows (such as packing scans) must not be overtaken by later rows.
-      if (replayMutation?.ordered || Number(error?.response?.status || 0) === 401) {
-        break
-      }
+      if (mutation.ordered || Number(error?.response?.status || 0) === 401) break
+      if (isEdit(mutation)) failedUrls.add(mutation.url)
     }
   }
 
-  // Retry unresolved temp-id rows once product creations in this flush have been mapped.
-  for (const row of deferredRows) {
-    const replayMutation = remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap)
-    if (hasUnresolvedTempProductReference(replayMutation) || hasUnresolvedTempDefectReference(replayMutation)) {
-      continue
-    }
-    try {
-      await executor(toRequestMutation(replayMutation))
-      await removeQueuedMutation(row.id)
-      flushed += 1
-    } catch (error) {
-      failed += 1
-      if (row?.id) {
-        failedIds.push(row.id)
-      }
-      if (Number(error?.response?.status || 0) === 401) {
-        break
-      }
-    }
-  }
-
-  const deferredIds = deferredRows
-    .map(row => row?.id)
-    .filter(Boolean)
   return {
     flushed,
-    failed,
+    failed: failedIds.length,
     failedIds,
     deferred: deferredIds.length,
     deferredIds,
@@ -397,6 +392,10 @@ export async function flushQueuedMutations(executor) {
     rejected: rejectedIds.length,
     rejectedIds,
   }
+}
+
+function isEdit(mutation) {
+  return ['put', 'patch', 'delete'].includes(String(mutation?.method || '').toLowerCase())
 }
 
 const SCAN_URLS = [/^\/api\/v1\/inventory\/scan\/process$/, /^\/api\/v1\/warehouse\/packing\/sessions\/\d+\/scans$/]
@@ -444,78 +443,99 @@ async function markQueuedMutationRejected(row, error) {
   })
 }
 
-export async function pruneStaleBlockedQueuedMutations({ maxAgeHours = BLOCKED_TEMP_PRODUCT_TTL_HOURS } = {}) {
+// Tries what the server refused once more, when someone asks for it.
+export async function retryRejectedMutations() {
+  const rows = (await listQueuedMutations()).filter(row => row.rejected)
+  await withStore(QUEUE_STORE, 'readwrite', async (store) => {
+    for (const { rejected: _rejected, ...row } of rows) await putRequest(store, row)
+  })
+}
+
+// Removes changes to something that was created offline and never reached the server. As long as its
+// creation waits in the queue, however long the device was offline, they are kept.
+export async function pruneStaleBlockedQueuedMutations({ maxAgeHours = BLOCKED_TEMPORARY_ID_TTL_HOURS } = {}) {
   const rows = await listQueuedMutations()
   const maxAgeMs = Math.max(Number(maxAgeHours || 0), 0) * 60 * 60 * 1000
   const cutoff = Date.now() - maxAgeMs
-  let pruned = 0
+  const waiting = new Set(rows.flatMap(temporaryIdsOf))
   const prunedIds = []
 
   for (const row of rows) {
-    if (!row?.id) continue
-    if (row.held || !mutationContainsTempProductReference(row)) continue
+    if (!row?.id || row.held) continue
+    if (![...temporaryIdsIn(row)].some(id => !waiting.has(id))) continue
     const createdAtMs = toTimestamp(row.releasedAt || row.createdAt)
-    if (createdAtMs == null) continue
-    if (createdAtMs > cutoff) continue
+    if (createdAtMs == null || createdAtMs > cutoff) continue
     await removeQueuedMutation(row.id)
-    pruned += 1
     prunedIds.push(row.id)
   }
 
-  return { pruned, prunedIds }
+  return { pruned: prunedIds.length, prunedIds }
 }
 
-function remapMutationForReplay(row, tempProductIdMap, pendingCreatedProductIds, tempDefectIdMap = new Map()) {
-  const mutation = {
+// Temporary ids are the negative time in milliseconds (-Date.now()), so they can't be mistaken for
+// another negative number.
+function asTemporaryId(value) {
+  const number = typeof value === 'number' || (typeof value === 'string' && /^-\d+$/.test(value)) ? Number(value) : 0
+  return Number.isInteger(number) && number <= -1e12 ? number : null
+}
+
+// The temporary ids of what a queued request creates.
+function temporaryIdsOf(row) {
+  return [row?.clientTempId, row?.meta?.tempDefectId, ...(row?.clientTempIds || [])]
+    .map(asTemporaryId)
+    .filter(id => id != null)
+}
+
+// Pairs of a temporary id and the one the server gave. A request that creates several answers with a
+// list in the same order.
+function createdBy(row, data) {
+  const ids = temporaryIdsOf(row)
+  const rows = Array.isArray(data) ? data : [data]
+  if (ids.length !== rows.length) return []
+  return ids.map((id, index) => [id, rows[index]?.id]).filter(([, id]) => typeof id === 'number')
+}
+
+function mapValues(value, change) {
+  if (Array.isArray(value)) return value.map(item => mapValues(item, change))
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapValues(item, change)]))
+  }
+  return change(value)
+}
+
+function mapTemporaryIds(row, change) {
+  const swap = (value) => {
+    const id = asTemporaryId(value)
+    const next = id == null ? undefined : change(id)
+    if (next === undefined) return value
+    return typeof value === 'string' ? String(next) : next
+  }
+  return {
     ...row,
-    data: cloneValue(row?.data),
-    params: cloneValue(row?.params),
-  }
-
-  mutation.url = remapProductIdInUrl(String(mutation.url || ''), tempProductIdMap, pendingCreatedProductIds)
-  mutation.data = remapProductIdsInPayload(mutation.data, tempProductIdMap, pendingCreatedProductIds)
-  mutation.params = remapProductIdsInPayload(mutation.params, tempProductIdMap, pendingCreatedProductIds)
-
-  // Temp defect ids appear in the URL (/defect-reports/<id>/...) and, for photo
-  // uploads, as the storage entity_id.
-  mutation.url = mutation.url.replace(/^(\/api\/v1\/inventory\/defect-reports\/)(-\d+)(?=\/|$)/, (whole, prefix, temp) => (
-    tempDefectIdMap.has(Number(temp)) ? `${prefix}${tempDefectIdMap.get(Number(temp))}` : whole
-  ))
-  if (isDefectPhotoPayload(mutation.data) && tempDefectIdMap.has(Number(mutation.data.entity_id))) {
-    mutation.data.entity_id = String(tempDefectIdMap.get(Number(mutation.data.entity_id)))
-  }
-
-  return mutation
-}
-
-async function rewriteQueuedTempDefectReferences(tempId, realId, skipId) {
-  const idMap = new Map([[tempId, realId]])
-  for (const row of await listQueuedMutations()) {
-    if (!row?.id || row.id === skipId) continue
-    const remapped = remapMutationForReplay(row, new Map(), [], idMap)
-    const urlChanged = remapped.url !== String(row.url || '')
-    const entityChanged = isDefectPhotoPayload(row.data) && remapped.data?.entity_id !== row.data.entity_id
-    if (!urlChanged && !entityChanged) continue
-    await withStore(QUEUE_STORE, 'readwrite', async (store) => {
-      await putRequest(store, { ...row, url: remapped.url, data: remapped.data })
-    })
+    url: String(row?.url || '').split('/').map(swap).join('/'),
+    data: mapValues(row?.data, swap),
+    params: mapValues(row?.params, swap),
   }
 }
 
-function isDefectPhotoPayload(data) {
-  return Boolean(data) && typeof data === 'object' && data.entity_type === 'defect_report'
+export function withCreatedIds(row) {
+  if (!createdIds.size) return row
+  return mapTemporaryIds(row, id => createdIds.get(id))
 }
 
-function hasUnresolvedTempDefectReference(mutation) {
-  if (/^\/api\/v1\/inventory\/defect-reports\/-\d+(\/|$)/.test(String(mutation?.url || ''))) return true
-  return isDefectPhotoPayload(mutation?.data) && Number(mutation.data.entity_id) < 0
+function temporaryIdsIn(row) {
+  const ids = new Set()
+  mapTemporaryIds(row, (id) => { ids.add(id) })
+  return ids
 }
 
-function extractCreatedDefectId(mutation, result) {
-  const method = String(mutation?.method || '').toLowerCase()
-  if (method !== 'post' || String(mutation?.url || '') !== '/api/v1/inventory/defect-reports') return null
-  const id = result?.data?.id
-  return typeof id === 'number' ? id : null
+async function rewriteQueuedTemporaryIds(skipId) {
+  const rows = (await listQueuedMutations())
+    .filter(row => row?.id && row.id !== skipId && [...temporaryIdsIn(row)].some(id => createdIds.has(id)))
+  if (!rows.length) return
+  await withStore(QUEUE_STORE, 'readwrite', async (store) => {
+    for (const row of rows) await putRequest(store, withCreatedIds(row))
+  })
 }
 
 // Multipart rows (e.g. queued defect photos) store their fields, including the
@@ -535,200 +555,11 @@ function toRequestMutation(mutation) {
   return { ...rest, data: form }
 }
 
-function cloneValue(value) {
-  if (value == null) return value
-  if (typeof value !== 'object') return value
-  try {
-    return structuredClone(value)
-  } catch {
-    return toPlainValue(value)
-  }
-}
-
-function remapProductIdInUrl(url, tempProductIdMap, pendingCreatedProductIds) {
-  const match = url.match(/^\/api\/v1\/inventory\/products\/(-\d+)(\/.*)?$/)
-  if (!match) return url
-  const mapped = resolveTempProductId(Number(match[1]), tempProductIdMap, pendingCreatedProductIds)
-  if (mapped == null) return url
-  const suffix = match[2] || ''
-  return `/api/v1/inventory/products/${mapped}${suffix}`
-}
-
-function remapProductIdsInPayload(payload, tempProductIdMap, pendingCreatedProductIds) {
-  if (!payload || typeof payload !== 'object') return payload
-
-  if (typeof payload.product_id === 'number' && payload.product_id < 0) {
-    const mapped = resolveTempProductId(payload.product_id, tempProductIdMap, pendingCreatedProductIds)
-    if (mapped != null) payload.product_id = mapped
-  }
-
-  if (Array.isArray(payload.product_ids)) {
-    payload.product_ids = payload.product_ids.map((value) => {
-      if (typeof value !== 'number' || value >= 0) return value
-      const mapped = resolveTempProductId(value, tempProductIdMap, pendingCreatedProductIds)
-      return mapped != null ? mapped : value
-    })
-  }
-
-  if (Array.isArray(payload.items)) {
-    payload.items = payload.items.map((item) => remapProductIdsInPayload(item, tempProductIdMap, pendingCreatedProductIds) || item)
-  }
-
-  return payload
-}
-
-function resolveTempProductId(tempId, tempProductIdMap, pendingCreatedProductIds) {
-  if (typeof tempId !== 'number' || tempId >= 0) return tempId
-  if (tempProductIdMap.has(tempId)) {
-    return tempProductIdMap.get(tempId)
-  }
-  if (pendingCreatedProductIds.length > 0) {
-    const mapped = pendingCreatedProductIds.shift()
-    tempProductIdMap.set(tempId, mapped)
-    return mapped
-  }
-  return null
-}
-
-function extractCreatedProductId(mutation, result) {
-  const method = String(mutation?.method || '').toLowerCase()
-  const url = String(mutation?.url || '')
-  if (method !== 'post' || url !== '/api/v1/inventory/products') return null
-  const id = result?.data?.id
-  return typeof id === 'number' ? id : null
-}
-
-function extractQueuedTempProductId(row) {
-  const direct = Number(row?.clientTempId)
-  if (Number.isFinite(direct) && direct < 0) return direct
-  const metaTemp = Number(row?.meta?.tempProductId)
-  if (Number.isFinite(metaTemp) && metaTemp < 0) return metaTemp
-  const nested = Number(row?.meta?.clientTempId)
-  if (Number.isFinite(nested) && nested < 0) return nested
-  return null
-}
-
-function hasUnresolvedTempProductReference(mutation) {
-  const url = String(mutation?.url || '')
-  if (/\/api\/v1\/inventory\/products\/-\d+\//.test(url)) {
-    return true
-  }
-  return payloadHasUnresolvedTempProductId(mutation?.data) || payloadHasUnresolvedTempProductId(mutation?.params)
-}
-
-function payloadHasUnresolvedTempProductId(payload) {
-  if (!payload || typeof payload !== 'object') return false
-
-  if (typeof payload.product_id === 'number' && payload.product_id < 0) {
-    return true
-  }
-
-  if (Array.isArray(payload.product_ids) && payload.product_ids.some(value => typeof value === 'number' && value < 0)) {
-    return true
-  }
-
-  if (Array.isArray(payload.items)) {
-    return payload.items.some(item => payloadHasUnresolvedTempProductId(item))
-  }
-
-  return false
-}
-
-function mutationContainsTempProductReference(mutation) {
-  const url = String(mutation?.url || '')
-  if (/\/api\/v1\/inventory\/products\/-\d+\//.test(url)) {
-    return true
-  }
-  if (extractQueuedTempProductId(mutation) != null) {
-    return true
-  }
-  return payloadHasUnresolvedTempProductId(mutation?.data) || payloadHasUnresolvedTempProductId(mutation?.params)
-}
-
 function toTimestamp(value) {
   if (!value) return null
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return null
   return parsed.getTime()
-}
-
-function normalizeQueuedMutations(rows) {
-  const normalized = []
-  const indexByPolicyAndKey = new Map()
-  const supersededIds = []
-
-  for (const row of rows || []) {
-    const method = String(row?.method || '').toLowerCase()
-    const policy = String(row?.conflictPolicy || inferConflictPolicy(row) || 'lww')
-    const resourceKey = String(row?.resourceKey || inferResourceKey(row) || '')
-
-    if (!resourceKey || (method !== 'post' && method !== 'put' && method !== 'delete')) {
-      normalized.push(row)
-      continue
-    }
-
-    if (policy === 'guarded') {
-      normalized.push(row)
-      continue
-    }
-
-    const mapKey = `${policy}:${resourceKey}`
-    const existingIndex = indexByPolicyAndKey.get(mapKey)
-
-    if (existingIndex === undefined) {
-      indexByPolicyAndKey.set(mapKey, normalized.length)
-      normalized.push(row)
-      continue
-    }
-
-    const existing = normalized[existingIndex]
-
-    if (policy === 'merge') {
-      const merged = mergeMutations(existing, row)
-      normalized[existingIndex] = merged
-      if (existing?.id) supersededIds.push(existing.id)
-      indexByPolicyAndKey.set(mapKey, existingIndex)
-      continue
-    }
-
-    if (existing?.id) supersededIds.push(existing.id)
-    normalized[existingIndex] = row
-    indexByPolicyAndKey.set(mapKey, existingIndex)
-  }
-
-  return { rows: normalized, supersededIds }
-}
-
-function mergeMutations(older, newer) {
-  const method = String(newer?.method || older?.method || '').toLowerCase()
-  if (method !== 'put') return newer
-
-  const olderData = older?.data || {}
-  const newerData = newer?.data || {}
-
-  if (String(newer?.resourceKey || '').includes('/api/v1/custom-fields/values/')) {
-    const olderValues = olderData?.values && typeof olderData.values === 'object' ? olderData.values : {}
-    const newerValues = newerData?.values && typeof newerData.values === 'object' ? newerData.values : {}
-    return {
-      ...newer,
-      data: {
-        ...olderData,
-        ...newerData,
-        values: {
-          ...olderValues,
-          ...newerValues,
-        },
-      },
-    }
-  }
-
-  return {
-    ...newer,
-    data: {
-      ...olderData,
-      ...newerData,
-    },
-  }
 }
 
 function inferResourceKey(mutation) {

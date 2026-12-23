@@ -5,6 +5,7 @@ import { withReadableDetail } from '../utils/api-errors'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { reconnectRealtime } from '../services/realtime/client'
 import { checkRestore, isClosedForRestore } from '../services/restore'
+import { withCreatedIds } from '../services/offline/orbitSync'
 
 const apiBaseUrl = getApiBaseUrl()
 
@@ -243,7 +244,13 @@ function installRestoreInterceptor() {
   })
 }
 
+// A page can still show something under the temporary id it had while offline.
+function installCreatedIdInterceptor() {
+  api.interceptors.request.use(withCreatedIds)
+}
+
 export default ({ app }) => {
+  installCreatedIdInterceptor()
   installRestoreInterceptor()
   installUnauthorizedInterceptor()
   installErrorTextInterceptor()

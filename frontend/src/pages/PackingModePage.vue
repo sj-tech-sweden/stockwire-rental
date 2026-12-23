@@ -31,7 +31,7 @@
       <PickList
         :pick-list="currentPickList"
         large
-        lightable
+        :lightable="authStore.canScan"
         :light-count="packing.lightCount"
         @update:light-count="packing.setLightCount"
       />
@@ -107,6 +107,7 @@ import ReturnCheckInPanel from '../components/warehouse/ReturnCheckInPanel.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { translateScanError, translateScanMessage } from '../utils/scan-messages'
+import { useAuthStore } from '../stores/auth'
 import { usePackingStore } from '../stores/packing'
 
 const PRESENCE_INTERVAL_MS = 20000
@@ -116,6 +117,7 @@ const { t } = useI18n()
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const packing = usePackingStore()
 
 const jobId = computed(() => Number(route.params.jobId))

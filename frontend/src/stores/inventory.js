@@ -8,6 +8,7 @@ import {
   listQueuedMutations,
   queueMutation,
   readSnapshot,
+  realId,
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { fetchAllPages } from '../utils/fetch-all-pages'
@@ -206,7 +207,7 @@ export const useInventoryStore = defineStore('inventory', () => {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       categories.value = [...categories.value, optimistic]
       categoryTree.value = [...categories.value]
-      await queueMutation({ method: 'post', url: '/api/v1/inventory/categories', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/categories', data: payload, clientTempId: optimistic.id })
       await persistFetchAllSnapshot()
       return optimistic
     }
@@ -420,7 +421,7 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   async function createDevicesForProduct(productId, payload) {
     await ensureHydrated()
-    const hasTempProductId = Number(productId) < 0
+    const hasTempProductId = Number(realId(productId)) < 0
     if (!isOnline() || hasTempProductId) {
       const count = Math.max(Number(payload?.quantity || 1), 1)
       const selectedProduct = (products.value || []).find(item => item.id === productId) || null
@@ -444,9 +445,7 @@ export const useInventoryStore = defineStore('inventory', () => {
         method: 'post',
         url: `/api/v1/inventory/products/${productId}/devices`,
         data: payload,
-        meta: {
-          tempProductId: hasTempProductId ? Number(productId) : null,
-        },
+        clientTempIds: optimisticRows.map(row => row.id),
       })
       await persistFetchAllSnapshot()
       return optimisticRows
@@ -474,7 +473,7 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   async function createDevice(payload) {
     await ensureHydrated()
-    const hasTempProductId = Number(payload?.product_id) < 0
+    const hasTempProductId = Number(realId(payload?.product_id)) < 0
     if (!isOnline() || hasTempProductId) {
       const optimistic = {
         id: -Date.now(),
@@ -486,9 +485,7 @@ export const useInventoryStore = defineStore('inventory', () => {
         method: 'post',
         url: '/api/v1/inventory/devices',
         data: payload,
-        meta: {
-          tempProductId: hasTempProductId ? Number(payload?.product_id) : null,
-        },
+        clientTempId: optimistic.id,
       })
       await persistFetchAllSnapshot()
       return optimistic
@@ -583,7 +580,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       maintenances.value = [...maintenances.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/inventory/maintenance', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/maintenance', data: payload, clientTempId: optimistic.id })
       await persistFetchAllSnapshot()
       return optimistic
     }
@@ -1088,7 +1085,7 @@ export const useInventoryStore = defineStore('inventory', () => {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       zones.value = [...zones.value, optimistic]
       zoneTree.value = [...zones.value]
-      await queueMutation({ method: 'post', url: '/api/v1/inventory/zones', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/zones', data: payload, clientTempId: optimistic.id })
       await persistFetchAllSnapshot()
       return optimistic
     }
@@ -1105,7 +1102,7 @@ export const useInventoryStore = defineStore('inventory', () => {
       const optimisticRows = (items || []).map((item, idx) => ({ id: -(Date.now() + idx), parent_id: parentId, ...item, _offline_queued: true }))
       zones.value = [...zones.value, ...optimisticRows]
       zoneTree.value = [...zones.value]
-      await queueMutation({ method: 'post', url: `/api/v1/inventory/locations/${parentId}/subzones/bulk`, data: items })
+      await queueMutation({ method: 'post', url: `/api/v1/inventory/locations/${parentId}/subzones/bulk`, data: items, clientTempIds: optimisticRows.map(row => row.id) })
       await persistFetchAllSnapshot()
       return optimisticRows
     }

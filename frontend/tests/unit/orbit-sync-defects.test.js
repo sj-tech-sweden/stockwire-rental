@@ -12,7 +12,7 @@ import {
 
 // A defect reported offline is queued with a temporary negative id; photos,
 // comments and edits queued after it refer to that id (#954).
-const TEMP = -1700000000000
+let TEMP = -1700000000000
 
 async function queueOfflineDefect() {
   await queueMutation({ method: 'post', url: '/api/v1/inventory/defect-reports', data: { device_id: 3, title: 'Cracked housing' }, meta: { tempDefectId: TEMP } })
@@ -38,6 +38,7 @@ function recordingExecutor(calls, { failPhotos = false } = {}) {
 
 describe('offline defect replay (#954)', () => {
   beforeEach(async () => {
+    TEMP -= 1
     vi.stubGlobal('navigator', { onLine: true })
     setBackendReachable(true)
     await clearQueuedMutations()

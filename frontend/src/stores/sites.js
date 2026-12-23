@@ -60,7 +60,7 @@ export const useSitesStore = defineStore('sites', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), is_active: true, is_default: false, zone_count: 0, ...payload, _offline_queued: true }
       sites.value = [...sites.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/sites', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/sites', data: payload, clientTempId: optimistic.id })
       await persist()
       return optimistic
     }

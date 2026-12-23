@@ -51,7 +51,7 @@ export const useCustomFieldsStore = defineStore('custom-fields', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       definitions.value = [...definitions.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/custom-fields/definitions', data: payload })
+      await queueMutation({ method: 'post', url: '/api/v1/custom-fields/definitions', data: payload, clientTempId: optimistic.id })
       return optimistic
     }
     const { data } = await api.post('/api/v1/custom-fields/definitions', payload)

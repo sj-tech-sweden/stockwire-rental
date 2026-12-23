@@ -5808,7 +5808,7 @@ export default {
             body: [
               'On a phone, open Scan and point the camera at the code; the matching product, device, or person record opens automatically.',
               'Use the keyboard shortcut (see the in-app shortcut help) to open the scanner from anywhere without leaving the page you are on.',
-              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice. Nothing can be scanned out to a cancelled or completed job, but items can still be scanned back in from it. The scan-out job list shows jobs running today first, then the next ones to start, with their dates.',
+              'Scan out refuses a device that is out on another job or in Maintenance, and says which. Scanning out a case scans out everything packed in it, including cases inside it, and leaves behind anything already out. Moving a case to another location moves what is packed in it too. Scan in counts the return against the job the device went out on, and a device already scanned in is not counted twice. Nothing can be scanned out to a cancelled or completed job, but items can still be scanned back in from it. The scan-out job list shows jobs running today first, then the next ones to start, with their dates.',
               'Scan remembers the action and job you were using on this device, so reloading the page or reopening the app picks up where you left off.',
               'If the connection drops while you scan, the scan is saved on the phone and sent when it reconnects.',
               'The pick list shows where to find each product: every location that has its devices, with how many are in each, or the case a device is packed in and where that case is. When scanning out, only devices that can be picked are counted. Suggested cases show where the case is.',
@@ -7192,8 +7192,8 @@ export default {
             heading: 'Managing the queue',
             body: [
               'Flush now sends queued operations; Retry failed re-attempts operations that errored; Clear blocked removes operations that cannot be resolved.',
-              'Conflict policies (merge, last-write-wins, guarded) decide how overlapping edits are combined when they reach the server.',
-              'A scan the server refuses when it is sent (for example, the device was already scanned out by someone else, or the packing session was closed) is shown as failed with the reason and is not retried. It no longer holds up the rest of the queue; remove it once you have checked it.',
+              'Every change is sent, in the order you made it. If two changes touch the same field, the last one counts. What you add to something new, such as equipment on a job you created offline, is sent once the new job is saved.',
+              'A scan or an edit the server refuses when it is sent (for example, the device was already scanned out by someone else, or the packing session was closed) is shown as failed with the reason and is not sent again by itself. It no longer holds up the rest of the queue; remove it once you have checked it, or use Retry failed.',
             ],
           },
         ],

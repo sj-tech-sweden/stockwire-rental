@@ -74,7 +74,7 @@ export const useCompaniesStore = defineStore('companies', () => {
     if (!isOnline()) {
       const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
       companies.value = [...companies.value, optimistic]
-      await queueMutation({ method: 'post', url: '/api/v1/companies', data: payload, headers: config.headers })
+      await queueMutation({ method: 'post', url: '/api/v1/companies', data: payload, headers: config.headers, clientTempId: optimistic.id })
       await cacheSnapshot('companies.fetchAll', companies.value)
       return optimistic
     }

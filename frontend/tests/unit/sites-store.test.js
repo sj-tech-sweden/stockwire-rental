@@ -87,7 +87,7 @@ describe('sites store', () => {
 
     const created = await store.createSite({ code: 'S', name: 'South', mqtt_warehouse_id: null, is_default: false })
     expect(created._offline_queued).toBe(true)
-    expect(queueMutation).toHaveBeenCalledWith({ method: 'post', url: '/api/v1/sites', data: expect.objectContaining({ code: 'S' }) })
+    expect(queueMutation).toHaveBeenCalledWith({ method: 'post', url: '/api/v1/sites', data: expect.objectContaining({ code: 'S' }), clientTempId: created.id })
 
     await store.updateSite(2, { name: 'Northern', is_default: true })
     expect(store.sites.find(site => site.id === 2)).toMatchObject({ name: 'Northern', is_default: true })
