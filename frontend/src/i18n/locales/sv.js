@@ -2266,6 +2266,11 @@ export default {
     deleteTransactionPrompt: 'Ta bort transaktion #{id}?',
     transactionDeleted: 'Transaktion borttagen',
     failedDeleteTransaction: 'Kunde inte ta bort transaktion',
+    missingRates: '{currencies} kunde inte räknas om till {currency} eftersom växelkursen saknas. Transaktioner i {currencies} ingår inte i summorna förrän det finns en kurs.',
+    convertedNote: 'Belopp i andra valutor är omräknade till {currency} med växelkurserna från {date}.',
+    convertedFrom: 'Omräknat från {amount} till kursen {rate}',
+    waitingForRate: '{amount}, räknas om när det finns en växelkurs för {currency}',
+    willBeConverted: 'Sparas i {currency} till den senaste växelkursen och ändras sedan inte.',
     failedLoadFinanceData: 'Kunde inte läsa in ekonomidata',
   },
   jobs: {
@@ -4841,6 +4846,7 @@ export default {
     notes: 'Anteckningar',
     addDevice: 'Lägg till enhet',
     remove: 'Ta bort',
+    priceNotConverted: 'Växelkursen för {currencies} saknas, så de nya enheterna har inget inköpspris än. Det fylls i när kursen har lagts till.',
     receivedOk: 'Tog emot {count} enhet(er)',
     receiveFailed: 'Mottagning misslyckades',
     tooMany: 'Fler enheter skannade än vad som återstår på raden',
@@ -6104,6 +6110,7 @@ export default {
             heading: 'Översikt och filter',
             body: [
               'Översikten visar väntande, försenade och slutförda belopp, plus det beräknade värdet av aktiva jobb och värdet av ditt lager.',
+              'Alla summor visas i standardvalutan från företagsinställningarna. En transaktion i en annan valuta räknas om med den senaste valutakursen när du lägger till den och ändras sedan inte när kurserna gör det. Det ursprungliga beloppet och kursen visas bredvid. Om kursen saknas säger sidan vilken det är, och transaktionen ingår inte i summorna förrän kursen har lagts till.',
               'Filtrera transaktioner efter kund, tidsintervall, status eller endast försenade för att jaga det som är obetalt.',
             ],
           },
@@ -7237,7 +7244,7 @@ export default {
             heading: 'Valutakurser',
             body: [
               'Ställ in basvaluta och växelkurser så att inköpsordrar och ekonomi i andra valutor konverteras korrekt.',
-              'Uppdatera kurserna för att uppdatera konverterade summor; saknade kurser visas i sin ursprungliga valuta.',
+              'Nya transaktioner och inköpspriset på mottagna enheter räknas om en gång med den senaste kursen och behåller det ursprungliga beloppet. Belopp utan kurs står kvar i sin ursprungliga valuta och räknas om när du lägger till kursen.',
             ],
           },
         ],

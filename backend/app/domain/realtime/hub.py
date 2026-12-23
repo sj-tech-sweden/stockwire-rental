@@ -34,6 +34,8 @@ class RealtimeHub:
         self._redis: aioredis.Redis | None = None
         self._pubsub: Any = None
         self._listener_task: asyncio.Task | None = None
+        # The app's event loop, for events sent from background threads.
+        self.loop: asyncio.AbstractEventLoop | None = None
 
     async def connect(self, websocket: WebSocket, rooms: set[str] | None = None) -> None:
         await websocket.accept()
@@ -123,6 +125,7 @@ class RealtimeHub:
         return True
 
     async def start_pubsub(self) -> None:
+        self.loop = asyncio.get_running_loop()
         if self._listener_task is not None:
             return
         self._listener_task = asyncio.create_task(self._listen())
@@ -166,6 +169,7 @@ class RealtimeHub:
             self._redis = None
 
     async def stop_pubsub(self) -> None:
+        self.loop = None
         task = self._listener_task
         self._listener_task = None
         if task is not None:

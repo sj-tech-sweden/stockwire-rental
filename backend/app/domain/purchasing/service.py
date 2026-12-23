@@ -16,7 +16,7 @@ as a :class:`~app.domain.purchasing.models.PurchaseDraft`.
 import json
 import re
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -46,6 +46,7 @@ from app.domain.purchasing.models import (
     PurchaseOrderLine,
 )
 from app.domain.purchasing.schemas import POLineUpdateRequest
+from app.domain.settings.accessors import get_company_profile_currency
 from app.domain.settings.models import AppSetting
 
 FX_RATES_KEY = "fx_rates"
@@ -92,6 +93,37 @@ def load_fx_rates(db: Session) -> dict[str, Any] | None:
     }
 
 
+def _usable_rate(value: Any) -> Decimal | None:
+    """The rate as a number, or None when it is missing, unreadable or not above zero."""
+    try:
+        rate = Decimal(str(value))
+    except (ValueError, ArithmeticError):
+        return None
+    return rate if rate.is_finite() and rate > 0 else None
+
+
+def converted_money(amount: Any, rate: Any) -> Decimal:
+    """``amount`` at ``rate``. The same numbers always give the same answer: see finance/conversion.py."""
+    return (Decimal(str(amount)) * Decimal(str(rate))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _value_in_base(currency: str, fx: dict[str, Any]) -> Decimal | None:
+    """What one unit of ``currency`` is worth in the base currency of the rates."""
+    if currency == (fx.get("base") or DEFAULT_BASE).upper():
+        return Decimal(1)
+    # Normalise rate keys so "eur" / "EUR" both match.
+    rates = {str(k).upper(): v for k, v in (fx.get("rates") or {}).items()}
+    return _usable_rate(rates.get(currency))
+
+
+def exchange_rate(currency: str, target: str, fx: dict[str, Any] | None) -> Decimal | None:
+    """What one unit of ``currency`` is worth in ``target``, as it is saved next to a converted amount."""
+    from_base, to_base = _value_in_base(currency, fx or {}), _value_in_base(target, fx or {})
+    if from_base is None or to_base is None:
+        return None
+    return (from_base / to_base).quantize(Decimal("0.0000000001")) or None
+
+
 def convert(
     amount: Any,
     currency: str | None,
@@ -116,32 +148,11 @@ def convert(
     target = (report_currency or fx_base).upper()
     if not currency or currency == target:
         return amt.quantize(Decimal("0.0001")), False
-    # Normalise rate keys so "eur" / "EUR" both match the candidate currency.
-    rates = {str(k).upper(): v for k, v in (fx.get("rates") or {}).items()}
-
-    # Step 1: express the amount in `currency` relative to the FX base.
-    if currency == fx_base:
-        in_base = amt
-    else:
-        rate = rates.get(currency)
-        if rate is None:
-            return None, True
-        try:
-            in_base = amt * Decimal(str(rate))
-        except (ValueError, TypeError, ArithmeticError):
-            return None, True
-
-    # Step 2: convert the FX base amount into the requested report currency.
-    if target == fx_base:
-        result = in_base
-    else:
-        rate = rates.get(target)
-        if rate is None:
-            return None, True
-        try:
-            result = in_base / Decimal(str(rate))
-        except (ValueError, TypeError, ArithmeticError, ZeroDivisionError):
-            return None, True
+    # Step 1: express the amount relative to the FX base. Step 2: from there to the target.
+    from_base, to_base = _value_in_base(currency, fx), _value_in_base(target, fx)
+    if from_base is None or to_base is None:
+        return None, True
+    result = amt * from_base / to_base
 
     return result.quantize(Decimal("0.0001")), False
 
@@ -1364,6 +1375,10 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
         raise ValueError(f"Asset tag already in use: {', '.join(sorted(taken))}")
     _refuse_used_serials(db, po, requested)
     today = datetime.now(UTC).date()
+    # A device's purchase price has no currency of its own: it is in the company's.
+    fx = load_fx_rates(db)
+    company_currency = get_company_profile_currency(db).strip().upper()
+    missing_rates: set[str] = set()
     for line in po.lines:
         if line.id not in requested:
             continue
@@ -1410,6 +1425,19 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
             # the recorded received quantity. An explicitly empty list ([]) still
             # means "no devices" (e.g. a non-scannable / sale article).
             specs = list(specs) + [None] * (delta - len(specs))
+        # The price is converted once, here. Without a rate it stays empty until there is one.
+        line_currency = (line.currency or po.report_currency).strip().upper()
+        line_price: dict[str, Any] = {"purchase_price": line.unit_cost}
+        if line.unit_cost is not None and line_currency != company_currency:
+            rate = exchange_rate(line_currency, company_currency, fx)
+            line_price = {
+                "purchase_price": None if rate is None else converted_money(line.unit_cost, rate),
+                "purchase_price_original": line.unit_cost,
+                "purchase_price_original_currency": line_currency,
+                "purchase_price_rate": rate,
+            }
+            if rate is None and any(spec is None or spec.purchase_price is None for spec in specs[:delta]):
+                missing_rates.add(line_currency)
         for i in range(min(delta, len(specs))):
             spec = specs[i]
             asset_tag = (
@@ -1428,7 +1456,7 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
                 condition=spec.condition if spec and spec.condition else (item.default_condition or "new"),
                 location_zone_id=spec.location_zone_id if spec else item.default_location_zone_id,
                 purchase_date=item.purchase_date or today,
-                purchase_price=spec.purchase_price if spec and spec.purchase_price is not None else line.unit_cost,
+                **({"purchase_price": spec.purchase_price} if spec and spec.purchase_price is not None else line_price),
                 purchased_from=supplier_name,
                 supplier_id=None,
                 notes=spec.notes if spec else item.notes,
@@ -1449,6 +1477,7 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
         po.status = "partial"
     db.commit()
     db.refresh(po)
+    po.missing_rates = sorted(missing_rates)
     return po
 
 

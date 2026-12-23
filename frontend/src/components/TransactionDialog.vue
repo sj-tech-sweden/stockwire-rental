@@ -53,6 +53,7 @@
                 map-options
                 use-input
                 fill-input
+                hide-selected
                 input-debounce="0"
                 outlined
                 dense
@@ -62,6 +63,8 @@
               />
             </div>
           </div>
+
+          <div v-if="currencyNote" class="text-caption ec-text-muted" data-testid="transaction-currency-note">{{ currencyNote }}</div>
 
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12 col-md-6">
@@ -111,6 +114,7 @@ import {
   filterCurrencyOptions,
   normalizeCurrencyCode,
 } from '../constants/currencies'
+import { transactionNote } from '../utils/converted-amount'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -165,6 +169,14 @@ const jobOptions = computed(() => {
     label: `${job.job_code}${job.company_name ? ` - ${job.company_name}` : ''}`,
     value: job.id,
   }))
+})
+
+const currencyNote = computed(() => {
+  if (form.currency && form.currency !== selectedCompanyCurrency.value) {
+    return t('finance.willBeConverted', { currency: selectedCompanyCurrency.value })
+  }
+  const unchanged = Number(form.amount) === Number(editing.value?.amount) && form.currency === editing.value?.currency
+  return unchanged ? transactionNote(t, editing.value) : ''
 })
 
 function ensureCurrencyOption(value) {

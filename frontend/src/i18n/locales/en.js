@@ -2266,6 +2266,11 @@ export default {
     deleteTransactionPrompt: 'Delete transaction #{id}?',
     transactionDeleted: 'Transaction deleted',
     failedDeleteTransaction: 'Failed to delete transaction',
+    missingRates: 'Could not convert {currencies} to {currency} because the exchange rate is missing. Transactions in {currencies} are not part of the totals until there is a rate.',
+    convertedNote: 'Amounts in other currencies are converted to {currency} with the exchange rates from {date}.',
+    convertedFrom: 'Converted from {amount} at the rate {rate}',
+    waitingForRate: '{amount}, will be converted when there is an exchange rate for {currency}',
+    willBeConverted: 'Will be saved in {currency} at the latest exchange rate, and then stays the same.',
     failedLoadFinanceData: 'Failed to load finance data',
   },
   jobs: {
@@ -4841,6 +4846,7 @@ export default {
     notes: 'Notes',
     addDevice: 'Add device',
     remove: 'Remove',
+    priceNotConverted: 'The exchange rate for {currencies} is missing, so the new devices have no purchase price yet. It is filled in when the rate has been added.',
     receivedOk: 'Received {count} device(s)',
     receiveFailed: 'Receive failed',
     tooMany: 'More devices scanned than remaining on the line',
@@ -6104,6 +6110,7 @@ export default {
             heading: 'Overview and filters',
             body: [
               'The overview shows pending, overdue, and completed amounts, plus the projected value of active jobs and the value of your warehouse stock.',
+              'All totals are in the default currency from the company settings. A transaction in another currency is converted with the latest FX rate when you add it, and then stays the same when the rates change. The original amount and the rate are shown next to it. If the rate is missing, the page says which one, and the transaction is left out of the totals until the rate has been added.',
               'Filter transactions by customer, date range, status, or overdue only to chase what is owed.',
             ],
           },
@@ -7237,7 +7244,7 @@ export default {
             heading: 'FX rates',
             body: [
               'Set the base currency and exchange rates so purchase orders and finance in other currencies convert correctly.',
-              'Refresh the rates to update converted totals; missing rates are shown in their original currency.',
+              'New transactions and the purchase price of received devices are converted once with the latest rate and keep the original amount. Amounts without a rate stay in their original currency and are converted when you add the rate.',
             ],
           },
         ],

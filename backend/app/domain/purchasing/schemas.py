@@ -108,6 +108,8 @@ class PurchaseOrderRead(BaseModel):
     meta_json: str | None = None
     created_at: datetime | None = None
     lines: list[PurchaseOrderLineRead]
+    # After receiving: currencies without an exchange rate. The new devices got no purchase price.
+    missing_rates: list[str] = []
 
     model_config = {"from_attributes": True}
 

@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import require_editor
 from app.domain.auth.finance_access import require_finance
 from app.domain.auth.models import User
+from app.domain.finance.conversion import DefaultCurrency, original_values, save_in_default_currency
 from app.domain.finance.models import FinancialTransaction
 from app.domain.finance.schemas import (
     ALLOWED_TRANSACTION_STATUSES,
@@ -24,6 +25,7 @@ from app.domain.finance.schemas import (
 from app.domain.inventory.models import Device, Product, StockLevel
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
+from app.domain.settings.accessors import get_company_profile_currency
 
 PENDING = "pending"
 COMPLETED = "completed"
@@ -40,9 +42,10 @@ def bootstrap_status() -> dict[str, str]:
 
 @router.get("/job-insights", response_model=FinanceJobInsightsRead)
 def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsightsRead:
+    totals = DefaultCurrency(db)
     jobs = list(db.scalars(select(Job)).all())
     if not jobs:
-        return FinanceJobInsightsRead()
+        return FinanceJobInsightsRead(currency=totals.currency)
 
     requirement_rows = db.execute(
         select(
@@ -54,14 +57,9 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
         ).join(Product, Product.id == JobRequirement.product_id)
     ).all()
 
-    tx_rows = db.execute(
-        select(
-            FinancialTransaction.job_id,
-            FinancialTransaction.amount,
-            FinancialTransaction.status,
-            FinancialTransaction.transaction_type,
-        ).where(FinancialTransaction.job_id.is_not(None))
-    ).all()
+    tx_rows = _in_default_currency(
+        db.scalars(select(FinancialTransaction).where(FinancialTransaction.job_id.is_not(None))), totals
+    )
 
     req_by_job: dict[int, dict[str, Decimal | int]] = {}
     for job_id, qty_required, qty_picked, daily_rate, rental_price in requirement_rows:
@@ -89,7 +87,7 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
 
     tx_by_job: dict[int, dict[str, Decimal]] = {}
     for job_id, amount, tx_status, tx_type in tx_rows:
-        if job_id is None or tx_status not in (PENDING, COMPLETED):
+        if tx_status not in (PENDING, COMPLETED):
             continue
         bucket = tx_by_job.setdefault(int(job_id), {"all": Decimal("0.00"), "completed": Decimal("0.00")})
         money = _signed_amount(amount, tx_type)
@@ -177,6 +175,7 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
     top_jobs = sorted(top_jobs, key=lambda row: Decimal(str(row.get("estimated_value") or 0)), reverse=True)[:8]
 
     return FinanceJobInsightsRead(
+        **totals.notes(),
         jobs_total=len(jobs),
         jobs_active=jobs_active,
         jobs_completed=jobs_completed,
@@ -197,6 +196,7 @@ def get_job_finance_insights(db: Session = Depends(get_db)) -> FinanceJobInsight
 
 @router.get("/summary", response_model=FinanceSummaryRead)
 def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
+    totals = DefaultCurrency(db)
     rows = list(db.scalars(select(FinancialTransaction)).all())
     today = datetime.now(UTC).date()
     # Business rule: products marked as rental (is_rental_product=True or product_type="rental")
@@ -247,23 +247,29 @@ def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
     completed_count = 0
 
     for tx in rows:
-        amount = _signed_amount(tx.amount, tx.transaction_type)
+        # Every transaction is counted, also one that could not be converted.
         if tx.status == COMPLETED:
             completed_count += 1
-            completed_amount += amount
         elif tx.status == PENDING:
             # Failed, cancelled and refunded ones are neither waiting nor overdue.
             pending_count += 1
+            overdue_count += _is_overdue(tx, today)
+        else:
+            continue
+        converted = totals.convert(tx.amount, tx.currency)
+        if converted is None:
+            continue
+        amount = _signed_amount(converted, tx.transaction_type)
+        if tx.status == COMPLETED:
+            completed_amount += amount
+        else:
             pending_amount += amount
             if _is_overdue(tx, today):
-                overdue_count += 1
                 overdue_amount += amount
-    completed_amount += sum(
-        _refunds_already_left_out([(tx.job_id, tx.amount, tx.status, tx.transaction_type) for tx in rows]).values()
-    )
+    completed_amount += sum(_refunds_already_left_out(_in_default_currency(rows, totals)).values())
 
     return FinanceSummaryRead(
-        currency="SEK",
+        **totals.notes(),
         total_transactions=len(rows),
         pending_count=pending_count,
         overdue_count=overdue_count,
@@ -351,6 +357,10 @@ def create_transaction(
         raise HTTPException(status_code=404, detail="Job not found")
 
     data = payload.model_dump()
+    if data["currency"] is None:
+        data["currency"] = get_company_profile_currency(db).strip().upper()
+        if len(data["currency"]) != 3:
+            raise HTTPException(status_code=422, detail="currency must be a 3-letter code")
     if data.get("transaction_date") is None:
         data["transaction_date"] = datetime.now(UTC)
 
@@ -360,6 +370,7 @@ def create_transaction(
         raise HTTPException(status_code=422, detail="due_date cannot be before transaction_date")
 
     tx = FinancialTransaction(**data)
+    save_in_default_currency(db, tx)
     db.add(tx)
     db.commit()
     emit_realtime_event("finance.updated", {"entity": "transaction", "action": "create", "id": tx.id})
@@ -388,8 +399,17 @@ def update_transaction(
     if next_due_date and next_tx_date and next_due_date < next_tx_date:
         raise HTTPException(status_code=422, detail="due_date cannot be before transaction_date")
 
+    entered = original_values(tx)
+    if (updates.get("amount"), updates.get("currency")) == (entered["original_amount"], entered["original_currency"]):
+        # Sent by someone who opened the transaction before it was converted: the amount is the same.
+        updates.pop("amount", None)
+        updates.pop("currency", None)
+    updates = {key: value for key, value in updates.items() if value is not None or key not in ("amount", "currency")}
+    before = (tx.amount, tx.currency)
     for key, value in updates.items():
         setattr(tx, key, value)
+    if (tx.amount, tx.currency) != before:
+        save_in_default_currency(db, tx)
 
     db.commit()
     emit_realtime_event("finance.updated", {"entity": "transaction", "action": "update", "id": transaction_id})
@@ -431,6 +451,25 @@ def delete_transaction(
     db.commit()
     emit_realtime_event("finance.updated", {"entity": "transaction", "action": "delete", "id": transaction_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _in_default_currency(rows: Iterable[FinancialTransaction], totals: DefaultCurrency) -> list[tuple]:
+    """(job_id, amount, status, transaction_type), without the amounts that could not be converted.
+
+    Only what matters for a total is converted, so that no rate is reported missing in vain.
+    """
+    rows = list(rows)
+    # A payment marked as refunded only counts next to a refund of its own, see below.
+    refunded_jobs = {tx.job_id for tx in rows if tx.status == COMPLETED and tx.transaction_type == "refund"}
+    refunded_jobs.discard(None)
+    converted = []
+    for tx in rows:
+        if tx.status not in (PENDING, COMPLETED) and not (tx.status == "refunded" and tx.job_id in refunded_jobs):
+            continue
+        amount = totals.convert(tx.amount, tx.currency)
+        if amount is not None:
+            converted.append((tx.job_id, amount, tx.status, tx.transaction_type))
+    return converted
 
 
 def _signed_amount(amount: Decimal | float | None, transaction_type: str | None) -> Decimal:
@@ -478,6 +517,7 @@ def _to_financial_transaction_read(
         status=tx.status,
         amount=Decimal(str(tx.amount or 0)).quantize(Decimal("0.01")),
         currency=(tx.currency or "SEK").upper(),
+        **original_values(tx),
         transaction_date=tx.transaction_date,
         due_date=tx.due_date,
         created_at=tx.created_at,

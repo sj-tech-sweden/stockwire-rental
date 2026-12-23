@@ -110,6 +110,9 @@
               <q-item-label caption>
                 {{ t('inventory.infoDialogs.purchase') }}:
                 {{ !authStore.canSeeFinances || device?.purchase_price == null ? '-' : formatMoney(device.purchase_price) }}
+                <template v-if="authStore.canSeeFinances && device?.purchase_price_original_currency">
+                  ({{ purchasePriceNote(t, device) }})
+                </template>
                 <template v-if="device?.purchased_from">
                   {{ t('inventory.infoDialogs.from') }} {{ device.purchased_from }}
                 </template>
@@ -564,6 +567,7 @@
 import { computed, ref, watch } from 'vue'
 import { confirmDeviceDelete } from '../utils/device-delete'
 import { buildScanJobLink } from '../utils/scan-workflow'
+import { purchasePriceNote } from '../utils/converted-amount'
 import { translateScanMessage } from '../utils/scan-messages'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

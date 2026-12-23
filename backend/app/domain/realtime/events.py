@@ -35,6 +35,13 @@ def emit_realtime_event(
     try:
         asyncio.get_running_loop()
     except RuntimeError:
+        # A background thread, such as the scheduler: hand it to the app's loop, if there is one.
+        loop = realtime_hub.loop
+        if loop is not None:
+            try:
+                loop.call_soon_threadsafe(_schedule_broadcast, event)
+            except RuntimeError:
+                pass  # the app is shutting down
         return
 
     _schedule_broadcast(event)

@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.domain.integrations import sync_log
+from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.accessors import get_company_profile_currency
 from app.domain.settings.models import AppSetting
 
@@ -63,6 +64,12 @@ def fetch_fx_rates(base: str = "EUR") -> dict[str, Any] | None:
         # Provider gives CUR per 1 base; invert to base per 1 CUR.
         rates[cur.upper()] = round(1.0 / v, 6)
     return {"base": base, "rates": rates}
+
+
+def _convert_waiting(db: Any) -> None:
+    from app.domain.finance.conversion import convert_waiting
+
+    convert_waiting(db)
 
 
 def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
@@ -113,7 +120,11 @@ def refresh_fx_rates(db: Any | None = None) -> dict[str, Any] | None:
             existing = AppSetting(key=FX_RATES_KEY, value_json="{}")
             db.add(existing)
         existing.value_json = json.dumps(data)
+        # The same rates as yesterday (a weekend) are still a refresh.
+        existing.updated_at = datetime.now(UTC)
         db.commit()
+        _convert_waiting(db)
+        emit_realtime_event("settings.updated", {"entity": "fx_rates", "action": "update", "id": None})
         logger.info(f"FX rates refreshed (base {base}, {len(data['rates'])} currencies)")
         sync_log.record_run("fx", "rates", ok=True, external_id=base, payload={"currencies": len(data["rates"])})
         return data
@@ -139,14 +150,15 @@ def run_fx_refresh_if_due() -> None:
     Raises when the provider could not be reached, so the job runner backs off instead of
     asking it again every minute.
     """
-    if os.getenv("FX_AUTO_SYNC", "true").lower() == "false":
-        return
     from app.db import session as db_session_module
 
+    automatic = os.getenv("FX_AUTO_SYNC", "true").lower() != "false"
     db = db_session_module.SessionLocal()  # looked up at call time so it can be rebound
     try:
-        if not fx_refresh_due(db):
+        if not automatic or not fx_refresh_due(db):
+            _convert_waiting(db)
             return
+        # Amounts are converted once, so not with the old rates just before the new ones arrive.
         if refresh_fx_rates(db) is None:
             raise RuntimeError("Could not fetch FX rates from the provider")
     finally:

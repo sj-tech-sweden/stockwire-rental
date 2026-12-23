@@ -117,7 +117,7 @@
               </q-select>
             </div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" type="date" :label="t('inventory.deviceDialog.purchaseDate')" outlined dense @update:model-value="onPurchaseDateChanged" /></div>
-            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" outlined dense /></div>
+            <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" :hint="purchasePriceHint" outlined dense /></div>
             <div class="col-12 col-md-4">
               <SupplierPickerInline
                 v-model="deviceForm.supplier_id" v-on="autoForm.discrete('supplier_id')"
@@ -220,6 +220,7 @@ import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
 import SupplierPickerInline from './SupplierPickerInline.vue'
+import { purchasePriceNote } from '../utils/converted-amount'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { useProductImage } from '../composables/useProductImage'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
@@ -259,6 +260,12 @@ const assetTagPrefixByProductType = ref({})
 const PREFIX_MEMORY_STORAGE_KEY = 'inventory.prefix-memory.v1'
 
 const deviceEditing = ref(null)
+const purchasePriceHint = computed(() => {
+  const saved = deviceEditing.value
+  const shown = deviceForm.value.purchase_price
+  const unchanged = String(shown ?? '') === '' ? saved?.purchase_price == null : Number(shown) === Number(saved?.purchase_price)
+  return unchanged ? purchasePriceNote(t, saved) : ''
+})
 const deviceDialogError = ref('')
 const deviceFormRef = ref(null)
 const componentDeviceIds = ref([])
@@ -653,6 +660,11 @@ async function saveDevice() {
       usage_hours: deviceForm.value.usage_hours,
       notes: deviceForm.value.notes || null,
       owner_crew_id: deviceForm.value.owner_crew_id ?? null,
+    }
+
+    // An empty price that is waiting for an exchange rate may have been filled in meanwhile.
+    if (deviceEditing.value && payload.purchase_price === null && deviceEditing.value.purchase_price == null) {
+      delete payload.purchase_price
     }
 
     let savedDevice
