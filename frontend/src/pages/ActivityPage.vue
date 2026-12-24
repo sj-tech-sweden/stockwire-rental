@@ -108,6 +108,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useActivityStore } from '../stores/activity'
 import { useCompactGrid } from '../composables/useCompactGrid'
@@ -159,7 +160,7 @@ function formatTs(value) {
   if (!value) return '-'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString()
+  return date.toLocaleString(displayLocale())
 }
 
 function actionColor(row) {

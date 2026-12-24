@@ -22,6 +22,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../../utils/display-locale'
 
 import { translateScanMessage } from '../../utils/scan-messages'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
@@ -36,6 +37,6 @@ function formatDateTime(value) {
   if (!value) return '-'
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return String(value)
-  return parsed.toLocaleString()
+  return parsed.toLocaleString(displayLocale())
 }
 </script>

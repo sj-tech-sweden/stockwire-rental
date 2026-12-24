@@ -29,7 +29,7 @@
 
             <template #body-cell-last_seen="props">
               <q-td :props="props">
-                {{ props.row.last_seen ? new Date(props.row.last_seen).toLocaleString() : '-' }}
+                {{ props.row.last_seen ? new Date(props.row.last_seen).toLocaleString(displayLocale()) : '-' }}
               </q-td>
             </template>
 
@@ -217,6 +217,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, onMounted, ref, reactive } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'
 import ColorField from './ColorField.vue'

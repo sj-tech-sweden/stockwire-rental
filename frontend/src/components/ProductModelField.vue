@@ -10,7 +10,7 @@
       />
       <div class="text-caption text-grey-7 q-mt-xs" data-test="model-source">
         <template v-if="own?.source === 'file'">
-          {{ own.file_name }}<template v-if="own.triangles"> · {{ t('inventory.models.triangles', { count: own.triangles.toLocaleString() }) }}</template>
+          {{ own.file_name }}<template v-if="own.triangles"> · {{ t('inventory.models.triangles', { count: own.triangles.toLocaleString(displayLocale()) }) }}</template>
         </template>
         <template v-else>{{ t(`inventory.models.hint_${scope}`) }}</template>
       </div>
@@ -42,6 +42,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'

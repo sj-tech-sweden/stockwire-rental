@@ -17,7 +17,7 @@
         <div class="display-header__status">
           <span :class="connected ? 'display-dot display-dot--ok' : 'display-dot display-dot--warn'" />
           {{ connected ? t('warehouse.display.live') : t('warehouse.display.reconnecting') }}
-          <span v-if="lastLoadedAt" class="display-header__updated">· {{ t('warehouse.display.updatedAt', { time: lastLoadedAt.toLocaleTimeString() }) }}</span>
+          <span v-if="lastLoadedAt" class="display-header__updated">· {{ t('warehouse.display.updatedAt', { time: lastLoadedAt.toLocaleTimeString(displayLocale()) }) }}</span>
         </div>
       </div>
 
@@ -52,6 +52,7 @@
 import QRCode from 'qrcode'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { api } from '../boot/axios'
 import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'

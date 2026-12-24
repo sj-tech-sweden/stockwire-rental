@@ -11,7 +11,7 @@
           <q-item v-for="row in rows" :key="row.id">
             <q-item-section>
               <q-item-label style="overflow-wrap: anywhere">{{ row.method.toUpperCase() }} {{ row.url.replace('/api/v1', '') }}</q-item-label>
-              <q-item-label caption style="overflow-wrap: anywhere">{{ new Date(row.createdAt).toLocaleString(locale) }} {{ summary(row) }}</q-item-label>
+              <q-item-label caption style="overflow-wrap: anywhere">{{ new Date(row.createdAt).toLocaleString(displayLocale()) }} {{ summary(row) }}</q-item-label>
             </q-item-section>
             <q-item-section side>
               <q-btn flat round dense color="negative" icon="delete" :aria-label="t('app.actions.delete')" @click="remove(row)" />
@@ -31,11 +31,12 @@
 // Changes saved offline before a backup was restored. Everyone decides about their own.
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { flushQueue } from '../boot/orbit-sync'
 import { listQueuedMutations, releaseHeldMutations, removeQueuedMutation } from '../services/offline/orbitSync'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const rows = ref([])
 const open = ref(false)
 const sending = ref(false)

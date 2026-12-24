@@ -89,7 +89,7 @@
               <div class="text-caption">{{ t('customers.phone') }}: {{ props.row.phone || '-' }}</div>
               <div class="text-caption" v-if="props.row.address || props.row.city">{{ [props.row.address, props.row.city, props.row.postal_code].filter(Boolean).join(', ') }}</div>
               <div class="text-caption" v-if="props.row.country">{{ props.row.country }}</div>
-              <div class="text-caption">{{ t('customers.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString() : '—' }}</div>
+              <div class="text-caption">{{ t('customers.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
               <div class="text-caption">{{ props.row.notes || t('customers.noNotes') }}</div>
             </q-card-section>
             <q-card-actions align="right">
@@ -113,6 +113,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
@@ -142,7 +143,7 @@ const columns = [
     field: 'created_at',
     sortable: true,
     align: 'left',
-    format: v => (v ? new Date(v).toLocaleDateString() : '—'),
+    format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]

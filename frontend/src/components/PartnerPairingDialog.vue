@@ -85,6 +85,7 @@
 import { computed, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { getApiBaseUrl } from '../utils/runtime-config'
@@ -105,7 +106,7 @@ const connectCode = ref('')
 const instanceName = ref('')
 const ownUrl = ref('')
 
-const expiresLabel = computed(() => (expiresAt.value ? new Date(expiresAt.value).toLocaleString() : ''))
+const expiresLabel = computed(() => (expiresAt.value ? new Date(expiresAt.value).toLocaleString(displayLocale()) : ''))
 
 function defaultOwnUrl() {
   return (getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '').replace(/\/api\/v1$/, '')

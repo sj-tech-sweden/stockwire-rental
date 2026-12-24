@@ -127,6 +127,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useAuthStore } from '../stores/auth'
 import { isLocalLink } from '../utils/local-link'
@@ -160,7 +161,7 @@ function stateOf(invitation) {
   if (expires <= new Date()) return { color: 'negative', label: t('invitations.expired') }
   if (invitation.email_status === 'failed') return { color: 'negative', label: t('invitations.notSent') }
   const label = invitation.email_status === 'sent' ? 'invitations.sentUntil' : 'invitations.linkUntil'
-  return { color: 'primary', label: t(label, { date: expires.toLocaleDateString() }) }
+  return { color: 'primary', label: t(label, { date: expires.toLocaleDateString(displayLocale()) }) }
 }
 
 function notifyError(error) {

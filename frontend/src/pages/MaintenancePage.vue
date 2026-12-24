@@ -389,6 +389,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { parseMaintenanceQuery } from '../utils/maintenance-links'
@@ -437,7 +438,7 @@ const activeScheduleCount = computed(() => store.maintenanceSchedules.filter(s =
 
 function formatDateTime(val) {
   if (!val) return '-'
-  try { return new Date(val).toLocaleString() } catch { return val }
+  try { return new Date(val).toLocaleString(displayLocale()) } catch { return val }
 }
 
 function selectedRowIds(rows) {

@@ -416,6 +416,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import TransactionDialog from '../components/TransactionDialog.vue'
 import { useAuthStore } from '../stores/auth'
@@ -541,7 +542,7 @@ function formatDateTime(value) {
   if (!value) return '-'
   const dt = new Date(value)
   if (Number.isNaN(dt.getTime())) return '-'
-  return dt.toLocaleString('sv-SE')
+  return dt.toLocaleString(displayLocale())
 }
 
 function statusColor(row) {

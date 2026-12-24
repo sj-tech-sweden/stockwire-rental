@@ -296,6 +296,7 @@
 import CalcInput from './CalcInput.vue'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
@@ -597,7 +598,7 @@ const total = computed(() => subtotal.value + vatAmount.value)
 
 function formatMoney(value) {
   const n = Number(value || 0)
-  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return n.toLocaleString(displayLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 async function load() {

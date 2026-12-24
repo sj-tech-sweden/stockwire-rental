@@ -85,6 +85,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../../utils/display-locale'
 import { flushQueue } from '../../boot/orbit-sync'
 import {
   clearQueuedMutations,
@@ -125,7 +126,7 @@ function formatOfflineDate(value) {
   if (!value) return '-'
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return String(value)
-  return parsed.toLocaleString()
+  return parsed.toLocaleString(displayLocale())
 }
 
 async function loadOfflineQueue() {

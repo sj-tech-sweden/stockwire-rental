@@ -450,6 +450,7 @@ import {
   watch, provide } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useRoute, useRouter } from 'vue-router'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
@@ -1156,7 +1157,7 @@ function formatScanTime(value) {
   if (!value) return '-'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '-'
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return date.toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
 function trackRecentMove(response, scannedCode) {

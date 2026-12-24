@@ -102,6 +102,7 @@
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
@@ -168,7 +169,7 @@ function formatDate(value) {
   if (!value) return '-'
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return '-'
-  return d.toLocaleDateString()
+  return d.toLocaleDateString(displayLocale())
 }
 
 async function loadData() {

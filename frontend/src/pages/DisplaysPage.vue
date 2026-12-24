@@ -124,6 +124,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -188,7 +189,7 @@ function jobCode(jobId) {
 
 function formatDateTime(value) {
   const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString()
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString(displayLocale())
 }
 
 function filterJobs(value, update) {

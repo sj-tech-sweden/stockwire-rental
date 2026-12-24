@@ -76,6 +76,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 
 const { t } = useI18n()
@@ -105,7 +106,7 @@ function statusColor(value) {
   return 'grey-7'
 }
 function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : ''
+  return value ? new Date(value).toLocaleString(displayLocale()) : ''
 }
 
 const systemOptions = computed(() => {

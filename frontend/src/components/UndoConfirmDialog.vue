@@ -49,6 +49,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -64,7 +65,7 @@ const sideEffects = computed(() => props.entry?.side_effects || [])
 function formatDate(value) {
   if (!value) return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(displayLocale())
 }
 
 function displayValue(value) {

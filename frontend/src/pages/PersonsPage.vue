@@ -84,7 +84,7 @@
             </q-card-section>
             <q-card-section class="q-pt-none q-pb-sm">
               <div class="text-caption">{{ t('persons.phone') }}: {{ props.row.phone || '-' }}</div>
-              <div class="text-caption">{{ t('persons.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString() : '—' }}</div>
+              <div class="text-caption">{{ t('persons.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
             </q-card-section>
             <q-card-actions align="right">
               <q-btn flat dense :icon="authStore.canEdit ? 'edit' : 'info'" :aria-label="t(authStore.canEdit ? 'app.actions.edit' : 'app.actions.info')" color="primary" @click="openDetail(props.row)" />
@@ -107,6 +107,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'
@@ -132,7 +133,7 @@ const columns = [
     field: 'created_at',
     sortable: true,
     align: 'left',
-    format: v => (v ? new Date(v).toLocaleDateString() : '—'),
+    format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]

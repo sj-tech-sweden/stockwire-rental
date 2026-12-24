@@ -571,6 +571,7 @@ import { purchasePriceNote } from '../utils/converted-amount'
 import { translateScanMessage } from '../utils/scan-messages'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
@@ -789,7 +790,7 @@ function formatDateTime(value) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString()
+  return date.toLocaleString(displayLocale())
 }
 
 function productNameById(productId) {

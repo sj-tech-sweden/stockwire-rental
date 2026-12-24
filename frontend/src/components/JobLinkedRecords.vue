@@ -54,6 +54,7 @@
 import { computed } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useJobsStore } from '../stores/jobs'
 import { getTwentyRecordUrl } from '../utils/twenty-links'
@@ -98,7 +99,7 @@ function urlFor(record) {
 function formatTime(value) {
   if (!value) return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(displayLocale())
 }
 
 const rows = computed(() =>

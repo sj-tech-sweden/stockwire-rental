@@ -108,6 +108,7 @@
 import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useReportsStore } from '../stores/reports'
 import { SUPPORTED_LOCALES } from '../i18n'
 import { api } from '../boot/axios'
@@ -236,7 +237,7 @@ function translateTemplateName(name) {
 
 function resolveText(text) {
   if (!text) return ''
-  return text.replace(/\{\{\s*now\s*\}\}/g, new Date().toLocaleDateString())
+  return text.replace(/\{\{\s*now\s*\}\}/g, new Date().toLocaleDateString(displayLocale(selectedLanguage.value)))
     .replace(/\{\{\s*\w+\.\w+\s*\}\}/g, '[data]')
 }
 

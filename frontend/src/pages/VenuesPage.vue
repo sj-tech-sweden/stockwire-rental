@@ -109,7 +109,7 @@
               <div class="text-caption" v-if="props.row.email">{{ t('venues.email') }}: {{ props.row.email }}</div>
               <div class="text-caption" v-if="props.row.contact_person">{{ t('venues.contactPerson') }}: {{ props.row.contact_person }}</div>
               <div class="text-caption" v-if="props.row.country">{{ t('venues.country') }}: {{ props.row.country }}</div>
-              <div class="text-caption">{{ t('venues.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString() : '—' }}</div>
+              <div class="text-caption">{{ t('venues.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
               <div class="text-caption">{{ props.row.notes || t('venues.noNotes') }}</div>
             </q-card-section>
             <q-card-actions v-if="authStore.canEdit" align="right">
@@ -138,6 +138,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useVenuesStore } from '../stores/venues'
 import { useAuthStore } from '../stores/auth'
@@ -170,7 +171,7 @@ const columns = [
     field: 'created_at',
     sortable: true,
     align: 'left',
-    format: v => (v ? new Date(v).toLocaleDateString() : '—'),
+    format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]

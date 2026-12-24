@@ -96,6 +96,7 @@
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { useSitesStore } from '../stores/sites'
@@ -246,7 +247,7 @@ const calendarRows = computed(() => {
 
     rows.push({
       date: dateYmd,
-      weekday: date.toLocaleDateString(undefined, { weekday: 'short' }),
+      weekday: date.toLocaleDateString(displayLocale(), { weekday: 'short' }),
       reserved: totalReserved,
       available: Math.max(baseOperational - totalReserved, 0),
       total_operational: baseOperational,

@@ -88,6 +88,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { checkRestore, fetchRestoreStatus, rememberRestore } from '../services/restore'
 import { useAuthStore } from '../stores/auth'
@@ -130,7 +131,7 @@ const ready = computed(() => props.setup || (
 
 function formatDate(value) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(i18n.locale.value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(displayLocale())
 }
 
 function close() {

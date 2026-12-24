@@ -1,3 +1,5 @@
+import { displayLocale } from './display-locale'
+
 export const WIDGET_IDS = [
   'packing_today',
   'this_week',
@@ -100,7 +102,7 @@ export function formatDay(value) {
   if (!value) return '-'
   const parsed = new Date(`${String(value).slice(0, 10)}T00:00:00`)
   if (Number.isNaN(parsed.getTime())) return String(value)
-  return parsed.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  return parsed.toLocaleDateString(displayLocale(), { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 // Presets list only the widgets they show. Applying one to a dashboard gives every
