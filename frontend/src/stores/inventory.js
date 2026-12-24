@@ -16,6 +16,7 @@ import { withAutoSaveMeta } from '../services/autosave/meta'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 import { mergeById } from '../utils/merge-by-id'
 import { applyStockChangeLocally } from '../utils/bulk-stock'
+import { useProductModelsStore } from './productModels'
 
 // The fixed list of device statuses. Keep it in step with DeviceStatus in
 // backend/app/domain/inventory/device_status.py, which also holds the changes
@@ -318,13 +319,16 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  async function bulkUpdateProducts(ids, patch) {
+  async function bulkUpdateProducts(ids, patch, { productModel } = {}) {
     await ensureHydrated()
+    // productModel: the name of a 3D model, null to follow the category or type, left out to keep.
+    const data = { ids, patch, ...(productModel === undefined ? {} : { product_model: { base_model: productModel } }) }
+    const showModel = () => (productModel === undefined ? null : useProductModelsStore().choseForProducts(ids, productModel))
     if (!isOnline()) {
       await queueMutation({
         method: 'post',
         url: '/api/v1/inventory/products/bulk-update',
-        data: { ids, patch },
+        data,
         conflictPolicy: 'lww',
       })
       const idSet = new Set((ids || []).map(id => Number(id)))
@@ -339,11 +343,13 @@ export const useInventoryStore = defineStore('inventory', () => {
         idSet.has(Number(product.id)) ? { ...product, ...localPatch } : product
       ))
       await persistFetchAllSnapshot()
+      await showModel()
       return { updated: idSet.size, skipped: 0 }
     }
-    const { data } = await api.post('/api/v1/inventory/products/bulk-update', { ids, patch })
+    const { data: result } = await api.post('/api/v1/inventory/products/bulk-update', data)
+    await showModel()
     await fetchAll()
-    return data
+    return result
   }
 
   async function bulkDeleteProducts(ids, options = {}) {

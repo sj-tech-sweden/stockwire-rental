@@ -60,6 +60,21 @@ describe('product models store', () => {
     expect(h.api.get).toHaveBeenCalledTimes(3)
   })
 
+  it('shows one model chosen for many products as the server saves it', async () => {
+    const store = useProductModelsStore()
+    await store.choseForProducts([1], 'truss') // nothing on this client shows models yet
+    expect(store.models).toEqual([])
+    h.api.get.mockResolvedValue({ data: [{ ...speaker, turn: 90 }, uploaded, { ...speaker, scope: 'category' }] })
+    await store.fetchAll()
+    await store.choseForProducts([1, 2, 3], 'speaker')
+    expect(store.find('product', 1).turn).toBe(90) // had it already
+    expect(store.find('product', 2)).toMatchObject({ source: 'base', base_model: 'speaker', file_id: null })
+    expect(store.find('product', 3)).toMatchObject({ source: 'base', base_model: 'speaker' })
+    await store.choseForProducts([1, 2, 3], null)
+    expect(store.models).toEqual([{ ...speaker, scope: 'category' }])
+    expect(h.snapshots.get('productModels.fetchAll')).toHaveLength(1)
+  })
+
   it('queues choosing, adjusting and removing while offline and shows them at once', async () => {
     const store = useProductModelsStore()
     await store.fetchAll()

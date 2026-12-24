@@ -58,7 +58,8 @@ from app.domain.inventory.models import (
     Site,
     VendorProduct,
 )
-from app.domain.inventory.product_models import delete_stored, forget_models
+from app.domain.inventory.product_models import choose_for_products, delete_stored, forget_models
+from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.schemas import (
     BulkDeleteRequest,
     BulkOperationResult,
@@ -910,7 +911,7 @@ def bulk_update_products(
     _: User = Depends(require_editor),
 ) -> BulkOperationResult:
     updates = payload.patch.model_dump(exclude_unset=True)
-    if not updates:
+    if not updates and payload.product_model is None:
         raise HTTPException(status_code=400, detail="No patch fields provided")
 
     if "product_type" in updates:
@@ -931,19 +932,32 @@ def bulk_update_products(
     for row in rows:
         row_updates = dict(updates)
         if {"tracking_mode", "product_type", "is_rental_product"} & updates.keys():
-            row_updates["tracking_mode"] = _resolve_tracking_mode_or_error(
-                db,
-                row,
-                requested=updates.get("tracking_mode"),
-                product_type=updates.get("product_type"),
-                is_rental_product=updates.get("is_rental_product"),
-            )
+            try:
+                row_updates["tracking_mode"] = _resolve_tracking_mode_or_error(
+                    db,
+                    row,
+                    requested=updates.get("tracking_mode"),
+                    product_type=updates.get("product_type"),
+                    is_rental_product=updates.get("is_rental_product"),
+                )
+            except ScanError as exc:  # nothing is saved, so say which product is in the way
+                raise ScanError(exc.status_code, f"{row.name}: {exc.detail}", exc.code, exc.params) from exc
         for key, value in row_updates.items():
             setattr(row, key, value)
 
-    db.commit()
-    if rows:
+    retired = []
+    if payload.product_model is not None:
+        retired = choose_for_products(db, [row.id for row in rows], payload.product_model.base_model)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Someone else just changed one of these products, try again") from exc
+    delete_stored(retired)
+    if rows and updates:
         emit_realtime_event("inventory.updated", {"entity": "product", "action": "bulk_update", "count": len(rows)})
+    if rows and payload.product_model is not None:
+        emit_realtime_event("inventory.updated", {"entity": "product_model", "action": "bulk_set", "scope": "product", "count": len(rows)})
     return BulkOperationResult(updated=len(rows), skipped=max(len(ids) - len(rows), 0))
 
 

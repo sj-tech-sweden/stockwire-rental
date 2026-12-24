@@ -38,6 +38,29 @@ def forget_models(db: Session, scope: str, refs: Iterable[int]) -> list[str | No
     return keys
 
 
+def choose_for_products(db: Session, product_ids: Iterable[int], base_model: str | None) -> list[str | None]:
+    """Draw the products with a model that comes with the app, or with None as their category or type says.
+
+    Pass the result to delete_stored after the commit.
+    """
+    if base_model is None:
+        return forget_models(db, "product", product_ids)
+    refs = [str(product_id) for product_id in product_ids]
+    rows = db.scalars(select(ProductModel).where(ProductModel.scope == "product", ProductModel.ref.in_(refs))).all()
+    current = {row.ref: row for row in rows}
+    keys = []
+    for ref in refs:
+        row = current.get(ref)
+        if row is None:
+            db.add(ProductModel(scope="product", ref=ref, base_model=base_model))
+        elif row.base_model != base_model:  # one that has it already keeps how it is turned
+            keys.append(retire_file(db, row))
+            row.base_model = base_model
+            row.fit = "contain"
+            row.turn = 0
+    return keys
+
+
 def delete_stored(keys: Iterable[str | None]) -> None:
     """Delete stored files nothing points at any more. The change is already saved, so a failure is only logged."""
     for key in keys:

@@ -47,6 +47,8 @@
     <ProductModelField :key="modelType" scope="product_type" :ref-id="modelType" />
   </q-card>
 
+  <CategoryModelsCard class="q-mt-md" />
+
   <q-card class="ec-card q-pa-md q-mt-md">
     <div class="ec-card-title q-mb-sm">{{ t('settings.inventory.productBrandManufacturerDefaults') }}</div>
     <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.inventory.productBrandManufacturerDefaultsHint') }}</div>
@@ -323,6 +325,7 @@
 
 <script setup>
 import ProductModelField from '../ProductModelField.vue'
+import CategoryModelsCard from './CategoryModelsCard.vue'
 // Settings > Inventory: location types, category prefill and product defaults.
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
