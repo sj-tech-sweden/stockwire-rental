@@ -63,13 +63,13 @@
           <q-input v-model="instance.api_url" :label="t('settings.integrations.apiUrl')" outlined dense :placeholder="t('settings.integrations.apiUrlPlaceholder')" />
         </div>
         <div class="col-12 col-md-3">
-          <q-input v-model="instance.api_key" :label="t('settings.integrations.apiKey')" outlined dense type="password" autocomplete="new-password" :placeholder="instance.has_api_key && !instance.api_key ? t('settings.secretSaved') : ''" />
+          <PasswordField v-model="instance.api_key" :label="t('settings.integrations.apiKey')" :placeholder="instance.has_api_key && !instance.api_key ? t('settings.secretSaved') : ''" />
         </div>
         <div class="col-12 col-md-3">
           <q-input v-model="instance.username" :label="t('settings.integrations.username')" outlined dense />
         </div>
         <div class="col-12 col-md-3">
-          <q-input v-model="instance.password" :label="t('settings.integrations.password')" outlined dense type="password" autocomplete="new-password" :placeholder="instance.has_password && !instance.password ? t('settings.secretSaved') : ''" />
+          <PasswordField v-model="instance.password" :label="t('settings.integrations.password')" :placeholder="instance.has_password && !instance.password ? t('settings.secretSaved') : ''" />
         </div>
         <div class="col-12 col-md-3">
           <q-input v-model="instance.token_endpoint" :label="t('settings.integrations.tokenEndpoint')" outlined dense :placeholder="t('settings.integrations.tokenEndpointPlaceholder')" />
@@ -164,14 +164,11 @@
 
       <div class="row q-col-gutter-sm q-mb-sm">
          <div class="col-12 col-md-6">
-           <q-input
+           <PasswordField
              v-model="integrationsDraft.productionplanner.api_key"
             :label="t('settings.integrations.productionplanner.apiKey')"
             :placeholder="integrationsDraft.productionplanner.has_api_key && !integrationsDraft.productionplanner.api_key ? t('settings.integrations.productionplanner.apiKeySaved') : t('settings.integrations.productionplanner.apiKeyPlaceholder')"
             :hint="integrationsDraft.productionplanner.has_api_key && !integrationsDraft.productionplanner.api_key ? t('settings.integrations.productionplanner.apiKeySavedHint') : t('settings.integrations.productionplanner.apiKeyHint')"
-            outlined
-            dense
-            type="password"
           />
         </div>
         <div class="col-12 col-md-6">
@@ -219,14 +216,11 @@
 
       <div class="row q-col-gutter-sm q-mb-sm">
          <div class="col-12 col-md-5">
-           <q-input
+           <PasswordField
              v-model="twentyDraft.api_key"
             :label="t('settings.integrations.twenty.apiKey')"
             :placeholder="twentyDraft.has_api_key && !twentyDraft.api_key ? t('settings.integrations.twenty.apiKeySaved') : t('settings.integrations.twenty.apiKeyPlaceholder')"
             :hint="twentyDraft.has_api_key && !twentyDraft.api_key ? t('settings.integrations.twenty.apiKeySavedHint') : t('settings.integrations.twenty.apiKeyHint')"
-            outlined
-            dense
-            type="password"
           />
         </div>
         <div class="col-12 col-md-5">
@@ -252,19 +246,16 @@
       </div>
       <div class="row q-col-gutter-sm q-mb-sm">
         <div class="col-12 col-md-6">
-          <q-input
+          <PasswordField
             v-model="twentyDraft.webhook_secret"
             :label="t('settings.integrations.twenty.webhookSecret')"
             :placeholder="twentyDraft.has_webhook_secret && !twentyDraft.webhook_secret ? t('settings.integrations.twenty.webhookSecretSaved') : t('settings.integrations.twenty.webhookSecretPlaceholder')"
             :hint="twentyDraft.has_webhook_secret && !twentyDraft.webhook_secret ? t('settings.integrations.twenty.webhookSecretSavedHint') : t('settings.integrations.twenty.webhookSecretHint')"
-            outlined
-            dense
-            type="password"
           >
             <template #append>
               <q-btn flat dense icon="autorenew" size="sm" color="secondary" @click="generateWebhookSecret" :title="t('settings.integrations.twenty.generateSecret')" />
             </template>
-          </q-input>
+          </PasswordField>
         </div>
         <div class="col-12 col-md-6">
           <q-input
@@ -445,13 +436,10 @@
           />
         </div>
         <div class="col-12 col-md-6">
-          <q-input
+          <PasswordField
             v-model="instance.api_key"
             :label="t('settings.integrations.stockwire.apiKey')"
             :hint="t('settings.integrations.stockwire.apiKeyHint')"
-            outlined
-            dense
-            type="password"
           />
         </div>
         <div class="col-12 col-md-6">
@@ -700,6 +688,7 @@ import { isOnline } from '../../services/offline/orbitSync'
 import StagewireInstancesCard from '../StagewireInstancesCard.vue'
 import PartnerPairingDialog from '../PartnerPairingDialog.vue'
 import PartnerProductMappingDialog from '../PartnerProductMappingDialog.vue'
+import PasswordField from '../PasswordField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 
 import { useReturnsStore } from '../stores/returns'
+import { ask } from '../utils/ask'
 import { translateScanError } from '../utils/scan-messages'
 
 // Ask how much to bill the customer for a missing or damaged item (the
@@ -13,25 +14,19 @@ export function useChargeBackPrompt() {
 
   function askChargeBack(row) {
     const item = row.device_label ? `${row.product_name || ''} ${row.device_label}`.trim() : `${row.quantity} × ${row.product_name || ''}`
-    $q.dialog({
+    ask($q, t, {
       title: t('returns.chargeBack'),
       message: row.suggested_charge
         ? t('returns.chargeBackMessage', { item })
         : t('returns.chargeBackNoReplaceCost', { item }),
-      prompt: {
-        model: row.suggested_charge ? String(row.suggested_charge) : '',
-        type: 'number',
-        label: t('returns.chargeAmount'),
-        outlined: true,
-        dense: true,
-        isValid: value => Number(value) > 0,
-      },
-      cancel: t('app.actions.cancel'),
-      ok: { label: t('returns.chargeBack'), color: 'primary' },
-      persistent: true,
-    }).onOk(async (value) => {
+      label: t('returns.chargeAmount'),
+      okLabel: t('returns.chargeBack'),
+      type: 'number',
+      initial: row.suggested_charge ? Number(row.suggested_charge) : undefined,
+      field: { min: 0.01, decimals: 2 },
+    }).onOk(async (amount) => {
       try {
-        const result = await returns.chargeBack(row.id, Number(value))
+        const result = await returns.chargeBack(row.id, amount)
         $q.notify({
           type: result.queued ? 'info' : 'positive',
           message: result.queued ? t('warehouse.packing.savedOffline') : t('returns.chargeBackAdded'),

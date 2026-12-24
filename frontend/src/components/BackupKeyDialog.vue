@@ -1,10 +1,7 @@
 <template>
   <EcDialog :model-value="Boolean(backupKey)" persistent :title="t('backup.key.title', { place })">
     <div class="text-body2 q-mb-md">{{ t('backup.key.text') }}</div>
-    <div class="row items-center no-wrap q-pa-sm q-mb-md backup-key">
-      <code class="col" data-test="backup-key">{{ backupKey }}</code>
-      <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copy" />
-    </div>
+    <CopyField :value="backupKey" :label="t('backup.key.label')" type="textarea" autogrow input-style="font-family: monospace" class="q-mb-md" data-test="backup-key" />
     <q-checkbox v-if="isNew" v-model="saved" :label="t('backup.key.saved')" data-test="key-saved" />
     <template #actions>
       <q-btn v-if="isNew" flat :label="t('app.actions.cancel')" @click="emit('cancel')" />
@@ -23,9 +20,9 @@
 <script setup>
 // Shows the key of an encrypted backup place, to copy into a password manager.
 import { ref, watch } from 'vue'
-import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import CopyField from './CopyField.vue'
 
 const props = defineProps({
   // Empty: closed.
@@ -35,29 +32,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['done', 'cancel'])
 
-const $q = useQuasar()
 const { t } = useI18n()
 const saved = ref(false)
 
 watch(() => props.backupKey, () => { saved.value = false })
-
-async function copy() {
-  try {
-    await copyToClipboard(props.backupKey)
-    $q.notify({ type: 'positive', message: t('backup.key.copied') })
-  } catch {
-    $q.notify({ type: 'negative', message: t('backup.key.copyFailed') })
-  }
-}
 </script>
-
-<style scoped>
-.backup-key {
-  border: 1px solid var(--ec-border, rgba(128, 128, 128, 0.4));
-  border-radius: 6px;
-}
-.backup-key code {
-  overflow-wrap: anywhere;
-  font-size: 1rem;
-}
-</style>

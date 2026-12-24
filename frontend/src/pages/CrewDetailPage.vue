@@ -166,8 +166,7 @@
         <q-card-section>
           <div class="text-subtitle1 q-mb-sm">{{ t('crew.calendarFeed') }}</div>
           <div class="row items-center q-gutter-sm">
-            <q-input :model-value="feedUrl" outlined dense readonly class="col" />
-            <q-btn flat dense icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyFeedUrl" />
+            <CopyField :value="feedUrl" class="col" />
             <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openFeedUrl" />
           </div>
         </q-card-section>
@@ -195,7 +194,7 @@
 <script setup>
 import CalcInput from '../components/CalcInput.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { copyToClipboard, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
@@ -222,6 +221,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import DateField from '../components/DateField.vue'
 import { confirm } from '../utils/confirm'
 import SearchSelect from '../components/SearchSelect.vue'
+import CopyField from '../components/CopyField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -415,15 +415,6 @@ async function fetchCrewFeed() {
   } catch {
     crewFeed.value = null
   }
-}
-
-function copyFeedUrl() {
-  if (!feedUrl.value) return
-  copyToClipboard(feedUrl.value).then(() => {
-    $q.notify({ type: 'positive', message: t('crew.calendarFeedCopied') })
-  }).catch(() => {
-    $q.notify({ type: 'negative', message: t('crew.calendarFeedCopyFailed') })
-  })
 }
 
 function openFeedUrl() {

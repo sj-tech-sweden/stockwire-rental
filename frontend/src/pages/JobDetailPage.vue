@@ -1206,11 +1206,11 @@ async function syncEventoryRentals(instanceId) {
   if (!currentJob.value?.id) return
 
   if (!form.value.start_date || !form.value.end_date) {
-    $q.dialog({
+    confirm($q, t, {
       title: t('jobs.eventoryDatesRequired'),
       message: t('jobs.eventoryDatesRequiredMessage'),
-      ok: { label: t('app.actions.ok'), color: 'primary' },
-      persistent: true,
+      okLabel: t('app.actions.ok'),
+      cancelLabel: '',
     }).onOk(() => {
       nextTick(() => {
         const el = startDateRef.value?.$el || endDateRef.value?.$el

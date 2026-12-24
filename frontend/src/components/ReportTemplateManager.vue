@@ -119,11 +119,15 @@
     </q-table>
 
     <!-- Designer Dialog -->
-    <q-dialog v-model="showDesigner" persistent :maximized="$q.screen.lt.md">
-      <q-card style="min-width: 800px; max-width: 95vw" class="ec-card">
-        <ReportDesigner :template="editingTemplate" @close="showDesigner = false" @saved="onDesignerSaved" />
-      </q-card>
-    </q-dialog>
+    <EcDialog
+      v-model="showDesigner"
+      persistent
+      :maximized="$q.screen.lt.md"
+      size="full"
+      :title="editingTemplate?.name || t('reports.newTemplate')"
+    >
+      <ReportDesigner :template="editingTemplate" @close="showDesigner = false" @saved="onDesignerSaved" />
+    </EcDialog>
   </div>
 </template>
 
@@ -136,6 +140,7 @@ import { useReportsStore } from '../stores/reports'
 import { SUPPORTED_LOCALES } from '../i18n'
 import ReportDesigner from './ReportDesigner.vue'
 import { confirm } from '../utils/confirm'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()

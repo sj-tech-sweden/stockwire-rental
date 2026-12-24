@@ -100,11 +100,7 @@
     <div class="q-gutter-sm">
       <EcBanner v-if="shown.email_error" tone="danger" :text="t('invitations.emailFailed', { error: shown.email_error })" />
       <div class="text-body2">{{ t('invitations.linkHint') }}</div>
-      <q-input :model-value="shown.link" readonly outlined dense data-test="invitation-link" @focus="$event.target.select()">
-        <template #append>
-          <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyLink" />
-        </template>
-      </q-input>
+      <CopyField :value="shown.link" data-test="invitation-link" />
       <EcBanner v-if="linkIsLocal" tone="warning" :text="t('invitations.localLink')" />
     </div>
     <template #actions>
@@ -116,7 +112,7 @@
 <script setup>
 // Invite colleagues, and see who has not accepted yet. Used in Settings > Auth and the first start guide.
 import { computed, onMounted, ref } from 'vue'
-import { copyToClipboard, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
@@ -126,6 +122,7 @@ import { displayLocale } from '../utils/display-locale'
 import { useAuthStore } from '../stores/auth'
 import { isLocalLink } from '../utils/local-link'
 import { confirm } from '../utils/confirm'
+import CopyField from './CopyField.vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -224,15 +221,6 @@ function withdraw(invitation) {
       notifyError(error)
     }
   })
-}
-
-async function copyLink() {
-  try {
-    await copyToClipboard(shown.value.link)
-    $q.notify({ type: 'positive', message: t('invitations.copied') })
-  } catch {
-    $q.notify({ type: 'negative', message: t('invitations.copyFailed') })
-  }
 }
 
 // For the first start guide: someone typed in but not invited yet is invited when moving on.

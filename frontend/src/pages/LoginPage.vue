@@ -28,24 +28,13 @@
         autocomplete="email"
         :rules="[v => !!v || t('login.required')]"
       />
-      <q-input
+      <PasswordField
         v-model="password"
         :label="t('login.password')"
-        :type="showPw ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-md"
         autocomplete="current-password"
         :rules="[v => !!v || t('login.required')]"
-      >
-        <template #append>
-          <q-icon
-            :name="showPw ? 'visibility_off' : 'visibility'"
-            class="cursor-pointer"
-            @click="showPw = !showPw"
-          />
-        </template>
-      </q-input>
+      />
 
       <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
@@ -105,6 +94,7 @@ import { resolveLoginLocale, setLocale, setUserLocalePreference } from '../i18n'
 import { pickCompanyLogo } from '../utils/company-logo'
 import { newScanId } from '../utils/packing'
 import { getApiBaseUrl } from '../utils/runtime-config'
+import PasswordField from '../components/PasswordField.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -114,7 +104,6 @@ const $q = useQuasar()
 
 const email = ref('')
 const password = ref('')
-const showPw = ref(false)
 const loading = ref(false)
 const ssoLoading = ref(false)
 const error = ref('')

@@ -125,11 +125,17 @@
             outlined
             dense
           />
+          <PasswordField
+            v-else-if="field.type === 'secret'"
+            v-model="configValues[field.key]"
+            :label="field.label"
+            :hint="field.help"
+          />
           <q-input
             v-else
             v-model="configValues[field.key]"
             :label="field.label"
-            :type="field.type === 'secret' ? 'password' : (field.type === 'number' ? 'number' : 'text')"
+            :type="field.type === 'number' ? 'number' : 'text'"
             :hint="field.help"
             outlined
             dense
@@ -241,7 +247,7 @@
 import CalcInput from '../components/CalcInput.vue'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useQuasar, Dialog } from 'quasar'
+import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
@@ -251,6 +257,8 @@ import { useAuthStore } from '../stores/auth'
 import VendorProductTable from '../components/VendorProductTable.vue'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
+import PasswordField from '../components/PasswordField.vue'
+import { ask } from '../utils/ask'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -604,19 +612,18 @@ function runPreviewSource() {
 }
 
 function deleteSource(source) {
-  Dialog.create({
-    title: t('vendorCatalog.editSource'),
-    message: t('vendorCatalog.confirmDelete'),
-    options: {
-      type: 'checkbox',
-      model: ['products'],
-      items: [{ label: t('vendorCatalog.deleteSourceProducts'), value: 'products' }],
-    },
-    cancel: true,
-    persistent: true,
+  ask($q, t, {
+    title: t('vendorCatalog.confirmDelete'),
+    message: source.name,
+    okLabel: t('app.actions.delete'),
+    options: [{ label: t('vendorCatalog.deleteSourceProducts'), value: 'products' }],
+    multiple: true,
+    initial: ['products'],
+    optional: true,
+    danger: true,
   })
-    .onOk(async (data) => {
-      const deleteProducts = Array.isArray(data) && data.includes('products')
+    .onOk(async (chosen) => {
+      const deleteProducts = chosen.includes('products')
       try {
         await api.delete(`/api/v1/vendor-catalog/sources/${source.id}`, {
           params: { delete_products: deleteProducts },

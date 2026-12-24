@@ -24,33 +24,17 @@
         autocomplete="email"
         :rules="[v => !!v || t('login.required')]"
       />
-      <q-input
+      <PasswordField
         v-model="password"
         :label="t('login.password')"
-        :type="showPw ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-sm"
-        autocomplete="new-password"
         maxlength="72"
         :rules="[v => v.length >= 8 || t('setup.minLength'), v => (v || '').length <= 72 || t('setup.maxLength')]"
-      >
-        <template #append>
-          <q-icon
-            :name="showPw ? 'visibility_off' : 'visibility'"
-            class="cursor-pointer"
-            @click="showPw = !showPw"
-          />
-        </template>
-      </q-input>
-      <q-input
+      />
+      <PasswordField
         v-model="confirm"
         :label="t('setup.confirmPassword')"
-        :type="showPw ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-md"
-        autocomplete="new-password"
         maxlength="72"
         :rules="[v => v === password || t('setup.passwordMismatch')]"
       />
@@ -85,6 +69,7 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import SetupFromBackup from '../components/SetupFromBackup.vue'
 import { useAuthStore } from '../stores/auth'
+import PasswordField from '../components/PasswordField.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -94,7 +79,6 @@ const fullName = ref('')
 const email = ref('')
 const password = ref('')
 const confirm = ref('')
-const showPw = ref(false)
 const loading = ref(false)
 const error = ref('')
 const alreadySetup = ref(false)

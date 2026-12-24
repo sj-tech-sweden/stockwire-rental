@@ -92,6 +92,7 @@ import { useReturnsStore } from '../stores/returns'
 import { formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { confirm } from '../utils/confirm'
+import { ask } from '../utils/ask'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -135,22 +136,17 @@ async function load() {
 }
 
 function askFound(row) {
-  $q.dialog({
+  ask($q, t, {
     title: t('returns.markFound'),
     message: t('returns.foundQuestion', { product: row.product_name }),
-    prompt: {
-      model: String(row.quantity),
-      type: 'number',
-      label: t('returns.quantity'),
-      outlined: true,
-      dense: true,
-      isValid: value => Number(value) >= 1 && Number(value) <= row.quantity,
-    },
-    cancel: t('app.actions.cancel'),
-    persistent: true,
-  }).onOk(async (value) => {
+    label: t('returns.quantity'),
+    okLabel: t('returns.markFound'),
+    type: 'number',
+    initial: row.quantity,
+    field: { min: 1, max: row.quantity, integer: true },
+  }).onOk(async (quantity) => {
     try {
-      const result = await returns.markFound(row.id, Number(value))
+      const result = await returns.markFound(row.id, quantity)
       $q.notify({ type: result.queued ? 'info' : 'positive', message: result.queued ? t('warehouse.packing.savedOffline') : t('returns.foundBack') })
     } catch (error) {
       $q.notify({ type: 'negative', message: translateScanError(t, error, error.message) })

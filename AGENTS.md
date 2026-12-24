@@ -115,10 +115,13 @@ Use these instead of Quasar's own parts:
 - **A dialog:** `EcDialog` from the package, with the buttons in the `actions` slot.
 - **A question before something is done:** `confirm($q, t, { title, message, okLabel, danger })` from
   `frontend/src/utils/confirm.js`.
+- **A question that is answered with a text, a number, a password or a choice:** `ask($q, t, { title, label, okLabel, type })`
+  from `frontend/src/utils/ask.js`.
 - **A number, a date or a colour:** `CalcInput`, `DateField` and `ColorField` in `frontend/src/components/`, which
   give the shared fields the texts of this app.
 - **A list to search in, or a file:** `SearchSelect` (give it every option, it does the searching) and `FileField`,
   also in `frontend/src/components/`.
+- **A password, an API key or another secret, or a text to copy:** `PasswordField` and `CopyField`, also there.
 - **A message in the page, an empty list or a status:** `EcBanner`, `EcEmptyState` and `EcStatusChip` from the package.
   Colours have a meaning there: `tone` is `success`, `warning`, `danger`, `info` or `neutral`.
 

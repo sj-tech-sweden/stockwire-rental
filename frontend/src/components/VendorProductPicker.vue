@@ -1,26 +1,22 @@
 <template>
-  <q-dialog
+  <EcDialog
     :model-value="modelValue"
-    @update:model-value="(v) => emit('update:modelValue', v)"
     persistent
+    size="full"
+    :title="title || t('vendorCatalog.selectVendorItem')"
+    :close-label="t('app.actions.close')"
+    @update:model-value="(v) => emit('update:modelValue', v)"
   >
-    <q-card style="width: 1400px; max-width: 98vw; min-height: 600px" class="ec-card">
-      <q-card-section class="row items-center">
-        <div class="text-h6">{{ title || t('vendorCatalog.selectVendorItem') }}</div>
-        <q-space />
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
-
-      <q-card-section class="q-pt-none">
-        <VendorProductTable :vendor-id="vendorId" :selectable="true" @select="select" />
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+    <div class="picker">
+      <VendorProductTable :vendor-id="vendorId" :selectable="true" @select="select" />
+    </div>
+  </EcDialog>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
 import VendorProductTable from './VendorProductTable.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 defineProps({
   modelValue: { type: Boolean, default: false },
@@ -36,3 +32,10 @@ function select(row) {
   emit('update:modelValue', false)
 }
 </script>
+
+<style scoped>
+/* Keeps its height while the rows change. */
+.picker {
+  min-height: 540px;
+}
+</style>
