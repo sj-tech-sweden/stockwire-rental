@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.49.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.48.0...0.49.0) (2026-12-24)
+
+
+### Features
+
+* **deps:** update frontend dependencies ([#1154](https://github.com/sj-tech-sweden/stockwire-rental/issues/1154)) ([67756bd](https://github.com/sj-tech-sweden/stockwire-rental/commit/67756bdd2690b4a8108de52cefb7862797ee435d))
+* **finance:** save amounts in the default currency and convert the totals ([#1150](https://github.com/sj-tech-sweden/stockwire-rental/issues/1150)) ([25ea1ca](https://github.com/sj-tech-sweden/stockwire-rental/commit/25ea1caa2f2d798b5b2412bc218ebd3ae73dc69f))
+* **inventory:** bulk edit more product fields and list 3D models per category ([#1161](https://github.com/sj-tech-sweden/stockwire-rental/issues/1161)) ([b962c82](https://github.com/sj-tech-sweden/stockwire-rental/commit/b962c82ff5f304a553dd235d858373314f316519))
+* **ui:** use the shared date and color fields ([#1159](https://github.com/sj-tech-sweden/stockwire-rental/issues/1159)) ([fbd3721](https://github.com/sj-tech-sweden/stockwire-rental/commit/fbd3721417528e8413d2765a65525d8c75e05562))
+* **ui:** use the shared design system ([#1151](https://github.com/sj-tech-sweden/stockwire-rental/issues/1151)) ([7c63924](https://github.com/sj-tech-sweden/stockwire-rental/commit/7c63924efd53ec973534d8b20d5e0904b3c801c4))
+* **ui:** use the shared header, login card and page header ([#1157](https://github.com/sj-tech-sweden/stockwire-rental/issues/1157)) ([ec9b762](https://github.com/sj-tech-sweden/stockwire-rental/commit/ec9b762aeeb9e7bb5b1e1855d948d0fbce6267b3))
+* **ui:** use the shared light mode ([#1155](https://github.com/sj-tech-sweden/stockwire-rental/issues/1155)) ([494fefe](https://github.com/sj-tech-sweden/stockwire-rental/commit/494fefee0988cd4b711ba69151bcad16d8cdb460))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @sj-tech-sweden/ui to v0.4.1 ([#1162](https://github.com/sj-tech-sweden/stockwire-rental/issues/1162)) ([49cba14](https://github.com/sj-tech-sweden/stockwire-rental/commit/49cba14eaca239806630d70358be8b0cf06a0ed7))
+* **deps:** update dependency boto3 to v1.45.8 ([#1152](https://github.com/sj-tech-sweden/stockwire-rental/issues/1152)) ([cc32897](https://github.com/sj-tech-sweden/stockwire-rental/commit/cc32897b9b879961055aef7e86316bf19bdc2dc9))
+* **deps:** update dependency psycopg to v3.3.11 ([#1149](https://github.com/sj-tech-sweden/stockwire-rental/issues/1149)) ([6a5e122](https://github.com/sj-tech-sweden/stockwire-rental/commit/6a5e12203a131b2aca83e2a3388ed2468ae347a1))
+* **i18n:** show dates in the language of the app ([#1158](https://github.com/sj-tech-sweden/stockwire-rental/issues/1158)) ([5f3a3ad](https://github.com/sj-tech-sweden/stockwire-rental/commit/5f3a3adf70604eba8aa4c4118f3b3c7575a4d275))
+* **offline:** keep the API address when the app starts offline ([#1156](https://github.com/sj-tech-sweden/stockwire-rental/issues/1156)) ([0463286](https://github.com/sj-tech-sweden/stockwire-rental/commit/0463286151b5ed2a9d98f45f6e7207e718b22d39))
+* **offline:** never save an offline change twice ([#1153](https://github.com/sj-tech-sweden/stockwire-rental/issues/1153)) ([08ccd31](https://github.com/sj-tech-sweden/stockwire-rental/commit/08ccd316abdc780795866a5db6378a57a487216b))
+* problems found in the full review of 0.48.0 ([#1148](https://github.com/sj-tech-sweden/stockwire-rental/issues/1148)) ([962a9c1](https://github.com/sj-tech-sweden/stockwire-rental/commit/962a9c135d932d0aaa15fc9fde8f36ac1fca3642))
+
+
+### Documentation
+
+* add screenshots for the 0.48.0 highlights ([#1146](https://github.com/sj-tech-sweden/stockwire-rental/issues/1146)) ([0a7c017](https://github.com/sj-tech-sweden/stockwire-rental/commit/0a7c01709e461ba709729b1fe4fcf9bae0d4a3da))
+
 ## [0.48.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.47.0...0.48.0) (2026-12-23)
 
 
