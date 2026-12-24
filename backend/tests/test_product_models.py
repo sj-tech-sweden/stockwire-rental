@@ -270,3 +270,53 @@ def test_managers_choose_for_products_and_only_admins_for_the_rest(client, produ
     acting_as("viewer")
     assert statuses("product", product.id) == [403, 403, 403]
     assert client.get(URL).status_code == 200
+
+
+BULK = "/api/v1/inventory/products/bulk-update"
+
+
+def test_bulk_editing_chooses_a_model_for_many_products(client, product, db_session, local_storage, realtime_events):
+    others = [Product(sku=f"SP-{uuid.uuid4().hex[:8]}", name=f"Other {n}") for n in range(2)]
+    db_session.add_all(others)
+    db_session.commit()
+    ids = [product.id, *(other.id for other in others)]
+    client.put(f"{URL}/product/{ids[0]}", json={"base_model": "speaker", "turn": 90})
+    assert upload(client, "product", ids[1]).status_code == 200
+    realtime_events.clear()
+
+    response = client.post(BULK, json={"ids": [*ids, 999999], "product_model": {"base_model": "speaker"}})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated": 3, "deleted": 0, "skipped": 1}
+    models = {row["ref"]: row for row in client.get(URL).json()}
+    assert {row["base_model"] for row in models.values()} == {"speaker"}
+    # The one that had it keeps its turn, and the replaced file is gone.
+    assert [models[str(ref)]["turn"] for ref in ids] == [90, 0, 0]
+    assert models[str(ids[1])]["file_id"] is None
+    assert stored(local_storage) == []
+    assert [event[1]["entity"] for event in realtime_events] == ["product_model"]
+
+    # Back to the category's, together with another field.
+    response = client.post(BULK, json={"ids": ids, "patch": {"weight_kg": 12.5}, "product_model": {"base_model": None}})
+    assert response.status_code == 200, response.text
+    assert client.get(URL).json() == []
+    db_session.expire_all()
+    assert {float(db_session.get(Product, ref).weight_kg) for ref in ids} == {12.5}
+
+
+def test_bulk_editing_needs_something_to_change(client, product):
+    assert client.post(BULK, json={"ids": [product.id], "patch": {}}).status_code == 400
+    for bad in ({}, {"base_model": "../x"}):
+        assert client.post(BULK, json={"ids": [product.id], "product_model": bad}).status_code == 422
+
+
+def test_bulk_editing_says_which_product_stops_it(client, product, db_session):
+    case = Product(sku=f"FC-{uuid.uuid4().hex[:8]}", name="Big case", product_type="case")
+    db_session.add(case)
+    db_session.commit()
+    response = client.post(
+        BULK,
+        json={"ids": [product.id, case.id], "patch": {"tracking_mode": "bulk"}, "product_model": {"base_model": "truss"}},
+    )
+    assert response.status_code >= 400
+    assert response.json()["detail"].startswith("Big case: ")
+    assert client.get(URL).json() == []

@@ -91,6 +91,22 @@ export const useProductModelsStore = defineStore('productModels', () => {
     await persist()
   }
 
+  // Bulk editing chose one model for many products, as the server does it: with null they follow
+  // their category or type. Sending it is up to the inventory store.
+  async function choseForProducts(ids, baseModel) {
+    if (!loaded.value) return
+    const refs = new Set(ids.map(String))
+    const kept = models.value.filter(model => (
+      model.scope !== 'product' || !refs.has(model.ref) || (baseModel && model.base_model === baseModel)
+    ))
+    const have = new Set(kept.filter(model => model.scope === 'product').map(model => model.ref))
+    const added = baseModel ? [...refs].filter(id => !have.has(id)) : []
+    models.value = [...kept, ...added.map(id => ({
+      scope: 'product', ref: id, source: 'base', base_model: baseModel, file_id: null, file_name: null, triangles: null, fit: 'contain', turn: 0,
+    }))]
+    await persist()
+  }
+
   // The file itself needs a connection: the server checks it before anything can be drawn with it.
   async function uploadModel(scope, id, file) {
     const form = new FormData()
@@ -135,5 +151,5 @@ export const useProductModelsStore = defineStore('productModels', () => {
     return data
   }
 
-  return { models, loaded, connections, index, onConnected, find, fetchAll, ensureLoaded, setModel, removeModel, uploadModel, loadFile }
+  return { models, loaded, connections, index, onConnected, find, fetchAll, ensureLoaded, setModel, removeModel, choseForProducts, uploadModel, loadFile }
 })

@@ -146,6 +146,8 @@ file first (`backend/app/domain/inventory/model_files.py`): one self-contained `
 - `PUT /api/v1/inventory/models/{scope}/{ref}`: choose a base model, or change how the uploaded one is fitted
 - `POST /api/v1/inventory/models/{scope}/{ref}/file`: upload a `.glb`
 - `DELETE /api/v1/inventory/models/{scope}/{ref}`: back to what applies without it
+- `POST /api/v1/inventory/products/bulk-update` with `product_model: {"base_model": ...}`: one base model for many
+  products, or `null` to remove their own choice. The files they had uploaded are deleted.
 
 `scope` is `product`, `category` or `product_type`. The browser reads the file with a script, so with
 the `s3` backend the bucket's CORS rules have to allow the app's origin, as for product images.

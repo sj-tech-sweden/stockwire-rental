@@ -163,9 +163,16 @@ class ProductUpdate(BaseModel):
     owner_crew_id: int | None = None
 
 
+class ProductModelChoice(BaseModel):
+    """The 3D model that comes with the app to draw products with, or none to follow their category and type."""
+
+    base_model: str | None = Field(pattern=r"^[a-z0-9_]{1,40}$")
+
+
 class ProductBulkUpdateRequest(BaseModel):
     ids: list[int] = Field(default_factory=list)
-    patch: ProductUpdate
+    patch: ProductUpdate = Field(default_factory=ProductUpdate)
+    product_model: ProductModelChoice | None = None  # left out: every product keeps its own
 
     @model_validator(mode="after")
     def validate_ids(self):

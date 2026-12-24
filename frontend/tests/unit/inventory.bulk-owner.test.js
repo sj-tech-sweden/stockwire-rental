@@ -39,7 +39,7 @@ beforeEach(() => {
   mocks.cacheSnapshotMock.mockResolvedValue(undefined)
 })
 
-describe('bulk product owner update', () => {
+describe('bulk product update', () => {
   it('queues the mutation and updates local state when offline', async () => {
     mocks.isOnlineMock.mockReturnValue(false)
     const store = useInventoryStore()
@@ -72,5 +72,20 @@ describe('bulk product owner update', () => {
       { ids: [1], patch: { owner_crew_id: 7 } },
     )
     expect(mocks.queueMutationMock).not.toHaveBeenCalled()
+  })
+
+  it('sends the 3D model along, online and offline', async () => {
+    const url = '/api/v1/inventory/products/bulk-update'
+    const store = useInventoryStore()
+    mocks.isOnlineMock.mockReturnValue(true)
+    mocks.postMock.mockResolvedValue({ data: { updated: 1, skipped: 0 } })
+    await store.bulkUpdateProducts([1], {}, { productModel: null })
+    expect(mocks.postMock).toHaveBeenCalledWith(url, { ids: [1], patch: {}, product_model: { base_model: null } })
+
+    mocks.isOnlineMock.mockReturnValue(false)
+    await store.bulkUpdateProducts([1], { weight_kg: 4 }, { productModel: 'truss' })
+    expect(mocks.queueMutationMock).toHaveBeenCalledWith({
+      method: 'post', url, data: { ids: [1], patch: { weight_kg: 4 }, product_model: { base_model: 'truss' } }, conflictPolicy: 'lww',
+    })
   })
 })
