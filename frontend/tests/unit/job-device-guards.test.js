@@ -49,7 +49,7 @@ describe('deleting a device', () => {
     const $q = { notify: vi.fn(), dialog: vi.fn(() => chain) }
 
     const answer = confirmDeviceDelete($q, t, { id: 1, asset_tag: 'CASE-1' }, [{ id: 2, case_device_id: 1 }])
-    expect($q.dialog.mock.calls[0][0].message).toBe('inventory.deleteDeviceConfirm{"name":"CASE-1"} inventory.caseContentsUnpacked{"count":1}')
+    expect($q.dialog.mock.calls[0][0].componentProps.message).toBe('inventory.deleteDeviceConfirm{"name":"CASE-1"} inventory.caseContentsUnpacked{"count":1}')
     handlers.ok()
     await expect(answer).resolves.toBe(true)
   })

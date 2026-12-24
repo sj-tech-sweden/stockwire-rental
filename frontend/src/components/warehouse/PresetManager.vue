@@ -32,29 +32,28 @@
       </q-item>
     </q-list>
 
-    <q-dialog v-model="editorOpen" persistent>
-      <q-card class="ec-card" style="min-width: 360px; max-width: 520px; width: 100%">
-        <q-card-section class="row items-center">
-          <div class="text-h6 col">{{ editingId ? t('warehouse.displays.editPresetTitle') : t('warehouse.displays.newPresetTitle') }}</div>
-          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="editorOpen = false" />
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <q-input
-            v-model="draftName"
-            outlined
-            dense
-            :label="t('warehouse.displays.presetName')"
-            :rules="[value => !!String(value || '').trim() || t('warehouse.displays.presetNameRule')]"
-          />
-          <div class="text-caption text-grey-7">{{ t('warehouse.displays.presetWidgetsSummary', { count: visibleCount }) }}</div>
-          <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.displays.chooseWidgets')" @click="widgetsOpen = true" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('warehouse.layout.cancel')" @click="editorOpen = false" />
-          <q-btn unelevated color="primary" :label="t('warehouse.displays.save')" :loading="saving" :disable="!draftName.trim()" @click="save" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog
+      v-model="editorOpen"
+      persistent
+      :title="editingId ? t('warehouse.displays.editPresetTitle') : t('warehouse.displays.newPresetTitle')"
+      :close-label="t('app.actions.close')"
+    >
+      <div class="q-gutter-md">
+        <q-input
+          v-model="draftName"
+          outlined
+          dense
+          :label="t('warehouse.displays.presetName')"
+          :rules="[value => !!String(value || '').trim() || t('warehouse.displays.presetNameRule')]"
+        />
+        <div class="text-caption text-grey-7">{{ t('warehouse.displays.presetWidgetsSummary', { count: visibleCount }) }}</div>
+        <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.displays.chooseWidgets')" @click="widgetsOpen = true" />
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('warehouse.layout.cancel')" @click="editorOpen = false" />
+        <q-btn unelevated color="primary" :label="t('warehouse.displays.save')" :loading="saving" :disable="!draftName.trim()" @click="save" />
+      </template>
+    </EcDialog>
 
     <WarehouseLayoutDialog v-model="widgetsOpen" :layout="draftLayout" @save="draftLayout = $event" />
   </div>
@@ -64,11 +63,13 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useAuthStore } from '../../stores/auth'
 import { useDashboardPresetsStore } from '../../stores/dashboardPresets'
 import { layoutFromPreset, PRESET_WIDGET_IDS, presetFromLayout } from '../../utils/warehouse-dashboard'
 import WarehouseLayoutDialog from './WarehouseLayoutDialog.vue'
+import { confirm } from '../../utils/confirm'
 
 defineProps({
   showUsage: { type: Boolean, default: true },
@@ -127,11 +128,11 @@ async function save() {
 }
 
 function confirmDelete(preset) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('warehouse.displays.deletePreset'),
     message: t('warehouse.displays.deletePresetConfirm', { name: preset.name }),
-    cancel: true,
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deletePreset(preset.id)

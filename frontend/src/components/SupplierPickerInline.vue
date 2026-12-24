@@ -25,25 +25,18 @@
       </div>
     </div>
 
-    <q-dialog v-model="showCreate" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('customers.newSupplier') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="newName" :label="t('customers.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-input v-model="newEmail" :label="t('profile.email')" type="email" outlined dense class="q-mb-sm" />
-          <q-input v-model="newPhone" :label="t('customers.phone')" outlined dense class="q-mb-sm" />
-          <q-checkbox v-model="newIsProductSupplier" :label="t('customers.isProductSupplier')" />
-          <q-checkbox v-model="newIsRentalSupplier" :label="t('customers.isRentalSupplier')" />
-          <q-checkbox v-model="newIsCrewSupplier" :label="t('customers.isCrewSupplier')" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="showCreate = false" />
-          <q-btn color="primary" unelevated :label="t('customers.create')" :loading="creating" @click="createSupplier" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showCreate" persistent :title="t('customers.newSupplier')" size="sm">
+      <q-input v-model="newName" :label="t('customers.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+      <q-input v-model="newEmail" :label="t('profile.email')" type="email" outlined dense class="q-mb-sm" />
+      <q-input v-model="newPhone" :label="t('customers.phone')" outlined dense class="q-mb-sm" />
+      <q-checkbox v-model="newIsProductSupplier" :label="t('customers.isProductSupplier')" />
+      <q-checkbox v-model="newIsRentalSupplier" :label="t('customers.isRentalSupplier')" />
+      <q-checkbox v-model="newIsCrewSupplier" :label="t('customers.isCrewSupplier')" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="showCreate = false" />
+        <q-btn color="primary" unelevated :label="t('customers.create')" :loading="creating" @click="createSupplier" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -51,6 +44,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useCompaniesStore } from '../stores/companies'
 
 const props = defineProps({

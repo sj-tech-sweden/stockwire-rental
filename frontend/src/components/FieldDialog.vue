@@ -1,54 +1,53 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 560px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ fieldEditing ? t('settings.customFields.editField') : t('settings.customFields.newField') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-select
-          v-model="form.entity_type"
-          :options="entityTypeOptions"
-          :label="t('settings.customFields.entityType')"
-          outlined
-          dense
-          emit-value
-          map-options
-          class="q-mb-sm"
-        />
-        <q-input v-model="form.label" :label="t('settings.customFields.label')" outlined dense class="q-mb-sm" />
-        <q-input v-model="form.key" :label="t('settings.customFields.key')" outlined dense class="q-mb-sm" :hint="t('settings.customFields.keyHint')" />
-        <q-select
-          v-model="form.value_type"
-          :options="valueTypeOptions"
-          :label="t('settings.customFields.valueType')"
-          outlined
-          dense
-          emit-value
-          map-options
-          class="q-mb-sm"
-        />
-        <q-input
-          v-model="form.options_text"
-          :label="t('settings.customFields.optionsCommaSeparated')"
-          outlined
-          dense
-          class="q-mb-sm"
-        />
-        <q-toggle v-model="form.is_required" :label="t('settings.customFields.required')" class="q-mb-sm" />
-        <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" />
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :loading="saving" :label="t('app.actions.save')" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="fieldEditing ? t('settings.customFields.editField') : t('settings.customFields.newField')"
+  >
+    <q-select
+      v-model="form.entity_type"
+      :options="entityTypeOptions"
+      :label="t('settings.customFields.entityType')"
+      outlined
+      dense
+      emit-value
+      map-options
+      class="q-mb-sm"
+    />
+    <q-input v-model="form.label" :label="t('settings.customFields.label')" outlined dense class="q-mb-sm" />
+    <q-input v-model="form.key" :label="t('settings.customFields.key')" outlined dense class="q-mb-sm" :hint="t('settings.customFields.keyHint')" />
+    <q-select
+      v-model="form.value_type"
+      :options="valueTypeOptions"
+      :label="t('settings.customFields.valueType')"
+      outlined
+      dense
+      emit-value
+      map-options
+      class="q-mb-sm"
+    />
+    <q-input
+      v-model="form.options_text"
+      :label="t('settings.customFields.optionsCommaSeparated')"
+      outlined
+      dense
+      class="q-mb-sm"
+    />
+    <q-toggle v-model="form.is_required" :label="t('settings.customFields.required')" class="q-mb-sm" />
+    <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" />
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :loading="saving" :label="t('app.actions.save')" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useCustomFieldsStore, CUSTOM_FIELD_ENTITY_TYPES, CUSTOM_FIELD_VALUE_TYPES } from '../stores/customFields'
 
 const props = defineProps({

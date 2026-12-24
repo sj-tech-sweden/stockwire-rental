@@ -75,198 +75,171 @@
     </div>
 
     <!-- Source editor dialog -->
-    <q-dialog v-model="dialogOpen" persistent>
-      <q-card style="width: 600px; max-width: 90vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6">
-            {{ form.id ? t('vendorCatalog.editSource') : t('vendorCatalog.addSource') }}
-          </div>
-          <q-space />
-          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="dialogOpen = false" />
-        </q-card-section>
-
-        <q-card-section class="q-gutter-md">
-          <q-input v-model="form.name" :label="t('vendorCatalog.name')" outlined dense />
+    <EcDialog v-model="dialogOpen" persistent :title="form.id ? t('vendorCatalog.editSource') : t('vendorCatalog.addSource')" :close-label="t('app.actions.close')">
+      <div class="q-gutter-md">
+        <q-input v-model="form.name" :label="t('vendorCatalog.name')" outlined dense />
+        <q-select
+          v-model="form.plugin_id"
+          :options="pluginOptions"
+          :label="t('vendorCatalog.plugin')"
+          outlined
+          dense
+          emit-value
+          map-options
+          @update:model-value="onPluginChange"
+        />
+        <q-select
+          v-model="form.vendor_id"
+          :options="vendorOptions"
+          :label="t('vendorCatalog.vendor')"
+          outlined
+          dense
+          emit-value
+          map-options
+          clearable
+        />
+        <div class="row items-center q-gutter-sm">
+          <q-toggle v-model="form.enabled" :label="t('vendorCatalog.enabled')" />
+          <CalcInput live integer nullable
+            v-model="form.auto_sync_interval"
+            :label="t('vendorCatalog.autoSyncInterval')"
+            outlined
+            dense
+            style="width: 220px"
+          />
+        </div>
+        <!-- Dynamic plugin-specific config fields (declared by the plugin) -->
+        <template v-for="field in configFields" :key="field.key">
           <q-select
-            v-model="form.plugin_id"
-            :options="pluginOptions"
-            :label="t('vendorCatalog.plugin')"
+            v-if="field.type === 'select'"
+            v-model="configValues[field.key]"
+            :options="field.options"
+            :label="field.label"
+            :hint="field.help"
             outlined
             dense
             emit-value
             map-options
-            @update:model-value="onPluginChange"
-          />
-          <q-select
-            v-model="form.vendor_id"
-            :options="vendorOptions"
-            :label="t('vendorCatalog.vendor')"
-            outlined
-            dense
-            emit-value
-            map-options
-            clearable
-          />
-          <div class="row items-center q-gutter-sm">
-            <q-toggle v-model="form.enabled" :label="t('vendorCatalog.enabled')" />
-            <CalcInput live integer nullable
-              v-model="form.auto_sync_interval"
-              :label="t('vendorCatalog.autoSyncInterval')"
-              outlined
-              dense
-              style="width: 220px"
-            />
-          </div>
-          <!-- Dynamic plugin-specific config fields (declared by the plugin) -->
-          <template v-for="field in configFields" :key="field.key">
-            <q-select
-              v-if="field.type === 'select'"
-              v-model="configValues[field.key]"
-              :options="field.options"
-              :label="field.label"
-              :hint="field.help"
-              outlined
-              dense
-              emit-value
-              map-options
-            />
-            <q-input
-              v-else-if="field.type === 'textarea'"
-              v-model="configValues[field.key]"
-              :label="field.label"
-              :hint="field.help"
-              type="textarea"
-              autogrow
-              outlined
-              dense
-            />
-            <q-input
-              v-else
-              v-model="configValues[field.key]"
-              :label="field.label"
-              :type="field.type === 'secret' ? 'password' : (field.type === 'number' ? 'number' : 'text')"
-              :hint="field.help"
-              outlined
-              dense
-            />
-          </template>
-          <q-input
-            v-model="form.headersText"
-            :label="t('vendorCatalog.headersJson')"
-            outlined
-            dense
-            type="textarea"
-            autogrow
           />
           <q-input
-            v-model="form.fieldMapText"
-            :label="t('vendorCatalog.fieldMapJson')"
-            outlined
-            dense
+            v-else-if="field.type === 'textarea'"
+            v-model="configValues[field.key]"
+            :label="field.label"
+            :hint="field.help"
             type="textarea"
             autogrow
+            outlined
+            dense
           />
+          <q-input
+            v-else
+            v-model="configValues[field.key]"
+            :label="field.label"
+            :type="field.type === 'secret' ? 'password' : (field.type === 'number' ? 'number' : 'text')"
+            :hint="field.help"
+            outlined
+            dense
+          />
+        </template>
+        <q-input
+          v-model="form.headersText"
+          :label="t('vendorCatalog.headersJson')"
+          outlined
+          dense
+          type="textarea"
+          autogrow
+        />
+        <q-input
+          v-model="form.fieldMapText"
+          :label="t('vendorCatalog.fieldMapJson')"
+          outlined
+          dense
+          type="textarea"
+          autogrow
+        />
 
-          <div v-if="form.plugin_id === 'thomann_scraper'" class="q-mt-sm">
-            <q-btn
-              color="secondary"
-              icon="category"
-              :label="t('vendorCatalog.browseCategories')"
-              outline
-              @click="openCategoryBrowser"
-            />
-          </div>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat :label="t('vendorCatalog.close')" @click="dialogOpen = false" />
-          <q-btn color="primary" :label="t('app.actions.save')" @click="saveSource" :loading="saving" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        <div v-if="form.plugin_id === 'thomann_scraper'" class="q-mt-sm">
+          <q-btn
+            color="secondary"
+            icon="category"
+            :label="t('vendorCatalog.browseCategories')"
+            outline
+            @click="openCategoryBrowser"
+          />
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('vendorCatalog.close')" @click="dialogOpen = false" />
+        <q-btn color="primary" :label="t('app.actions.save')" @click="saveSource" :loading="saving" />
+      </template>
+    </EcDialog>
 
     <!-- Thomann category browser dialog -->
-    <q-dialog v-model="categoryBrowserOpen" persistent>
-      <q-card style="width: 700px; max-width: 95vw; max-height: 85vh">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ t('vendorCatalog.browseCategories') }}</div>
-          <q-space />
-          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="categoryBrowserOpen = false" />
-        </q-card-section>
-        <q-card-section class="q-gutter-sm">
-          <div class="row items-end q-gutter-sm">
-            <q-input
-              v-model="categoryUrl"
-              :label="t('vendorCatalog.categoryUrl')"
-              outlined
-              dense
-              class="col"
-            />
-            <q-btn
-              color="primary"
-              :label="t('vendorCatalog.loadCategories')"
-              :loading="categoryLoading"
-              @click="loadCategories"
-            />
-          </div>
-          <q-table
-            v-if="categoryList.length"
-            :rows="categoryList"
-            :columns="categoryColumns"
-            row-key="url"
-            flat
-            bordered
+    <EcDialog v-model="categoryBrowserOpen" persistent :title="t('vendorCatalog.browseCategories')" :close-label="t('app.actions.close')" size="lg">
+      <div class="q-gutter-sm">
+        <div class="row items-end q-gutter-sm">
+          <q-input
+            v-model="categoryUrl"
+            :label="t('vendorCatalog.categoryUrl')"
+            outlined
             dense
-            selection="multiple"
-            v-model:selected="categorySelected"
-            :rows-per-page-options="[0, 25, 50]"
+            class="col"
           />
-          <div v-else-if="categoryLoaded" class="text-grey q-pa-sm">
-            {{ t('vendorCatalog.noCategories') }}
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('vendorCatalog.close')" @click="categoryBrowserOpen = false" />
           <q-btn
             color="primary"
-            :label="t('vendorCatalog.addSelected')"
-            :disable="!categorySelected.length"
-            @click="addSelectedCategories"
+            :label="t('vendorCatalog.loadCategories')"
+            :loading="categoryLoading"
+            @click="loadCategories"
           />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        </div>
+        <q-table
+          v-if="categoryList.length"
+          :rows="categoryList"
+          :columns="categoryColumns"
+          row-key="url"
+          flat
+          bordered
+          dense
+          selection="multiple"
+          v-model:selected="categorySelected"
+          :rows-per-page-options="[0, 25, 50]"
+        />
+        <div v-else-if="categoryLoaded" class="text-grey q-pa-sm">
+          {{ t('vendorCatalog.noCategories') }}
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('vendorCatalog.close')" @click="categoryBrowserOpen = false" />
+        <q-btn
+          color="primary"
+          :label="t('vendorCatalog.addSelected')"
+          :disable="!categorySelected.length"
+          @click="addSelectedCategories"
+        />
+      </template>
+    </EcDialog>
 
     <!-- Preview dialog -->
-    <q-dialog v-model="previewOpen" persistent>
-      <q-card style="width: 800px; max-width: 95vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ t('vendorCatalog.preview') }}</div>
-          <q-space />
-          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="previewOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <div class="text-caption q-mb-sm">{{ t('vendorCatalog.records') }}: {{ previewRecords.length }}</div>
-          <q-table
-            :rows="previewRecords"
-            :columns="previewColumns"
-            row-key="sku"
-            flat
-            bordered
-            dense
-            :rows-per-page-options="[10, 25, 50]"
-          >
-            <template #no-data>
-              <div class="q-pa-md text-grey">{{ t('vendorCatalog.previewEmpty') }}</div>
-            </template>
-          </q-table>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('vendorCatalog.close')" @click="previewOpen = false" />
-          <q-btn color="primary" :label="t('vendorCatalog.run')" @click="runPreviewSource" :loading="saving" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="previewOpen" persistent :title="t('vendorCatalog.preview')" :close-label="t('app.actions.close')" size="lg">
+      <div class="text-caption q-mb-sm">{{ t('vendorCatalog.records') }}: {{ previewRecords.length }}</div>
+      <q-table
+        :rows="previewRecords"
+        :columns="previewColumns"
+        row-key="sku"
+        flat
+        bordered
+        dense
+        :rows-per-page-options="[10, 25, 50]"
+      >
+        <template #no-data>
+          <div class="q-pa-md text-grey">{{ t('vendorCatalog.previewEmpty') }}</div>
+        </template>
+      </q-table>
+      <template #actions>
+        <q-btn flat :label="t('vendorCatalog.close')" @click="previewOpen = false" />
+        <q-btn color="primary" :label="t('vendorCatalog.run')" @click="runPreviewSource" :loading="saving" />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -275,11 +248,13 @@ import CalcInput from '../components/CalcInput.vue'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar, Dialog } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
 import VendorProductTable from '../components/VendorProductTable.vue'
 import { columnsFor } from '../utils/finance-access'
+import { confirm } from '../utils/confirm'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -659,11 +634,11 @@ function deleteSource(source) {
 }
 
 async function deleteSourceProducts(source) {
-  Dialog.create({
+  confirm($q, t, {
     title: t('vendorCatalog.deleteProductsFromSource'),
     message: `${t('vendorCatalog.confirmDelete')}\n(${source.plugin_id || ''})`,
-    cancel: true,
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       const { data } = await api.post('/api/v1/vendor-products/bulk-delete', {

@@ -143,6 +143,7 @@ import { useI18n } from 'vue-i18n'
 import { useReportsStore } from '../stores/reports'
 import { SUPPORTED_LOCALES } from '../i18n'
 import ReportDesigner from './ReportDesigner.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -288,12 +289,11 @@ async function duplicateTemplate(template) {
 }
 
 function confirmDelete(template) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('reports.deleteTemplate'),
     message: t('reports.deleteTemplateConfirm', { name: template.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await reportsStore.deleteTemplate(template.id)
@@ -308,12 +308,10 @@ function confirmDelete(template) {
 async function applyLetterheadToAll() {
   const value = bulkLetterheadId.value
   const label = letterheadOptions.value.find(o => o.value === value)?.label || t('reports.noLetterhead')
-  $q.dialog({
+  confirm($q, t, {
     title: t('reports.applyToAll'),
     message: t('reports.letterheadApplyConfirm', { name: label, count: templates.value.length }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.apply'),
-    persistent: true,
+    okLabel: t('app.actions.apply'),
   }).onOk(async () => {
     applyingBulk.value = true
     let okCount = 0

@@ -28,63 +28,55 @@
         </div>
       </q-card>
 
-      <q-dialog v-model="packingPickerOpen">
-        <q-card class="ec-card" style="min-width: 320px">
-          <q-card-section class="text-h6">{{ t('scan.packingPickTitle') }}</q-card-section>
-          <q-card-section>
-            <q-list>
-              <q-item
-                v-for="session in packing.activeSessions"
-                :key="session.session_id"
-                clickable
-                @click="linkPackingSession(session); packingPickerOpen = false"
-              >
-                <q-item-section>
-                  <q-item-label>{{ session.job_code }}<span v-if="session.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span></q-item-label>
-                  <q-item-label caption>{{ t('scan.packingSessionVersion', { version: session.version }) }}</q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-icon v-if="packingLink && packingLink.sessionId === session.session_id" name="check" color="positive" />
-                </q-item-section>
-              </q-item>
-              <q-item v-if="!packing.activeSessions.length">
-                <q-item-section class="ec-empty-state__text">{{ t('scan.packingNoSession') }}</q-item-section>
-              </q-item>
-            </q-list>
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn flat :label="t('scan.packingClose')" @click="packingPickerOpen = false" />
-          </q-card-actions>
-        </q-card>
-      </q-dialog>
+      <EcDialog v-model="packingPickerOpen" :title="t('scan.packingPickTitle')" size="sm">
+        <q-list>
+          <q-item
+            v-for="session in packing.activeSessions"
+            :key="session.session_id"
+            clickable
+            @click="linkPackingSession(session); packingPickerOpen = false"
+          >
+            <q-item-section>
+              <q-item-label>{{ session.job_code }}<span v-if="session.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span></q-item-label>
+              <q-item-label caption>{{ t('scan.packingSessionVersion', { version: session.version }) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <q-icon v-if="packingLink && packingLink.sessionId === session.session_id" name="check" color="positive" />
+            </q-item-section>
+          </q-item>
+          <q-item v-if="!packing.activeSessions.length">
+            <q-item-section class="ec-empty-state__text">{{ t('scan.packingNoSession') }}</q-item-section>
+          </q-item>
+        </q-list>
+        <template #actions>
+          <q-btn flat :label="t('scan.packingClose')" @click="packingPickerOpen = false" />
+        </template>
+      </EcDialog>
 
-      <q-dialog v-model="ambiguousScanOpen">
-        <q-card class="ec-card" style="min-width: 320px">
-          <q-card-section class="text-h6">{{ t('scan.ambiguousCodeTitle') }}</q-card-section>
-          <q-card-section class="q-pt-none text-body2">
-            {{ t('scan.ambiguousCodeHint', { code: ambiguousScan?.code }) }}
-          </q-card-section>
-          <q-list separator>
-            <q-item
-              v-for="candidate in ambiguousScan?.candidates || []"
-              :key="candidate.device_id"
-              clickable
-              @click="chooseScanCandidate(candidate)"
-            >
-              <q-item-section>
-                <q-item-label>{{ candidate.asset_tag }}</q-item-label>
-                <q-item-label caption>{{ candidate.product_name }}</q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <q-item-label caption>{{ DEVICE_STATUS_LABEL_KEYS[candidate.status] ? t(DEVICE_STATUS_LABEL_KEYS[candidate.status]) : candidate.status }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-          <q-card-actions align="right">
-            <q-btn flat :label="t('common.cancel')" @click="ambiguousScan = null" />
-          </q-card-actions>
-        </q-card>
-      </q-dialog>
+      <EcDialog v-model="ambiguousScanOpen" :title="t('scan.ambiguousCodeTitle')" size="sm">
+        <div class="text-body2">
+          {{ t('scan.ambiguousCodeHint', { code: ambiguousScan?.code }) }}
+        </div>
+        <q-list separator>
+          <q-item
+            v-for="candidate in ambiguousScan?.candidates || []"
+            :key="candidate.device_id"
+            clickable
+            @click="chooseScanCandidate(candidate)"
+          >
+            <q-item-section>
+              <q-item-label>{{ candidate.asset_tag }}</q-item-label>
+              <q-item-label caption>{{ candidate.product_name }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <q-item-label caption>{{ DEVICE_STATUS_LABEL_KEYS[candidate.status] ? t(DEVICE_STATUS_LABEL_KEYS[candidate.status]) : candidate.status }}</q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
+        <template #actions>
+          <q-btn flat :label="t('common.cancel')" @click="ambiguousScan = null" />
+        </template>
+      </EcDialog>
 
       <q-card class="scanner-card q-pa-lg q-mb-md">
         <ScannerTarget
@@ -452,6 +444,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { useRoute, useRouter } from 'vue-router'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { usePackingStore } from '../stores/packing'

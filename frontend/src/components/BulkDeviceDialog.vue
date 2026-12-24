@@ -1,44 +1,40 @@
 <template>
-  <q-dialog v-model="dialog" persistent>
-    <q-card style="width: 620px; max-width: 95vw" class="ec-card">
-      <q-card-section><div class="text-h6">{{ t('inventory.bulkEditDevices') }}</div></q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.updatingDevicesCount', { count: props.selectedDevices.length }) }}</div>
-        <div class="row q-col-gutter-sm">
-          <div class="col-12 col-md-4"><q-select v-model="form.status" :options="statusOptions" :label="t('inventory.status')" outlined dense clearable emit-value map-options /></div>
-          <div class="col-12 col-md-4"><q-select v-model="form.condition" :options="conditionOptions" :label="t('inventory.condition')" outlined dense clearable emit-value map-options /></div>
-          <div class="col-12 col-md-4"><q-select v-model="form.location_zone_id" :options="locationSearch.options.value" :label="t('inventory.location')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="locationSearch.onFilter" /></div>
-          <div class="col-12 col-md-6">
-            <q-select
-              v-model="form.case_device_id"
-              :options="caseSearch.options.value"
-              @filter="caseSearch.onFilter"
-              :label="t('inventory.case')"
-              outlined dense clearable emit-value map-options
-              use-input input-debounce="0" fill-input
-            />
-          </div>
-          <div class="col-12 col-md-6">
-            <q-input v-model="form.pre_prep" :label="t('inventory.prepInstructions')" outlined dense clearable />
-          </div>
-          <div class="col-12">
-            <q-input v-model="form.notes" :label="t('inventory.notes')" outlined dense clearable type="textarea" rows="2" />
-          </div>
-        </div>
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
-        <q-btn color="primary" unelevated :label="t('inventory.apply')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog v-model="dialog" persistent :title="t('inventory.bulkEditDevices')" size="lg">
+    <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.updatingDevicesCount', { count: props.selectedDevices.length }) }}</div>
+    <div class="row q-col-gutter-sm">
+      <div class="col-12 col-md-4"><q-select v-model="form.status" :options="statusOptions" :label="t('inventory.status')" outlined dense clearable emit-value map-options /></div>
+      <div class="col-12 col-md-4"><q-select v-model="form.condition" :options="conditionOptions" :label="t('inventory.condition')" outlined dense clearable emit-value map-options /></div>
+      <div class="col-12 col-md-4"><q-select v-model="form.location_zone_id" :options="locationSearch.options.value" :label="t('inventory.location')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="locationSearch.onFilter" /></div>
+      <div class="col-12 col-md-6">
+        <q-select
+          v-model="form.case_device_id"
+          :options="caseSearch.options.value"
+          @filter="caseSearch.onFilter"
+          :label="t('inventory.case')"
+          outlined dense clearable emit-value map-options
+          use-input input-debounce="0" fill-input
+        />
+      </div>
+      <div class="col-12 col-md-6">
+        <q-input v-model="form.pre_prep" :label="t('inventory.prepInstructions')" outlined dense clearable />
+      </div>
+      <div class="col-12">
+        <q-input v-model="form.notes" :label="t('inventory.notes')" outlined dense clearable type="textarea" rows="2" />
+      </div>
+    </div>
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
+      <q-btn color="primary" unelevated :label="t('inventory.apply')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { MANUAL_DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 

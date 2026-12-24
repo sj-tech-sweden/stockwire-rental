@@ -1,34 +1,34 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card style="width: 520px; max-width: 95vw" class="ec-card">
-      <q-card-section><div class="text-h6">{{ category ? t('inventory.editCategory') : t('inventory.newCategory') }}</div></q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="save">
-          <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-select v-model="form.parent_id" :options="parentCategoryOptions" :label="t('inventory.parentCategory')" outlined dense clearable emit-value map-options class="q-mb-sm" />
-          <CalcInput live integer v-model="form.sort_order" :label="t('inventory.sortOrder')" outlined dense class="q-mb-sm" />
-          <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
-          <q-separator class="q-my-sm" />
-          <div class="text-subtitle2 q-mb-sm">{{ t('inventory.translations') }}</div>
-          <div class="row q-col-gutter-sm">
-            <div v-for="locale in SUPPORTED_LOCALES" :key="locale" class="col-6">
-              <q-input v-model="translations[locale]" :label="localeNames[locale]" outlined dense class="q-mb-sm" />
-            </div>
-          </div>
-          <q-expansion-item v-if="category?.id > 0" v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="category-model">
-            <div class="q-pa-sm">
-              <ProductModelField v-if="modelExpanded" scope="category" :ref-id="category.id" />
-            </div>
-          </q-expansion-item>
-          <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-        </q-form>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="category ? t('app.actions.save') : t('app.actions.create')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="$emit('update:modelValue', $event)"
+    :title="category ? t('inventory.editCategory') : t('inventory.newCategory')"
+  >
+    <q-form ref="formRef" @submit.prevent="save">
+      <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+      <q-select v-model="form.parent_id" :options="parentCategoryOptions" :label="t('inventory.parentCategory')" outlined dense clearable emit-value map-options class="q-mb-sm" />
+      <CalcInput live integer v-model="form.sort_order" :label="t('inventory.sortOrder')" outlined dense class="q-mb-sm" />
+      <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
+      <q-separator class="q-my-sm" />
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.translations') }}</div>
+      <div class="row q-col-gutter-sm">
+        <div v-for="locale in SUPPORTED_LOCALES" :key="locale" class="col-6">
+          <q-input v-model="translations[locale]" :label="localeNames[locale]" outlined dense class="q-mb-sm" />
+        </div>
+      </div>
+      <q-expansion-item v-if="category?.id > 0" v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="category-model">
+        <div class="q-pa-sm">
+          <ProductModelField v-if="modelExpanded" scope="category" :ref-id="category.id" />
+        </div>
+      </q-expansion-item>
+      <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="category ? t('app.actions.save') : t('app.actions.create')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -37,6 +37,7 @@ import ProductModelField from './ProductModelField.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { translateCategory } from '../utils/translate-helpers'
 import { SUPPORTED_LOCALES } from '../i18n'

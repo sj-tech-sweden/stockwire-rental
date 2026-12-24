@@ -1,103 +1,100 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 680px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ editing ? t('finance.editTransaction') : t('finance.newTransaction') }}</div>
-      </q-card-section>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="editing ? t('finance.editTransaction') : t('finance.newTransaction')"
+    size="lg"
+  >
+    <q-form ref="formRef" @submit.prevent="save">
+      <div class="row q-col-gutter-sm">
+        <div class="col-12 col-md-6">
+          <q-select
+            v-model="form.transaction_type"
+            :options="typeOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            :label="t('finance.type')"
+            :rules="[v => !!v || t('login.required')]"
+          />
+        </div>
+        <div class="col-12 col-md-6">
+          <q-select
+            v-model="form.status"
+            :options="statusOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            :label="t('finance.status')"
+            :rules="[v => !!v || t('login.required')]"
+          />
+        </div>
+      </div>
 
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="save">
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-6">
-              <q-select
-                v-model="form.transaction_type"
-                :options="typeOptions"
-                emit-value
-                map-options
-                outlined
-                dense
-                :label="t('finance.type')"
-                :rules="[v => !!v || t('login.required')]"
-              />
-            </div>
-            <div class="col-12 col-md-6">
-              <q-select
-                v-model="form.status"
-                :options="statusOptions"
-                emit-value
-                map-options
-                outlined
-                dense
-                :label="t('finance.status')"
-                :rules="[v => !!v || t('login.required')]"
-              />
-            </div>
-          </div>
+      <div class="row q-col-gutter-sm q-mt-sm">
+        <div class="col-12 col-md-6">
+          <CalcInput live
+            v-model="form.amount"
+            :min="0"
+            outlined
+            dense
+            :label="t('finance.amount')"
+            :rules="[v => Number(v) >= 0 || t('finance.mustBeNonNegative')]"
+          />
+        </div>
+        <div class="col-12 col-md-6">
+          <q-select
+            v-model="form.currency"
+            :options="currencyOptions"
+            emit-value
+            map-options
+            use-input
+            fill-input
+            hide-selected
+            input-debounce="0"
+            outlined
+            dense
+            :label="t('finance.currency')"
+            :rules="[v => (v || '').length === 3 || t('finance.currencyThreeLetters')]"
+            @filter="filterCurrencySelectOptions"
+          />
+        </div>
+      </div>
 
-          <div class="row q-col-gutter-sm q-mt-sm">
-            <div class="col-12 col-md-6">
-              <CalcInput live
-                v-model="form.amount"
-                :min="0"
-                outlined
-                dense
-                :label="t('finance.amount')"
-                :rules="[v => Number(v) >= 0 || t('finance.mustBeNonNegative')]"
-              />
-            </div>
-            <div class="col-12 col-md-6">
-              <q-select
-                v-model="form.currency"
-                :options="currencyOptions"
-                emit-value
-                map-options
-                use-input
-                fill-input
-                hide-selected
-                input-debounce="0"
-                outlined
-                dense
-                :label="t('finance.currency')"
-                :rules="[v => (v || '').length === 3 || t('finance.currencyThreeLetters')]"
-                @filter="filterCurrencySelectOptions"
-              />
-            </div>
-          </div>
+      <div v-if="currencyNote" class="text-caption ec-text-muted" data-testid="transaction-currency-note">{{ currencyNote }}</div>
 
-          <div v-if="currencyNote" class="text-caption ec-text-muted" data-testid="transaction-currency-note">{{ currencyNote }}</div>
+      <div class="row q-col-gutter-sm q-mt-sm">
+        <div class="col-12 col-md-6">
+          <q-select
+            v-model="form.job_id"
+            :options="jobOptions"
+            emit-value
+            map-options
+            clearable
+            outlined
+            dense
+            :label="t('finance.job')"
+          />
+        </div>
+        <div class="col-12 col-md-6">
+          <DateField v-model="form.transaction_date" time :label="t('finance.transactionDate')" />
+        </div>
+      </div>
 
-          <div class="row q-col-gutter-sm q-mt-sm">
-            <div class="col-12 col-md-6">
-              <q-select
-                v-model="form.job_id"
-                :options="jobOptions"
-                emit-value
-                map-options
-                clearable
-                outlined
-                dense
-                :label="t('finance.job')"
-              />
-            </div>
-            <div class="col-12 col-md-6">
-              <DateField v-model="form.transaction_date" time :label="t('finance.transactionDate')" />
-            </div>
-          </div>
-
-          <div class="row q-col-gutter-sm q-mt-sm">
-            <div class="col-12 col-md-6">
-              <DateField v-model="form.due_date" time :label="t('finance.dueDate')" />
-            </div>
-          </div>
-        </q-form>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
-        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      <div class="row q-col-gutter-sm q-mt-sm">
+        <div class="col-12 col-md-6">
+          <DateField v-model="form.due_date" time :label="t('finance.dueDate')" />
+        </div>
+      </div>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
+      <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -106,6 +103,7 @@ import DateField from './DateField.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useFinanceStore } from '../stores/finance'
 import { useJobsStore } from '../stores/jobs'
 import { useSettingsStore } from '../stores/settings'

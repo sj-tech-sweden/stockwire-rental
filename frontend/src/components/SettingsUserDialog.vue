@@ -1,53 +1,52 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 460px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ userEditing ? t('settings.auth.editUser') : t('settings.auth.newUser') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="save">
-          <q-input v-model="form.full_name" :label="t('settings.auth.fullName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-input v-model="form.email" :label="t('settings.auth.email')" type="email" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-input
-            v-model="form.password"
-            :label="userEditing ? t('settings.auth.newPasswordOptional') : t('settings.auth.password')"
-            type="password"
-            outlined
-            dense
-            class="q-mb-sm"
-            :rules="[
-              v => !!v || !!userEditing || t('login.required'),
-              v => !v || v.length >= 8 || t('resetPassword.minLength'),
-            ]"
-          />
-          <q-select
-            v-model="form.role"
-            :options="roleOptions"
-            :label="t('settings.auth.role')"
-            outlined
-            dense
-            emit-value
-            map-options
-            class="q-mb-sm"
-          />
-          <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
-          <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-            {{ dialogError }}
-          </q-banner>
-        </q-form>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :loading="saving" :label="t('app.actions.save')" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="userEditing ? t('settings.auth.editUser') : t('settings.auth.newUser')"
+  >
+    <q-form ref="formRef" @submit.prevent="save">
+      <q-input v-model="form.full_name" :label="t('settings.auth.fullName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+      <q-input v-model="form.email" :label="t('settings.auth.email')" type="email" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+      <q-input
+        v-model="form.password"
+        :label="userEditing ? t('settings.auth.newPasswordOptional') : t('settings.auth.password')"
+        type="password"
+        outlined
+        dense
+        class="q-mb-sm"
+        :rules="[
+          v => !!v || !!userEditing || t('login.required'),
+          v => !v || v.length >= 8 || t('resetPassword.minLength'),
+        ]"
+      />
+      <q-select
+        v-model="form.role"
+        :options="roleOptions"
+        :label="t('settings.auth.role')"
+        outlined
+        dense
+        emit-value
+        map-options
+        class="q-mb-sm"
+      />
+      <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
+      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
+        {{ dialogError }}
+      </q-banner>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :loading="saving" :label="t('app.actions.save')" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, watch, computed } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({

@@ -1,54 +1,54 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent style="width: 500px; max-width: 95vw" @update:model-value="(v) => emit('update:modelValue', v)">
-    <q-card style="width: 500px; max-width: 95vw">
-      <q-card-section class="row items-center">
-        <div class="text-h6 q-mr-auto">{{ t('purchasing.editLine') }}</div>
-        <AutoSaveStatus :session-key="autoForm.key.value" />
-        <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
-        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="close" />
-      </q-card-section>
-
-      <q-card-section class="q-gutter-md">
-        <div class="row q-col-gutter-sm">
-          <div class="col-8">
-            <q-input v-model="form.name" v-on="autoForm.typed('name')" :label="t('purchasing.name')" dense outlined />
-          </div>
-          <div class="col-4">
-            <q-input v-model="form.sku" v-on="autoForm.typed('sku')" :label="t('purchasing.sku')" dense outlined />
-          </div>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="(v) => emit('update:modelValue', v)"
+    :title="t('purchasing.editLine')"
+    :close-label="t('app.actions.close')"
+  >
+    <template #title>
+      <AutoSaveStatus :session-key="autoForm.key.value" />
+      <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+    </template>
+    <div class="q-gutter-md">
+      <div class="row q-col-gutter-sm">
+        <div class="col-8">
+          <q-input v-model="form.name" v-on="autoForm.typed('name')" :label="t('purchasing.name')" dense outlined />
         </div>
-        <div class="row q-col-gutter-sm">
-          <div class="col-4">
-            <CalcInput live integer v-model="form.qty" v-on="autoForm.discrete('qty')" :min="1" :label="t('purchasing.qty')" dense outlined />
-          </div>
-          <div class="col-4">
-            <CalcInput live nullable v-model="form.unit_cost" v-on="autoForm.typed('unit_cost')" :label="t('purchasing.unitCost')" dense outlined />
-          </div>
-          <div class="col-4">
-            <q-select
-              v-model="form.currency"
-              v-on="autoForm.discrete('currency')"
-              :options="currencyOptions"
-              :label="t('purchasing.currency')"
-              dense
-              outlined
-              emit-value
-              map-options
-            />
-          </div>
+        <div class="col-4">
+          <q-input v-model="form.sku" v-on="autoForm.typed('sku')" :label="t('purchasing.sku')" dense outlined />
         </div>
-        <div v-if="line && line.received_qty" class="text-caption text-negative">
-          {{ t('purchasing.lineReceivedLocked') }}
+      </div>
+      <div class="row q-col-gutter-sm">
+        <div class="col-4">
+          <CalcInput live integer v-model="form.qty" v-on="autoForm.discrete('qty')" :min="1" :label="t('purchasing.qty')" dense outlined />
         </div>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat color="negative" icon="delete" :label="t('purchasing.deleteLine')" @click="remove" />
-        <q-btn flat :label="t('app.actions.cancel')" @click="close" />
-        <q-btn color="primary" :label="t('app.actions.save')" :loading="saving" :disable="!!(line && line.received_qty)" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+        <div class="col-4">
+          <CalcInput live nullable v-model="form.unit_cost" v-on="autoForm.typed('unit_cost')" :label="t('purchasing.unitCost')" dense outlined />
+        </div>
+        <div class="col-4">
+          <q-select
+            v-model="form.currency"
+            v-on="autoForm.discrete('currency')"
+            :options="currencyOptions"
+            :label="t('purchasing.currency')"
+            dense
+            outlined
+            emit-value
+            map-options
+          />
+        </div>
+      </div>
+      <div v-if="line && line.received_qty" class="text-caption text-negative">
+        {{ t('purchasing.lineReceivedLocked') }}
+      </div>
+    </div>
+    <template #actions>
+      <q-btn flat color="negative" icon="delete" :label="t('purchasing.deleteLine')" @click="remove" />
+      <q-btn flat :label="t('app.actions.cancel')" @click="close" />
+      <q-btn color="primary" :label="t('app.actions.save')" :loading="saving" :disable="!!(line && line.received_qty)" @click="save" />
+    </template>
+  </EcDialog>
 
   <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
   <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndo" direction="undo" @cancel="pendingUndo = null" @confirm="confirmUndo" />
@@ -60,6 +60,7 @@ import CalcInput from './CalcInput.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'

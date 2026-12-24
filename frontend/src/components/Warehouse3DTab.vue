@@ -139,72 +139,54 @@
 
     <DxfImportDialog v-model="dxfOpen" @import="onDxfImport" />
 
-    <q-dialog v-model="scaleOpen" @hide="stopScale">
-      <q-card style="min-width: 320px" data-test="scale-dialog">
-        <q-card-section>
-          <div class="text-subtitle1">{{ t('inventory.warehouse3d.plan.setScale') }}</div>
-          <div class="text-body2 q-mb-sm">{{ t('inventory.warehouse3d.plan.scaleAsk', { shown: scaleShown }) }}</div>
-          <CalcInput v-model="scaleReal" :min="1" suffix="cm" autofocus :label="t('inventory.warehouse3d.plan.distance')" data-test="scale-real" @commit="v => { scaleReal = v }" @keyup.enter="applyScale" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="scaleOpen = false" />
-          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.plan.apply')" :disable="!(Number(scaleReal) > 0)" data-test="scale-apply" @click="applyScale" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="scaleOpen" @hide="stopScale" data-test="scale-dialog" :title="t('inventory.warehouse3d.plan.setScale')" size="sm">
+      <div class="text-body2 q-mb-sm">{{ t('inventory.warehouse3d.plan.scaleAsk', { shown: scaleShown }) }}</div>
+      <CalcInput v-model="scaleReal" :min="1" suffix="cm" autofocus :label="t('inventory.warehouse3d.plan.distance')" data-test="scale-real" @commit="v => { scaleReal = v }" @keyup.enter="applyScale" />
+      <template #actions>
+        <q-btn flat no-caps :label="t('common.cancel')" @click="scaleOpen = false" />
+        <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.plan.apply')" :disable="!(Number(scaleReal) > 0)" data-test="scale-apply" @click="applyScale" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="conflictOpen">
-      <q-card class="ec-card" style="width: 460px; max-width: 95vw" data-test="conflict-dialog">
-        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.editor.conflictTitle') }}</q-card-section>
-        <q-card-section class="q-pt-none">
-          <div class="q-mb-sm">{{ t('inventory.warehouse3d.editor.conflictText') }}</div>
-          <q-list dense>
-            <q-item v-for="change in foreign.slice(0, 8)" :key="change.id" dense>
-              <q-item-section>
-                <q-item-label>{{ change.name }}<q-badge v-if="change.mine" color="orange" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.conflictMine') }}</q-badge></q-item-label>
-                <q-item-label caption>{{ t(`inventory.warehouse3d.editor.conflict_${change.kind}`) }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-          <div v-if="foreign.length > 8" class="text-caption text-grey-7">{{ t('inventory.warehouse3d.editor.conflictMore', { count: foreign.length - 8 }) }}</div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.conflictDiscard')" data-test="conflict-discard" @click="discardForConflict" />
-          <q-btn v-if="!conflictFromSave" flat no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictKeep')" data-test="conflict-keep" @click="acknowledgeConflict" />
-          <q-btn v-else unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictSaveAnyway')" data-test="conflict-save" @click="saveAnyway" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="conflictOpen" data-test="conflict-dialog" :title="t('inventory.warehouse3d.editor.conflictTitle')">
+      <div class="q-mb-sm">{{ t('inventory.warehouse3d.editor.conflictText') }}</div>
+      <q-list dense>
+        <q-item v-for="change in foreign.slice(0, 8)" :key="change.id" dense>
+          <q-item-section>
+            <q-item-label>{{ change.name }}<q-badge v-if="change.mine" color="orange" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.conflictMine') }}</q-badge></q-item-label>
+            <q-item-label caption>{{ t(`inventory.warehouse3d.editor.conflict_${change.kind}`) }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+      <div v-if="foreign.length > 8" class="text-caption text-grey-7">{{ t('inventory.warehouse3d.editor.conflictMore', { count: foreign.length - 8 }) }}</div>
+      <template #actions>
+        <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.conflictDiscard')" data-test="conflict-discard" @click="discardForConflict" />
+        <q-btn v-if="!conflictFromSave" flat no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictKeep')" data-test="conflict-keep" @click="acknowledgeConflict" />
+        <q-btn v-else unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.conflictSaveAnyway')" data-test="conflict-save" @click="saveAnyway" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="leaveOpen">
-      <q-card class="ec-card" style="width: 420px; max-width: 95vw" data-test="leave-dialog">
-        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.editor.leaveTitle') }}</q-card-section>
-        <q-card-section class="q-pt-none">{{ t('inventory.warehouse3d.editor.leaveText', { count: changeCount }, changeCount) }}</q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('inventory.warehouse3d.editor.leaveKeep')" data-test="leave-keep" @click="leaveOpen = false" />
-          <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.leaveDiscard')" data-test="leave-discard" @click="leaveWith(false)" />
-          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.save', { count: changeCount }, changeCount)" :loading="saving" data-test="leave-save" @click="leaveWith(true)" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="leaveOpen" data-test="leave-dialog" :title="t('inventory.warehouse3d.editor.leaveTitle')" size="sm">
+      {{ t('inventory.warehouse3d.editor.leaveText', { count: changeCount }, changeCount) }}
+      <template #actions>
+        <q-btn flat no-caps :label="t('inventory.warehouse3d.editor.leaveKeep')" data-test="leave-keep" @click="leaveOpen = false" />
+        <q-btn flat no-caps color="negative" :label="t('inventory.warehouse3d.editor.leaveDiscard')" data-test="leave-discard" @click="leaveWith(false)" />
+        <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.editor.save', { count: changeCount }, changeCount)" :loading="saving" data-test="leave-save" @click="leaveWith(true)" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="moveOpen">
-      <q-card class="ec-card" style="width: 440px; max-width: 95vw" data-test="move-dialog">
-        <q-card-section class="text-h6">{{ t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length) }}</q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-select
-            v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
-            outlined dense use-input hide-selected fill-input emit-value map-options input-debounce="0" autofocus
-            data-test="move-target" @filter="filterZones"
-          />
-          <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('app.actions.cancel')" @click="moveOpen = false" />
-          <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.moveSelected')" :disable="moveTarget == null" :loading="moving" data-test="move-confirm" @click="confirmMove" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="moveOpen" data-test="move-dialog" :title="t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length)">
+      <q-select
+        v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
+        outlined dense use-input hide-selected fill-input emit-value map-options input-debounce="0" autofocus
+        data-test="move-target" @filter="filterZones"
+      />
+      <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
+      <template #actions>
+        <q-btn flat no-caps :label="t('app.actions.cancel')" @click="moveOpen = false" />
+        <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.moveSelected')" :disable="moveTarget == null" :loading="moving" data-test="move-confirm" @click="confirmMove" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -212,6 +194,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'

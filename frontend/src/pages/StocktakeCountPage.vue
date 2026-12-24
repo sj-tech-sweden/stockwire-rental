@@ -205,6 +205,7 @@ import { matchCode, useStocktakeStore } from '../stores/stocktake'
 import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
+import { confirm } from '../utils/confirm'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -496,32 +497,28 @@ async function run(action) {
 function submit() {
   const notCounted = expectedTotal.value - countedExpected.value
   if (!pendingCodes.value.length && notCounted <= 0) return run('submit')
-  $q.dialog({
+  confirm($q, t, {
     title: t('stocktake.finishCounting'),
     message: pendingCodes.value.length ? t('stocktake.finishWithQueued') : t('stocktake.finishWithMissing', { count: notCounted }, notCounted),
-    cancel: t('app.actions.cancel'),
-    persistent: true,
+    okLabel: t('stocktake.finishCounting'),
   }).onOk(() => run('submit'))
 }
 
 function confirmApply() {
   const count = (view.value?.lines || []).filter(line => line.actionable && line.accepted).length
-  $q.dialog({
+  confirm($q, t, {
     title: t('stocktake.apply'),
     message: t('stocktake.applyConfirm', { count }, count),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('stocktake.apply'), color: 'positive' },
-    persistent: true,
+    okLabel: t('stocktake.apply'),
   }).onOk(() => run('apply'))
 }
 
 function confirmCancel() {
-  $q.dialog({
+  confirm($q, t, {
     title: t('stocktake.cancelCount'),
     message: t('stocktake.cancelConfirm'),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('stocktake.cancelCount'), color: 'negative' },
-    persistent: true,
+    okLabel: t('stocktake.cancelCount'),
+    danger: true,
   }).onOk(() => run('cancel'))
 }
 

@@ -262,84 +262,78 @@
 
     <!-- Per-row detail popup (catalog mode). Shows the full product detail,
          including every advertised upcoming delivery and a webshop link. -->
-    <q-dialog v-model="infoDialog" full-width>
-      <q-card style="max-width: 640px">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ infoRow?.name || infoRow?.sku }}</div>
-          <q-space />
-          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="infoDialog = false" />
-        </q-card-section>
-        <q-card-section v-if="infoRow" class="q-gutter-md">
-          <div class="row q-gutter-md">
-            <q-img
-              v-if="infoRow.image_url"
-              :src="infoRow.image_url"
-              spinner-color="primary"
-              style="width: 120px; height: 120px; object-fit: contain"
-              fit="contain"
-            />
-            <div class="col">
-              <div><strong>{{ t('vendorCatalog.sku') }}:</strong> {{ infoRow.sku }}</div>
-              <div><strong>{{ t('vendorCatalog.vendorItemNumber') }}:</strong> {{ infoRow.vendor_item_number || '—' }}</div>
-              <div><strong>{{ t('vendorCatalog.supplierItemNumber') }}:</strong> {{ infoRow.supplier_item_number || '—' }}</div>
-              <div><strong>{{ t('vendorCatalog.brand') }}:</strong> {{ infoRow.brand || '—' }}</div>
-              <div><strong>{{ t('vendorCatalog.category') }}:</strong> {{ infoRow.category || '—' }}</div>
-              <div><strong>{{ t('vendorCatalog.vendor') }}:</strong> {{ vendorName(infoRow.vendor_id) }}</div>
-            </div>
-          </div>
-
-          <q-separator />
-
-          <div class="row q-gutter-x-lg q-gutter-y-xs">
-            <div><strong>{{ t('vendorCatalog.weight') }}:</strong> {{ formatWeight(infoRow.weight) }}</div>
-            <div><strong>{{ t('vendorCatalog.piecesPerCarton') }}:</strong> {{ infoRow.pieces_per_carton || '—' }}</div>
-            <div><strong>{{ t('vendorCatalog.intrastat') }}:</strong> {{ infoRow.intrastat_code || '—' }}</div>
-            <div><strong>{{ t('vendorCatalog.countryOfOrigin') }}:</strong> {{ formatCountry(infoRow.country_of_origin) }}</div>
-          </div>
-          <div class="row q-gutter-x-lg q-gutter-y-xs">
-            <div><strong>{{ t('vendorCatalog.incoming') }}:</strong> {{ infoRow.incoming_quantity ?? '—' }}</div>
-            <div><strong>{{ t('vendorCatalog.expectedDelivery') }}:</strong> {{ formatDate(infoRow.expected_delivery_date) }}</div>
-          </div>
-
-          <q-separator />
-
-          <div>
-            <div class="text-subtitle2 q-mb-xs">{{ t('vendorCatalog.upcomingDeliveries') }}</div>
-            <template v-if="infoRow.incoming_deliveries && infoRow.incoming_deliveries.length">
-              <div
-                v-for="(d, i) in infoRow.incoming_deliveries"
-                :key="i"
-                class="row items-center q-gutter-x-sm"
-              >
-                <span>{{ formatDate(d.expected_delivery_date) }}</span>
-                <span class="text-grey-7">·</span>
-                <span>{{ d.incoming_quantity }} {{ t('vendorCatalog.incoming').toLowerCase() }}</span>
-              </div>
-            </template>
-            <div v-else class="text-grey-7">{{ t('vendorCatalog.noProducts') }}</div>
-          </div>
-
-          <q-btn
-            v-if="infoRow.product_url"
-            type="a"
-            :href="infoRow.product_url"
-            target="_blank"
-            rel="noopener"
-            color="primary"
-            outline
-            icon="open_in_new"
-            :label="t('vendorCatalog.viewOnWebshop')"
-            class="q-mt-sm"
+    <EcDialog v-model="infoDialog" :title="infoRow?.name || infoRow?.sku || ''" :close-label="t('app.actions.close')" size="lg">
+      <div v-if="infoRow" class="q-gutter-md">
+        <div class="row q-gutter-md">
+          <q-img
+            v-if="infoRow.image_url"
+            :src="infoRow.image_url"
+            spinner-color="primary"
+            style="width: 120px; height: 120px; object-fit: contain"
+            fit="contain"
           />
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+          <div class="col">
+            <div><strong>{{ t('vendorCatalog.sku') }}:</strong> {{ infoRow.sku }}</div>
+            <div><strong>{{ t('vendorCatalog.vendorItemNumber') }}:</strong> {{ infoRow.vendor_item_number || '—' }}</div>
+            <div><strong>{{ t('vendorCatalog.supplierItemNumber') }}:</strong> {{ infoRow.supplier_item_number || '—' }}</div>
+            <div><strong>{{ t('vendorCatalog.brand') }}:</strong> {{ infoRow.brand || '—' }}</div>
+            <div><strong>{{ t('vendorCatalog.category') }}:</strong> {{ infoRow.category || '—' }}</div>
+            <div><strong>{{ t('vendorCatalog.vendor') }}:</strong> {{ vendorName(infoRow.vendor_id) }}</div>
+          </div>
+        </div>
+
+        <q-separator />
+
+        <div class="row q-gutter-x-lg q-gutter-y-xs">
+          <div><strong>{{ t('vendorCatalog.weight') }}:</strong> {{ formatWeight(infoRow.weight) }}</div>
+          <div><strong>{{ t('vendorCatalog.piecesPerCarton') }}:</strong> {{ infoRow.pieces_per_carton || '—' }}</div>
+          <div><strong>{{ t('vendorCatalog.intrastat') }}:</strong> {{ infoRow.intrastat_code || '—' }}</div>
+          <div><strong>{{ t('vendorCatalog.countryOfOrigin') }}:</strong> {{ formatCountry(infoRow.country_of_origin) }}</div>
+        </div>
+        <div class="row q-gutter-x-lg q-gutter-y-xs">
+          <div><strong>{{ t('vendorCatalog.incoming') }}:</strong> {{ infoRow.incoming_quantity ?? '—' }}</div>
+          <div><strong>{{ t('vendorCatalog.expectedDelivery') }}:</strong> {{ formatDate(infoRow.expected_delivery_date) }}</div>
+        </div>
+
+        <q-separator />
+
+        <div>
+          <div class="text-subtitle2 q-mb-xs">{{ t('vendorCatalog.upcomingDeliveries') }}</div>
+          <template v-if="infoRow.incoming_deliveries && infoRow.incoming_deliveries.length">
+            <div
+              v-for="(d, i) in infoRow.incoming_deliveries"
+              :key="i"
+              class="row items-center q-gutter-x-sm"
+            >
+              <span>{{ formatDate(d.expected_delivery_date) }}</span>
+              <span class="text-grey-7">·</span>
+              <span>{{ d.incoming_quantity }} {{ t('vendorCatalog.incoming').toLowerCase() }}</span>
+            </div>
+          </template>
+          <div v-else class="text-grey-7">{{ t('vendorCatalog.noProducts') }}</div>
+        </div>
+
+        <q-btn
+          v-if="infoRow.product_url"
+          type="a"
+          :href="infoRow.product_url"
+          target="_blank"
+          rel="noopener"
+          color="primary"
+          outline
+          icon="open_in_new"
+          :label="t('vendorCatalog.viewOnWebshop')"
+          class="q-mt-sm"
+        />
+      </div>
+    </EcDialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'

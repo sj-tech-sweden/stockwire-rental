@@ -83,58 +83,47 @@
       @save="saveLayout"
     />
 
-    <q-dialog v-model="presetsOpen">
-      <q-card class="ec-card" style="min-width: 360px; max-width: 620px; width: 100%">
-        <q-card-section class="row items-center">
-          <div class="text-h6 col">{{ t('warehouse.presets.title') }}</div>
-          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="presetsOpen = false" />
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <div class="text-caption text-grey-7">{{ t('warehouse.presets.applyHint') }}</div>
-          <div class="row q-col-gutter-sm items-center">
-            <div class="col">
-              <q-select
-                v-model="presetChoice"
-                :options="presetChoices"
-                :label="t('warehouse.presets.choose')"
-                dense
-                outlined
-                emit-value
-                map-options
-              />
-            </div>
-            <div class="col-auto">
-              <q-btn unelevated color="primary" :label="t('warehouse.presets.apply')" :disable="!presetChoice" :loading="applyingPreset" @click="applyPreset" />
-            </div>
+    <EcDialog v-model="presetsOpen" :title="t('warehouse.presets.title')" :close-label="t('app.actions.close')" size="lg">
+      <div class="q-gutter-md">
+        <div class="text-caption text-grey-7">{{ t('warehouse.presets.applyHint') }}</div>
+        <div class="row q-col-gutter-sm items-center">
+          <div class="col">
+            <q-select
+              v-model="presetChoice"
+              :options="presetChoices"
+              :label="t('warehouse.presets.choose')"
+              dense
+              outlined
+              emit-value
+              map-options
+            />
           </div>
-          <q-separator />
-          <div class="text-caption text-grey-7">{{ t('warehouse.presets.saveHint') }}</div>
-          <div class="row q-col-gutter-sm items-center">
-            <div class="col">
-              <q-input v-model="newPresetName" dense outlined :label="t('warehouse.presets.name')" @keyup.enter="saveCurrentAsPreset" />
-            </div>
-            <div class="col-auto">
-              <q-btn flat color="primary" :label="t('warehouse.presets.saveAsPreset')" :disable="!newPresetName.trim()" :loading="savingPreset" @click="saveCurrentAsPreset" />
-            </div>
+          <div class="col-auto">
+            <q-btn unelevated color="primary" :label="t('warehouse.presets.apply')" :disable="!presetChoice" :loading="applyingPreset" @click="applyPreset" />
           </div>
-          <q-separator />
-          <PresetManager />
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+        </div>
+        <q-separator />
+        <div class="text-caption text-grey-7">{{ t('warehouse.presets.saveHint') }}</div>
+        <div class="row q-col-gutter-sm items-center">
+          <div class="col">
+            <q-input v-model="newPresetName" dense outlined :label="t('warehouse.presets.name')" @keyup.enter="saveCurrentAsPreset" />
+          </div>
+          <div class="col-auto">
+            <q-btn flat color="primary" :label="t('warehouse.presets.saveAsPreset')" :disable="!newPresetName.trim()" :loading="savingPreset" @click="saveCurrentAsPreset" />
+          </div>
+        </div>
+        <q-separator />
+        <PresetManager />
+      </div>
+    </EcDialog>
 
-    <q-dialog v-model="saveFilterOpen">
-      <q-card class="ec-card" style="min-width: 320px">
-        <q-card-section class="text-h6">{{ t('warehouse.filters.saveTitle') }}</q-card-section>
-        <q-card-section>
-          <q-input v-model="newFilterName" dense outlined autofocus :label="t('warehouse.filters.name')" @keyup.enter="confirmSaveFilter" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('warehouse.layout.cancel')" @click="saveFilterOpen = false" />
-          <q-btn unelevated color="primary" :label="t('warehouse.filters.save')" :disable="!newFilterName.trim()" @click="confirmSaveFilter" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="saveFilterOpen" :title="t('warehouse.filters.saveTitle')" size="sm">
+      <q-input v-model="newFilterName" dense outlined autofocus :label="t('warehouse.filters.name')" @keyup.enter="confirmSaveFilter" />
+      <template #actions>
+        <q-btn flat :label="t('warehouse.layout.cancel')" @click="saveFilterOpen = false" />
+        <q-btn unelevated color="primary" :label="t('warehouse.filters.save')" :disable="!newFilterName.trim()" @click="confirmSaveFilter" />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -143,6 +132,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import FirstStartCard from '../components/FirstStartCard.vue'
 import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'

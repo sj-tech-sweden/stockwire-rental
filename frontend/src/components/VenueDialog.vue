@@ -1,134 +1,125 @@
 <template>
-  <q-dialog v-model="dialogOpen" persistent :maximized="isPhone">
-    <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 680px; max-width: 95vw'" class="ec-card">
-      <q-card-section class="row items-center q-gutter-sm">
-        <div class="text-h6">{{ venue ? t('venues.editVenue') : t('venues.newVenue') }}</div>
-        <q-space />
-        <template v-if="venue">
-          <AutoSaveStatus :session-key="autoForm.key.value" />
-          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
-        </template>
-      </q-card-section>
+  <EcDialog v-model="dialogOpen" persistent :maximized="isPhone" :title="venue ? t('venues.editVenue') : t('venues.newVenue')" size="lg">
+    <template #title>
+      <template v-if="venue">
+        <AutoSaveStatus :session-key="autoForm.key.value" />
+        <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
+      </template>
+    </template>
+    <q-form ref="formRef" @submit.prevent="saveVenue">
+      <q-expansion-item v-model="venueGeneralExpanded" icon="apartment" :label="t('venues.general')" dense header-class="rounded-borders">
+        <div class="q-pt-sm">
+          <q-input
+            v-model="form.name"
+            v-on="autoForm.typed('name')"
+            :label="t('venues.name')"
+            outlined
+            dense
+            class="q-mb-sm"
+            :rules="[v => !!v || t('login.required')]"
+          />
+          <q-input v-model="form.address" v-on="autoForm.typed('address')" :label="t('venues.address')" outlined dense class="q-mb-sm" />
+          <q-input v-model="form.city" v-on="autoForm.typed('city')" :label="t('venues.city')" outlined dense class="q-mb-sm" />
+          <q-input v-model="form.phone" v-on="autoForm.typed('phone')" :label="t('venues.phone')" outlined dense class="q-mb-sm" />
+          <q-input v-model="form.email" v-on="autoForm.typed('email')" :label="t('venues.email')" type="email" outlined dense class="q-mb-sm" />
+          <q-input v-model="form.contact_person" v-on="autoForm.typed('contact_person')" :label="t('venues.contactPerson')" outlined dense class="q-mb-sm" />
+          <q-select v-model="form.country" v-on="autoForm.discrete('country')" :options="COUNTRIES" :label="t('venues.country')" outlined dense clearable emit-value map-options class="q-mb-sm" />
+          <div class="row q-gutter-sm q-mb-sm">
+            <CalcInput live nullable v-model="form.latitude" :decimals="6" v-on="autoForm.typed('latitude')" :label="t('venues.latitude')" outlined dense class="col" />
+            <CalcInput live nullable v-model="form.longitude" :decimals="6" v-on="autoForm.typed('longitude')" :label="t('venues.longitude')" outlined dense class="col" />
+          </div>
+          <div v-if="venueFormMapEmbedUrl" class="q-mb-sm">
+            <q-responsive :ratio="16 / 9" class="rounded-borders" style="overflow: hidden; border: 1px solid #d6dbe2;">
+              <iframe
+                :src="venueFormMapEmbedUrl"
+                :title="t('venues.mapPreview')"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                style="border: 0; width: 100%; height: 100%;"
+              />
+            </q-responsive>
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              icon="open_in_new"
+              class="q-mt-xs"
+              :label="t('venues.openMap')"
+              :href="venueFormMapLink"
+              target="_blank"
+              rel="noopener noreferrer"
+            />
+          </div>
+          <q-input v-model="form.notes" v-on="autoForm.textarea('notes')" :label="t('venues.notes')" type="textarea" autogrow outlined dense />
+        </div>
+      </q-expansion-item>
 
-      <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
-        <q-form ref="formRef" @submit.prevent="saveVenue">
-          <q-expansion-item v-model="venueGeneralExpanded" icon="apartment" :label="t('venues.general')" dense header-class="rounded-borders">
-            <div class="q-pt-sm">
+      <q-expansion-item v-model="venueCustomFieldsExpanded" icon="tune" :label="t('venues.customFields')" dense header-class="rounded-borders" class="q-mt-sm">
+        <div class="q-pt-sm">
+          <div v-if="venueFieldRows.length">
+            <div v-for="field in venueFieldRows" :key="field.field_definition_id" class="q-mb-sm">
               <q-input
-                v-model="form.name"
-                v-on="autoForm.typed('name')"
-                :label="t('venues.name')"
+                v-if="field.value_type === 'text'"
+                v-model="field.value"
+                :label="customFieldLabel(field.label)"
                 outlined
                 dense
-                class="q-mb-sm"
-                :rules="[v => !!v || t('login.required')]"
               />
-              <q-input v-model="form.address" v-on="autoForm.typed('address')" :label="t('venues.address')" outlined dense class="q-mb-sm" />
-              <q-input v-model="form.city" v-on="autoForm.typed('city')" :label="t('venues.city')" outlined dense class="q-mb-sm" />
-              <q-input v-model="form.phone" v-on="autoForm.typed('phone')" :label="t('venues.phone')" outlined dense class="q-mb-sm" />
-              <q-input v-model="form.email" v-on="autoForm.typed('email')" :label="t('venues.email')" type="email" outlined dense class="q-mb-sm" />
-              <q-input v-model="form.contact_person" v-on="autoForm.typed('contact_person')" :label="t('venues.contactPerson')" outlined dense class="q-mb-sm" />
-              <q-select v-model="form.country" v-on="autoForm.discrete('country')" :options="COUNTRIES" :label="t('venues.country')" outlined dense clearable emit-value map-options class="q-mb-sm" />
-              <div class="row q-gutter-sm q-mb-sm">
-                <CalcInput live nullable v-model="form.latitude" v-on="autoForm.typed('latitude')" :label="t('venues.latitude')" outlined dense class="col" />
-                <CalcInput live nullable v-model="form.longitude" v-on="autoForm.typed('longitude')" :label="t('venues.longitude')" outlined dense class="col" />
-              </div>
-              <div v-if="venueFormMapEmbedUrl" class="q-mb-sm">
-                <q-responsive :ratio="16 / 9" class="rounded-borders" style="overflow: hidden; border: 1px solid #d6dbe2;">
-                  <iframe
-                    :src="venueFormMapEmbedUrl"
-                    :title="t('venues.mapPreview')"
-                    loading="lazy"
-                    referrerpolicy="no-referrer-when-downgrade"
-                    style="border: 0; width: 100%; height: 100%;"
-                  />
-                </q-responsive>
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  icon="open_in_new"
-                  class="q-mt-xs"
-                  :label="t('venues.openMap')"
-                  :href="venueFormMapLink"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                />
-              </div>
-              <q-input v-model="form.notes" v-on="autoForm.textarea('notes')" :label="t('venues.notes')" type="textarea" autogrow outlined dense />
+              <q-input
+                v-else-if="field.value_type === 'number'"
+                v-model="field.value"
+                :label="customFieldLabel(field.label)"
+                type="number"
+                outlined
+                dense
+              />
+              <q-select
+                v-else-if="field.value_type === 'boolean'"
+                v-model="field.value"
+                :options="booleanValueOptions"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+                emit-value
+                map-options
+              />
+              <DateField
+                v-else-if="field.value_type === 'date'"
+                v-model="field.value"
+                :label="customFieldLabel(field.label)"
+              />
+              <q-select
+                v-else-if="field.value_type === 'select'"
+                v-model="field.value"
+                :options="(field.options || []).map(option => ({ label: customFieldOption(option), value: option }))"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+                clearable
+                emit-value
+                map-options
+              />
             </div>
-          </q-expansion-item>
+          </div>
+          <div v-else class="text-caption text-grey-7">{{ t('venues.noCustomFields') }}</div>
+        </div>
+      </q-expansion-item>
 
-          <q-expansion-item v-model="venueCustomFieldsExpanded" icon="tune" :label="t('venues.customFields')" dense header-class="rounded-borders" class="q-mt-sm">
-            <div class="q-pt-sm">
-              <div v-if="venueFieldRows.length">
-                <div v-for="field in venueFieldRows" :key="field.field_definition_id" class="q-mb-sm">
-                  <q-input
-                    v-if="field.value_type === 'text'"
-                    v-model="field.value"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                  />
-                  <q-input
-                    v-else-if="field.value_type === 'number'"
-                    v-model="field.value"
-                    :label="customFieldLabel(field.label)"
-                    type="number"
-                    outlined
-                    dense
-                  />
-                  <q-select
-                    v-else-if="field.value_type === 'boolean'"
-                    v-model="field.value"
-                    :options="booleanValueOptions"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                    emit-value
-                    map-options
-                  />
-                  <DateField
-                    v-else-if="field.value_type === 'date'"
-                    v-model="field.value"
-                    :label="customFieldLabel(field.label)"
-                  />
-                  <q-select
-                    v-else-if="field.value_type === 'select'"
-                    v-model="field.value"
-                    :options="(field.options || []).map(option => ({ label: customFieldOption(option), value: option }))"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                    clearable
-                    emit-value
-                    map-options
-                  />
-                </div>
-              </div>
-              <div v-else class="text-caption text-grey-7">{{ t('venues.noCustomFields') }}</div>
-            </div>
-          </q-expansion-item>
-
-          <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-            {{ dialogError }}
-          </q-banner>
-        </q-form>
-      </q-card-section>
-
-      <q-card-actions :align="isPhone ? 'stretch' : 'right'" :class="isPhone ? 'q-pa-md bg-grey-2' : ''">
-        <q-btn flat :class="isPhone ? 'full-width q-mb-sm' : ''" :label="t('app.actions.cancel')" @click="dialogOpen = false" />
-        <q-btn v-if="authStore.canEdit" color="primary" unelevated :class="isPhone ? 'full-width' : ''" :label="venue ? t('app.actions.save') : t('venues.create')" :loading="saving" @click="saveVenue" />
-      </q-card-actions>
-
-      <template v-if="venue">
-        <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
-        <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
-        <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
-      </template>
-    </q-card>
-  </q-dialog>
+      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
+        {{ dialogError }}
+      </q-banner>
+    </q-form>
+    <template v-if="venue">
+      <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+      <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+      <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
+    </template>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="dialogOpen = false" />
+      <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="venue ? t('app.actions.save') : t('venues.create')" :loading="saving" @click="saveVenue" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -136,6 +127,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useVenuesStore } from '../stores/venues'
 import { useCustomFieldsStore } from '../stores/customFields'

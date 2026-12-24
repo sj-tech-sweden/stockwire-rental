@@ -121,132 +121,123 @@
     </template>
 
     <!-- Shared receive dialog -->
-    <q-dialog v-model="receiveDialog" persistent>
-      <q-card style="width: 700px; max-width: 95vw" class="q-pa-md">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ t('receiving.receive') }}</div>
-          <q-space />
-          <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="receiveDialog = false" />
-        </q-card-section>
+    <EcDialog v-model="receiveDialog" persistent :title="t('receiving.receive')" :close-label="t('app.actions.close')" size="lg">
+      <div v-if="activeLine">
+        <div class="text-subtitle2">
+          {{ activeLine.name }}
+          <span class="text-caption">· {{ t('receiving.remaining') }}: {{ activeLine.remaining - receivedQty }}</span>
+        </div>
 
-        <q-card-section v-if="activeLine">
-          <div class="text-subtitle2">
-            {{ activeLine.name }}
-            <span class="text-caption">· {{ t('receiving.remaining') }}: {{ activeLine.remaining - receivedQty }}</span>
-          </div>
-
-          <div class="row items-end q-gutter-sm q-mt-xs">
-            <CalcInput live integer
-              v-model="receiveQtyInput"
-              :label="t('receiving.qtyToReceive')"
-              dense
-              outlined
-              style="width: 150px"
-              ::min="0"
-              :max="activeLine.remaining"
-              :disable="activeLine.creates_device && createdDevices.length > 0"
-            />
-            <div class="text-caption q-pb-xs">
-              {{ t('receiving.receiveWithoutSerialsHint') }}
-            </div>
-          </div>
-
-          <!-- Bulk (counted) product: the units go on a shelf, no devices -->
-          <template v-if="activeLine.bulk_stock">
-            <q-banner class="bg-info text-white q-mt-sm" dense>
-              {{ t('bulkStock.receiveBulkNote') }}
-            </q-banner>
-            <q-select
-              v-model="bulkZoneId"
-              :options="zoneOptions"
-              :label="t('inventory.location')"
-              class="q-mt-md"
-              outlined
-              dense
-              emit-value
-              map-options
-              use-input
-              input-debounce="0"
-              :rules="[value => !!value || t('bulkStock.locationRequired')]"
-              @filter="filterZones"
-            />
-          </template>
-
-          <!-- Sale article: no device created, optional serials -->
-          <template v-else-if="!activeLine.creates_device">
-            <q-banner class="bg-info text-white q-mt-sm" dense>
-              {{ t('receiving.saleArticleNote') }}
-            </q-banner>
-            <div class="row q-gutter-sm items-end q-mt-md">
-              <q-input
-                v-model="serialInput"
-                :label="t('receiving.serialNumber')"
-                class="col"
-                @keyup.enter="addSaleSerial"
-              >
-                <template #prepend><q-icon name="qr_code_scanner" /></template>
-              </q-input>
-              <q-btn
-                icon="qr_code_scanner"
-                color="primary"
-                :label="t('receiving.scanSerialBtn')"
-                @click="scanOpen = true"
-              />
-            </div>
-            <q-list bordered separator class="q-mt-md" v-if="saleSerials.length">
-              <q-item-label header>{{ t('receiving.capturedSerials') }} ({{ saleSerials.length }})</q-item-label>
-              <q-item v-for="(s, i) in saleSerials" :key="i">
-                <q-item-section>{{ s }}</q-item-section>
-                <q-item-section side>
-                  <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="saleSerials.splice(i, 1)" />
-                </q-item-section>
-              </q-item>
-            </q-list>
-          </template>
-
-          <!-- Device line: the units are created when receiving is finished -->
-          <template v-else>
-            <div class="row q-col-gutter-sm items-center q-mt-sm">
-              <q-input v-model="deviceDraft.asset_tag" class="col-12 col-sm" dense outlined :label="t('receiving.assetTag')" data-test="unit-asset-tag" @keyup.enter="addDevice" />
-              <q-input v-model="deviceDraft.serial_number" class="col-12 col-sm" dense outlined :label="t('receiving.serialNumber')" data-test="unit-serial" @keyup.enter="addDevice">
-                <template #append>
-                  <q-btn flat round dense icon="qr_code_scanner" :aria-label="t('receiving.scanSerialBtn')" @click="scanOpen = true" />
-                </template>
-              </q-input>
-              <q-select v-model="deviceDraft.condition" class="col-12 col-sm-3" dense outlined emit-value map-options :options="conditionOptions" :label="t('receiving.condition')" />
-              <div class="col-auto">
-                <q-btn color="primary" icon="add" :label="t('receiving.addDevice')" :disable="!canAddDevice" data-test="unit-add" @click="addDevice" />
-              </div>
-            </div>
-            <q-list bordered separator class="q-mt-md" v-if="createdDevices.length">
-              <q-item-label header>{{ t('receiving.pendingDevices') }} ({{ createdDevices.length }})</q-item-label>
-              <q-item v-for="(d, i) in createdDevices" :key="i">
-                <q-item-section>
-                  <q-item-label>{{ d.asset_tag || d.serial_number || t('receiving.serialNumber') + ' —' }}</q-item-label>
-                  <q-item-label caption v-if="d.condition">
-                    {{ conditionLabel(d.condition) }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="createdDevices.splice(i, 1)" />
-                </q-item-section>
-              </q-item>
-            </q-list>
-          </template>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="receiveDialog = false" />
-          <q-btn
-            color="primary"
-            :label="t('receiving.finish')"
-            :disable="!canFinish"
-            :loading="submitting"
-            @click="submitReceive"
+        <div class="row items-end q-gutter-sm q-mt-xs">
+          <CalcInput live integer
+            v-model="receiveQtyInput"
+            :label="t('receiving.qtyToReceive')"
+            dense
+            outlined
+            style="width: 150px"
+            ::min="0"
+            :max="activeLine.remaining"
+            :disable="activeLine.creates_device && createdDevices.length > 0"
           />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+          <div class="text-caption q-pb-xs">
+            {{ t('receiving.receiveWithoutSerialsHint') }}
+          </div>
+        </div>
+
+        <!-- Bulk (counted) product: the units go on a shelf, no devices -->
+        <template v-if="activeLine.bulk_stock">
+          <q-banner class="bg-info text-white q-mt-sm" dense>
+            {{ t('bulkStock.receiveBulkNote') }}
+          </q-banner>
+          <q-select
+            v-model="bulkZoneId"
+            :options="zoneOptions"
+            :label="t('inventory.location')"
+            class="q-mt-md"
+            outlined
+            dense
+            emit-value
+            map-options
+            use-input
+            input-debounce="0"
+            :rules="[value => !!value || t('bulkStock.locationRequired')]"
+            @filter="filterZones"
+          />
+        </template>
+
+        <!-- Sale article: no device created, optional serials -->
+        <template v-else-if="!activeLine.creates_device">
+          <q-banner class="bg-info text-white q-mt-sm" dense>
+            {{ t('receiving.saleArticleNote') }}
+          </q-banner>
+          <div class="row q-gutter-sm items-end q-mt-md">
+            <q-input
+              v-model="serialInput"
+              :label="t('receiving.serialNumber')"
+              class="col"
+              @keyup.enter="addSaleSerial"
+            >
+              <template #prepend><q-icon name="qr_code_scanner" /></template>
+            </q-input>
+            <q-btn
+              icon="qr_code_scanner"
+              color="primary"
+              :label="t('receiving.scanSerialBtn')"
+              @click="scanOpen = true"
+            />
+          </div>
+          <q-list bordered separator class="q-mt-md" v-if="saleSerials.length">
+            <q-item-label header>{{ t('receiving.capturedSerials') }} ({{ saleSerials.length }})</q-item-label>
+            <q-item v-for="(s, i) in saleSerials" :key="i">
+              <q-item-section>{{ s }}</q-item-section>
+              <q-item-section side>
+                <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="saleSerials.splice(i, 1)" />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </template>
+
+        <!-- Device line: the units are created when receiving is finished -->
+        <template v-else>
+          <div class="row q-col-gutter-sm items-center q-mt-sm">
+            <q-input v-model="deviceDraft.asset_tag" class="col-12 col-sm" dense outlined :label="t('receiving.assetTag')" data-test="unit-asset-tag" @keyup.enter="addDevice" />
+            <q-input v-model="deviceDraft.serial_number" class="col-12 col-sm" dense outlined :label="t('receiving.serialNumber')" data-test="unit-serial" @keyup.enter="addDevice">
+              <template #append>
+                <q-btn flat round dense icon="qr_code_scanner" :aria-label="t('receiving.scanSerialBtn')" @click="scanOpen = true" />
+              </template>
+            </q-input>
+            <q-select v-model="deviceDraft.condition" class="col-12 col-sm-3" dense outlined emit-value map-options :options="conditionOptions" :label="t('receiving.condition')" />
+            <div class="col-auto">
+              <q-btn color="primary" icon="add" :label="t('receiving.addDevice')" :disable="!canAddDevice" data-test="unit-add" @click="addDevice" />
+            </div>
+          </div>
+          <q-list bordered separator class="q-mt-md" v-if="createdDevices.length">
+            <q-item-label header>{{ t('receiving.pendingDevices') }} ({{ createdDevices.length }})</q-item-label>
+            <q-item v-for="(d, i) in createdDevices" :key="i">
+              <q-item-section>
+                <q-item-label>{{ d.asset_tag || d.serial_number || t('receiving.serialNumber') + ' —' }}</q-item-label>
+                <q-item-label caption v-if="d.condition">
+                  {{ conditionLabel(d.condition) }}
+                </q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="createdDevices.splice(i, 1)" />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </template>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="receiveDialog = false" />
+        <q-btn
+          color="primary"
+          :label="t('receiving.finish')"
+          :disable="!canFinish"
+          :loading="submitting"
+          @click="submitReceive"
+        />
+      </template>
+    </EcDialog>
 
     <FieldScanDialog v-model="scanOpen" :field-label="t('receiving.serialNumber')" @captured="onSerialCaptured" />
   </q-page>
@@ -258,6 +249,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useAuthStore } from '../stores/auth'

@@ -52,46 +52,39 @@
     </div>
 
     <!-- Add Certification Dialog -->
-    <q-dialog v-model="showAddDialog" persistent>
-      <q-card style="min-width: 360px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('crew.addCertification') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-select
-            v-model="newCert.certification_type_id"
-            :options="certTypeOptions"
-            :label="t('crew.certificationType')"
-            outlined dense emit-value map-options use-input input-debounce="300"
-            :rules="[v => !!v || t('common.required')]"
-            @filter="filterCertTypes"
-          >
-            <template v-if="authStore.canEdit" #after>
-              <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
-            </template>
-            <template #no-option>
-              <q-item>
-                <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-          <CertificationCreateDialog v-model="certTypeCreateDialogOpen" @saved="onCertTypeCreated" />
-          <q-input v-model="newCert.certificate_number" :label="t('crew.certificateNumber')" outlined dense class="q-mt-sm" />
-          <div class="row q-col-gutter-sm q-mt-sm">
-            <div class="col-6">
-              <DateField v-model="newCert.issued_at" :label="t('crew.issuedDate')" />
-            </div>
-            <div class="col-6">
-              <DateField v-model="newCert.expiry_date" :label="t('crew.expiryDate')" />
-            </div>
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="cancelAdd" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="adding" @click="addCert" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showAddDialog" persistent :title="t('crew.addCertification')" size="sm">
+      <q-select
+        v-model="newCert.certification_type_id"
+        :options="certTypeOptions"
+        :label="t('crew.certificationType')"
+        outlined dense emit-value map-options use-input input-debounce="300"
+        :rules="[v => !!v || t('common.required')]"
+        @filter="filterCertTypes"
+      >
+        <template v-if="authStore.canEdit" #after>
+          <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
+        </template>
+        <template #no-option>
+          <q-item>
+            <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
+          </q-item>
+        </template>
+      </q-select>
+      <CertificationCreateDialog v-model="certTypeCreateDialogOpen" @saved="onCertTypeCreated" />
+      <q-input v-model="newCert.certificate_number" :label="t('crew.certificateNumber')" outlined dense class="q-mt-sm" />
+      <div class="row q-col-gutter-sm q-mt-sm">
+        <div class="col-6">
+          <DateField v-model="newCert.issued_at" :label="t('crew.issuedDate')" />
+        </div>
+        <div class="col-6">
+          <DateField v-model="newCert.expiry_date" :label="t('crew.expiryDate')" />
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="cancelAdd" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="adding" @click="addCert" />
+      </template>
+    </EcDialog>
 
     <!-- Hidden file input for document upload -->
     <input ref="fileInput" type="file" class="hidden" accept="image/*,.pdf" @change="onFileSelected" />
@@ -102,6 +95,7 @@
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
@@ -109,6 +103,7 @@ import { api } from '../boot/axios'
 import { openDocument } from '../utils/stored-file'
 import CertificationCreateDialog from './CertificationCreateDialog.vue'
 import DateField from './DateField.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -226,12 +221,11 @@ function cancelAdd() {
 }
 
 async function removeCert(cert) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.removeCertification'),
     message: t('crew.removeCertificationConfirm', { name: cert.certification_type_name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.removeMyCertification(cert.id)

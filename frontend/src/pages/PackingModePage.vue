@@ -109,6 +109,7 @@ import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } f
 import { translateScanError, translateScanMessage } from '../utils/scan-messages'
 import { useAuthStore } from '../stores/auth'
 import { usePackingStore } from '../stores/packing'
+import { confirm } from '../utils/confirm'
 
 const PRESENCE_INTERVAL_MS = 20000
 const SESSION_KEY = (jobId, mode) => (mode === 'return' ? `sw_return_session_${jobId}` : `sw_packing_session_${jobId}`)
@@ -287,11 +288,10 @@ async function submitTyped() {
 }
 
 function confirmClose() {
-  $q.dialog({
+  confirm($q, t, {
     title: isReturn.value ? t('returns.closeSession') : t('warehouse.packing.closeSession'),
     message: isReturn.value ? t('returns.closeConfirm') : t('warehouse.packing.closeConfirm'),
-    cancel: true,
-    persistent: true,
+    okLabel: isReturn.value ? t('returns.closeSession') : t('warehouse.packing.closeSession'),
   }).onOk(async () => {
     closing.value = true
     try {

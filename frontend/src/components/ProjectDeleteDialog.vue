@@ -1,22 +1,18 @@
 <template>
-  <q-dialog v-model="dialogOpen" persistent>
-    <q-card class="ec-card">
-      <q-card-section class="row items-center q-gutter-sm">
-        <q-icon name="warning" color="negative" size="md" />
-        <span>{{ t('projects.deletePrompt', { name: project?.name || '' }) }}</span>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
-        <q-btn color="negative" :label="t('projects.delete')" :loading="deleting" unelevated @click="confirmDelete" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog v-model="dialogOpen" persistent :title="t('app.actions.delete')" size="sm">
+    {{ t('projects.deletePrompt', { name: project?.name || '' }) }}
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
+      <q-btn color="negative" :label="t('projects.delete')" :loading="deleting" unelevated @click="confirmDelete" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useProjectsStore } from '../stores/projects'
 

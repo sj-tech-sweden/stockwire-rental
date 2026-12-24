@@ -47,70 +47,58 @@
       </div>
     </div>
 
-    <q-dialog v-model="linkOpen" persistent>
-      <q-card class="ec-card" style="min-width: 340px; max-width: 480px; width: 100%">
-        <q-card-section class="row items-center">
-          <div class="text-h6 col">{{ t('warehouse.displays.linkTitle') }}</div>
-          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="linkOpen = false" />
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <div class="text-body2">{{ t('warehouse.displays.linkHint') }}</div>
-          <q-input
-            v-model="linkCode"
-            outlined
-            dense
-            maxlength="6"
-            inputmode="numeric"
-            autofocus
-            :label="t('warehouse.displays.code')"
-            :rules="[value => /^\d{6}$/.test(value) || t('warehouse.displays.codeRule')]"
-          />
-          <q-input v-model="linkName" outlined dense :label="t('warehouse.displays.name')" :placeholder="t('warehouse.displays.namePlaceholder')" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('warehouse.layout.cancel')" @click="linkOpen = false" />
-          <q-btn unelevated color="primary" :label="t('warehouse.displays.linkAction')" :loading="linking" :disable="!/^\d{6}$/.test(linkCode) || !linkName.trim()" @click="submitLink" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="linkOpen" persistent :title="t('warehouse.displays.linkTitle')" :close-label="t('app.actions.close')">
+      <div class="q-gutter-md">
+        <div class="text-body2">{{ t('warehouse.displays.linkHint') }}</div>
+        <q-input
+          v-model="linkCode"
+          outlined
+          dense
+          maxlength="6"
+          inputmode="numeric"
+          autofocus
+          :label="t('warehouse.displays.code')"
+          :rules="[value => /^\d{6}$/.test(value) || t('warehouse.displays.codeRule')]"
+        />
+        <q-input v-model="linkName" outlined dense :label="t('warehouse.displays.name')" :placeholder="t('warehouse.displays.namePlaceholder')" />
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('warehouse.layout.cancel')" @click="linkOpen = false" />
+        <q-btn unelevated color="primary" :label="t('warehouse.displays.linkAction')" :loading="linking" :disable="!/^\d{6}$/.test(linkCode) || !linkName.trim()" @click="submitLink" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="editOpen" persistent>
-      <q-card class="ec-card" style="min-width: 360px; max-width: 560px; width: 100%">
-        <q-card-section class="row items-center">
-          <div class="text-h6 col">{{ t('warehouse.displays.editTitle') }}</div>
-          <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="editOpen = false" />
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <q-input v-model="editForm.name" outlined dense :label="t('warehouse.displays.name')" />
-          <q-select v-model="editForm.presetId" outlined dense emit-value map-options clearable :options="presetOptions" :label="t('warehouse.displays.presetLabel')" />
-          <q-select v-model="editForm.mode" outlined dense emit-value map-options :options="modeOptions" :label="t('warehouse.displays.mode')" />
-          <q-select
-            v-if="editForm.mode === 'packing'"
-            v-model="editForm.jobId"
-            outlined
-            dense
-            emit-value
-            map-options
-            clearable
-            use-input
-            input-debounce="0"
-            :options="jobOptions"
-            :label="t('warehouse.displays.job')"
-            @filter="filterJobs"
-          />
-          <div class="row q-gutter-md">
-            <q-toggle v-model="editForm.high_contrast" :label="t('warehouse.displays.highContrast')" />
-            <q-toggle v-model="editForm.large_type" :label="t('warehouse.displays.largeType')" />
-          </div>
-          <q-toggle v-model="editForm.show_crew" :label="t('warehouse.displays.showCrew')" />
-          <div class="text-caption text-grey-7">{{ t('warehouse.displays.showCrewHint') }}</div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('warehouse.layout.cancel')" @click="editOpen = false" />
-          <q-btn unelevated color="primary" :label="t('warehouse.displays.save')" :loading="saving" @click="saveEdit" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="editOpen" persistent :title="t('warehouse.displays.editTitle')" :close-label="t('app.actions.close')">
+      <div class="q-gutter-md">
+        <q-input v-model="editForm.name" outlined dense :label="t('warehouse.displays.name')" />
+        <q-select v-model="editForm.presetId" outlined dense emit-value map-options clearable :options="presetOptions" :label="t('warehouse.displays.presetLabel')" />
+        <q-select v-model="editForm.mode" outlined dense emit-value map-options :options="modeOptions" :label="t('warehouse.displays.mode')" />
+        <q-select
+          v-if="editForm.mode === 'packing'"
+          v-model="editForm.jobId"
+          outlined
+          dense
+          emit-value
+          map-options
+          clearable
+          use-input
+          input-debounce="0"
+          :options="jobOptions"
+          :label="t('warehouse.displays.job')"
+          @filter="filterJobs"
+        />
+        <div class="row q-gutter-md">
+          <q-toggle v-model="editForm.high_contrast" :label="t('warehouse.displays.highContrast')" />
+          <q-toggle v-model="editForm.large_type" :label="t('warehouse.displays.largeType')" />
+        </div>
+        <q-toggle v-model="editForm.show_crew" :label="t('warehouse.displays.showCrew')" />
+        <div class="text-caption text-grey-7">{{ t('warehouse.displays.showCrewHint') }}</div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('warehouse.layout.cancel')" @click="editOpen = false" />
+        <q-btn unelevated color="primary" :label="t('warehouse.displays.save')" :loading="saving" @click="saveEdit" />
+      </template>
+    </EcDialog>
 
   </q-page>
 </template>
@@ -122,6 +110,7 @@ import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import { subscribeRealtime } from '../services/realtime/client'
@@ -129,6 +118,7 @@ import { useAuthStore } from '../stores/auth'
 import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useDisplaysStore } from '../stores/displays'
 import { useJobsStore } from '../stores/jobs'
+import { confirm } from '../utils/confirm'
 
 const REFRESH_MS = 15000
 
@@ -267,11 +257,11 @@ async function saveEdit() {
 }
 
 function confirmRevoke(display) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('warehouse.displays.revoke'),
     message: t('warehouse.displays.revokeConfirm', { name: display.name }),
-    cancel: true,
-    persistent: true,
+    okLabel: t('warehouse.displays.revoke'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.revokeDisplay(display.id)

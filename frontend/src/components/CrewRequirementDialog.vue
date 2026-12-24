@@ -1,63 +1,64 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
-    <q-card :style="isPhone ? '' : 'min-width: 480px; max-width: 95vw'" class="ec-card">
-      <q-card-section><div class="text-h6">{{ requirement ? t('crew.editRequirement') : t('crew.addRequirement') }}</div></q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="row q-col-gutter-sm">
-          <div class="col-12 col-md-6">
-            <q-select
-              v-model="form.crew_role_id"
-              :options="roleOptions"
-              :label="t('crew.role')"
-              outlined dense clearable emit-value map-options
-              @update:model-value="onRoleChange"
-            />
-          </div>
-          <div class="col-12 col-md-6">
-            <q-input v-model="form.custom_role_name" :label="t('crew.customRoleName')" outlined dense :disable="!!form.crew_role_id" />
-          </div>
-          <div class="col-6 col-md-3">
-            <CalcInput live integer v-model="form.quantity" :min="1" :label="t('crew.quantity')" outlined dense />
-          </div>
-          <div class="col-6 col-md-3">
-            <q-select
-              v-model="form.rate_basis"
-              :options="basisOptions"
-              :label="t('crew.rateBasis')"
-              outlined dense emit-value map-options
-            />
-          </div>
-          <template v-if="form.rate_basis === 'daily'">
-            <div class="col-6 col-md-3">
-              <CalcInput live nullable v-model="form.daily_rate" :min="0" :label="t('crew.dailyRate')" outlined dense />
-            </div>
-            <div class="col-6 col-md-3">
-              <CalcInput live nullable v-model="form.days" :min="0" :label="t('crew.days')" outlined dense />
-            </div>
-          </template>
-          <template v-else>
-            <div class="col-6 col-md-3">
-              <CalcInput live nullable v-model="form.hourly_rate" :min="0" :label="t('crew.hourlyRate')" outlined dense />
-            </div>
-            <div class="col-6 col-md-3">
-              <CalcInput live nullable v-model="form.hours" :min="0" :label="t('quotes.hours')" outlined dense />
-            </div>
-          </template>
-          <div class="col-12">
-            <div class="text-subtitle2 q-mb-sm">{{ t('crew.requiredSkills') }}</div>
-            <SkillAutocomplete v-model="form.skill_ids" :label="t('crew.selectSkills')" />
-          </div>
-          <div class="col-12">
-            <q-input v-model="form.notes" :label="t('crew.notes')" outlined dense type="textarea" />
-          </div>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    :maximized="isPhone"
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="requirement ? t('crew.editRequirement') : t('crew.addRequirement')"
+  >
+    <div class="row q-col-gutter-sm">
+      <div class="col-12 col-md-6">
+        <q-select
+          v-model="form.crew_role_id"
+          :options="roleOptions"
+          :label="t('crew.role')"
+          outlined dense clearable emit-value map-options
+          @update:model-value="onRoleChange"
+        />
+      </div>
+      <div class="col-12 col-md-6">
+        <q-input v-model="form.custom_role_name" :label="t('crew.customRoleName')" outlined dense :disable="!!form.crew_role_id" />
+      </div>
+      <div class="col-6 col-md-3">
+        <CalcInput live integer v-model="form.quantity" :min="1" :label="t('crew.quantity')" outlined dense />
+      </div>
+      <div class="col-6 col-md-3">
+        <q-select
+          v-model="form.rate_basis"
+          :options="basisOptions"
+          :label="t('crew.rateBasis')"
+          outlined dense emit-value map-options
+        />
+      </div>
+      <template v-if="form.rate_basis === 'daily'">
+        <div class="col-6 col-md-3">
+          <CalcInput live nullable v-model="form.daily_rate" :min="0" :label="t('crew.dailyRate')" outlined dense />
         </div>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+        <div class="col-6 col-md-3">
+          <CalcInput live nullable v-model="form.days" :min="0" :label="t('crew.days')" outlined dense />
+        </div>
+      </template>
+      <template v-else>
+        <div class="col-6 col-md-3">
+          <CalcInput live nullable v-model="form.hourly_rate" :min="0" :label="t('crew.hourlyRate')" outlined dense />
+        </div>
+        <div class="col-6 col-md-3">
+          <CalcInput live nullable v-model="form.hours" :min="0" :label="t('quotes.hours')" outlined dense />
+        </div>
+      </template>
+      <div class="col-12">
+        <div class="text-subtitle2 q-mb-sm">{{ t('crew.requiredSkills') }}</div>
+        <SkillAutocomplete v-model="form.skill_ids" :label="t('crew.selectSkills')" />
+      </div>
+      <div class="col-12">
+        <q-input v-model="form.notes" :label="t('crew.notes')" outlined dense type="textarea" />
+      </div>
+    </div>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -65,6 +66,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useCrewStore } from '../stores/crew'
 import SkillAutocomplete from './SkillAutocomplete.vue'
 

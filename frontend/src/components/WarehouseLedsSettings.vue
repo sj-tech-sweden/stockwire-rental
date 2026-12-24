@@ -146,69 +146,52 @@
     </q-tab-panels>
 
     <!-- Create/Edit Controller Dialog -->
-    <q-dialog v-model="controllerDialogOpen" persistent>
-      <q-card style="min-width: 450px" class="ec-card">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ editingController ? t('warehouseLeds.editController') : t('warehouseLeds.newController') }}</div>
-          <q-space />
-          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="controllerDialogOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <q-input v-model="controllerForm.controller_id" :label="t('warehouseLeds.form.controllerId')" outlined :disable="!!editingController" class="q-mb-sm" />
-          <q-input v-model="controllerForm.display_name" :label="t('warehouseLeds.form.displayName')" outlined class="q-mb-sm" />
-          <q-input v-model="controllerForm.mac_address" :label="t('warehouseLeds.form.macAddress')" outlined class="q-mb-sm" />
-          <CalcInput live integer v-model="controllerForm.led_count" :label="t('warehouseLeds.form.ledCount')" outlined class="q-mb-sm" />
-          <q-input v-model="controllerForm.topic_suffix" :label="t('warehouseLeds.form.topicSuffix')" outlined class="q-mb-sm" />
-          <q-input v-model="controllerForm.notes" :label="t('warehouseLeds.form.notes')" outlined type="textarea" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" @click="controllerDialogOpen = false" />
-          <q-btn color="primary" :label="t('common.save')" @click="onSaveController" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog
+      v-model="controllerDialogOpen"
+      persistent
+      :title="editingController ? t('warehouseLeds.editController') : t('warehouseLeds.newController')"
+      :close-label="t('app.actions.close')"
+    >
+      <q-input v-model="controllerForm.controller_id" :label="t('warehouseLeds.form.controllerId')" outlined :disable="!!editingController" class="q-mb-sm" />
+      <q-input v-model="controllerForm.display_name" :label="t('warehouseLeds.form.displayName')" outlined class="q-mb-sm" />
+      <q-input v-model="controllerForm.mac_address" :label="t('warehouseLeds.form.macAddress')" outlined class="q-mb-sm" />
+      <CalcInput live integer v-model="controllerForm.led_count" :label="t('warehouseLeds.form.ledCount')" outlined class="q-mb-sm" />
+      <q-input v-model="controllerForm.topic_suffix" :label="t('warehouseLeds.form.topicSuffix')" outlined class="q-mb-sm" />
+      <q-input v-model="controllerForm.notes" :label="t('warehouseLeds.form.notes')" outlined type="textarea" />
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" @click="controllerDialogOpen = false" />
+        <q-btn color="primary" :label="t('common.save')" @click="onSaveController" />
+      </template>
+    </EcDialog>
 
     <!-- Create/Edit Mapping Dialog -->
-    <q-dialog v-model="mappingDialogOpen" persistent>
-      <q-card style="min-width: 450px" class="ec-card">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ editingMapping ? t('warehouseLeds.editMapping') : t('warehouseLeds.newMapping') }}</div>
-          <q-space />
-          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="mappingDialogOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <q-select v-model="mappingForm.controller_id" :options="controllers" option-label="controller_id" option-value="id" :label="t('warehouseLeds.form.controller')" outlined emit-value map-options class="q-mb-sm" />
-          <q-input v-model="mappingForm.bin_label" :label="t('warehouseLeds.form.binLabel')" outlined class="q-mb-sm" />
-          <q-input v-model="mappingForm.shelf_label" :label="t('warehouseLeds.form.shelfLabel')" outlined class="q-mb-sm" />
-          <CalcInput live integer v-model="mappingForm.pixel_start" :label="t('warehouseLeds.form.pixelStart')" outlined class="q-mb-sm" />
-          <CalcInput live integer v-model="mappingForm.pixel_end" :label="t('warehouseLeds.form.pixelEnd')" outlined class="q-mb-sm" />
-          <ColorField v-model="mappingForm.default_color" :label="t('warehouseLeds.form.defaultColor')" :dense="false" class="q-mb-sm" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" @click="mappingDialogOpen = false" />
-          <q-btn color="primary" :label="t('common.save')" @click="onSaveMapping" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog
+      v-model="mappingDialogOpen"
+      persistent
+      :title="editingMapping ? t('warehouseLeds.editMapping') : t('warehouseLeds.newMapping')"
+      :close-label="t('app.actions.close')"
+    >
+      <q-select v-model="mappingForm.controller_id" :options="controllers" option-label="controller_id" option-value="id" :label="t('warehouseLeds.form.controller')" outlined emit-value map-options class="q-mb-sm" />
+      <q-input v-model="mappingForm.bin_label" :label="t('warehouseLeds.form.binLabel')" outlined class="q-mb-sm" />
+      <q-input v-model="mappingForm.shelf_label" :label="t('warehouseLeds.form.shelfLabel')" outlined class="q-mb-sm" />
+      <CalcInput live integer v-model="mappingForm.pixel_start" :label="t('warehouseLeds.form.pixelStart')" outlined class="q-mb-sm" />
+      <CalcInput live integer v-model="mappingForm.pixel_end" :label="t('warehouseLeds.form.pixelEnd')" outlined class="q-mb-sm" />
+      <ColorField v-model="mappingForm.default_color" :label="t('warehouseLeds.form.defaultColor')" :dense="false" class="q-mb-sm" />
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" @click="mappingDialogOpen = false" />
+        <q-btn color="primary" :label="t('common.save')" @click="onSaveMapping" />
+      </template>
+    </EcDialog>
 
     <!-- Zone Assignment Dialog -->
-    <q-dialog v-model="zoneDialogOpen" persistent>
-      <q-card style="min-width: 450px" class="ec-card">
-        <q-card-section class="row items-center">
-          <div class="text-h6">{{ t('warehouseLeds.assignZones') }}</div>
-          <q-space />
-          <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="zoneDialogOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <div class="text-caption q-mb-sm">{{ t('warehouseLeds.zoneAssignDesc') }}</div>
-          <q-select v-model="selectedZones" :options="availableZones" option-label="name" option-value="id" :label="t('warehouseLeds.form.zones')" outlined multiple emit-value use-chips class="q-mb-sm" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" @click="zoneDialogOpen = false" />
-          <q-btn color="primary" :label="t('common.save')" @click="onSaveZones" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="zoneDialogOpen" persistent :title="t('warehouseLeds.assignZones')" :close-label="t('app.actions.close')">
+      <div class="text-caption q-mb-sm">{{ t('warehouseLeds.zoneAssignDesc') }}</div>
+      <q-select v-model="selectedZones" :options="availableZones" option-label="name" option-value="id" :label="t('warehouseLeds.form.zones')" outlined multiple emit-value use-chips class="q-mb-sm" />
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" @click="zoneDialogOpen = false" />
+        <q-btn color="primary" :label="t('common.save')" @click="onSaveZones" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -217,10 +200,12 @@ import CalcInput from './CalcInput.vue'
 import { computed, onMounted, ref, reactive } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'
 import ColorField from './ColorField.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -304,12 +289,11 @@ async function onSaveController() {
 }
 
 function confirmDeleteController(ctrl) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('common.confirm'),
     message: t('warehouseLeds.confirmDeleteController', { id: ctrl.controller_id }),
-    cancel: t('common.cancel'),
-    ok: t('common.delete'),
-    persistent: true,
+    okLabel: t('common.delete'),
+    danger: true,
   }).onOk(async () => {
     await store.deleteController(ctrl.id)
     $q.notify({ type: 'positive', message: t('common.deleted') })
@@ -374,12 +358,11 @@ async function onSaveMapping() {
 }
 
 function confirmDeleteMapping(m) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('common.confirm'),
     message: t('warehouseLeds.confirmDeleteMapping', { bin: m.bin_label }),
-    cancel: t('common.cancel'),
-    ok: t('common.delete'),
-    persistent: true,
+    okLabel: t('common.delete'),
+    danger: true,
   }).onOk(async () => {
     await store.deleteMapping(m.id)
     $q.notify({ type: 'positive', message: t('common.deleted') })

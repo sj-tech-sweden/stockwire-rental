@@ -1,101 +1,99 @@
 <template>
-  <q-dialog :model-value="modelValue" :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
-    <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 860px; max-width: 96vw'" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('inventory.availability.title', { sku: product?.sku || '-' }) }}</div>
-        <div class="text-caption text-grey-7">{{ product?.name || '-' }}</div>
-      </q-card-section>
-
-      <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
-        <div class="row items-center q-col-gutter-sm q-mb-sm">
-          <div class="col-auto">
-            <q-toggle v-model="includeDrafts" color="primary" :label="t('inventory.availability.includeDrafts')" />
-          </div>
-          <div class="col-auto">
-            <q-select
-              v-model="days"
-              :options="daysOptions"
-              :label="t('inventory.availability.range')"
-              outlined
-              dense
-              emit-value
-              map-options
-            />
-          </div>
-        </div>
-
-        <div v-if="siteRows.length" class="q-mb-md" data-test="site-availability">
-          <div class="text-subtitle2 q-mb-xs">{{ t('sites.availabilityBySite') }}</div>
-          <q-markup-table flat bordered dense>
-            <thead>
-              <tr>
-                <th class="text-left">{{ t('sites.site') }}</th>
-                <th class="text-right">{{ t('inventory.columnReserved') }}</th>
-                <th class="text-right">{{ t('inventory.columnAvailable') }}</th>
-                <th class="text-right">{{ t('sites.incoming') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in siteRows" :key="row.site_id">
-                <td>{{ row.site_name }}</td>
-                <td class="text-right">{{ row.max_reserved_quantity }}</td>
-                <td class="text-right text-weight-medium">{{ row.available_quantity }}</td>
-                <td class="text-right">{{ row.incoming_quantity || '' }}</td>
-              </tr>
-            </tbody>
-          </q-markup-table>
-          <div class="text-caption text-grey-7 q-mt-xs">{{ t('sites.availabilityRangeNote', { days }) }}</div>
-        </div>
-
-        <div class="row items-center q-col-gutter-xs q-mb-sm text-caption text-grey-7">
-          <div class="col-auto">{{ t('inventory.availability.heatmap') }}</div>
-          <div class="col-auto"><q-badge color="negative" text-color="white" :label="t('inventory.availability.lowShortage')" /></div>
-          <div class="col-auto"><q-badge color="warning" text-color="black" :label="t('inventory.availability.tight')" /></div>
-          <div class="col-auto"><q-badge color="positive" text-color="white" :label="t('inventory.availability.healthy')" /></div>
-        </div>
-
-        <q-table
-          :rows="calendarRows"
-          :columns="calendarColumns"
-          row-key="date"
-          flat
-          bordered
+  <EcDialog
+    :model-value="modelValue"
+    :maximized="isPhone"
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="t('inventory.availability.title', { sku: product?.sku || '-' })"
+    :subtitle="product?.name || '-'"
+    size="xl"
+  >
+    <div class="row items-center q-col-gutter-sm q-mb-sm">
+      <div class="col-auto">
+        <q-toggle v-model="includeDrafts" color="primary" :label="t('inventory.availability.includeDrafts')" />
+      </div>
+      <div class="col-auto">
+        <q-select
+          v-model="days"
+          :options="daysOptions"
+          :label="t('inventory.availability.range')"
+          outlined
           dense
-          :pagination="{ rowsPerPage: 0 }"
-          :rows-per-page-options="[0]"
-        >
-          <template #body-cell-reserved="props">
-            <q-td :props="props">
-              <div class="text-weight-medium">{{ props.row.reserved }}</div>
-            </q-td>
-          </template>
-          <template #body-cell-available="props">
-            <q-td :props="props">
-              <div
-                class="availability-heat-cell"
-                :style="heatStyle(props.row)"
-                :title="heatLabel(props.row)"
-              >
-                <span class="availability-heat-value">{{ props.row.available }}</span>
-                <span class="availability-heat-ratio">{{ percent(props.row) }}%</span>
-              </div>
-            </q-td>
-          </template>
-        </q-table>
-      </q-card-section>
+          emit-value
+          map-options
+        />
+      </div>
+    </div>
 
-      <q-card-actions :align="isPhone ? 'stretch' : 'right'" :class="isPhone ? 'q-pa-md bg-grey-2' : ''">
-        <q-space />
-        <q-btn flat :class="isPhone ? 'full-width' : ''" :label="t('inventory.availability.close')" @click="emit('update:modelValue', false)" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+    <div v-if="siteRows.length" class="q-mb-md" data-test="site-availability">
+      <div class="text-subtitle2 q-mb-xs">{{ t('sites.availabilityBySite') }}</div>
+      <q-markup-table flat bordered dense>
+        <thead>
+          <tr>
+            <th class="text-left">{{ t('sites.site') }}</th>
+            <th class="text-right">{{ t('inventory.columnReserved') }}</th>
+            <th class="text-right">{{ t('inventory.columnAvailable') }}</th>
+            <th class="text-right">{{ t('sites.incoming') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in siteRows" :key="row.site_id">
+            <td>{{ row.site_name }}</td>
+            <td class="text-right">{{ row.max_reserved_quantity }}</td>
+            <td class="text-right text-weight-medium">{{ row.available_quantity }}</td>
+            <td class="text-right">{{ row.incoming_quantity || '' }}</td>
+          </tr>
+        </tbody>
+      </q-markup-table>
+      <div class="text-caption text-grey-7 q-mt-xs">{{ t('sites.availabilityRangeNote', { days }) }}</div>
+    </div>
+
+    <div class="row items-center q-col-gutter-xs q-mb-sm text-caption text-grey-7">
+      <div class="col-auto">{{ t('inventory.availability.heatmap') }}</div>
+      <div class="col-auto"><q-badge color="negative" text-color="white" :label="t('inventory.availability.lowShortage')" /></div>
+      <div class="col-auto"><q-badge color="warning" text-color="black" :label="t('inventory.availability.tight')" /></div>
+      <div class="col-auto"><q-badge color="positive" text-color="white" :label="t('inventory.availability.healthy')" /></div>
+    </div>
+
+    <q-table
+      :rows="calendarRows"
+      :columns="calendarColumns"
+      row-key="date"
+      flat
+      bordered
+      dense
+      :pagination="{ rowsPerPage: 0 }"
+      :rows-per-page-options="[0]"
+    >
+      <template #body-cell-reserved="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.reserved }}</div>
+        </q-td>
+      </template>
+      <template #body-cell-available="props">
+        <q-td :props="props">
+          <div
+            class="availability-heat-cell"
+            :style="heatStyle(props.row)"
+            :title="heatLabel(props.row)"
+          >
+            <span class="availability-heat-value">{{ props.row.available }}</span>
+            <span class="availability-heat-ratio">{{ percent(props.row) }}%</span>
+          </div>
+        </q-td>
+      </template>
+    </q-table>
+    <template #actions>
+      <q-space />
+      <q-btn flat :label="t('inventory.availability.close')" @click="emit('update:modelValue', false)" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'

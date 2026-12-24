@@ -1,27 +1,21 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card class="ec-card">
-      <q-card-section class="row items-center">
-        <q-icon name="warning" color="negative" size="md" class="q-mr-md" />
-        <span>{{ t('persons.deletePrompt', { name: personFullName }) }}</span>
-      </q-card-section>
-      <q-card-section v-if="deleteError" class="q-pt-none">
-        <q-banner class="bg-warning text-dark rounded-borders">
-          {{ deleteError }}
-        </q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="onCancel" />
-        <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('persons.delete')" :loading="saving" @click="doDelete" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('app.actions.delete')" size="sm">
+    {{ t('persons.deletePrompt', { name: personFullName }) }}
+    <q-banner v-if="deleteError" class="q-mt-sm bg-warning text-dark rounded-borders">
+      {{ deleteError }}
+    </q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="onCancel" />
+      <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('persons.delete')" :loading="saving" @click="doDelete" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'
 

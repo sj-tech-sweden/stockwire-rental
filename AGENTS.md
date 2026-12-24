@@ -110,6 +110,14 @@ Stockwire Rental, Stagewire and HyperDeck Tools all use as the npm package `@sj-
 - **Keep here only what belongs to this app:** screens, business logic, API calls and translations.
   A shared component gets its text and data from the app.
 
+Use these instead of Quasar's own parts:
+
+- **A dialog:** `EcDialog` from the package, with the buttons in the `actions` slot.
+- **A question before something is done:** `confirm($q, t, { title, message, okLabel, danger })` from
+  `frontend/src/utils/confirm.js`.
+- **A number, a date or a colour:** `CalcInput`, `DateField` and `ColorField` in `frontend/src/components/`, which
+  give the shared fields the texts of this app.
+
 `frontend/quasar.config.js` loads the package. `frontend/src/css/app.css` holds the styles that have not
 been moved yet and those that belong to this app.
 

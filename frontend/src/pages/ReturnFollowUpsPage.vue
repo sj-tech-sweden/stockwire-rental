@@ -94,6 +94,7 @@ import { useAuthStore } from '../stores/auth'
 import { useReturnsStore } from '../stores/returns'
 import { formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
+import { confirm } from '../utils/confirm'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -161,12 +162,11 @@ function askFound(row) {
 }
 
 function confirmWriteOff(row) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('returns.writeOff'),
     message: row.kind === 'missing' ? t('returns.writeOffMissingConfirm') : t('returns.writeOffLaterConfirm'),
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('returns.writeOff'), color: 'negative' },
-    persistent: true,
+    okLabel: t('returns.writeOff'),
+    danger: true,
   }).onOk(async () => {
     try {
       const result = await returns.writeOff(row.id)

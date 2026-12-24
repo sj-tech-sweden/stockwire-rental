@@ -1,50 +1,51 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: min(700px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card">
-      <q-card-section class="row items-center q-pb-sm">
-        <q-icon name="place" size="24px" color="primary" class="q-mr-sm" />
-        <div class="text-h6">{{ t('inventory.locateDeviceMap.title') }}</div>
-        <q-space />
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
-      <q-card-section v-if="device" class="q-pt-none">
-        <div class="q-mb-sm">
-          <q-badge color="primary" outline :label="deviceLabel" class="q-mr-sm" />
-          <q-badge v-if="zone" color="green" outline :label="zonePath" />
-          <q-badge v-else color="orange" outline :label="t('inventory.deviceDialog.noLocationSet')" />
-        </div>
-        <div class="text-caption text-grey-6 q-mb-sm">
-          {{ t('inventory.locateDeviceMap.devicesInZone', { count: devicesInZoneCount }) }}
-        </div>
-      </q-card-section>
-      <q-card-section v-if="zone" class="q-pt-none" style="height: 420px">
-        <WarehouseMapSwitch
-          :zones="store.zones"
-          :zone-tree="store.zoneTree"
-          :devices="store.devices"
-          :products="store.products"
-          :highlight-zone-ids="highlightZoneIds"
-          :target-zone-ids="targetZoneIds"
-          :target-device-ids="targetDeviceIds"
-          :focus-zone-id="currentFocusZoneId"
-          :breadcrumb="currentBreadcrumb"
-          @drill-down="onDrillDown"
-          @drill-up="onDrillUp"
-        />
-      </q-card-section>
-      <q-card-section v-else class="q-pt-none">
-        <q-banner class="bg-orange-1 text-orange-8 rounded-borders">
-          <q-icon name="info" class="q-mr-sm" />
-          {{ t('inventory.locateDeviceMap.noZone') }}
-        </q-banner>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="emit('update:modelValue', $event)"
+    persistent
+    :title="t('inventory.locateDeviceMap.title')"
+    icon="place"
+    :close-label="t('app.actions.close')"
+    size="lg"
+  >
+    <div v-if="device">
+      <div class="q-mb-sm">
+        <q-badge color="primary" outline :label="deviceLabel" class="q-mr-sm" />
+        <q-badge v-if="zone" color="green" outline :label="zonePath" />
+        <q-badge v-else color="orange" outline :label="t('inventory.deviceDialog.noLocationSet')" />
+      </div>
+      <div class="text-caption text-grey-6 q-mb-sm">
+        {{ t('inventory.locateDeviceMap.devicesInZone', { count: devicesInZoneCount }) }}
+      </div>
+    </div>
+    <div v-if="zone" style="height: 420px" class="q-mt-md">
+      <WarehouseMapSwitch
+        :zones="store.zones"
+        :zone-tree="store.zoneTree"
+        :devices="store.devices"
+        :products="store.products"
+        :highlight-zone-ids="highlightZoneIds"
+        :target-zone-ids="targetZoneIds"
+        :target-device-ids="targetDeviceIds"
+        :focus-zone-id="currentFocusZoneId"
+        :breadcrumb="currentBreadcrumb"
+        @drill-down="onDrillDown"
+        @drill-up="onDrillUp"
+      />
+    </div>
+    <div v-else>
+      <q-banner class="bg-orange-1 text-orange-8 rounded-borders">
+        <q-icon name="info" class="q-mr-sm" />
+        {{ t('inventory.locateDeviceMap.noZone') }}
+      </q-banner>
+    </div>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
