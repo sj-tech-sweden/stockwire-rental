@@ -112,19 +112,11 @@
         </div>
         <div class="col">
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.productImage') }}</div>
-          <q-file
-            v-model="productImageFile"
-            accept="image/*"
-            outlined
-            dense
-            :label="t('inventory.uploadImage')"
-            @update:model-value="onProductImageSelected"
-          >
-            <template #prepend><q-icon name="image" /></template>
+          <FileField v-model="productImageFile" accept="image/*" icon="image" :clearable="false" :label="t('inventory.uploadImage')" @update:model-value="onProductImageSelected">
             <template #append>
               <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
             </template>
-          </q-file>
+          </FileField>
         </div>
       </div>
 
@@ -465,19 +457,19 @@
           </div>
           <div class="row q-col-gutter-sm q-mb-sm" v-if="productEditing">
             <div class="col-auto">
-              <q-badge color="primary" text-color="white" :label="`${t('inventory.totalDevices')}: ${productLinkedDevices.length}`" />
+              <EcStatusChip :label="`${t('inventory.totalDevices')}: ${productLinkedDevices.length}`" tone="info" />
             </div>
             <div class="col-auto">
-              <q-badge color="positive" text-color="white" :label="`${t('inventory.availableDevices')}: ${productLinkedAvailability.available}`" />
+              <EcStatusChip :label="`${t('inventory.availableDevices')}: ${productLinkedAvailability.available}`" tone="success" />
             </div>
             <div class="col-auto">
-              <q-badge color="warning" text-color="black" :label="`${t('inventory.reservedDevices')}: ${productLinkedAvailability.reserved}`" />
+              <EcStatusChip :label="`${t('inventory.reservedDevices')}: ${productLinkedAvailability.reserved}`" tone="warning" />
             </div>
             <div class="col-auto">
-              <q-badge color="info" text-color="white" :label="`${t('inventory.inUseDevices')}: ${productLinkedAvailability.in_use}`" />
+              <EcStatusChip :label="`${t('inventory.inUseDevices')}: ${productLinkedAvailability.in_use}`" tone="info" />
             </div>
             <div class="col-auto">
-              <q-badge color="negative" text-color="white" :label="`${t('inventory.maintenanceDevices')}: ${productLinkedAvailability.maintenance}`" />
+              <EcStatusChip :label="`${t('inventory.maintenanceDevices')}: ${productLinkedAvailability.maintenance}`" tone="danger" />
             </div>
           </div>
 
@@ -1194,7 +1186,7 @@
             </div>
           </div>
         </q-expansion-item>
-      <q-banner v-if="productDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ productDialogError }}</q-banner>
+      <EcBanner v-if="productDialogError" tone="danger" :text="productDialogError" class="q-mt-sm" />
     </q-form>
     <EntityAttachmentsPanel
       entity-type="product"
@@ -1261,6 +1253,8 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
@@ -1340,6 +1334,7 @@ import DateField from './DateField.vue'
 import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { confirm } from '../utils/confirm'
+import FileField from './FileField.vue'
 
 const authStore = useAuthStore()
 const modulesStore = useModulesStore()

@@ -61,7 +61,7 @@
           <q-item-label>{{ item.full_name }}</q-item-label>
           <q-item-label caption>{{ item.email }} · {{ roleLabel(item.role) }}</q-item-label>
           <q-item-label caption>
-            <q-badge :color="stateOf(item).color" :label="stateOf(item).label" />
+            <EcStatusChip :label="stateOf(item).label" :tone="stateOf(item).tone" />
           </q-item-label>
         </q-item-section>
         <q-item-section side>
@@ -98,18 +98,14 @@
 
   <EcDialog v-model="linkOpen" :title="t('invitations.linkTitle', { name: shown.invitation.full_name })">
     <div class="q-gutter-sm">
-      <q-banner v-if="shown.email_error" dense class="bg-negative text-white rounded-borders">
-        {{ t('invitations.emailFailed', { error: shown.email_error }) }}
-      </q-banner>
+      <EcBanner v-if="shown.email_error" tone="danger" :text="t('invitations.emailFailed', { error: shown.email_error })" />
       <div class="text-body2">{{ t('invitations.linkHint') }}</div>
       <q-input :model-value="shown.link" readonly outlined dense data-test="invitation-link" @focus="$event.target.select()">
         <template #append>
           <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyLink" />
         </template>
       </q-input>
-      <q-banner v-if="linkIsLocal" dense class="bg-warning text-black rounded-borders">
-        {{ t('invitations.localLink') }}
-      </q-banner>
+      <EcBanner v-if="linkIsLocal" tone="warning" :text="t('invitations.localLink')" />
     </div>
     <template #actions>
       <q-btn color="primary" unelevated :label="t('app.actions.close')" @click="linkOpen = false" />
@@ -123,6 +119,8 @@ import { computed, onMounted, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { useAuthStore } from '../stores/auth'
@@ -155,10 +153,10 @@ const linkIsLocal = computed(() => isLocalLink(shown.value.link))
 
 function stateOf(invitation) {
   const expires = new Date(invitation.expires_at)
-  if (expires <= new Date()) return { color: 'negative', label: t('invitations.expired') }
-  if (invitation.email_status === 'failed') return { color: 'negative', label: t('invitations.notSent') }
+  if (expires <= new Date()) return { tone: 'danger', label: t('invitations.expired') }
+  if (invitation.email_status === 'failed') return { tone: 'danger', label: t('invitations.notSent') }
   const label = invitation.email_status === 'sent' ? 'invitations.sentUntil' : 'invitations.linkUntil'
-  return { color: 'primary', label: t(label, { date: expires.toLocaleDateString(displayLocale()) }) }
+  return { tone: 'info', label: t(label, { date: expires.toLocaleDateString(displayLocale()) }) }
 }
 
 function notifyError(error) {

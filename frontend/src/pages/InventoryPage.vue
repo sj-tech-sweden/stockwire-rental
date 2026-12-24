@@ -5,13 +5,7 @@
       <q-btn color="primary" :label="t('finance.reload')" icon="refresh" unelevated @click="loadAll" :loading="store.loading" />
     </EcPageHeader>
 
-    <q-banner
-      v-if="showCachedOfflineBanner"
-      class="bg-warning text-dark rounded-borders q-mb-md"
-      dense
-    >
-      {{ t('inventory.cachedOfflineBanner') }}
-    </q-banner>
+    <EcBanner v-if="showCachedOfflineBanner" tone="warning" :text="t('inventory.cachedOfflineBanner')" class="q-mb-md" />
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="overview" icon="dashboard" :label="t('inventory.tabs.overview')" />
@@ -69,7 +63,7 @@
               <q-icon name="warning" class="q-mr-xs" />
               {{ t('inventory.overview.lowStock') }}
             </div>
-            <q-badge color="negative" class="q-ml-sm" :label="store.lowStockItems.length" />
+            <EcStatusChip :label="String(store.lowStockItems.length)" tone="danger" class="q-ml-sm" />
           </div>
           <q-list bordered separator class="rounded-borders">
             <q-item v-for="item in store.lowStockItems" :key="item.product_id">
@@ -83,7 +77,7 @@
                 </q-item-label>
               </q-item-section>
               <q-item-section side>
-                <q-badge color="warning" :label="`${item.current_count}/${item.min_stock_level}`" />
+                <EcStatusChip :label="`${item.current_count}/${item.min_stock_level}`" tone="warning" />
               </q-item-section>
             </q-item>
           </q-list>
@@ -116,7 +110,7 @@
         </div>
 
         <div v-if="selectedProducts.length" class="row items-center q-gutter-sm q-mb-sm">
-          <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedProducts.length })" />
+          <EcStatusChip :label="t('inventory.selectedCount', { count: selectedProducts.length })" tone="info" />
           <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('product', selectedProducts)" />
           <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditProducts" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteProducts" />
@@ -224,10 +218,9 @@
           </template>
           <template #body-cell-availability_now="props">
             <q-td :props="props">
-              <q-badge
-                :color="productAvailableNow(props.row.id) > 0 ? 'positive' : 'negative'"
-                text-color="white"
+              <EcStatusChip
                 :label="t('inventory.availableCount', { count: productAvailableNow(props.row.id) })"
+                :tone="productAvailableNow(props.row.id) > 0 ? 'success' : 'danger'"
               />
             </q-td>
           </template>
@@ -261,11 +254,14 @@
                 </q-card-section>
                 <q-card-section class="q-pt-none q-pb-sm">
                   <div class="row q-col-gutter-xs">
-                    <div class="col-6"><q-badge :color="productAvailableNow(props.row.id) > 0 ? 'positive' : 'negative'" text-color="white" :label="t('inventory.availableLabelCount', { count: productAvailableNow(props.row.id) })" /></div>
-                    <div class="col-6"><q-badge color="grey-8" text-color="white" :label="t('inventory.inStoreLabelCount', { count: productCounts(props.row).inStore })" /></div>
-                    <div class="col-6"><q-badge color="info" text-color="white" :label="t('inventory.onSiteLabelCount', { count: productCounts(props.row).onSite })" /></div>
-                    <div class="col-6"><q-badge color="negative" text-color="white" :label="t('inventory.damagedLabelCount', { count: props.row.damaged_devices || 0 })" /></div>
-                    <div class="col-6"><q-badge color="primary" text-color="white" :label="t('inventory.totalLabelCount', { count: productCounts(props.row).total })" /></div>
+                    <div class="col-6"><EcStatusChip
+                      :label="t('inventory.availableLabelCount', { count: productAvailableNow(props.row.id) })"
+                      :tone="productAvailableNow(props.row.id) > 0 ? 'success' : 'danger'"
+                    /></div>
+                    <div class="col-6"><EcStatusChip :label="t('inventory.inStoreLabelCount', { count: productCounts(props.row).inStore })" /></div>
+                    <div class="col-6"><EcStatusChip :label="t('inventory.onSiteLabelCount', { count: productCounts(props.row).onSite })" tone="info" /></div>
+                    <div class="col-6"><EcStatusChip :label="t('inventory.damagedLabelCount', { count: props.row.damaged_devices || 0 })" tone="danger" /></div>
+                    <div class="col-6"><EcStatusChip :label="t('inventory.totalLabelCount', { count: productCounts(props.row).total })" tone="info" /></div>
                   </div>
                 </q-card-section>
                 <q-card-actions align="right">
@@ -294,11 +290,9 @@
 
           <div class="row items-center q-mb-sm">
             <div class="text-subtitle2 col">{{ t('inventory.rentalShortagesTitle') }}</div>
-            <q-badge v-if="rentalShortages.length" color="negative" :label="rentalShortages.length" />
+            <EcStatusChip v-if="rentalShortages.length" :label="String(rentalShortages.length)" tone="danger" />
           </div>
-          <q-banner v-if="rentalShortagesError" dense class="bg-negative text-white rounded-borders q-mb-sm">
-            {{ rentalShortagesError }}
-          </q-banner>
+          <EcBanner v-if="rentalShortagesError" tone="danger" :text="rentalShortagesError" class="q-mb-sm" />
           <div v-if="rentalShortagesLoading" class="row justify-center q-pa-md">
             <q-spinner color="primary" size="24px" />
           </div>
@@ -325,7 +319,7 @@
                   />
                 </div>
                 <div class="col-auto">
-                  <q-badge color="negative" :label="t('inventory.shortageQuantity', { quantity: shortage.shortage_quantity })" />
+                  <EcStatusChip :label="t('inventory.shortageQuantity', { quantity: shortage.shortage_quantity })" tone="danger" />
                 </div>
               </div>
               <div class="text-body2">{{ shortage.sku }} · {{ shortage.name }}</div>
@@ -476,12 +470,7 @@
             </template>
             <template #body-cell-external_reference="props">
               <q-td :props="props">
-                <q-badge
-                  v-if="isSyncedEventoryProduct(props.row)"
-                  color="info"
-                  text-color="white"
-                  :label="`Synced: ${eventoryInstanceLabelById(props.row.external_reference)}`"
-                />
+                <EcStatusChip v-if="isSyncedEventoryProduct(props.row)" :label="`Synced: ${eventoryInstanceLabelById(props.row.external_reference)}`" tone="info" />
                 <span v-else class="text-grey-6">{{ t('home.manual') }}</span>
               </q-td>
             </template>
@@ -513,22 +502,21 @@
                   <q-card-section class="q-pt-none q-pb-sm">
                     <div class="row q-col-gutter-xs">
                       <div class="col-auto">
-                        <q-badge color="teal-7" text-color="white" :label="`${t('inventory.columnQty')}: ${Math.max(0, Number(props.row.eventory_available_qty || 0))}`" />
+                        <EcStatusChip :label="`${t('inventory.columnQty')}: ${Math.max(0, Number(props.row.eventory_available_qty || 0))}`" />
                       </div>
                       <div v-if="authStore.canSeeFinances && props.row.rental_price != null" class="col-auto">
-                        <q-badge color="grey-8" text-color="white" :label="`${t('inventory.columnSupplierPrice')}: ${formatMoney(props.row.rental_price)}`" />
+                        <EcStatusChip :label="`${t('inventory.columnSupplierPrice')}: ${formatMoney(props.row.rental_price)}`" />
                       </div>
                       <div v-if="authStore.canSeeFinances && props.row.daily_rate != null" class="col-auto">
-                        <q-badge color="primary" text-color="white" :label="`${t('inventory.columnClientPrice')}: ${formatMoney(props.row.daily_rate)}`" />
+                        <EcStatusChip :label="`${t('inventory.columnClientPrice')}: ${formatMoney(props.row.daily_rate)}`" tone="info" />
                       </div>
                       <div class="col-auto">
-                        <q-badge
+                        <EcStatusChip
                           v-if="isSyncedEventoryProduct(props.row)"
-                          color="info"
-                          text-color="white"
                           :label="t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(props.row.external_reference) })"
+                          tone="info"
                         />
-                        <q-badge v-else color="grey-6" text-color="white" :label="t('home.manual')" />
+                        <EcStatusChip v-else :label="t('home.manual')" />
                       </div>
                     </div>
                   </q-card-section>
@@ -607,7 +595,7 @@
         </div>
 
         <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
-          <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedDevices.length })" />
+          <EcStatusChip :label="t('inventory.selectedCount', { count: selectedDevices.length })" tone="info" />
           <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('device', selectedDevices)" />
           <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditDevices" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteDevices" />
@@ -632,24 +620,24 @@
           @row-dblclick="(evt, row) => { deviceInfoTarget = row; deviceInfoDialogOpen = true }"
         >
           <template #body-cell-status="props">
-            <q-td :props="props"><q-badge :label="statusLabel(props.value)" :color="deviceStatusColor(props.value)" /></q-td>
+            <q-td :props="props"><EcStatusChip :label="statusLabel(props.value)" :tone="deviceStatusTone(props.value)" /></q-td>
           </template>
           <template #body-cell-condition="props">
-            <q-td :props="props"><q-badge :label="conditionLabel(props.value)" :color="conditionColor(props.value)" /></q-td>
+            <q-td :props="props"><EcStatusChip :label="conditionLabel(props.value)" :tone="conditionTone(props.value)" /></q-td>
           </template>
           <template #body-cell-current_job_code="props">
             <q-td :props="props">
-              <q-badge v-if="props.row.current_job_code" color="info" text-color="white" :label="props.row.current_job_code" />
+              <EcStatusChip v-if="props.row.current_job_code" :label="props.row.current_job_code" tone="info" />
               <span v-else class="text-grey-6">-</span>
             </q-td>
           </template>
           <template #body-cell-owner="props">
             <q-td :props="props">
               <template v-if="props.row.effective_owner">
-                <q-badge color="deep-purple" text-color="white" :label="props.row.effective_owner.name">
+                <EcStatusChip :label="props.row.effective_owner.name">
                   <q-tooltip v-if="props.row.owner_source === 'product'">{{ t('inventory.ownerInheritedFromProduct') }}</q-tooltip>
                   <q-tooltip v-else-if="props.row.owner_source === 'device'">{{ t('inventory.ownerSetOnDevice') }}</q-tooltip>
-                </q-badge>
+                </EcStatusChip>
               </template>
               <span v-else class="text-grey-6">-</span>
             </q-td>
@@ -678,8 +666,8 @@
                 </q-card-section>
                 <q-card-section class="q-pt-none q-pb-sm">
                   <div class="row q-col-gutter-xs">
-                    <div class="col-6"><q-badge :color="deviceStatusColor(props.row.status)" :label="statusLabel(props.row.status)" /></div>
-                    <div class="col-6"><q-badge color="grey-7" :label="conditionLabel(props.row.condition)" /></div>
+                    <div class="col-6"><EcStatusChip :label="statusLabel(props.row.status)" :tone="deviceStatusTone(props.row.status)" /></div>
+                    <div class="col-6"><EcStatusChip :label="conditionLabel(props.row.condition)" /></div>
                     <div class="col-12" v-if="props.row.serial_number"><div class="text-caption">{{ t('inventory.infoDialogs.serialNumber') }}: {{ props.row.serial_number }}</div></div>
                     <div class="col-12" v-if="props.row.current_job_code"><div class="text-caption">{{ t('inventory.infoDialogs.currentJob') }}: {{ props.row.current_job_code }}</div></div>
                     <div class="col-12"><div class="text-caption">{{ t('inventory.infoDialogs.location') }}: {{ props.row.case_asset_tag ? t('inventory.infoDialogs.caseLocation', { assetTag: props.row.case_asset_tag }) : (zonePathById(props.row.location_zone_id) || t('inventory.infoDialogs.unassigned')) }}</div></div>
@@ -718,11 +706,10 @@
               >
                 <q-icon name="drag_indicator" size="16px" class="q-mr-xs text-grey-6" />
                 <div class="col ellipsis">{{ prop.node.label }}</div>
-                <q-badge
-                  size="sm"
-                  class="q-mr-xs"
-                  :color="prop.node.is_active ? 'positive' : 'grey'"
+                <EcStatusChip
                   :label="prop.node.is_active ? t('settings.auth.active') : t('settings.auth.inactive')"
+                  :tone="prop.node.is_active ? 'success' : 'neutral'"
+                  class="q-mr-xs"
                 />
                 <template v-if="authStore.canEdit">
                 <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click.stop="openEditCategory(prop.node)" />
@@ -739,7 +726,7 @@
           <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('inventory.newLocation')" unelevated @click="openCreateLocation" />
         </div>
         <div v-if="selectedLocationIds.length" class="row items-center q-gutter-sm q-mb-sm">
-          <q-badge color="primary" :label="t('inventory.selectedCount', { count: selectedLocationIds.length })" />
+          <EcStatusChip :label="t('inventory.selectedCount', { count: selectedLocationIds.length })" tone="info" />
           <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEditZones')" unelevated @click="openBulkEditFromTree" />
           <q-btn
             v-if="authStore.canEdit && selectedLocationIds.length >= 1 && selectedLocationZones.every(z => z.zone_type === 'rack' || z.zone_type === 'shelf')"
@@ -778,12 +765,11 @@
                   {{ prop.node.name }}
                   <span class="text-caption text-grey-7">({{ prop.node.code }})</span>
                 </div>
-                <q-badge size="sm" class="q-mr-xs" color="primary" :label="zoneTypeLabel(prop.node.zone_type)" />
-                <q-badge
-                  size="sm"
-                  class="q-mr-xs"
-                  :color="prop.node.is_active ? 'positive' : 'grey'"
+                <EcStatusChip :label="zoneTypeLabel(prop.node.zone_type)" tone="info" class="q-mr-xs" />
+                <EcStatusChip
                   :label="prop.node.is_active ? t('app.general.active') : t('app.general.inactive')"
+                  :tone="prop.node.is_active ? 'success' : 'neutral'"
+                  class="q-mr-xs"
                 />
                 <q-btn v-if="authStore.canEdit" flat dense round icon="playlist_add" :aria-label="tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones')" class="q-mr-xs inventory-action-contrast" @click.stop="openBulkCreateSubzones(prop.node)">
                   <q-tooltip>{{ tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones') }}</q-tooltip>
@@ -871,7 +857,7 @@
               @click="highlightMapZone(zone)"
             >
               <q-item-section avatar>
-                <q-badge :label="zone.zone_type" color="primary" />
+                <EcStatusChip :label="zone.zone_type" tone="info" />
               </q-item-section>
               <q-item-section>
                 <q-item-label>{{ zone.name }}</q-item-label>
@@ -1085,6 +1071,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCustomFieldsStore } from '../stores/customFields'
@@ -2219,8 +2207,8 @@ function openEditDevice(device) {
   deviceDialogOpen.value = true
 }
 
-function deviceStatusColor(status) {
-  return DEVICE_STATUSES.find(item => item.value === status)?.color || 'grey'
+function deviceStatusTone(status) {
+  return DEVICE_STATUSES.find(item => item.value === status)?.tone || 'neutral'
 }
 
 function statusLabel(value) {
@@ -2234,11 +2222,11 @@ function statusLabel(value) {
   return mapping[value] || value
 }
 
-function conditionColor(condition) {
-  if (condition === 'damaged') return 'negative'
+function conditionTone(condition) {
+  if (condition === 'damaged') return 'danger'
   if (condition === 'fair') return 'warning'
-  if (condition === 'good') return 'positive'
-  return 'grey-7'
+  if (condition === 'good') return 'success'
+  return 'neutral'
 }
 
 function conditionLabel(value) {

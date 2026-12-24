@@ -44,9 +44,12 @@
             :loading="testingModel"
             @click="testModel"
           />
-          <q-banner v-if="modelTestResult" :color="modelTestResult.ok ? 'positive' : 'negative'" class="text-white col" dense>
-            {{ modelTestResult.ok ? modelTestResult.response : modelTestResult.error }}
-          </q-banner>
+          <EcBanner
+            v-if="modelTestResult"
+            :tone="modelTestResult.ok ? 'success' : 'danger'"
+            :text="modelTestResult.ok ? modelTestResult.response : modelTestResult.error"
+            class="col"
+          />
         </div>
       </div>
       <div v-else>
@@ -69,9 +72,7 @@
       <q-btn color="secondary" icon="list" :label="t('settings.llm.fetchModels')" unelevated :loading="llmFetchingModels" @click="fetchLlmModels" />
     </div>
 
-    <q-banner v-if="llmTestResult" :color="llmTestResult.ok ? 'positive' : 'negative'" class="text-white q-mb-md rounded-borders">
-      {{ llmTestResult.message }}
-    </q-banner>
+    <EcBanner v-if="llmTestResult" :tone="llmTestResult.ok ? 'success' : 'danger'" :text="llmTestResult.message" class="q-mb-md" />
 
     <div v-if="llmModels.length" class="q-mb-md">
       <div class="text-subtitle2 q-mb-sm">{{ t('settings.llm.availableModels') }} ({{ llmModels.length }})</div>
@@ -99,6 +100,7 @@
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../../boot/axios'
 import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
 

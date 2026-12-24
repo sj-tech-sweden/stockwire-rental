@@ -38,9 +38,7 @@
     <div class="row q-col-gutter-md">
       <div class="col-12 col-md-8">
         <div class="warehouse-3d-tab__view ec-card" data-test="view-area">
-          <q-banner v-if="unsupported" class="bg-orange-1 text-orange-9" data-test="unsupported">
-            <q-icon name="info" class="q-mr-sm" />{{ t('inventory.warehouse3d.unsupportedTab') }}
-          </q-banner>
+          <EcBanner v-if="unsupported" data-test="unsupported" tone="warning" :text="t('inventory.warehouse3d.unsupportedTab')" />
           <Warehouse3DView
             v-else
             :zones="viewZones" :devices="viewDevices" :products="store.products"
@@ -52,19 +50,18 @@
       </div>
       <div class="col-12 col-md-4">
         <div class="warehouse-3d-tab__panel">
-        <q-banner v-if="editing && unackedForeign" dense rounded class="bg-orange-1 text-orange-10 q-mb-sm" data-test="conflict-banner">
-          <template #avatar><q-icon name="warning" color="orange" /></template>
+        <EcBanner v-if="editing && unackedForeign" data-test="conflict-banner" tone="warning" class="q-mb-sm">
           {{ t('inventory.warehouse3d.editor.conflictBanner', { count: foreign.length }, foreign.length) }}
           <template #action>
             <q-btn flat dense no-caps :label="t('inventory.warehouse3d.editor.conflictReview')" data-test="conflict-review" @click="openConflict(false)" />
           </template>
-        </q-banner>
+        </EcBanner>
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
           <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
-            <q-badge v-if="warningCount" color="orange" class="q-ml-xs">{{ warningCount }}</q-badge>
+            <EcStatusChip v-if="warningCount" :label="String(warningCount)" tone="warning" class="q-ml-xs" />
           </q-tab>
         </q-tabs>
         <div class="warehouse-3d-tab__side">
@@ -153,7 +150,7 @@
       <q-list dense>
         <q-item v-for="change in foreign.slice(0, 8)" :key="change.id" dense>
           <q-item-section>
-            <q-item-label>{{ change.name }}<q-badge v-if="change.mine" color="orange" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.conflictMine') }}</q-badge></q-item-label>
+            <q-item-label>{{ change.name }}<EcStatusChip v-if="change.mine" :label="t('inventory.warehouse3d.editor.conflictMine')" tone="warning" class="q-ml-sm" /></q-item-label>
             <q-item-label caption>{{ t(`inventory.warehouse3d.editor.conflict_${change.kind}`) }}</q-item-label>
           </q-item-section>
         </q-item>
@@ -195,6 +192,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'

@@ -1,6 +1,6 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.thisWeek.title')" :count="jobs.length">
-    <div v-if="!jobs.length" class="ec-empty-state__text">{{ t('warehouse.widgets.thisWeek.empty') }}</div>
+    <EcEmptyState v-if="!jobs.length" :text="t('warehouse.widgets.thisWeek.empty')" dense />
     <q-list v-else separator>
       <q-item v-for="job in jobs" :key="job.job_id" clickable class="q-px-none" @click="openJob(job.job_id)">
         <q-item-section>
@@ -13,7 +13,7 @@
           </q-item-label>
         </q-item-section>
         <q-item-section side top>
-          <q-badge :color="statusColor(job.status)" text-color="white" :label="statusLabel(job.status)" />
+          <EcStatusChip :label="statusLabel(job.status)" :tone="statusTone(job.status)" />
         </q-item-section>
       </q-item>
     </q-list>
@@ -23,6 +23,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { dashboardJobRoute } from '../../utils/dashboard-links'
 import { formatDay } from '../../utils/warehouse-dashboard'
@@ -35,10 +37,10 @@ defineProps({
 const { t } = useI18n()
 const router = useRouter()
 
-const STATUS_COLORS = { draft: 'grey', confirmed: 'info', in_progress: 'warning', completed: 'positive', cancelled: 'negative' }
+const STATUS_TONES = { draft: 'neutral', confirmed: 'info', in_progress: 'warning', completed: 'success', cancelled: 'danger' }
 
-function statusColor(value) {
-  return STATUS_COLORS[value] || 'grey'
+function statusTone(value) {
+  return STATUS_TONES[value] || 'neutral'
 }
 
 function statusLabel(value) {

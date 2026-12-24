@@ -111,10 +111,7 @@
           :loading="isEventorySyncLoading(instance.id)"
           @click="syncEventoryProducts(instance.id)"
         />
-        <q-badge
-          :class="integrationHealth('eventory', instance.id).chipClass"
-          :label="integrationHealth('eventory', instance.id).label"
-        />
+        <EcStatusChip :label="integrationHealth('eventory', instance.id).label" :tone="integrationHealth('eventory', instance.id).tone" />
         <span v-if="integrationResult('eventory', instance.id)" class="text-caption ec-text-muted">
           {{ integrationResult('eventory', instance.id).message }}
         </span>
@@ -136,18 +133,14 @@
       <div v-if="eventorySyncResult(instance.id)" class="text-caption ec-text-muted q-mt-xs">
         {{ eventorySyncResult(instance.id).message }}
       </div>
-      <q-banner
-        v-if="isEventorySyncLoading(instance.id)"
-        class="bg-info text-white rounded-borders q-mt-sm"
-        dense
-      >
+      <EcBanner v-if="isEventorySyncLoading(instance.id)" tone="info" class="q-mt-sm">
         <div class="text-caption q-mb-xs">{{ eventorySyncProgressLabel(instance.id) }}</div>
         <q-linear-progress
           :value="eventorySyncProgress(instance.id) / 100"
           color="white"
           track-color="rgba(255,255,255,0.35)"
         />
-      </q-banner>
+      </EcBanner>
       <div class="text-caption ec-text-muted q-mt-xs">
         {{ t('settings.integrations.lastSync') }}: {{ eventorySyncStamp(instance) }}
       </div>
@@ -200,9 +193,9 @@
           :loading="isIntegrationTesting('productionplanner', 'productionplanner')"
           @click="testIntegration('productionplanner', integrationsDraft.productionplanner, 'productionplanner')"
         />
-        <q-badge
-          :class="integrationHealth('productionplanner', 'productionplanner').chipClass"
+        <EcStatusChip
           :label="integrationHealth('productionplanner', 'productionplanner').label"
+          :tone="integrationHealth('productionplanner', 'productionplanner').tone"
         />
         <span v-if="integrationResult('productionplanner', 'productionplanner')" class="text-caption ec-text-muted">
           {{ integrationResult('productionplanner', 'productionplanner').message }}
@@ -295,10 +288,7 @@
           :loading="twentyTesting"
           @click="testTwentyConnection"
         />
-        <q-badge
-          :class="integrationHealth('twenty', 'twenty').chipClass"
-          :label="integrationHealth('twenty', 'twenty').label"
-        />
+        <EcStatusChip :label="integrationHealth('twenty', 'twenty').label" :tone="integrationHealth('twenty', 'twenty').tone" />
         <span v-if="twentyTestResult" class="text-caption ec-text-muted">
           {{ twentyTestResult.message }}
           <template v-if="twentyTestResult.workspace_name"> — {{ twentyTestResult.workspace_name }}</template>
@@ -347,11 +337,7 @@
             :disable="twentySchemaJob?.status === 'running' || twentySchemaJob?.status === 'pending'"
             @click="provisionTwentySchema"
           />
-          <q-badge
-            v-if="twentyDraft.schema_provisioned"
-            color="positive"
-            :label="t('settings.integrations.twenty.schemaProvisioned')"
-          />
+          <EcStatusChip v-if="twentyDraft.schema_provisioned" :label="t('settings.integrations.twenty.schemaProvisioned')" tone="success" />
         </div>
         <div v-if="twentySchemaJob && ['pending', 'running'].includes(twentySchemaJob.status)" class="q-mb-sm">
           <q-linear-progress
@@ -572,16 +558,8 @@
           :loading="isStockwireTesting(instance.id)"
           @click="testStockwireConnection(instance, instance.id)"
         />
-        <q-badge
-          v-if="instance.link_status"
-          :class="partnerLinkBadge(instance).chipClass"
-          :label="partnerLinkBadge(instance).label"
-        />
-        <q-badge
-          v-else
-          :class="integrationHealth('stockwire', instance.id).chipClass"
-          :label="integrationHealth('stockwire', instance.id).label"
-        />
+        <EcStatusChip v-if="instance.link_status" :label="partnerLinkBadge(instance).label" :tone="partnerLinkBadge(instance).tone" />
+        <EcStatusChip v-else :label="integrationHealth('stockwire', instance.id).label" :tone="integrationHealth('stockwire', instance.id).tone" />
         <span v-if="stockwireTestResult(instance.id)" class="text-caption ec-text-muted">
           {{ stockwireTestResult(instance.id).message }}
         </span>
@@ -710,6 +688,8 @@ import {
 import { subscribeRealtime } from '../../services/realtime/client'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 import { api } from '../../boot/axios'
 import { useInventoryStore } from '../../stores/inventory'
@@ -1161,18 +1141,18 @@ async function saveStockwireInstances() {
   }
 }
 
-const LINK_STATUS_CHIPS = {
-  connected: 'ec-chip ec-chip--success',
-  key_rejected: 'ec-chip ec-chip--danger',
-  unreachable: 'ec-chip ec-chip--danger',
-  not_configured: 'ec-chip ec-chip--warning',
+const LINK_STATUS_TONES = {
+  connected: 'success',
+  key_rejected: 'danger',
+  unreachable: 'danger',
+  not_configured: 'warning',
 }
 
 function partnerLinkBadge(instance) {
   const status = instance.link_status
   return {
     label: t(`settings.integrations.stockwire.link.status.${status}`),
-    chipClass: LINK_STATUS_CHIPS[status] || 'ec-chip ec-chip--neutral',
+    tone: LINK_STATUS_TONES[status] || 'neutral',
   }
 }
 
@@ -1364,13 +1344,13 @@ function integrationHealth(plugin, target = 'default') {
     return {
       ok: res.ok,
       label: res.ok ? integrationConnectedLabel(plugin) : integrationFailedLabel(plugin),
-      chipClass: res.ok ? 'ec-chip ec-chip--success' : 'ec-chip ec-chip--danger',
+      tone: res.ok ? 'success' : 'danger',
     }
   }
   if (integrationEnabled(plugin, target)) {
-    return { ok: null, label: t('settings.integrations.notTested'), chipClass: 'ec-chip ec-chip--warning' }
+    return { ok: null, label: t('settings.integrations.notTested'), tone: 'warning' }
   }
-  return { ok: null, label: t('settings.integrations.disabled'), chipClass: 'ec-chip ec-chip--neutral' }
+  return { ok: null, label: t('settings.integrations.disabled'), tone: 'neutral' }
 }
 
 function isEventoryPreviewLoading(instanceId) {

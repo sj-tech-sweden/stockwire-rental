@@ -18,7 +18,7 @@
     >
       <template #body-cell-feed_type="props">
         <q-td :props="props">
-          <q-badge :color="props.value === 'jobs' ? 'primary' : 'secondary'" :label="props.value" />
+          <EcStatusChip :label="props.value" :tone="props.value === 'jobs' ? 'info' : 'neutral'" />
         </q-td>
       </template>
       <template #body-cell-is_active="props">
@@ -41,7 +41,7 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ props.row.name }}</div>
-                <q-badge :color="props.row.feed_type === 'jobs' ? 'primary' : 'secondary'" :label="props.row.feed_type" />
+                <EcStatusChip :label="props.row.feed_type" :tone="props.row.feed_type === 'jobs' ? 'info' : 'neutral'" />
               </div>
               <div class="text-caption ec-text-muted">{{ props.row.token }}</div>
             </q-card-section>
@@ -82,6 +82,7 @@ import { ref, onMounted } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useCalendarFeedsStore } from '../stores/calendarFeeds'
 import { confirm } from '../utils/confirm'

@@ -4,7 +4,7 @@
       <div class="text-subtitle1 col">{{ t('warehouse.displays.presets') }}</div>
       <q-btn v-if="authStore.canEdit" flat color="primary" icon="add" :label="t('warehouse.displays.newPreset')" @click="openEditor(null)" />
     </div>
-    <div v-if="!store.presets.length" class="ec-empty-state__text">{{ t('warehouse.displays.noPresets') }}</div>
+    <EcEmptyState v-if="!store.presets.length" :text="t('warehouse.displays.noPresets')" dense />
     <q-list v-else separator>
       <q-item v-for="preset in store.presets" :key="preset.id" class="q-px-none">
         <q-item-section>
@@ -64,6 +64,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { useAuthStore } from '../../stores/auth'
 import { useDashboardPresetsStore } from '../../stores/dashboardPresets'

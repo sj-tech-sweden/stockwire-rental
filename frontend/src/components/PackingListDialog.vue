@@ -12,18 +12,12 @@
         {{ t('routePlanner.reverseOrder') }}
       </div>
       <div v-if="packingList.vehicles?.length > 0" class="row q-gutter-sm q-mb-md">
-        <q-chip v-for="v in packingList.vehicles" :key="v.id" :color="vehicleChipColor(v.vehicle_type)" text-color="white" icon="local_shipping" size="sm">
-          {{ v.name }}
-        </q-chip>
+        <EcStatusChip v-for="v in packingList.vehicles" :key="v.id" icon="local_shipping" :label="v.name" />
       </div>
 
       <div class="row q-gutter-md q-mb-md">
-        <q-chip icon="scale" color="blue-1" size="sm">
-          {{ packingList.total_weight_kg }} kg
-        </q-chip>
-        <q-chip icon="straighten" color="green-1" size="sm">
-          {{ packingList.total_volume_m3 }} m³
-        </q-chip>
+        <EcStatusChip icon="scale" :label="`${packingList.total_weight_kg} kg`" />
+        <EcStatusChip icon="straighten" :label="`${packingList.total_volume_m3} m³`" />
       </div>
 
       <!-- Group stops by vehicle -->
@@ -47,8 +41,8 @@
             </q-item-section>
             <q-item-section side>
               <div class="row q-gutter-xs">
-                <q-badge v-if="Number(stop.stop_weight_kg) > 0" color="grey-7" class="text-caption">{{ stop.stop_weight_kg }} kg</q-badge>
-                <q-badge v-if="Number(stop.stop_volume_m3) > 0" color="grey-6" class="text-caption">{{ stop.stop_volume_m3 }} m³</q-badge>
+                <EcStatusChip v-if="Number(stop.stop_weight_kg) > 0" :label="`${stop.stop_weight_kg} kg`" />
+                <EcStatusChip v-if="Number(stop.stop_volume_m3) > 0" :label="`${stop.stop_volume_m3} m³`" />
               </div>
             </q-item-section>
             <q-item-section side style="min-width: 120px">
@@ -74,6 +68,7 @@ import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useRoutePlannerStore } from '../stores/routePlanner'
 
 const { t } = useI18n()
@@ -101,11 +96,6 @@ const groupedStops = computed(() => {
   }
   return groups
 })
-
-function vehicleChipColor(type) {
-  const map = { truck: 'blue', van: 'teal', trailer: 'orange', car: 'purple' }
-  return map[type] || 'grey'
-}
 
 function scanJob(jobId) {
   if (!jobId) return

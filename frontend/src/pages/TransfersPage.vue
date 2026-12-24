@@ -29,13 +29,11 @@
       </div>
     </div>
 
-    <q-banner v-if="!sitesStore.multiSite" dense class="bg-grey-3 rounded-borders q-mb-md">
-      {{ t('transfers.needTwoSites') }}
-    </q-banner>
-    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mb-md">{{ error }}</q-banner>
+    <EcBanner v-if="!sitesStore.multiSite" tone="info" :text="t('transfers.needTwoSites')" class="q-mb-md" />
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
     <div v-if="store.loading && !rows.length" class="row justify-center q-pa-lg"><q-spinner color="primary" size="32px" /></div>
-    <div v-else-if="!rows.length" class="text-grey-7 q-pa-md" data-test="transfers-empty">{{ t('transfers.empty') }}</div>
+    <EcEmptyState v-else-if="!rows.length" data-test="transfers-empty" :text="t('transfers.empty')" dense />
 
     <q-list v-else bordered separator class="rounded-borders">
       <q-item
@@ -54,8 +52,8 @@
           </q-item-label>
         </q-item-section>
         <q-item-section side>
-          <q-badge :color="statusColor(row.status)" :label="t(`transfers.status.${row.status}`)" />
-          <q-badge v-if="row._offline_queued" color="orange" class="q-mt-xs" :label="t('transfers.queued')" />
+          <EcStatusChip :label="t(`transfers.status.${row.status}`)" :tone="statusTone(row.status)" />
+          <EcStatusChip v-if="row._offline_queued" :label="t('transfers.queued')" tone="warning" class="q-mt-xs" />
         </q-item-section>
       </q-item>
     </q-list>
@@ -68,13 +66,16 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import TransferDialog from '../components/TransferDialog.vue'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
-import { statusColor, totals } from '../utils/transfers'
+import { statusTone, totals } from '../utils/transfers'
 
 const { t } = useI18n()
 const router = useRouter()

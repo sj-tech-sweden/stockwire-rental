@@ -139,14 +139,12 @@
           </template>
           <template #body-cell-recipient="props">
             <q-td :props="props">
-              <q-badge :color="recipientColor(props.row.recipient_type)" :label="recipientLabel(props.row.recipient_type)" />
+              <EcStatusChip :label="recipientLabel(props.row.recipient_type)" :tone="recipientTone(props.row.recipient_type)" />
             </q-td>
           </template>
           <template #body-cell-locale="props">
             <q-td :props="props">
-              <q-badge :color="props.row.locale === 'en' ? 'blue' : 'orange'">
-                {{ localeLabel(props.row.locale) }}
-              </q-badge>
+              <EcStatusChip :label="localeLabel(props.row.locale)" />
             </q-td>
           </template>
           <template #body-cell-is_enabled="props">
@@ -213,7 +211,7 @@
       </div>
 
       <div class="q-mt-sm q-mb-md">
-        <q-badge :color="recipientColor(templateForm.recipient_type)" :label="recipientLabel(templateForm.recipient_type)" />
+        <EcStatusChip :label="recipientLabel(templateForm.recipient_type)" :tone="recipientTone(templateForm.recipient_type)" />
         <span class="text-caption ec-text-muted q-ml-sm">
           {{ recipientHint(templateForm.recipient_type) }}
         </span>
@@ -269,6 +267,7 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useNotificationsStore } from '../stores/notifications'
 import { confirm } from '../utils/confirm'
 
@@ -353,10 +352,9 @@ function recipientLabel(recipientType) {
   return t('settings.notifications.recipientBoth')
 }
 
-function recipientColor(recipientType) {
-  if (recipientType === 'customer') return 'blue'
-  if (recipientType === 'staff') return 'green'
-  return 'purple'
+function recipientTone(recipientType) {
+  if (recipientType === 'customer') return 'info'
+  return 'neutral'
 }
 
 function recipientHint(recipientType) {

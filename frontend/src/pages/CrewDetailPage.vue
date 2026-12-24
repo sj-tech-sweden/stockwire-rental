@@ -12,9 +12,7 @@
     </div>
 
     <div v-else-if="!isNew && !member" class="q-gutter-md">
-      <q-banner class="bg-warning text-dark rounded-borders">
-        {{ t('crew.memberNotFound') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('crew.memberNotFound')" />
       <q-btn color="primary" unelevated :label="t('crew.backToMembers')" @click="goBack" />
     </div>
 
@@ -23,8 +21,8 @@
         <q-card-section>
           <div class="row items-center q-mb-sm">
             <div class="text-body1">{{ member?.name || t('crew.memberName') }}</div>
-            <q-badge v-if="member?.is_active" color="positive" :label="t('crew.active')" class="q-ml-sm" />
-            <q-badge v-else color="grey" :label="t('crew.inactive')" class="q-ml-sm" />
+            <EcStatusChip v-if="member?.is_active" :label="t('crew.active')" tone="success" class="q-ml-sm" />
+            <EcStatusChip v-else :label="t('crew.inactive')" class="q-ml-sm" />
           </div>
           <div class="text-caption text-grey-7" v-if="member?.email">{{ member.email }}</div>
           <div class="text-caption text-grey-7" v-if="member?.phone">{{ member.phone }}</div>
@@ -77,15 +75,12 @@
           <div class="text-subtitle1 q-mb-sm">{{ t('crew.skills') }}</div>
           <SkillAutocomplete v-if="authStore.canEdit" v-model="form.skills" v-on="autoForm.discrete('skills')" :label="t('crew.selectSkills')" />
           <div v-else-if="member?.skills?.length" class="row q-gutter-xs">
-            <q-badge v-for="skill in member.skills" :key="skill.id" color="teal" class="q-pa-xs">
+            <EcStatusChip v-for="skill in member.skills" :key="skill.id">
               {{ skill.name }}
               <span v-if="skill.category" class="text-caption q-ml-xs">({{ skill.category }})</span>
-            </q-badge>
+            </EcStatusChip>
           </div>
-          <div v-else class="ec-empty-state">
-            <q-icon name="school" size="32px" class="ec-empty-state__icon" />
-            <div class="ec-empty-state__title">{{ t('crew.noSkills') }}</div>
-          </div>
+          <EcEmptyState v-else icon="school" :title="t('crew.noSkills')" />
         </q-card-section>
       </q-card>
 
@@ -101,10 +96,10 @@
           </div>
           <div v-if="member?.certifications?.length" class="q-gutter-xs">
             <div v-for="cert in member.certifications" :key="cert.id" class="row items-center q-gutter-xs q-py-xs">
-              <q-badge color="blue" class="q-pa-xs">
+              <EcStatusChip tone="info">
                 {{ cert.certification?.name || cert.certification }}
                 <span v-if="cert.expiry_date" class="text-caption q-ml-xs">({{ t('crew.expires') }}: {{ formatDate(cert.expiry_date) }})</span>
-              </q-badge>
+              </EcStatusChip>
               <q-btn
                 v-if="cert.document_url && authStore.canEdit"
                 flat dense no-caps color="primary" icon="description" size="sm" :label="t('crew.viewDocument')"
@@ -118,10 +113,7 @@
               <q-btn v-if="authStore.canEdit" flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" @click="removeCertification(cert)" />
             </div>
           </div>
-          <div v-else class="ec-empty-state">
-            <q-icon name="verified" size="32px" class="ec-empty-state__icon" />
-            <div class="ec-empty-state__title">{{ t('crew.noCertifications') }}</div>
-          </div>
+          <EcEmptyState v-else icon="verified" :title="t('crew.noCertifications')" />
         </q-card-section>
       </q-card>
 
@@ -142,7 +134,7 @@
                 <q-item-label caption>{{ assignment.crew_role_name || t('crew.unknownRole') }}</q-item-label>
               </q-item-section>
               <q-item-section side>
-                <q-badge :color="assignment.status === 'completed' ? 'positive' : 'primary'" :label="assignment.status" />
+                <EcStatusChip :label="assignment.status" :tone="assignment.status === 'completed' ? 'success' : 'info'" />
               </q-item-section>
             </q-item>
           </q-list>
@@ -216,6 +208,9 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import DateField from '../components/DateField.vue'
 import { confirm } from '../utils/confirm'
 

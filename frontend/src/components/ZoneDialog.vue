@@ -63,9 +63,7 @@
           />
         </template>
       </q-select>
-      <q-chip v-if="mapInherited" dense class="q-mb-sm" color="grey-3" text-color="dark">
-        {{ t('inventory.mapInherited') }}
-      </q-chip>
+      <EcStatusChip v-if="mapInherited" :label="t('inventory.mapInherited')" class="q-mb-sm" />
       <div v-if="zoneMapEmbedUrl" class="q-mb-sm">
         <q-responsive :ratio="16 / 9" class="rounded-borders" style="overflow: hidden; border: 1px solid #d6dbe2;">
           <iframe
@@ -216,7 +214,7 @@
           />
         </div>
       </q-expansion-item>
-      <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
@@ -238,6 +236,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { slugify } from '../utils/slugify'

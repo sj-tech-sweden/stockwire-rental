@@ -40,7 +40,7 @@
     <div v-for="line in chosenLines" :key="line.product_id" class="row q-col-gutter-sm items-center q-mb-xs" data-test="transfer-line-row">
       <div class="col">
         {{ productLabel(line) }}
-        <q-badge v-if="devicesFor(line.product_id)" color="blue-grey" class="q-ml-xs" :label="t('transfers.pick.devicesPicked', { count: devicesFor(line.product_id) })" />
+        <EcStatusChip v-if="devicesFor(line.product_id)" :label="t('transfers.pick.devicesPicked', { count: devicesFor(line.product_id) })" class="q-ml-xs" />
       </div>
       <div class="col-4 col-sm-3">
         <CalcInput live integer
@@ -76,7 +76,7 @@
       <div class="text-caption text-grey-7 q-mb-xs">{{ t('transfers.pick.devicesHint') }}</div>
       <TransferItemPicker v-model:lines="form.lines" v-model:device-ids="form.device_ids" :from-site-id="form.from_site_id" />
     </template>
-    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mt-sm">{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     <JobProductRequirementDialog
       v-model="productsOpen"
       v-model:requirement-rows="requirementRows"
@@ -97,6 +97,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'

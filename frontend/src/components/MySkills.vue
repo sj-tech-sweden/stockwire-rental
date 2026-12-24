@@ -9,16 +9,11 @@
     </div>
     <div v-else>
       <div v-if="mySkills.length" class="row q-gutter-xs q-mb-sm">
-        <q-badge
-          v-for="skill in mySkills"
-          :key="skill.id"
-          color="teal"
-          class="q-pa-xs"
-        >
+        <EcStatusChip v-for="skill in mySkills" :key="skill.id">
           {{ skill.name }}
           <span v-if="skill.category" class="text-caption q-ml-xs">({{ skill.category }})</span>
           <q-btn flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" class="q-ml-xs" @click="removeSkill(skill)" />
-        </q-badge>
+        </EcStatusChip>
       </div>
       <div v-else class="text-caption text-grey-7 q-mb-sm">{{ t('crew.noSkills') }}</div>
       <q-select
@@ -53,6 +48,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import SkillCreateDialog from './SkillCreateDialog.vue'

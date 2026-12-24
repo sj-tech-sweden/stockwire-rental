@@ -36,19 +36,12 @@
         />
       </div>
       <div v-if="versionCheckResult" class="col-auto">
-        <q-chip
-          v-if="versionCheckResult.up_to_date"
-          icon="check_circle"
-          color="positive"
-          text-color="white"
-          :label="t('settings.about.upToDate')"
-        />
-        <q-chip
+        <EcStatusChip v-if="versionCheckResult.up_to_date" icon="check_circle" :label="t('settings.about.upToDate')" tone="success" />
+        <EcStatusChip
           v-else-if="versionCheckResult.latest_version"
           icon="new_releases"
-          color="warning"
-          text-color="white"
           :label="t('settings.about.updateAvailable', { version: versionCheckResult.latest_version })"
+          tone="warning"
         />
       </div>
       <div v-if="versionCheckError" class="col-auto text-negative text-caption">
@@ -105,6 +98,7 @@ import {
   ref,
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { api } from '../../boot/axios'
 
 const { t } = useI18n()

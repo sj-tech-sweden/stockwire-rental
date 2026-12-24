@@ -12,12 +12,12 @@
       </div>
       <q-linear-progress rounded size="12px" color="positive" track-color="grey-4" :value="globalCheckinProgress.percent / 100" />
     </div>
-    <q-banner v-if="scanToLocationMode && pendingLocationForDevice" dense rounded class="ec-banner ec-banner--warning q-mb-sm">
+    <EcBanner v-if="scanToLocationMode && pendingLocationForDevice" tone="warning" class="q-mb-sm">
       {{ t('scan.awaitingLocationScan', { assetTag: pendingLocationForDevice.assetTag }) }}
       <template #action>
         <q-btn flat dense :label="t('scan.skipLocationScan')" @click="pendingLocationForDevice = null" />
       </template>
-    </q-banner>
+    </EcBanner>
     <div v-if="globalCheckin">
       <div v-if="!globalCheckinRequirements.length" class="text-grey-5 text-caption q-pa-md text-center">
         {{ t('scan.noDevicesCurrentlyCheckedOut') }}
@@ -43,13 +43,13 @@
           <q-card-section class="q-pt-none">
             <div class="row q-col-gutter-xs">
               <div class="col-6">
-                <q-badge color="grey-8" text-color="white" :label="t('scan.totalCount', { count: req.total })" />
+                <EcStatusChip :label="t('scan.totalCount', { count: req.total })" />
               </div>
               <div class="col-6">
-                <q-badge color="blue-8" text-color="white" :label="t('scan.checkedInCount', { count: req.checked_in })" />
+                <EcStatusChip :label="t('scan.checkedInCount', { count: req.checked_in })" tone="info" />
               </div>
               <div class="col-6">
-                <q-badge :color="req.remaining > 0 ? 'amber-7' : 'green-8'" text-color="black" :label="t('scan.remainingCount', { count: req.remaining })" />
+                <EcStatusChip :label="t('scan.remainingCount', { count: req.remaining })" :tone="req.remaining > 0 ? 'warning' : 'success'" />
               </div>
               <div class="col-12">
                 <div class="text-caption text-grey-7 q-mb-xs">
@@ -135,13 +135,13 @@
               <q-card-section class="q-pt-none">
                 <div class="row q-col-gutter-xs">
                   <div class="col-6">
-                    <q-badge color="grey-8" text-color="white" :label="t('scan.totalCount', { count: props.row.total })" />
+                    <EcStatusChip :label="t('scan.totalCount', { count: props.row.total })" />
                   </div>
                   <div class="col-6">
-                    <q-badge color="blue-8" text-color="white" :label="t('scan.checkedInCount', { count: props.row.checked_in })" />
+                    <EcStatusChip :label="t('scan.checkedInCount', { count: props.row.checked_in })" tone="info" />
                   </div>
                   <div class="col-6">
-                    <q-badge :color="props.row.remaining > 0 ? 'amber-7' : 'green-8'" text-color="black" :label="t('scan.remainingCount', { count: props.row.remaining })" />
+                    <EcStatusChip :label="t('scan.remainingCount', { count: props.row.remaining })" :tone="props.row.remaining > 0 ? 'warning' : 'success'" />
                   </div>
                   <div class="col-12">
                     <div class="text-caption text-grey-7 q-mb-xs">
@@ -202,7 +202,7 @@
                 />
               </div>
             </div>
-            <q-badge v-else color="green-8" text-color="white" :label="t('scan.done')" />
+            <EcStatusChip v-else :label="t('scan.done')" tone="success" />
           </q-td>
         </template>
       </q-table>
@@ -215,6 +215,8 @@
 import { computed, inject, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import { useWarehouseLedsStore } from '../../stores/warehouseLeds'
 import { useCompactGrid } from '../../composables/useCompactGrid'

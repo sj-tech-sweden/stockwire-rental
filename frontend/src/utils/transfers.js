@@ -1,14 +1,14 @@
 // Small helpers shared by the transfer screens.
 
-export const TRANSFER_STATUS_COLORS = {
-  draft: 'grey',
-  packing: 'orange',
-  in_transit: 'purple',
-  received: 'positive',
-  cancelled: 'negative',
+export const TRANSFER_STATUS_TONES = {
+  draft: 'neutral',
+  packing: 'warning',
+  in_transit: 'info',
+  received: 'success',
+  cancelled: 'danger',
 }
 
-export const statusColor = status => TRANSFER_STATUS_COLORS[status] || 'grey'
+export const statusTone = status => TRANSFER_STATUS_TONES[status] || 'neutral'
 
 export function totals(transfer) {
   const lines = transfer?.lines || []

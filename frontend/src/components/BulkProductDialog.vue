@@ -166,7 +166,7 @@
       </div>
     </div>
     <div v-if="error" class="q-mt-md">
-      <q-banner class="bg-negative text-white rounded-borders" dense>{{ error }}</q-banner>
+      <EcBanner tone="danger" :text="error" />
     </div>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
@@ -181,6 +181,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'

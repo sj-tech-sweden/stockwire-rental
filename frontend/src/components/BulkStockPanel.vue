@@ -2,13 +2,13 @@
   <div class="bulk-stock-panel">
     <div class="row q-col-gutter-sm items-center q-mb-sm">
       <div class="col-auto">
-        <q-badge color="positive" text-color="white" :label="t('bulkStock.onHandTotal', { count: stock?.on_hand ?? 0 })" />
+        <EcStatusChip :label="t('bulkStock.onHandTotal', { count: stock?.on_hand ?? 0 })" tone="success" />
       </div>
       <div class="col-auto">
-        <q-badge color="info" text-color="white" :label="t('bulkStock.outTotal', { count: stock?.out ?? 0 })" />
+        <EcStatusChip :label="t('bulkStock.outTotal', { count: stock?.out ?? 0 })" tone="info" />
       </div>
       <div v-if="stock?.consumable" class="col-auto">
-        <q-badge color="grey-7" :label="t('inventory.productTypeConsumable')" />
+        <EcStatusChip :label="t('inventory.productTypeConsumable')" />
       </div>
       <q-space />
       <div v-if="canEdit" class="col-auto row q-gutter-xs">
@@ -84,6 +84,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'

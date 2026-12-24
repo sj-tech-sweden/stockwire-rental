@@ -6,9 +6,7 @@
         {{ t('profile.description') }}
       </div>
 
-      <q-banner v-if="isSsoManaged" class="bg-warning text-dark rounded-borders q-mb-md" dense>
-        {{ t('profile.managedBanner', { provider: managedProviderLabel }) }}
-      </q-banner>
+      <EcBanner v-if="isSsoManaged" tone="warning" :text="t('profile.managedBanner', { provider: managedProviderLabel })" class="q-mb-md" />
 
       <q-form @submit.prevent="saveProfile">
         <div class="row q-col-gutter-sm">
@@ -187,9 +185,9 @@
         </template>
         <template #body-cell-source="props">
           <q-td :props="props">
-            <q-badge
-              :color="props.row.is_override ? 'warning' : 'grey'"
+            <EcStatusChip
               :label="props.row.is_override ? t('profile.myPrefOverridden') : t('profile.myPrefGlobalDefault')"
+              :tone="props.row.is_override ? 'warning' : 'neutral'"
             />
             <q-btn
               v-if="props.row.is_override"
@@ -209,9 +207,9 @@
             <q-card flat bordered class="ec-card">
               <q-card-section class="q-pb-sm">
                 <div class="text-subtitle2">{{ translateEventType(props.row.event_type) }}</div>
-                <q-badge
-                  :color="props.row.is_override ? 'warning' : 'grey'"
+                <EcStatusChip
                   :label="props.row.is_override ? t('profile.myPrefOverridden') : t('profile.myPrefGlobalDefault')"
+                  :tone="props.row.is_override ? 'warning' : 'neutral'"
                   class="q-mt-xs"
                 />
               </q-card-section>
@@ -252,6 +250,8 @@ import { storeToRefs } from 'pinia'
 import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'

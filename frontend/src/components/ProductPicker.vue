@@ -97,15 +97,14 @@
             </div>
           </q-expansion-item>
         </q-list>
-        <q-banner v-else class="bg-grey-2 text-grey-8 rounded-borders">
-          {{ emptyLabel || t('jobs.noRequirements') }}
-        </q-banner>
+        <EcEmptyState v-else :text="emptyLabel || t('jobs.noRequirements')" dense />
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductHelpers } from '../utils/product-picker'
 

@@ -1,6 +1,6 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.shortages.title')" :count="items.length">
-    <div v-if="!items.length" class="ec-empty-state__text">{{ t('warehouse.widgets.shortages.empty') }}</div>
+    <EcEmptyState v-if="!items.length" :text="t('warehouse.widgets.shortages.empty')" dense />
     <q-list v-else separator>
       <q-item v-for="item in items" :key="`${item.job_id}-${item.product_id}`" clickable class="q-px-none" @click="openJob(item.job_id)">
         <q-item-section>
@@ -13,7 +13,7 @@
           </q-item-label>
         </q-item-section>
         <q-item-section side top>
-          <q-badge color="negative" text-color="white" :label="t('warehouse.widgets.shortages.short', { units: item.shortfall })" />
+          <EcStatusChip :label="t('warehouse.widgets.shortages.short', { units: item.shortfall })" tone="danger" />
         </q-item-section>
       </q-item>
     </q-list>
@@ -23,6 +23,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { dashboardJobRoute } from '../../utils/dashboard-links'
 import { formatDay } from '../../utils/warehouse-dashboard'

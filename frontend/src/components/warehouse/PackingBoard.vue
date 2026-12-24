@@ -9,9 +9,9 @@
         </div>
       </div>
       <div class="col-auto row items-center q-gutter-sm">
-        <q-badge :color="connected ? 'positive' : 'warning'" :label="connected ? t('warehouse.packing.live') : t('warehouse.packing.reconnecting')" />
-        <q-badge v-if="pendingCount > 0" color="info" :label="t('warehouse.packing.pendingSync', { count: pendingCount })" />
-        <q-badge v-if="snapshot.session.status === 'closed'" color="grey-7" :label="t('warehouse.packing.closed')" />
+        <EcStatusChip :label="connected ? t('warehouse.packing.live') : t('warehouse.packing.reconnecting')" :tone="connected ? 'success' : 'warning'" />
+        <EcStatusChip v-if="pendingCount > 0" :label="t('warehouse.packing.pendingSync', { count: pendingCount })" tone="info" />
+        <EcStatusChip v-if="snapshot.session.status === 'closed'" :label="t('warehouse.packing.closed')" />
       </div>
     </div>
 
@@ -42,12 +42,12 @@
         </div>
         <q-linear-progress :value="linePercent(line)" :color="line.complete ? 'positive' : 'primary'" rounded size="12px" class="q-mt-xs" />
         <div class="row items-center q-gutter-xs q-mt-xs">
-          <q-badge v-if="line.remaining > 0" color="warning" text-color="black" :label="t('warehouse.packing.remaining', { count: line.remaining })" />
-          <q-badge v-else color="positive" :label="t('warehouse.packing.done')" />
-          <q-badge v-if="line.over > 0" color="negative" :label="t('warehouse.packing.overPacked', { count: line.over })" />
+          <EcStatusChip v-if="line.remaining > 0" :label="t('warehouse.packing.remaining', { count: line.remaining })" tone="warning" />
+          <EcStatusChip v-else :label="t('warehouse.packing.done')" tone="success" />
+          <EcStatusChip v-if="line.over > 0" :label="t('warehouse.packing.overPacked', { count: line.over })" tone="danger" />
         </div>
       </div>
-      <div v-if="!snapshot.lines.length" class="ec-empty-state__text">{{ snapshot.session?.mode === 'return' ? t('returns.nothingWentOut') : t('warehouse.packing.noLines') }}</div>
+      <EcEmptyState v-if="!snapshot.lines.length" :text="snapshot.session?.mode === 'return' ? t('returns.nothingWentOut') : t('warehouse.packing.noLines')" dense />
     </div>
 
     <div v-if="snapshot && snapshot.suggestions.length" class="q-mb-md">
@@ -66,7 +66,7 @@
 
     <div v-if="snapshot" class="row items-center q-gutter-xs">
       <span class="packing-board__section q-mr-sm">{{ t('warehouse.packing.devicesHere') }}</span>
-      <q-chip v-for="client in snapshot.presence" :key="client" dense square color="grey-8" text-color="white" icon="devices">{{ client }}</q-chip>
+      <EcStatusChip v-for="client in snapshot.presence" :key="client" icon="devices" :label="client" />
       <span v-if="!snapshot.presence.length" class="text-caption text-grey-7">{{ t('warehouse.packing.noDevices') }}</span>
     </div>
   </div>
@@ -74,6 +74,8 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { formatDay } from '../../utils/warehouse-dashboard'
 import { linePercent } from '../../utils/packing'

@@ -72,7 +72,7 @@
         </q-td>
       </template>
       <template #body-cell-action="props">
-        <q-td :props="props"><q-badge :color="actionColor(props.row)" :label="actionLabel(props.row.action)" /></q-td>
+        <q-td :props="props"><EcStatusChip :label="actionLabel(props.row.action)" :tone="actionTone(props.row)" /></q-td>
       </template>
       <template #body-cell-message="props">
         <q-td :props="props" class="ellipsis" style="max-width: 300px">{{ messageLabel(props.row) }}</q-td>
@@ -86,7 +86,7 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ entityLabel(props.row) }}</div>
-                <q-badge :color="actionColor(props.row)" :label="actionLabel(props.row.action)" />
+                <EcStatusChip :label="actionLabel(props.row.action)" :tone="actionTone(props.row)" />
               </div>
               <div class="text-caption text-grey-7">{{ formatTs(props.row.created_at) }}</div>
             </q-card-section>
@@ -109,6 +109,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useActivityStore } from '../stores/activity'
 import { useCompactGrid } from '../composables/useCompactGrid'
@@ -163,14 +164,14 @@ function formatTs(value) {
   return date.toLocaleString(displayLocale())
 }
 
-function actionColor(row) {
+function actionTone(row) {
   if (row.entity_type === 'scan') {
-    return row.details?.success === false ? 'negative' : 'positive'
+    return row.details?.success === false ? 'danger' : 'success'
   }
-  if (row.action === 'create') return 'positive'
+  if (row.action === 'create') return 'success'
   if (row.action === 'update') return 'warning'
-  if (row.action === 'delete') return 'negative'
-  return 'primary'
+  if (row.action === 'delete') return 'danger'
+  return 'info'
 }
 
 function actionLabel(value) {

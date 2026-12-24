@@ -32,15 +32,15 @@
                 />
               </div>
               <q-item-label caption>
-                <q-badge v-if="s.source === 'internal'" color="blue" :label="t('crew.internal')" class="q-mr-xs" />
-                <q-badge v-else-if="s.source === 'supplier'" color="orange" :label="t('crew.external')" class="q-mr-xs" />
-                <q-badge v-if="s.hourly_rate" color="grey" :label="`${s.hourly_rate}/h`" class="q-mr-xs" />
+                <EcStatusChip v-if="s.source === 'internal'" :label="t('crew.internal')" tone="info" class="q-mr-xs" />
+                <EcStatusChip v-else-if="s.source === 'supplier'" :label="t('crew.external')" class="q-mr-xs" />
+                <EcStatusChip v-if="s.hourly_rate" :label="`${s.hourly_rate}/h`" class="q-mr-xs" />
                 <span class="text-positive" v-if="s.matching_skills.length">{{ s.matching_skills.join(', ') }}</span>
                 <span class="text-negative q-ml-xs" v-if="s.missing_skills.length">- {{ s.missing_skills.join(', ') }}</span>
               </q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-badge :color="s.match_score >= 0.8 ? 'positive' : s.match_score >= 0.5 ? 'warning' : 'grey'" :label="`${Math.round(s.match_score * 100)}%`" />
+              <EcStatusChip :label="`${Math.round(s.match_score * 100)}%`" :tone="s.match_score >= 0.8 ? 'success' : s.match_score >= 0.5 ? 'warning' : 'neutral'" />
             </q-item-section>
           </q-item>
         </q-list>
@@ -66,6 +66,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useCrewStore } from '../stores/crew'
 import ComplianceBadge from './ComplianceBadge.vue'
 

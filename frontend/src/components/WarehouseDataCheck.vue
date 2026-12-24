@@ -14,9 +14,7 @@
       <div class="text-caption q-pl-sm" style="width: 32px; text-align: right">{{ bar.count }}</div>
     </div>
 
-    <q-banner v-if="!groups.length" dense class="bg-green-1 text-green-9 rounded-borders q-mt-md" data-test="check-clean">
-      {{ t('inventory.warehouse3d.check.allGood') }}
-    </q-banner>
+    <EcBanner v-if="!groups.length" data-test="check-clean" tone="success" :text="t('inventory.warehouse3d.check.allGood')" class="q-mt-md" />
     <q-list v-else class="q-mt-md" separator>
       <q-expansion-item v-for="group in groups" :key="group.code" dense :data-test="`check-${group.code}`">
         <template #header>
@@ -27,7 +25,7 @@
             <q-item-label>{{ t(`inventory.warehouse3d.check.${group.code}.title`) }}</q-item-label>
           </q-item-section>
           <q-item-section side>
-            <q-badge :color="group.severity === 'warning' ? 'orange' : 'blue-grey'" :label="group.total" />
+            <EcStatusChip :label="String(group.total)" :tone="group.severity === 'warning' ? 'warning' : 'neutral'" />
           </q-item-section>
         </template>
         <div class="text-caption text-grey-6 q-px-md q-pb-xs">{{ t(`inventory.warehouse3d.check.${group.code}.hint`) }}</div>
@@ -55,6 +53,8 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { checkGroups, distributionBars } from '../utils/warehouse-check'
 
 const props = defineProps({

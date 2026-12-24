@@ -1,6 +1,6 @@
 <template>
   <EcDialog :model-value="modelValue" persistent @update:model-value="close" :title="t('backup.restore.title')">
-    <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense data-test="restore-error">{{ error }}</q-banner>
+    <EcBanner v-if="error" data-test="restore-error" tone="danger" :text="error" class="q-mb-md" />
 
     <div v-if="running" class="column items-center q-py-lg">
       <q-spinner color="primary" size="40px" class="q-mb-md" />
@@ -23,7 +23,7 @@
       <div v-if="content.uploads === 's3'" class="text-body2 q-mb-sm">{{ t('backup.restore.filesInS3') }}</div>
 
       <template v-if="content.environment.length">
-        <q-banner class="bg-warning text-dark q-mb-sm rounded-borders" dense>{{ t('backup.restore.environment') }}</q-banner>
+        <EcBanner tone="warning" :text="t('backup.restore.environment')" class="q-mb-sm" />
         <div class="row items-start no-wrap q-pa-sm q-mb-md environment">
           <pre class="col q-ma-none" data-test="environment">{{ content.environment.join('\n') }}</pre>
           <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copyEnvironment" />
@@ -80,6 +80,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { checkRestore, fetchRestoreStatus, rememberRestore } from '../services/restore'

@@ -39,7 +39,7 @@
       <q-btn flat dense icon="refresh" :label="t('app.actions.refresh')" :loading="loading" @click="load" />
     </div>
 
-    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders" data-testid="sync-log-error">{{ error }}</q-banner>
+    <EcBanner v-if="error" data-testid="sync-log-error" tone="danger" :text="error" />
 
     <q-table
       v-model:pagination="pagination"
@@ -60,14 +60,14 @@
       </template>
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="statusColor(props.row.status)" :label="statusLabel(props.row.status)" />
+          <EcStatusChip :label="statusLabel(props.row.status)" :tone="statusTone(props.row.status)" />
         </q-td>
       </template>
       <template #body-cell-error_message="props">
         <q-td :props="props" class="text-negative" style="white-space: normal; max-width: 360px">{{ props.row.error_message || '' }}</q-td>
       </template>
       <template #no-data>
-        <div class="q-pa-md text-grey-7">{{ t('settings.syncLog.empty') }}</div>
+        <EcEmptyState :text="t('settings.syncLog.empty')" dense />
       </template>
     </q-table>
   </div>
@@ -76,6 +76,9 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 
@@ -100,10 +103,10 @@ function directionLabel(value) {
 function statusLabel(value) {
   return ['success', 'failed', 'pending'].includes(value) ? t(`settings.syncLog.statuses.${value}`) : value
 }
-function statusColor(value) {
-  if (value === 'failed') return 'negative'
-  if (value === 'success') return 'positive'
-  return 'grey-7'
+function statusTone(value) {
+  if (value === 'failed') return 'danger'
+  if (value === 'success') return 'success'
+  return 'neutral'
 }
 function formatDate(value) {
   return value ? new Date(value).toLocaleString(displayLocale()) : ''

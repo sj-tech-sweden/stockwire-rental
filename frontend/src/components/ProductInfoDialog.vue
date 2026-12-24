@@ -37,9 +37,9 @@
       <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
         <BulkStockPanel v-if="product?.tracking_mode === 'bulk' && product?.id" :product-id="product.id" class="q-mb-md" />
         <div v-else class="row q-col-gutter-sm q-mb-md">
-          <div class="col-12 col-md-4"><q-badge color="positive" text-color="white" :label="t('inventory.infoDialogs.available', { count: availability.available })" /></div>
-          <div class="col-12 col-md-4"><q-badge color="warning" text-color="black" :label="t('inventory.infoDialogs.reserved', { count: availability.reserved })" /></div>
-          <div class="col-12 col-md-4"><q-badge color="info" text-color="white" :label="t('inventory.infoDialogs.inUse', { count: availability.in_use })" /></div>
+          <div class="col-12 col-md-4"><EcStatusChip :label="t('inventory.infoDialogs.available', { count: availability.available })" tone="success" /></div>
+          <div class="col-12 col-md-4"><EcStatusChip :label="t('inventory.infoDialogs.reserved', { count: availability.reserved })" tone="warning" /></div>
+          <div class="col-12 col-md-4"><EcStatusChip :label="t('inventory.infoDialogs.inUse', { count: availability.in_use })" tone="info" /></div>
         </div>
 
         <q-list bordered separator class="rounded-borders q-mb-md">
@@ -324,6 +324,7 @@ import { computed, ref, watch } from 'vue'
 import BulkStockPanel from './BulkStockPanel.vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'

@@ -106,9 +106,7 @@
         </div>
       </q-expansion-item>
 
-      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-        {{ dialogError }}
-      </q-banner>
+      <EcBanner v-if="dialogError" tone="danger" :text="dialogError" class="q-mt-sm" />
     </q-form>
     <template v-if="venue">
       <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
@@ -128,6 +126,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useVenuesStore } from '../stores/venues'
 import { useCustomFieldsStore } from '../stores/customFields'

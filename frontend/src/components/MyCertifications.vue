@@ -22,9 +22,7 @@
         <div class="row items-center justify-between">
           <div class="col">
             <div class="row items-center q-gutter-xs">
-              <q-badge :color="statusColor(cert.status)" class="q-pa-xs">
-                {{ statusLabel(cert.status) }}
-              </q-badge>
+              <EcStatusChip :label="statusLabel(cert.status)" :tone="statusTone(cert.status)" />
               <span class="text-body2">{{ cert.certification_type_name }}</span>
               <span v-if="cert.certification_type_category" class="text-caption text-grey-7">
                 ({{ cert.certification_type_category }})
@@ -96,6 +94,7 @@ import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
@@ -149,10 +148,10 @@ function filterCertTypes(val, update) {
   })
 }
 
-function statusColor(status) {
-  if (status === 'valid') return 'positive'
+function statusTone(status) {
+  if (status === 'valid') return 'success'
   if (status === 'expiring_soon') return 'warning'
-  return 'negative'
+  return 'danger'
 }
 
 function statusLabel(status) {

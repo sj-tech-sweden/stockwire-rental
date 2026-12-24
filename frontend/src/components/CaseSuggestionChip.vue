@@ -1,5 +1,5 @@
 <template>
-  <q-badge v-if="suggestion" color="info" class="q-ml-xs cursor-help">
+  <EcStatusChip v-if="suggestion" tone="info" class="q-ml-xs cursor-help">
     <q-icon name="inventory_2" size="13px" class="q-mr-xs" />
     {{ label }}
     <q-tooltip max-width="360px">
@@ -10,12 +10,13 @@
       <div v-for="(line, index) in localizedReasons" :key="index">{{ line }}</div>
       <div v-if="excess" class="q-mt-xs">{{ t('cases.reasonExcess', { count: excess }) }}</div>
     </q-tooltip>
-  </q-badge>
+  </EcStatusChip>
 </template>
 
 <script setup>
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { useJobsStore } from '../stores/jobs'

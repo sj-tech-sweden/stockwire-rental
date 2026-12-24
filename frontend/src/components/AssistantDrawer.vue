@@ -3,7 +3,7 @@
     <div class="assistant-header row items-center q-pa-sm q-gutter-sm">
       <q-icon name="smart_toy" size="24px" color="primary" />
       <div class="col text-subtitle2">{{ t('assistant.title') }}</div>
-      <q-badge :color="isStreaming ? 'warning' : 'positive'" :label="isStreaming ? t('assistant.thinking') : t('assistant.online')" />
+      <EcStatusChip :label="isStreaming ? t('assistant.thinking') : t('assistant.online')" :tone="isStreaming ? 'warning' : 'success'" />
       <q-btn flat dense round icon="delete_sweep" size="sm" @click="clearChat" :aria-label="t('assistant.clearChat')" />
       <q-btn flat dense round icon="close" size="sm" @click="assistantStore.close()" :aria-label="t('app.actions.close')" />
     </div>
@@ -28,14 +28,11 @@
             </div>
             <div v-if="msg.toolCalls?.length" class="q-mb-xs">
               <div v-for="(tc, idx) in msg.toolCalls" :key="idx" class="row items-center q-gutter-xs q-mb-xs">
-                <q-chip
-                  :color="tc.status === 'done' ? 'positive' : tc.status === 'running' ? 'warning' : 'grey'"
-                  text-color="white"
-                  size="sm"
+                <EcStatusChip
                   icon="build"
-                >
-                  {{ tc.tool }}({{ formatToolArgs(tc.args) }})
-                </q-chip>
+                  :label="`${tc.tool}(${formatToolArgs(tc.args)})`"
+                  :tone="tc.status === 'done' ? 'success' : tc.status === 'running' ? 'warning' : 'neutral'"
+                />
               </div>
             </div>
             <div v-if="msg.text" class="assistant-text" v-html="formatText(msg.text)" />
@@ -73,6 +70,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useAssistantStore } from '../stores/assistantStore'
 

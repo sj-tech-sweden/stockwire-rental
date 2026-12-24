@@ -1,8 +1,6 @@
 <template>
   <EcAuthPage :title="companyName" :subtitle="t('forgotPassword.subtitle')">
-    <q-banner v-if="sent" class="bg-positive text-white q-mb-md rounded-borders" dense>
-      {{ t('forgotPassword.emailSent') }}
-    </q-banner>
+    <EcBanner v-if="sent" tone="success" :text="t('forgotPassword.emailSent')" class="q-mb-md" />
 
     <q-form v-if="!sent" @submit.prevent="submit">
       <q-input
@@ -16,9 +14,7 @@
         :rules="[v => !!v || t('login.required')]"
       />
 
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
-        {{ error }}
-      </q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
       <q-btn
         type="submit"
@@ -47,6 +43,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
 

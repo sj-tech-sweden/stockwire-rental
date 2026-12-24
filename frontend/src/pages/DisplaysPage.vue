@@ -8,16 +8,14 @@
       <PresetManager />
     </q-card>
 
-    <div v-if="!store.displays.length && !store.loading" class="ec-empty-state q-pa-lg">
-      <div class="ec-empty-state__text">{{ t('warehouse.displays.empty') }}</div>
-    </div>
+    <EcEmptyState v-if="!store.displays.length && !store.loading" :text="t('warehouse.displays.empty')" />
 
     <div class="row q-col-gutter-md">
       <div v-for="display in store.displays" :key="display.id" class="col-12 col-md-6 col-lg-4">
         <q-card class="ec-card q-pa-md full-height">
           <div class="row items-center q-mb-sm">
             <div class="text-subtitle1 col">{{ display.name }}</div>
-            <q-badge :color="display.online ? 'positive' : 'grey'" :label="display.online ? t('warehouse.displays.online') : t('warehouse.displays.offline')" />
+            <EcStatusChip :label="display.online ? t('warehouse.displays.online') : t('warehouse.displays.offline')" :tone="display.online ? 'success' : 'neutral'" />
           </div>
           <div class="text-caption text-grey-7">
             {{ display.mode === 'packing' ? t('warehouse.displays.modePacking') : t('warehouse.displays.modeGeneral') }}
@@ -111,6 +109,8 @@ import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import { subscribeRealtime } from '../services/realtime/client'

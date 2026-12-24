@@ -23,7 +23,7 @@
           >
             <template #body-cell-status="props">
               <q-td :props="props">
-                <q-badge :class="props.row.status === 'online' ? 'ec-chip ec-chip--success' : 'ec-chip ec-chip--danger'" :label="props.row.status" />
+                <EcStatusChip :label="props.row.status" :tone="props.row.status === 'online' ? 'success' : 'danger'" />
               </q-td>
             </template>
 
@@ -201,6 +201,7 @@ import { computed, onMounted, ref, reactive } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'

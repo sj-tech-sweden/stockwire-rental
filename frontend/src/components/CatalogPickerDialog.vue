@@ -83,7 +83,7 @@
             class="catalog-picker__table cursor-pointer"
           >
             <template #no-data>
-              <div class="q-pa-md text-grey">{{ t('inventory.noProducts') }}</div>
+              <EcEmptyState :text="t('inventory.noProducts')" dense />
             </template>
           </q-table>
         </div>
@@ -104,6 +104,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
 import VendorProductTable from './VendorProductTable.vue'
 

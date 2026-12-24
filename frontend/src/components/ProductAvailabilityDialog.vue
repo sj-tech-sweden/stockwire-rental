@@ -49,9 +49,9 @@
 
     <div class="row items-center q-col-gutter-xs q-mb-sm text-caption text-grey-7">
       <div class="col-auto">{{ t('inventory.availability.heatmap') }}</div>
-      <div class="col-auto"><q-badge color="negative" text-color="white" :label="t('inventory.availability.lowShortage')" /></div>
-      <div class="col-auto"><q-badge color="warning" text-color="black" :label="t('inventory.availability.tight')" /></div>
-      <div class="col-auto"><q-badge color="positive" text-color="white" :label="t('inventory.availability.healthy')" /></div>
+      <div class="col-auto"><EcStatusChip :label="t('inventory.availability.lowShortage')" tone="danger" /></div>
+      <div class="col-auto"><EcStatusChip :label="t('inventory.availability.tight')" tone="warning" /></div>
+      <div class="col-auto"><EcStatusChip :label="t('inventory.availability.healthy')" tone="success" /></div>
     </div>
 
     <q-table
@@ -94,6 +94,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'

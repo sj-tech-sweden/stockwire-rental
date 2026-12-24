@@ -94,7 +94,7 @@
                 </q-item-section>
                 <q-item-section side>
                   <div class="row items-center q-gutter-xs">
-                    <q-badge :color="statusColor(route.status)" :label="t(`routePlanner.${route.status}`)" />
+                    <EcStatusChip :label="t(`routePlanner.${route.status}`)" :tone="statusTone(route.status)" />
                     <q-btn flat dense round icon="map" :aria-label="t('routePlanner.openInMaps')" size="sm" color="grey-7" @click.stop="quickOpenMaps(route.id)" />
                     <q-btn flat dense round icon="inventory_2" :aria-label="t('routePlanner.packingList')" size="sm" color="grey-7" @click.stop="quickOpenPackList(route)" />
                     <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" data-tour="route-delete" @click.stop="quickDeleteRoute(route)" />
@@ -102,10 +102,7 @@
                 </q-item-section>
               </q-item>
             </q-list>
-            <div v-else class="ec-empty-state q-pa-xl">
-              <q-icon name="alt_route" size="48px" class="ec-empty-state__icon" />
-              <div class="ec-empty-state__title">{{ t('routePlanner.noRoutes') }}</div>
-            </div>
+            <EcEmptyState v-else icon="alt_route" :title="t('routePlanner.noRoutes')" />
           </q-scroll-area>
         </div>
       </template>
@@ -122,7 +119,7 @@
               <!-- Route header -->
               <div class="row items-center q-mb-md">
                 <div class="text-h6 q-mr-md">{{ route.name }}</div>
-                <q-badge :color="statusColor(route.status)" class="q-mr-md">{{ t(`routePlanner.${route.status}`) }}</q-badge>
+                <EcStatusChip :label="t(`routePlanner.${route.status}`)" :tone="statusTone(route.status)" class="q-mr-md" />
               </div>
 
               <!-- Route metadata card -->
@@ -186,14 +183,14 @@
                     <q-chip
                       v-for="(v, idx) in sortedVehicles"
                       :key="v.vehicle_id"
-                      :color="vehicleChipColor(v.vehicle_type)"
+                      :color="vehicleChipTone(v.vehicle_type)"
                       text-color="white"
                       icon="local_shipping"
                       removable
                       @remove="onRemoveVehicle(v.vehicle_id)"
                     >
                       {{ v.vehicle_name }}
-                      <q-badge v-if="route.vehicles.length > 1" color="white" text-color="dark" class="q-ml-xs">#{{ idx + 1 }}</q-badge>
+                      <EcStatusChip v-if="route.vehicles.length > 1" :label="`#${idx + 1}`" class="q-ml-xs" />
                     </q-chip>
                   </div>
                   <div v-else class="text-caption text-grey">{{ t('routePlanner.noVehicleAssigned') }}</div>
@@ -296,13 +293,7 @@
                 />
               </div>
 
-              <q-banner
-                v-if="route.stops?.length > 0 && !driveTimesAvailable && driveTimesNote"
-                dense
-                class="ec-banner ec-banner--info q-mb-md"
-              >
-                {{ driveTimesNote }}
-              </q-banner>
+              <EcBanner v-if="route.stops?.length > 0 && !driveTimesAvailable && driveTimesNote" tone="info" :text="driveTimesNote" class="q-mb-md" />
 
               <q-card v-if="preview" flat bordered class="ec-card q-mb-md">
                 <q-card-section>
@@ -311,9 +302,7 @@
                   </div>
                   <div v-if="hasPreviewMap" class="rounded-borders" style="position:relative;border:1px solid #d6dbe2;overflow:hidden;">
                     <div ref="mapEl" style="height:340px;width:100%;background:#eef1f5;"></div>
-                    <q-chip v-if="mapLocked" dense class="absolute-top-left q-ma-xs" color="grey-3" text-color="dark" icon="lock">
-                      {{ t('routePlanner.mapLocked') }}
-                    </q-chip>
+                    <EcStatusChip v-if="mapLocked" icon="lock" :label="t('routePlanner.mapLocked')" class="absolute-top-left q-ma-xs" />
                     <q-btn
                       dense
                       round
@@ -363,9 +352,7 @@
                       </q-item-section>
                     </q-item>
                   </q-list>
-                  <q-banner v-if="!preview.all_resolved" dense class="ec-banner ec-banner--warning q-mt-sm">
-                    {{ t('routePlanner.previewUnresolvedHint') }}
-                  </q-banner>
+                  <EcBanner v-if="!preview.all_resolved" tone="warning" :text="t('routePlanner.previewUnresolvedHint')" class="q-mt-sm" />
                 </q-card-section>
               </q-card>
 
@@ -388,37 +375,27 @@
                         {{ t('routePlanner.cargoWeight') }}: {{ Number(stop.cargo_weight_kg || 0).toFixed(1) }} kg
                         · {{ t('routePlanner.cargoVolume') }}: {{ Number(stop.cargo_volume_m3 || 0).toFixed(2) }} m³
                       </span>
-                      <q-chip
+                      <EcStatusChip
                         v-if="stopCapacityWarning(stop).over"
-                        dense
-                        color="negative"
-                        text-color="white"
                         icon="warning"
                         :title="capacityOverDetail(stop)"
-                      >
-                        {{ capacityOverLabel(stop) }}
-                      </q-chip>
-                      <q-chip
+                        :label="capacityOverLabel(stop)"
+                        tone="danger"
+                      />
+                      <EcStatusChip
                         v-else-if="!stopCapacityWarning(stop).assigned && !stopCapacityWarning(stop).routeHasVehicle"
-                        dense
-                        color="grey-4"
-                        text-color="dark"
-                      >
-                        {{ t('routePlanner.noVehicleForStop') }}
-                      </q-chip>
-                      <q-chip
+                        :label="t('routePlanner.noVehicleForStop')"
+                      />
+                      <EcStatusChip
                         v-else-if="stopCapacityWarning(stop).vehicleCount > 1"
-                        dense
-                        color="grey-3"
-                        text-color="dark"
-                      >
-                        {{ t('routePlanner.sharedStop', { count: stopCapacityWarning(stop).vehicleCount }) }}
-                      </q-chip>
+                        :label="t('routePlanner.sharedStop', { count: stopCapacityWarning(stop).vehicleCount })"
+                      />
                       <template v-if="driveTimesAvailable && stopDriveTime(stop)">
-                        <q-chip dense color="blue-1" text-color="blue-10" icon="schedule">
-                          {{ t('routePlanner.driveTime') }}: {{ formatDuration(stopDriveTime(stop).leg_duration_s) }}
-                          · {{ formatDistance(stopDriveTime(stop).leg_distance_m) }}
-                        </q-chip>
+                        <EcStatusChip
+                          icon="schedule"
+                          :label="`${t('routePlanner.driveTime')}: ${formatDuration(stopDriveTime(stop).leg_duration_s)} · ${formatDistance(stopDriveTime(stop).leg_distance_m)}`"
+                          tone="info"
+                        />
                       </template>
                     </div>
                   </q-item-section>
@@ -433,10 +410,7 @@
                   </q-item-section>
                 </q-item>
               </q-list>
-              <div v-else class="ec-empty-state q-pa-xl">
-                <q-icon name="add_shopping_cart" size="48px" class="ec-empty-state__icon" />
-                <div class="ec-empty-state__title">{{ t('routePlanner.noStops') }}</div>
-              </div>
+              <EcEmptyState v-else icon="add_shopping_cart" :title="t('routePlanner.noStops')" />
 
               <!-- Summary -->
               <div v-if="route.stops?.length > 0" class="q-mt-md text-caption text-grey">
@@ -448,10 +422,7 @@
           </q-scroll-area>
 
           <!-- Empty state -->
-          <div v-else class="full-height flex flex-center ec-empty-state">
-            <q-icon name="alt_route" size="64px" class="ec-empty-state__icon" />
-            <div class="ec-empty-state__title">{{ t('routePlanner.selectRoute') }}</div>
-          </div>
+          <EcEmptyState v-else icon="alt_route" :title="t('routePlanner.selectRoute')" class="full-height" />
         </div>
       </template>
     </div>
@@ -508,6 +479,9 @@ import VehicleSuggestionDialog from '../components/VehicleSuggestionDialog.vue'
 import DateField from '../components/DateField.vue'
 import L from 'leaflet'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import 'leaflet/dist/leaflet.css'
 import { locationQueryFromParts } from '../utils/maps'
 import { confirm } from '../utils/confirm'
@@ -931,14 +905,14 @@ const plannedRoutesCount = computed(() => store.routes.filter(r => r.status === 
 const inProgressRoutesCount = computed(() => store.routes.filter(r => r.status === 'in_progress').length)
 const completedRoutesCount = computed(() => store.routes.filter(r => r.status === 'completed').length)
 
-function statusColor(status) {
-  const map = { planned: 'blue', in_progress: 'orange', completed: 'green', cancelled: 'grey' }
-  return map[status] || 'grey'
+function statusTone(status) {
+  const map = { planned: 'info', in_progress: 'warning', completed: 'success', cancelled: 'neutral' }
+  return map[status] || 'neutral'
 }
 
-function vehicleChipColor(type) {
-  const map = { truck: 'blue', van: 'teal', trailer: 'orange', car: 'purple' }
-  return map[type] || 'grey'
+function vehicleChipTone(type) {
+  const map = { truck: 'info', van: 'neutral', trailer: 'warning', car: 'neutral' }
+  return map[type] || 'neutral'
 }
 
 onMounted(async () => {

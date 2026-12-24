@@ -44,19 +44,7 @@
       map-options
       class="q-mb-sm"
     />
-    <q-file
-      v-model="defectFiles"
-      :label="t('scan.defectPhotosLabel')"
-      outlined
-      dense
-      multiple
-      accept="image/*"
-      clearable
-    >
-      <template #prepend>
-        <q-icon name="photo_camera" />
-      </template>
-    </q-file>
+    <FileField v-model="defectFiles" :label="t('scan.defectPhotosLabel')" multiple accept="image/*" icon="photo_camera" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" v-close-popup :disable="defectSaving" />
       <q-btn
@@ -77,6 +65,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
+import FileField from './FileField.vue'
 
 const { t } = useI18n()
 const inventoryStore = useInventoryStore()

@@ -2,7 +2,11 @@
   <q-card class="ec-card q-pa-md">
     <div class="row items-center q-mb-sm">
       <div class="text-subtitle1 col">{{ t('settings.offlineQueue.title') }}</div>
-      <q-badge :color="offlineOnline ? 'positive' : 'warning'" :label="offlineOnline ? t('settings.offlineQueue.online') : t('settings.offlineQueue.offline')" class="q-mr-sm" />
+      <EcStatusChip
+        :label="offlineOnline ? t('settings.offlineQueue.online') : t('settings.offlineQueue.offline')"
+        :tone="offlineOnline ? 'success' : 'warning'"
+        class="q-mr-sm"
+      />
       <q-btn flat dense icon="refresh" :label="t('app.actions.refresh')" @click="loadOfflineQueue" class="q-mr-sm" />
       <q-btn color="primary" dense unelevated icon="cloud_upload" :label="t('settings.offlineQueue.flushNow')" :loading="offlineQueueFlushing" @click="flushOfflineQueueNow" class="q-mr-sm" />
       <q-btn
@@ -31,9 +35,9 @@
 
     <div class="row items-center q-gutter-xs q-mb-sm">
       <div class="text-caption ec-text-muted q-mr-xs">{{ t('settings.offlineQueue.policy') }}:</div>
-      <q-badge color="secondary" :label="t('settings.offlineQueue.policyMerge')" />
-      <q-badge color="primary" :label="t('settings.offlineQueue.policyLww')" />
-      <q-badge color="warning" text-color="dark" :label="t('settings.offlineQueue.policyGuarded')" />
+      <EcStatusChip :label="t('settings.offlineQueue.policyMerge')" />
+      <EcStatusChip :label="t('settings.offlineQueue.policyLww')" tone="info" />
+      <EcStatusChip :label="t('settings.offlineQueue.policyGuarded')" tone="warning" />
     </div>
 
     <div class="text-caption ec-text-muted q-mb-sm">
@@ -56,15 +60,15 @@
     >
       <template #body-cell-conflictPolicy="props">
         <q-td :props="props">
-          <q-badge
-            :color="props.value === 'merge' ? 'secondary' : props.value === 'guarded' ? 'warning' : 'primary'"
+          <EcStatusChip
             :label="props.value || t('settings.offlineQueue.defaultPolicy')"
+            :tone="props.value === 'merge' ? 'neutral' : props.value === 'guarded' ? 'warning' : 'info'"
           />
         </q-td>
       </template>
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="props.value === 'failed' ? 'negative' : props.value === 'blocked' ? 'deep-orange' : 'grey-7'" :label="props.value" />
+          <EcStatusChip :label="props.value" :tone="props.value === 'failed' ? 'danger' : props.value === 'blocked' ? 'warning' : 'neutral'" />
           <div v-if="props.row.rejected?.detail" class="text-caption text-negative">{{ props.row.rejected.detail }}</div>
         </q-td>
       </template>
@@ -85,6 +89,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 import { flushQueue } from '../../boot/orbit-sync'
 import {

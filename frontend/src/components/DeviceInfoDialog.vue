@@ -38,12 +38,11 @@
 
       <q-card-section class="q-pt-none" :style="effectiveIsPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
         <div class="row items-center q-gutter-sm q-mb-md">
-          <q-badge color="grey-8" text-color="white" :label="t('inventory.status') + ': ' + (device?.status || '-')" />
-          <q-badge color="grey-7" text-color="white" :label="t('inventory.condition') + ': ' + (device?.condition || '-')" />
-          <q-badge
-            :color="device?.current_job_code ? 'info' : 'grey'"
-            text-color="white"
+          <EcStatusChip :label="t('inventory.status') + ': ' + (device?.status || '-')" />
+          <EcStatusChip :label="t('inventory.condition') + ': ' + (device?.condition || '-')" />
+          <EcStatusChip
             :label="device?.current_job_code ? t('inventory.infoDialogs.currentJob') + ': ' + device.current_job_code : t('inventory.infoDialogs.currentJob') + ': ' + t('inventory.infoDialogs.none')"
+            :tone="device?.current_job_code ? 'info' : 'neutral'"
           />
           <q-btn
             v-if="device?.current_job_id"
@@ -378,7 +377,7 @@
               <q-item-label caption v-if="row.notes">{{ row.notes }}</q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-badge :color="maintenanceStatusColor(row.status)" :label="row.status || '-'" />
+              <EcStatusChip :label="row.status || '-'" :tone="maintenanceStatusTone(row.status)" />
             </q-item-section>
           </q-item>
           <q-item v-if="!deviceInfoPreviousMaintenance.length">
@@ -429,7 +428,7 @@
               </q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-badge :color="row.success ? 'positive' : 'negative'" :label="row.success ? t('inventory.infoDialogs.ok') : t('inventory.infoDialogs.failed')" />
+              <EcStatusChip :label="row.success ? t('inventory.infoDialogs.ok') : t('inventory.infoDialogs.failed')" :tone="row.success ? 'success' : 'danger'" />
             </q-item-section>
           </q-item>
           <q-item v-if="!deviceInfoAudits.length">
@@ -571,6 +570,7 @@ import { purchasePriceNote } from '../utils/converted-amount'
 import { translateScanMessage } from '../utils/scan-messages'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
@@ -864,10 +864,10 @@ function maintenanceTimingLabel(row) {
   return t('inventory.noDateSet')
 }
 
-function maintenanceStatusColor(status) {
-  if (status === 'completed') return 'positive'
+function maintenanceStatusTone(status) {
+  if (status === 'completed') return 'success'
   if (status === 'in_progress') return 'warning'
-  if (status === 'canceled') return 'grey'
+  if (status === 'canceled') return 'neutral'
   return 'info'
 }
 

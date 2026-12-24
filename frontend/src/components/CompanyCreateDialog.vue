@@ -21,9 +21,7 @@
       <q-select v-model="form.country" :options="COUNTRIES" :label="t('companies.country')" outlined dense clearable emit-value map-options class="q-mb-sm" />
       <q-input v-model="form.notes" :label="t('companies.notes')" type="textarea" autogrow outlined dense />
 
-      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-        {{ dialogError }}
-      </q-banner>
+      <EcBanner v-if="dialogError" tone="danger" :text="dialogError" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -37,6 +35,7 @@ import { ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useCompaniesStore } from '../stores/companies'
 import { useSettingsStore } from '../stores/settings'
 import { COUNTRIES } from '../constants/countries'

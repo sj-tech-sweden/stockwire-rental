@@ -66,9 +66,9 @@
 
       <template #body-cell-supplier_types="props">
         <q-td :props="props" auto-width>
-          <q-badge v-if="props.row.is_product_supplier" color="blue" :label="t('customers.isProductSupplier')" class="q-mr-xs" />
-          <q-badge v-if="props.row.is_rental_supplier" color="orange" :label="t('customers.isRentalSupplier')" class="q-mr-xs" />
-          <q-badge v-if="props.row.is_crew_supplier" color="green" :label="t('customers.isCrewSupplier')" />
+          <EcStatusChip v-if="props.row.is_product_supplier" :label="t('customers.isProductSupplier')" class="q-mr-xs" />
+          <EcStatusChip v-if="props.row.is_rental_supplier" :label="t('customers.isRentalSupplier')" class="q-mr-xs" />
+          <EcStatusChip v-if="props.row.is_crew_supplier" :label="t('customers.isCrewSupplier')" />
         </q-td>
       </template>
 
@@ -79,9 +79,9 @@
               <div class="text-subtitle2">{{ props.row.name }}</div>
               <div class="text-caption text-grey-7">{{ props.row.email || t('customers.noEmail') }}</div>
               <div class="q-mt-xs">
-                <q-badge v-if="props.row.is_product_supplier" color="blue" :label="t('customers.isProductSupplier')" class="q-mr-xs" />
-                <q-badge v-if="props.row.is_rental_supplier" color="orange" :label="t('customers.isRentalSupplier')" class="q-mr-xs" />
-                <q-badge v-if="props.row.is_crew_supplier" color="green" :label="t('customers.isCrewSupplier')" />
+                <EcStatusChip v-if="props.row.is_product_supplier" :label="t('customers.isProductSupplier')" class="q-mr-xs" />
+                <EcStatusChip v-if="props.row.is_rental_supplier" :label="t('customers.isRentalSupplier')" class="q-mr-xs" />
+                <EcStatusChip v-if="props.row.is_crew_supplier" :label="t('customers.isCrewSupplier')" />
               </div>
             </q-card-section>
             <q-card-section class="q-pt-none q-pb-sm">
@@ -114,6 +114,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'

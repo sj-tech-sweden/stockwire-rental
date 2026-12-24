@@ -61,9 +61,7 @@
     </div>
 
     <div v-else-if="!isNewJob && !currentJob" class="q-gutter-md">
-      <q-banner class="bg-warning text-dark rounded-borders">
-        {{ t('jobs.jobNotFound') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('jobs.jobNotFound')" />
       <q-btn color="primary" unelevated :label="t('jobs.backToJobs')" @click="goBack" />
     </div>
 
@@ -74,7 +72,7 @@
             <div class="col-12 col-md">
               <div class="row items-center q-gutter-sm q-mb-sm">
                 <div class="text-h6">{{ currentJob?.job_code }}</div>
-                <q-badge v-if="currentJob" :color="statusColor(currentJob.status)" :label="statusLabel(currentJob.status)" />
+                <EcStatusChip v-if="currentJob" :label="statusLabel(currentJob.status)" :tone="statusTone(currentJob.status)" />
               </div>
               <div class="text-body1 q-mb-sm">{{ currentJob?.description || t('jobs.noDescription') }}</div>
               <div class="text-caption text-grey-7">{{ t('jobs.customer') }}: {{ companyDisplayName }}</div>
@@ -153,13 +151,12 @@
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none">
-          <q-banner v-if="showMarkCompleted" dense rounded class="bg-green-1 text-dark q-mb-sm">
-            <template #avatar><q-icon name="task_alt" color="positive" /></template>
+          <EcBanner v-if="showMarkCompleted" tone="success" class="q-mb-sm">
             {{ t('jobs.everythingBack') }}
             <template #action>
-              <q-btn flat dense no-caps color="positive" :label="t('jobs.markCompleted')" @click="onStatusPicked('completed')" />
+              <q-btn flat dense no-caps :label="t('jobs.markCompleted')" @click="onStatusPicked('completed')" />
             </template>
-          </q-banner>
+          </EcBanner>
           <q-form ref="formRef" @submit.prevent="onFormSubmit">
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-md-6">
@@ -434,13 +431,7 @@
           <div v-if="ownerBreakdown.length" class="q-mb-md">
             <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.ownerBreakdown') }}</div>
             <div class="row q-gutter-xs">
-              <q-badge
-                v-for="item in ownerBreakdown"
-                :key="item.ownerId || 'none'"
-                color="deep-purple"
-                text-color="white"
-                :label="`${item.name}: ${item.quantity}`"
-              />
+              <EcStatusChip v-for="item in ownerBreakdown" :key="item.ownerId || 'none'" :label="`${item.name}: ${item.quantity}`" />
             </div>
           </div>
           <div class="row q-col-gutter-sm q-mb-md">
@@ -478,15 +469,10 @@
                     <div class="text-subtitle2">{{ row.product?.name || `${t('jobs.productName')} #${row.product_id}` }}</div>
                     <div class="text-caption text-grey-7">{{ row.product?.sku || '—' }}</div>
                     <div class="row q-gutter-xs q-mt-sm items-center">
-                      <q-badge color="primary" text-color="white" :label="`${t('jobs.requiredQty')}: ${Number(row.quantity_required || 0)}`" />
-                      <q-badge color="info" text-color="white" :label="`${t('scan.picked')}: ${Number(row.quantity_picked || 0)}`" />
+                      <EcStatusChip :label="`${t('jobs.requiredQty')}: ${Number(row.quantity_required || 0)}`" tone="info" />
+                      <EcStatusChip :label="`${t('scan.picked')}: ${Number(row.quantity_picked || 0)}`" tone="info" />
                       <CaseSuggestionChip :job-id="currentJob?.id || 0" :product-id="row.product_id" />
-                      <q-badge
-                        v-if="ownerNameById(row.snapshot_owner_crew_id)"
-                        color="deep-purple"
-                        text-color="white"
-                        :label="`${t('inventory.ownedBy')}: ${ownerNameById(row.snapshot_owner_crew_id)}`"
-                      />
+                      <EcStatusChip v-if="ownerNameById(row.snapshot_owner_crew_id)" :label="`${t('inventory.ownedBy')}: ${ownerNameById(row.snapshot_owner_crew_id)}`" />
                     </div>
                   </div>
                   <div class="col-12 col-md-2">
@@ -508,10 +494,7 @@
               </q-card-section>
             </q-card>
           </div>
-          <div v-else class="ec-empty-state">
-            <q-icon name="inventory_2" size="32px" class="ec-empty-state__icon" />
-            <div class="ec-empty-state__title">{{ t('jobs.noRequirements') }}</div>
-          </div>
+          <EcEmptyState v-else icon="inventory_2" :title="t('jobs.noRequirements')" />
         </q-card-section>
       </q-card>
 
@@ -563,11 +546,11 @@
             </div>
             <div v-else class="row q-gutter-sm">
               <div v-for="inst in eventorySyncInstances" :key="inst.id" class="row items-center q-gutter-xs">
-                <q-badge color="teal" :label="inst.name" />
+                <EcStatusChip :label="inst.name" />
                 <template v-if="getEventoryJobId(inst.id) && eventoryVerified[inst.id] === true">
-                  <q-badge color="positive" :label="t('jobs.eventoryBooked')">
+                  <EcStatusChip :label="t('jobs.eventoryBooked')" tone="success">
                     <q-tooltip>{{ t('jobs.eventoryJobId') }}: {{ getEventoryJobId(inst.id) }}</q-tooltip>
-                  </q-badge>
+                  </EcStatusChip>
                   <q-btn
                     v-if="authStore.canEdit"
                     color="secondary"
@@ -582,9 +565,9 @@
                   />
                 </template>
                 <template v-else-if="getEventoryJobId(inst.id) && eventoryVerified[inst.id] === false">
-                  <q-badge color="warning" text-color="black" :label="t('jobs.eventoryDeleted')">
+                  <EcStatusChip :label="t('jobs.eventoryDeleted')" tone="warning">
                     <q-tooltip>{{ t('jobs.eventoryDeletedHint') }}</q-tooltip>
-                  </q-badge>
+                  </EcStatusChip>
                   <q-btn
                     v-if="authStore.canEdit && inst.create_jobs && inst.rental_customer_id"
                     color="primary"
@@ -598,7 +581,7 @@
                     @click="syncEventoryRentals(inst.id)"
                   />
                 </template>
-                <q-badge v-else-if="!getEventoryJobId(inst.id)" color="grey" :label="t('jobs.eventoryNotBooked')" />
+                <EcStatusChip v-else-if="!getEventoryJobId(inst.id)" :label="t('jobs.eventoryNotBooked')" />
                 <q-btn
                   v-if="!getEventoryJobId(inst.id) && authStore.canEdit && inst.create_jobs && inst.rental_customer_id"
                   color="primary"
@@ -618,23 +601,10 @@
             <div class="text-caption text-grey-7 q-mb-xs">{{ t('jobs.partnerRentals.title') }}</div>
             <div v-for="group in partnerRentalGroups" :key="group.instance.id" class="q-mb-sm">
               <div class="row items-center q-gutter-sm q-mb-xs">
-                <q-badge color="teal" :label="group.instance.name" />
-                <q-badge
-                  v-if="!group.outstandingTotal && group.lines.length"
-                  color="positive"
-                  :label="t('jobs.partnerRentals.requested')"
-                />
-                <q-badge
-                  v-else-if="group.outstandingTotal"
-                  color="grey"
-                  :label="t('jobs.partnerRentals.toRequest', { count: group.outstandingTotal })"
-                />
-                <q-badge
-                  v-if="group.surplusTotal"
-                  color="warning"
-                  text-color="black"
-                  :label="t('jobs.partnerRentals.toReduce', { count: group.surplusTotal })"
-                />
+                <EcStatusChip :label="group.instance.name" />
+                <EcStatusChip v-if="!group.outstandingTotal && group.lines.length" :label="t('jobs.partnerRentals.requested')" tone="success" />
+                <EcStatusChip v-else-if="group.outstandingTotal" :label="t('jobs.partnerRentals.toRequest', { count: group.outstandingTotal })" />
+                <EcStatusChip v-if="group.surplusTotal" :label="t('jobs.partnerRentals.toReduce', { count: group.surplusTotal })" tone="warning" />
                 <q-btn
                   v-if="authStore.canEdit && group.activeCount"
                   :color="currentJob?.status === 'cancelled' ? 'negative' : 'secondary'"
@@ -707,7 +677,7 @@
                 <q-item-label caption>
                   {{ t('crew.quantity') }}: {{ row.quantity_assigned }}/{{ row.quantity }}
                   <template v-if="row.skills?.length">
-                    <q-badge v-for="skill in row.skills" :key="skill.id" color="teal" class="q-mr-xs q-mb-xs" :label="skill.name" />
+                    <EcStatusChip v-for="skill in row.skills" :key="skill.id" :label="skill.name" class="q-mr-xs q-mb-xs" />
                   </template>
                 </q-item-label>
               </q-item-section>
@@ -731,7 +701,12 @@
                   <q-item-label>{{ a.crew_member_name }}</q-item-label>
                   <q-item-label caption>
                     {{ a.crew_role_name }}
-                    <q-badge v-if="a.status !== 'assigned'" :color="a.status === 'completed' ? 'positive' : a.status === 'cancelled' ? 'negative' : 'warning'" class="q-ml-xs" :label="t(`crew.${a.status}`)" />
+                    <EcStatusChip
+                      v-if="a.status !== 'assigned'"
+                      :label="t(`crew.${a.status}`)"
+                      :tone="a.status === 'completed' ? 'success' : a.status === 'cancelled' ? 'danger' : 'warning'"
+                      class="q-ml-xs"
+                    />
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side v-if="authStore.canEdit">
@@ -850,6 +825,9 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
@@ -1477,8 +1455,8 @@ function formatApiError(error) {
   return detail || error?.message || t('common.errorOccurred')
 }
 
-function statusColor(value) {
-  return JOB_STATUSES.find(status => status.value === value)?.color ?? 'grey'
+function statusTone(value) {
+  return JOB_STATUSES.find(status => status.value === value)?.tone ?? 'neutral'
 }
 
 function statusLabel(value) {

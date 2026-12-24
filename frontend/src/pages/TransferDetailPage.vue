@@ -9,19 +9,19 @@
         <div v-if="transfer.notes" class="text-caption text-grey-7">{{ transfer.notes }}</div>
       </div>
       <div v-if="transfer" class="col-auto">
-        <q-badge :color="statusColor(transfer.status)" :label="t(`transfers.status.${transfer.status}`)" data-test="transfer-status" />
+        <EcStatusChip :label="t(`transfers.status.${transfer.status}`)" :tone="statusTone(transfer.status)" data-test="transfer-status" />
       </div>
     </div>
 
-    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mb-md" data-test="transfer-error">{{ error }}</q-banner>
+    <EcBanner v-if="error" data-test="transfer-error" tone="danger" :text="error" class="q-mb-md" />
     <div v-if="!transfer && loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="32px" /></div>
-    <q-banner v-else-if="!transfer" dense class="bg-grey-3 rounded-borders">{{ t('transfers.notFound') }}</q-banner>
+    <EcBanner v-else-if="!transfer" tone="info" :text="t('transfers.notFound')" />
 
     <template v-if="transfer">
-      <q-banner v-if="transfer._offline_queued" dense class="bg-orange-2 rounded-borders q-mb-md">
+      <EcBanner v-if="transfer._offline_queued" tone="warning" class="q-mb-md">
         {{ t('transfers.queuedNote') }}
         <span v-if="transfer._pending?.length"> · {{ transfer._pending.map(p => `${t(`transfers.pending.${p.action}`)} ${p.code}`).join(', ') }}</span>
-      </q-banner>
+      </EcBanner>
 
       <div v-if="canHandle && canChange && isSaved" class="row q-gutter-sm q-mb-md">
         <q-btn outline color="primary" icon="edit" :label="t('transfers.edit')" data-test="transfer-edit" @click="editOpen = true" />
@@ -178,10 +178,7 @@
               <q-item-label caption>{{ productLabel(item.product_id) }}</q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-badge
-                :color="itemColor(item)"
-                :label="itemLabel(item)"
-              />
+              <EcStatusChip :label="itemLabel(item)" :tone="itemTone(item)" />
             </q-item-section>
           </q-item>
         </q-list>
@@ -216,6 +213,8 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import TransferDevicePicker from '../components/TransferDevicePicker.vue'
@@ -225,7 +224,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { translateScanError } from '../utils/scan-messages'
-import { statusColor, zonesAtSite } from '../utils/transfers'
+import { statusTone, zonesAtSite } from '../utils/transfers'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -258,7 +257,7 @@ const inTransit = computed(() => transfer.value?.status === 'in_transit')
 // A shipment can be called back while none of it has arrived; after that it is closed short.
 const nothingArrived = computed(() => (transfer.value?.lines || []).every(line => !line.received_quantity && !line.lost_quantity))
 const anyLost = computed(() => (transfer.value?.lines || []).some(line => line.lost_quantity > 0))
-const itemColor = item => (item.lost_quantity > 0 ? 'negative' : item.received_quantity >= item.quantity ? 'positive' : 'purple')
+const itemTone = item => (item.lost_quantity > 0 ? 'danger' : item.received_quantity >= item.quantity ? 'success' : 'neutral')
 const itemLabel = item => (item.lost_quantity > 0 ? t('transfers.itemLost') : item.received_quantity >= item.quantity ? t('transfers.status.received') : t('transfers.status.in_transit'))
 const hasPacked = computed(() => (transfer.value?.items?.length || 0) > 0 || (transfer.value?.lines || []).some(line => line.packed_quantity > 0))
 

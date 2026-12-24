@@ -10,7 +10,7 @@
       <div class="col-12 col-md-6"><CalcInput live nullable v-model="form.cost" :min="0" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
       <div class="col-12"><q-input v-model="form.notes" type="textarea" autogrow :label="t('inventory.completionNotes')" outlined dense /></div>
     </div>
-    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
       <q-btn color="positive" unelevated :label="t('inventory.complete')" :loading="saving" @click="save" />
@@ -25,6 +25,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({

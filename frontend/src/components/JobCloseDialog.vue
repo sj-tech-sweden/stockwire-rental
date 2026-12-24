@@ -11,13 +11,13 @@
       <q-item v-for="line in outstandingDevices" :key="`d${line.device_id}`">
         <q-item-section>{{ line.product_name }} · {{ line.label }}</q-item-section>
         <q-item-section v-if="line.expected_later" side>
-          <q-badge color="info" :label="t('returns.expectedLater')" />
+          <EcStatusChip :label="t('returns.expectedLater')" tone="info" />
         </q-item-section>
       </q-item>
       <q-item v-for="line in outstandingProducts" :key="`p${line.product_id}`">
         <q-item-section>{{ line.outstanding_quantity }} × {{ line.product_name }}</q-item-section>
         <q-item-section v-if="line.expected_later" side>
-          <q-badge color="info" :label="t('returns.expectedLater')" />
+          <EcStatusChip :label="t('returns.expectedLater')" tone="info" />
         </q-item-section>
       </q-item>
     </q-list>
@@ -35,6 +35,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useReturnsStore } from '../stores/returns'
 import { translateScanError } from '../utils/scan-messages'

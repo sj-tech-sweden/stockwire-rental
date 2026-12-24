@@ -31,13 +31,7 @@
               />
             </div>
             <div class="col-12 col-md-8">
-              <q-file
-                v-model="uploadFile"
-                :label="t('attachments.chooseFile')"
-                outlined
-                dense
-                clearable
-              />
+              <FileField v-model="uploadFile" :label="t('attachments.chooseFile')" />
             </div>
           </div>
 
@@ -153,6 +147,7 @@ import { api } from '../boot/axios'
 import { useAuthStore } from '../stores/auth'
 import { useStorageStore } from '../stores/storage'
 import { opensInBrowser, saveBlobUrl } from '../utils/stored-file'
+import FileField from './FileField.vue'
 
 const props = defineProps({
   entityType: {

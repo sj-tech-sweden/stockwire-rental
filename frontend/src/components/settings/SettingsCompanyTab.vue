@@ -60,18 +60,9 @@
           <div class="text-subtitle2">{{ slot.label }}</div>
           <div class="text-caption ec-text-muted q-mb-sm">{{ guide ? t('firstStart.logoHint') : slot.hint }}</div>
           <div v-if="!guide" class="row q-gutter-xs q-mb-sm">
-            <q-chip v-for="usage in slot.usage" :key="`${slot.key}-${usage}`" dense color="blue-1" text-color="blue-10">
-              {{ usage }}
-            </q-chip>
+            <EcStatusChip v-for="usage in slot.usage" :key="`${slot.key}-${usage}`" :label="usage" tone="info" />
           </div>
-          <q-file
-            v-model="companyLogoFiles[slot.key]"
-            :label="`${t('settings.company.upload')} ${slot.label}`"
-            outlined
-            dense
-            clearable
-            accept="image/*"
-          />
+          <FileField v-model="companyLogoFiles[slot.key]" :label="`${t('settings.company.upload')} ${slot.label}`" accept="image/*" />
           <div class="row items-center q-gutter-sm q-mt-sm">
             <q-btn
               color="primary"
@@ -125,6 +116,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useSettingsStore } from '../../stores/settings'
 import { useAutoSaveForm } from '../../composables/useAutoSaveForm'
 import { changeSummary } from '../../services/autosave/meta'
@@ -140,6 +132,7 @@ import {
 } from '../../constants/currencies'
 import { COUNTRIES } from '../../constants/countries'
 import { getApiBaseUrl } from '../../utils/runtime-config'
+import FileField from '../FileField.vue'
 
 const apiBaseUrl = getApiBaseUrl()
 

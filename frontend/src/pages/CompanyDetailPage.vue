@@ -13,9 +13,7 @@
     </div>
 
     <div v-else-if="!isNewCompany && !currentCompany" class="q-gutter-md">
-      <q-banner class="bg-warning text-dark rounded-borders">
-        {{ t('companies.notFound') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('companies.notFound')" />
       <q-btn color="primary" unelevated :label="t('companies.backToCompanies')" @click="goBack" />
     </div>
 
@@ -24,16 +22,16 @@
         <q-card-section>
           <div class="row q-col-gutter-sm q-mb-sm">
             <div class="col-auto" v-if="form.is_customer">
-              <q-badge color="primary" :label="t('companies.types.customer')" />
+              <EcStatusChip :label="t('companies.types.customer')" />
             </div>
             <div class="col-auto" v-if="form.is_product_supplier">
-              <q-badge color="teal" :label="t('companies.types.productSupplier')" />
+              <EcStatusChip :label="t('companies.types.productSupplier')" />
             </div>
             <div class="col-auto" v-if="form.is_rental_supplier">
-              <q-badge color="orange" :label="t('companies.types.rentalSupplier')" />
+              <EcStatusChip :label="t('companies.types.rentalSupplier')" />
             </div>
             <div class="col-auto" v-if="form.is_crew_supplier">
-              <q-badge color="purple" :label="t('companies.types.crewSupplier')" />
+              <EcStatusChip :label="t('companies.types.crewSupplier')" />
             </div>
           </div>
           <div class="text-body1 q-mb-xs">{{ form.name || t('companies.noName') }}</div>
@@ -187,10 +185,7 @@
                 </q-item>
               </q-list>
             </template>
-            <div v-else class="ec-empty-state">
-              <q-icon name="people" size="32px" class="ec-empty-state__icon" />
-              <div class="ec-empty-state__title">{{ t('companies.noPersons') }}</div>
-            </div>
+            <EcEmptyState v-else icon="people" :title="t('companies.noPersons')" />
           </q-card-section>
         </q-card>
 
@@ -216,7 +211,7 @@
                   </q-item-section>
                   <q-item-section side>
                     <div class="row items-center no-wrap q-gutter-xs">
-                      <q-badge :color="statusColor(job.status)" :label="statusLabel(job.status)" />
+                      <EcStatusChip :label="statusLabel(job.status)" :tone="statusTone(job.status)" />
                       <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" size="sm" color="primary" @click.stop="router.push(`/jobs/${job.id}`)" />
                     </div>
                   </q-item-section>
@@ -232,10 +227,7 @@
                 @click="showAllJobs = true"
               />
             </template>
-            <div v-else class="ec-empty-state">
-              <q-icon name="work" size="32px" class="ec-empty-state__icon" />
-              <div class="ec-empty-state__title">{{ t('companies.noLinkedJobs') }}</div>
-            </div>
+            <EcEmptyState v-else icon="work" :title="t('companies.noLinkedJobs')" />
           </q-card-section>
         </q-card>
 
@@ -253,13 +245,13 @@
                   <q-item-section>
                     <q-item-label>{{ cm.name }}</q-item-label>
                     <q-item-label caption>
-                      <q-badge v-if="cm.is_active" color="positive" :label="t('crew.active')" class="q-mr-xs" />
-                      <q-badge v-else color="grey" :label="t('crew.inactive')" class="q-mr-xs" />
+                      <EcStatusChip v-if="cm.is_active" :label="t('crew.active')" tone="success" class="q-mr-xs" />
+                      <EcStatusChip v-else :label="t('crew.inactive')" class="q-mr-xs" />
                       <span v-if="cm.hourly_rate">{{ formatMoney(cm.hourly_rate) }}/h</span>
                       <span v-if="cm.daily_rate"> · {{ formatMoney(cm.daily_rate) }}/day</span>
                     </q-item-label>
                     <q-item-label caption v-if="cm.skills?.length">
-                      <q-badge v-for="skill in cm.skills.slice(0, 5)" :key="skill.id || skill" color="teal" class="q-mr-xs q-mb-xs" :label="skill.name || skill" />
+                      <EcStatusChip v-for="skill in cm.skills.slice(0, 5)" :key="skill.id || skill" :label="skill.name || skill" class="q-mr-xs q-mb-xs" />
                       <span v-if="cm.skills.length > 5" class="text-caption text-grey-7">+{{ cm.skills.length - 5 }}</span>
                     </q-item-label>
                   </q-item-section>
@@ -269,10 +261,7 @@
                 </q-item>
               </q-list>
             </template>
-            <div v-else class="ec-empty-state">
-              <q-icon name="group" size="32px" class="ec-empty-state__icon" />
-              <div class="ec-empty-state__title">{{ t('companies.noCrewMembers') }}</div>
-            </div>
+            <EcEmptyState v-else icon="group" :title="t('companies.noCrewMembers')" />
           </q-card-section>
         </q-card>
       </template>
@@ -305,6 +294,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
@@ -322,11 +314,11 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 
 const JOB_STATUSES = [
-  { value: 'draft', color: 'grey', key: 'jobs.statusDraft' },
-  { value: 'confirmed', color: 'blue', key: 'jobs.statusConfirmed' },
-  { value: 'in_progress', color: 'orange', key: 'jobs.statusInProgress' },
-  { value: 'completed', color: 'positive', key: 'jobs.statusCompleted' },
-  { value: 'cancelled', color: 'negative', key: 'jobs.statusCancelled' },
+  { value: 'draft', tone: 'neutral', key: 'jobs.statusDraft' },
+  { value: 'confirmed', tone: 'info', key: 'jobs.statusConfirmed' },
+  { value: 'in_progress', tone: 'warning', key: 'jobs.statusInProgress' },
+  { value: 'completed', tone: 'success', key: 'jobs.statusCompleted' },
+  { value: 'cancelled', tone: 'danger', key: 'jobs.statusCancelled' },
 ]
 
 const $q = useQuasar()
@@ -405,8 +397,8 @@ function formatDate(value) {
   return d.toLocaleDateString(displayLocale())
 }
 
-function statusColor(status) {
-  return JOB_STATUSES.find(s => s.value === status)?.color || 'grey'
+function statusTone(status) {
+  return JOB_STATUSES.find(s => s.value === status)?.tone || 'neutral'
 }
 
 function statusLabel(status) {

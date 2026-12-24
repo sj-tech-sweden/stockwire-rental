@@ -8,7 +8,7 @@
     size="lg"
   >
     <q-inner-loading :showing="loading" />
-    <q-banner v-if="error" dense class="bg-negative text-white q-mx-md q-mb-sm rounded-borders">{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mx-md q-mb-sm" />
     <div v-if="!loading && !error" class="q-mt-md">
       <!-- Exact matches -->
       <div class="row items-center q-mb-xs">
@@ -30,7 +30,7 @@
           <q-item-section>{{ localLabel(match.local_product_id) }}</q-item-section>
           <q-item-section side>{{ remoteLabel(match.remote_product_sku) }}</q-item-section>
           <q-item-section side>
-            <q-badge outline color="primary" :label="t(`settings.integrations.stockwire.mapping.reason.${match.reason}`)" />
+            <EcStatusChip :label="t(`settings.integrations.stockwire.mapping.reason.${match.reason}`)" tone="info" />
           </q-item-section>
         </q-item>
       </q-list>
@@ -137,6 +137,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { useInventoryStore } from '../stores/inventory'

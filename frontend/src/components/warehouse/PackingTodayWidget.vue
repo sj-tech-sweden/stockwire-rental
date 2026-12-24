@@ -1,6 +1,6 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.packingToday.title')" :count="jobs.length">
-    <div v-if="!jobs.length" class="ec-empty-state__text">{{ t('warehouse.widgets.packingToday.empty') }}</div>
+    <EcEmptyState v-if="!jobs.length" :text="t('warehouse.widgets.packingToday.empty')" dense />
     <q-list v-else separator>
       <q-item v-for="job in jobs" :key="job.job_id" class="q-px-none">
         <q-item-section>
@@ -38,6 +38,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { progressRatio } from '../../utils/warehouse-dashboard'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'

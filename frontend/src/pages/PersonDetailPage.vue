@@ -12,9 +12,7 @@
     </div>
 
     <div v-else-if="!isNewPerson && !currentPerson" class="q-gutter-md">
-      <q-banner class="bg-warning text-dark rounded-borders">
-        {{ t('persons.notFound') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('persons.notFound')" />
       <q-btn color="primary" unelevated :label="t('persons.backToPersons')" @click="goBack" />
     </div>
 
@@ -163,8 +161,8 @@
             <div class="col">
               <div class="text-subtitle2">{{ t('persons.crewMember') }}</div>
               <div class="text-caption text-grey-7">
-                <q-badge v-if="personInfo.crew_member_is_active" color="positive" :label="t('crew.active')" class="q-mr-xs" />
-                <q-badge v-else color="grey" :label="t('crew.inactive')" class="q-mr-xs" />
+                <EcStatusChip v-if="personInfo.crew_member_is_active" :label="t('crew.active')" tone="success" class="q-mr-xs" />
+                <EcStatusChip v-else :label="t('crew.inactive')" class="q-mr-xs" />
                 <span v-if="personInfo.crew_member_hourly_rate">{{ formatMoney(personInfo.crew_member_hourly_rate) }}/h</span>
                 <span v-if="personInfo.crew_member_daily_rate"> · {{ formatMoney(personInfo.crew_member_daily_rate) }}/day</span>
               </div>
@@ -240,6 +238,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useCompaniesStore } from '../stores/companies'

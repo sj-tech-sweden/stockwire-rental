@@ -15,13 +15,7 @@
       <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('jobs.newJob')" data-tour="jobs-new" unelevated @click="openCreate" />
     </EcPageHeader>
 
-    <q-banner
-      v-if="showCachedOfflineBanner"
-      class="bg-warning text-dark rounded-borders q-mb-md"
-      dense
-    >
-      {{ t('jobs.cachedOfflineBanner') }}
-    </q-banner>
+    <EcBanner v-if="showCachedOfflineBanner" tone="warning" :text="t('jobs.cachedOfflineBanner')" class="q-mb-md" />
 
     <div class="row q-col-gutter-sm q-mb-md items-end">
       <div class="col-12 col-sm-6 col-md-3">
@@ -126,7 +120,7 @@
     >
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="statusColor(props.value)" :label="statusLabel(props.value)" />
+          <EcStatusChip :label="statusLabel(props.value)" :tone="statusTone(props.value)" />
         </q-td>
       </template>
 
@@ -179,7 +173,7 @@
 
       <template #body-cell-invoice_paid="props">
         <q-td :props="props">
-          <q-badge :color="props.value ? 'positive' : 'warning'" :label="props.value ? t('jobs.paid') : t('jobs.unpaid')" />
+          <EcStatusChip :label="props.value ? t('jobs.paid') : t('jobs.unpaid')" :tone="props.value ? 'success' : 'warning'" />
         </q-td>
       </template>
 
@@ -200,7 +194,7 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ props.row.job_code }}</div>
-                <q-badge :color="statusColor(props.row.status)" :label="statusLabel(props.row.status)" />
+                <EcStatusChip :label="statusLabel(props.row.status)" :tone="statusTone(props.row.status)" />
               </div>
               <div class="text-caption ec-text-muted">{{ props.row.description || t('jobs.noDescription') }}</div>
             </q-card-section>
@@ -264,7 +258,7 @@
               <q-item-section>
                 <q-item-label>{{ job.job_code }}</q-item-label>
                 <q-item-label caption>
-                  <q-badge :color="statusColor(job.status)" :label="statusLabel(job.status)" class="q-mr-xs" />
+                  <EcStatusChip :label="statusLabel(job.status)" :tone="statusTone(job.status)" class="q-mr-xs" />
                   {{ job.company_name || companyNameForId(job.company_id) || t('jobs.unassigned') }}
                 </q-item-label>
               </q-item-section>
@@ -273,9 +267,7 @@
               </q-item-section>
             </q-item>
           </q-list>
-          <div v-else class="ec-empty-state q-pa-md">
-            <div class="ec-empty-state__text">{{ t('jobs.noJobsOnDate') }}</div>
-          </div>
+          <EcEmptyState v-else :text="t('jobs.noJobsOnDate')" dense />
         </q-card>
       </div>
     </div>
@@ -295,6 +287,9 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { copyToClipboard, useQuasar } from 'quasar'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
@@ -367,8 +362,8 @@ const statusFilters = computed(() => JOB_STATUSES.map(status => ({
   label: statusLabel(status.value),
 })))
 
-function statusColor(value) {
-  return JOB_STATUSES.find(status => status.value === value)?.color ?? 'grey'
+function statusTone(value) {
+  return JOB_STATUSES.find(status => status.value === value)?.tone ?? 'neutral'
 }
 
 function statusLabel(value) {

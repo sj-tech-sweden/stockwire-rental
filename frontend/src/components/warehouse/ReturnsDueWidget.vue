@@ -1,6 +1,6 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.returnsDue.title')" :count="jobs.length">
-    <div v-if="!jobs.length" class="ec-empty-state__text">{{ t('warehouse.widgets.returnsDue.empty') }}</div>
+    <EcEmptyState v-if="!jobs.length" :text="t('warehouse.widgets.returnsDue.empty')" dense />
     <q-list v-else separator>
       <q-item v-for="job in jobs" :key="job.job_id" clickable class="q-px-none" @click="openJob(job.job_id)">
         <q-item-section>
@@ -13,10 +13,9 @@
           </q-item-label>
         </q-item-section>
         <q-item-section side top>
-          <q-badge
-            :color="job.units_out > 0 ? 'warning' : 'positive'"
-            :text-color="job.units_out > 0 ? 'black' : 'white'"
+          <EcStatusChip
             :label="job.units_out > 0 ? t('warehouse.widgets.returnsDue.checkIn') : t('warehouse.widgets.returnsDue.clear')"
+            :tone="job.units_out > 0 ? 'warning' : 'success'"
           />
         </q-item-section>
       </q-item>
@@ -27,6 +26,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { dashboardJobRoute } from '../../utils/dashboard-links'
 import { formatDay } from '../../utils/warehouse-dashboard'

@@ -35,7 +35,7 @@
 
     <div v-if="!zone" class="text-caption text-grey-7" data-test="editor-pick-hint">{{ t('inventory.warehouse3d.editor.pickHint') }}</div>
     <template v-else>
-      <div class="text-subtitle2">{{ zone.name || zone.code }}<q-badge v-if="isNew" color="primary" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.newBadge') }}</q-badge></div>
+      <div class="text-subtitle2">{{ zone.name || zone.code }}<EcStatusChip v-if="isNew" :label="t('inventory.warehouse3d.editor.newBadge')" tone="info" class="q-ml-sm" /></div>
       <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.warehouse3d.editor.hint') }}</div>
       <div v-if="unplaced" class="q-mb-sm" data-test="unplaced">
         <div class="text-caption text-orange-8 q-mb-xs"><q-icon name="info" size="xs" class="q-mr-xs" />{{ t('inventory.warehouse3d.editor.unplacedHint') }}</div>
@@ -142,6 +142,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import CalcInput from './CalcInput.vue'
 import { NEW_ZONE_TYPES } from '../utils/layout-editor'
 import { screenNudge } from '../utils/device-editor'

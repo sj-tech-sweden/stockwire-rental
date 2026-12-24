@@ -2,7 +2,7 @@
   <q-card class="ec-card q-pa-md" data-test="category-models">
     <div class="ec-card-title q-mb-sm">{{ t('inventory.models.categoriesTitle') }}</div>
     <div class="text-caption ec-text-muted q-mb-md">{{ t('inventory.models.categoriesHint') }}</div>
-    <div v-if="!rows.length" class="text-body2 ec-text-muted">{{ t('inventory.noCategoriesYet') }}</div>
+    <EcEmptyState v-if="!rows.length" :text="t('inventory.noCategoriesYet')" dense />
     <q-list v-else separator class="category-models__list">
       <CategoryModelRow v-for="row in rows" :key="row.id" :ref-id="row.id" :name="row.name" :path="row.path" :depth="row.depth" />
     </q-list>
@@ -12,6 +12,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import { useProductModelsStore } from '../../stores/productModels'
 import { translateCategory } from '../../utils/translate-helpers'

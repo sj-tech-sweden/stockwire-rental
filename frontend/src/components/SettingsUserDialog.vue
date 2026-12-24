@@ -31,9 +31,7 @@
         class="q-mb-sm"
       />
       <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
-      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-        {{ dialogError }}
-      </q-banner>
+      <EcBanner v-if="dialogError" tone="danger" :text="dialogError" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -47,6 +45,7 @@ import { ref, watch, computed } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({

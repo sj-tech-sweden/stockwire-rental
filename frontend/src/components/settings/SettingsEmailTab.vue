@@ -3,9 +3,7 @@
     <div class="ec-card-title q-mb-sm">{{ t('settings.email.title') }}</div>
     <div class="text-body2 q-mb-md">{{ t('settings.email.description') }}</div>
 
-    <q-banner v-if="settingsStore.smtpSettings.env_managed" class="bg-info text-white q-mb-md rounded-borders" dense>
-      {{ t('settings.email.envManagedBanner') }}
-    </q-banner>
+    <EcBanner v-if="settingsStore.smtpSettings.env_managed" tone="info" :text="t('settings.email.envManagedBanner')" class="q-mb-md" />
   </q-card>
 
   <q-form @submit.prevent="saveSmtpSettings" class="q-mt-md">
@@ -107,9 +105,7 @@
        </div>
      </div>
 
-     <q-banner v-if="smtpError" class="bg-negative text-white q-mb-md rounded-borders" dense>
-       {{ smtpError }}
-     </q-banner>
+     <EcBanner v-if="smtpError" tone="danger" :text="smtpError" class="q-mb-md" />
 
      <div class="row items-center q-gutter-sm q-mb-md">
        <q-btn
@@ -149,6 +145,7 @@ import CalcInput from '../CalcInput.vue'
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { DEFAULT_SMTP_SETTINGS, useSettingsStore } from '../../stores/settings'
 
 const $q = useQuasar()

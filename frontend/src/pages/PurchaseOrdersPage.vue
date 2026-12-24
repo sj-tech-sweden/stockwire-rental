@@ -37,9 +37,7 @@
     >
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-chip :color="statusColor(props.value)" text-color="white" size="sm" dense>
-            {{ statusLabel(props.value) }}
-          </q-chip>
+          <EcStatusChip :label="statusLabel(props.value)" :tone="statusTone(props.value)" />
         </q-td>
       </template>
       <template #body-cell-actions="props">
@@ -87,7 +85,7 @@
     <!-- PO detail dialog -->
     <EcDialog v-model="detailOpen" persistent :title="selectedPo?.po_number || ''" :close-label="t('app.actions.close')" size="xl">
       <template #title>
-        <q-chip v-if="selectedPo" color="grey-7" text-color="white" size="sm" dense>{{ selectedPo.status }}</q-chip>
+        <EcStatusChip v-if="selectedPo" :label="selectedPo.status" />
       </template>
       <template v-if="selectedPo">
         <div class="row q-col-gutter-sm q-mb-md">
@@ -147,12 +145,8 @@
           <template #body-cell-name="props">
             <q-td :props="props">
               {{ props.row.name }}
-              <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
-                {{ t('purchasing.restock') }}
-              </q-chip>
-              <q-chip v-if="props.row.is_manual" color="teal" text-color="white" size="xs" dense>
-                {{ t('purchasing.manual') }}
-              </q-chip>
+              <EcStatusChip v-if="props.row.is_restock" :label="t('purchasing.restock')" tone="warning" />
+              <EcStatusChip v-if="props.row.is_manual" :label="t('purchasing.manual')" />
             </q-td>
           </template>
           <template #body-cell-received_qty="props">
@@ -220,6 +214,7 @@ import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { date as qdate } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useAuthStore } from '../stores/auth'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
@@ -363,19 +358,19 @@ const lineColumns = computed(() => columnsFor([
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances))
 
-function statusColor(status) {
+function statusTone(status) {
   switch (status) {
     case 'received':
-      return 'positive'
+      return 'success'
     case 'partial':
       return 'warning'
     case 'sent':
     case 'ordered':
       return 'info'
     case 'cancelled':
-      return 'red-10'
+      return 'danger'
     default:
-      return 'grey-7'
+      return 'neutral'
   }
 }
 

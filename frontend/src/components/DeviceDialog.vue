@@ -15,13 +15,12 @@
       </template>
     </template>
     <q-form ref="deviceFormRef" @submit.prevent="saveDevice">
-      <q-banner v-if="device?.current_job_id" dense rounded class="bg-blue-1 text-dark q-mb-sm">
-        <template #avatar><q-icon name="local_shipping" color="info" /></template>
+      <EcBanner v-if="device?.current_job_id" tone="info" class="q-mb-sm">
         {{ t('inventory.deviceOutOnJob', { code: device.current_job_code || device.current_job_id }) }}
         <template #action>
-          <q-btn flat dense no-caps color="primary" icon="assignment_return" :label="t('scan.deviceIn')" :to="scanInLink" @click="emit('update:modelValue', false)" />
+          <q-btn flat dense no-caps icon="assignment_return" :label="t('scan.deviceIn')" :to="scanInLink" @click="emit('update:modelValue', false)" />
         </template>
-      </q-banner>
+      </EcBanner>
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-md-6 row items-center no-wrap">
           <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productSearch.options.value" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options use-input input-debounce="0" @filter="productSearch.onFilter" :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
@@ -157,7 +156,7 @@
         <div class="col-12 col-md-4"><DateField v-model="deviceForm.retire_date" v-on="autoForm.typed('retire_date')" :label="t('inventory.deviceDialog.retireDate')" /></div>
         <div class="col-12"><q-input v-model="deviceForm.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.deviceDialog.notes')" outlined dense /></div>
       </div>
-      <q-banner v-if="deviceDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ deviceDialogError }}</q-banner>
+      <EcBanner v-if="deviceDialogError" tone="danger" :text="deviceDialogError" class="q-mt-sm" />
     </q-form>
     <EntityAttachmentsPanel
       entity-type="device"
@@ -217,6 +216,7 @@ import { buildScanJobLink } from '../utils/scan-workflow'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'

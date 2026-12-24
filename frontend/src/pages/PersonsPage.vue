@@ -65,7 +65,7 @@
 
       <template #body-cell-company="props">
         <q-td :props="props" auto-width>
-          <q-badge v-if="props.row.company_name" color="blue" :label="props.row.company_name" />
+          <EcStatusChip v-if="props.row.company_name" :label="props.row.company_name" tone="info" />
           <span v-else class="text-caption text-grey-7">{{ t('persons.standalone') }}</span>
         </q-td>
       </template>
@@ -77,7 +77,7 @@
               <div class="text-subtitle2">{{ props.row.first_name }} {{ props.row.last_name }}</div>
               <div class="text-caption text-grey-7">{{ props.row.email || t('persons.noEmail') }}</div>
               <div class="q-mt-xs">
-                <q-badge v-if="props.row.company_name" color="blue" :label="props.row.company_name" />
+                <EcStatusChip v-if="props.row.company_name" :label="props.row.company_name" tone="info" />
                 <span v-else class="text-caption text-grey-7">{{ t('persons.standalone') }}</span>
               </div>
             </q-card-section>
@@ -108,6 +108,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'

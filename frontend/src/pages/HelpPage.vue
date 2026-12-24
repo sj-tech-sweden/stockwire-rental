@@ -100,9 +100,7 @@
             </q-card-section>
           </q-card>
 
-          <q-banner v-if="!selectedArticle.sections.length" class="text-body2">
-            {{ t('help.comingSoon') }}
-          </q-banner>
+          <EcEmptyState v-if="!selectedArticle.sections.length" :text="t('help.comingSoon')" />
 
           <q-card v-if="childArticles.length" flat bordered class="q-mt-md">
             <q-card-section>
@@ -136,6 +134,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useTour } from '../help/useTour'
 import { TOUR_IDS, TOURS } from '../help/tours'
 import { useModulesStore } from '../stores/modules'

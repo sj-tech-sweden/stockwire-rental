@@ -69,9 +69,7 @@
       <q-card v-for="cluster in clusters" :key="cluster.id" flat bordered>
         <q-card-section class="row items-center q-gutter-x-xs q-pb-xs">
           <div class="text-subtitle2">{{ cluster.name }}</div>
-          <q-chip size="sm" color="primary" text-color="white" dense>
-            {{ cluster.member_count }}
-          </q-chip>
+          <EcStatusChip :label="String(cluster.member_count)" tone="info" />
           <q-chip
             v-for="k in cluster.keys"
             :key="k"
@@ -256,7 +254,7 @@
       </template>
 
       <template #no-data>
-        <div class="q-pa-md text-grey">{{ t('vendorCatalog.noProducts') }}</div>
+        <EcEmptyState :text="t('vendorCatalog.noProducts')" dense />
       </template>
     </q-table>
 
@@ -310,7 +308,7 @@
               <span>{{ d.incoming_quantity }} {{ t('vendorCatalog.incoming').toLowerCase() }}</span>
             </div>
           </template>
-          <div v-else class="text-grey-7">{{ t('vendorCatalog.noProducts') }}</div>
+          <EcEmptyState v-else :text="t('vendorCatalog.noProducts')" dense />
         </div>
 
         <q-btn
@@ -334,6 +332,8 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'

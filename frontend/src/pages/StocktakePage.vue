@@ -16,17 +16,14 @@
     </q-tabs>
 
     <template v-if="tab === 'counts'">
-      <q-banner v-if="stocktake.source === 'snapshot'" dense rounded class="bg-grey-3 q-mb-md">
-        {{ t('stocktake.offlineSnapshot') }}
-      </q-banner>
+      <EcBanner v-if="stocktake.source === 'snapshot'" tone="info" :text="t('stocktake.offlineSnapshot')" class="q-mb-md" />
 
-      <q-banner v-if="canCount && stocktake.firstCountIds.length" rounded class="bg-amber-1 q-mb-md">
-        <template #avatar><q-icon name="playlist_add_check" color="warning" /></template>
+      <EcBanner v-if="canCount && stocktake.firstCountIds.length" tone="warning" class="q-mb-md">
         {{ t('stocktake.firstCountBanner', { count: stocktake.firstCountIds.length }, stocktake.firstCountIds.length) }}
         <template #action>
-          <q-btn unelevated color="primary" no-caps :label="t('stocktake.startFirstCount')" :loading="creating" @click="start({ first_count: true, name: t('stocktake.firstCountName') })" />
+          <q-btn unelevated no-caps :label="t('stocktake.startFirstCount')" :loading="creating" @click="start({ first_count: true, name: t('stocktake.firstCountName') })" />
         </template>
-      </q-banner>
+      </EcBanner>
 
       <q-card v-if="canCount" class="ec-card q-pa-md q-mb-md">
         <div class="text-subtitle2 q-mb-sm">{{ t('stocktake.newCount') }}</div>
@@ -101,7 +98,7 @@
         <q-list v-if="stocktake.sessions.length" separator>
           <q-item v-for="row in stocktake.sessions" :key="row.id" clickable :to="`/stocktake/${row.id}`">
             <q-item-section avatar>
-              <q-icon :name="statusIcon(row.status)" :color="statusColor(row.status)" />
+              <q-icon :name="statusIcon(row.status)" :color="statusTone(row.status)" />
             </q-item-section>
             <q-item-section>
               <q-item-label>{{ row.name }}</q-item-label>
@@ -114,10 +111,7 @@
             <q-item-section side><q-icon name="chevron_right" /></q-item-section>
           </q-item>
         </q-list>
-        <div v-else class="ec-empty-state q-pa-lg">
-          <q-icon name="fact_check" size="32px" class="ec-empty-state__icon" />
-          <div class="ec-empty-state__title">{{ t('stocktake.noCounts') }}</div>
-        </div>
+        <EcEmptyState v-else icon="fact_check" :title="t('stocktake.noCounts')" />
       </q-card>
     </template>
 
@@ -193,6 +187,8 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
@@ -256,8 +252,8 @@ function statusIcon(status) {
   return { open: 'edit_note', review: 'rule', applied: 'task_alt', cancelled: 'block' }[status] || 'fact_check'
 }
 
-function statusColor(status) {
-  return { open: 'primary', review: 'warning', applied: 'positive', cancelled: 'grey-6' }[status] || 'grey-7'
+function statusTone(status) {
+  return { open: 'info', review: 'warning', applied: 'success', cancelled: 'neutral' }[status] || 'neutral'
 }
 
 function varianceTotal(row) {

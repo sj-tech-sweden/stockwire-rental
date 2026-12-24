@@ -10,9 +10,9 @@
   >
     <div v-if="device">
       <div class="q-mb-sm">
-        <q-badge color="primary" outline :label="deviceLabel" class="q-mr-sm" />
-        <q-badge v-if="zone" color="green" outline :label="zonePath" />
-        <q-badge v-else color="orange" outline :label="t('inventory.deviceDialog.noLocationSet')" />
+        <EcStatusChip :label="deviceLabel" tone="info" class="q-mr-sm" />
+        <EcStatusChip v-if="zone" :label="zonePath" tone="success" />
+        <EcStatusChip v-else :label="t('inventory.deviceDialog.noLocationSet')" tone="warning" />
       </div>
       <div class="text-caption text-grey-6 q-mb-sm">
         {{ t('inventory.locateDeviceMap.devicesInZone', { count: devicesInZoneCount }) }}
@@ -34,10 +34,7 @@
       />
     </div>
     <div v-else>
-      <q-banner class="bg-orange-1 text-orange-8 rounded-borders">
-        <q-icon name="info" class="q-mr-sm" />
-        {{ t('inventory.locateDeviceMap.noZone') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('inventory.locateDeviceMap.noZone')" />
     </div>
   </EcDialog>
 </template>
@@ -46,6 +43,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 

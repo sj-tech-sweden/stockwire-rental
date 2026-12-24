@@ -43,9 +43,7 @@
       <template #body-cell-name="props">
         <q-td :props="props">
           {{ props.row.product_name }}
-          <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
-            {{ t('purchasing.restock') }}
-          </q-chip>
+          <EcStatusChip v-if="props.row.is_restock" :label="t('purchasing.restock')" tone="warning" />
         </q-td>
       </template>
       <template #body-cell-supplier="props">
@@ -190,17 +188,13 @@
         <q-item-section>
           <div>
             {{ o.label }}
-            <q-chip v-if="o.cheapest" color="positive" text-color="white" size="xs" dense>
-              {{ t('purchasing.suggestCheapest') }}
-            </q-chip>
+            <EcStatusChip v-if="o.cheapest" :label="t('purchasing.suggestCheapest')" tone="success" />
           </div>
           <div class="text-caption">
             {{ t('purchasing.suppliersCount') }}: {{ o.suppliers }} ·
             {{ t('purchasing.grandTotal') }}:
             {{ amountsText(o.grand) }}
-            <q-chip v-if="o.fxMissing" color="negative" text-color="white" size="xs" dense>
-              {{ t('purchasing.fxMissingShort') }}
-            </q-chip>
+            <EcStatusChip v-if="o.fxMissing" :label="t('purchasing.fxMissingShort')" tone="danger" />
           </div>
         </q-item-section>
         <q-item-section side>
@@ -224,9 +218,7 @@
           <div class="text-caption">
             {{ t('purchasing.goods') }}:
             {{ amountsText(g.goods) }}
-            <q-chip v-if="g.fxMissing" color="negative" text-color="white" size="xs" dense>
-              {{ t('purchasing.fxMissingShort') }}
-            </q-chip>
+            <EcStatusChip v-if="g.fxMissing" :label="t('purchasing.fxMissingShort')" tone="danger" />
           </div>
         </q-item-section>
         <q-item-section side top>
@@ -298,6 +290,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { api } from '../boot/axios'
 import { usePurchasingStore } from '../stores/purchasing'
 import { fetchAllPages } from '../utils/fetch-all-pages'
