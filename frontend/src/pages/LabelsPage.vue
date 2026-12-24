@@ -1,6 +1,6 @@
 <template>
   <q-page class="q-pa-md labels-page">
-    <div class="ec-page-title q-mb-md">{{ t('app.nav.labels') }}</div>
+    <EcPageHeader :title="t('app.nav.labels')" />
     <div class="row items-center q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-3">
         <q-select v-model="selectedTemplateId" :options="templateOptions" :label="t('labels.template')" data-tour="labels-template" outlined dense emit-value map-options clearable @update:model-value="loadTemplate" />
@@ -325,6 +325,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'

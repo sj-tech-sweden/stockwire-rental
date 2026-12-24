@@ -1,20 +1,12 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
-      <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="$q.screen.lt.sm ? undefined : t('companies.backToCompanies')" :aria-label="t('companies.backToCompanies')" @click="goBack" />
-      </div>
-      <div class="col">
-        <div class="ec-page-title">{{ isNewCompany ? t('companies.newCompany') : (currentCompany?.name || t('companies.title')) }}</div>
-      </div>
-      <div class="col-auto row q-gutter-sm">
-        <q-btn v-if="!isNewCompany && authStore.canEdit" color="negative" outline icon="delete" :label="t('companies.delete')" @click="confirmDelete" />
-        <q-btn v-if="currentCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
-        <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewCompany ? t('companies.create') : t('app.actions.save')" :loading="saving" @click="isNewCompany ? createCompany() : saveChanges()" />
-        <AutoSaveStatus v-if="!isNewCompany" :session-key="autoForm.key.value" />
-        <UndoRedoBar v-if="!isNewCompany" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
-      </div>
-    </div>
+    <EcPageHeader :title="isNewCompany ? t('companies.newCompany') : (currentCompany?.name || t('companies.title'))" :back-label="t('companies.backToCompanies')" @back="goBack">
+      <q-btn v-if="!isNewCompany && authStore.canEdit" color="negative" outline icon="delete" :label="t('companies.delete')" @click="confirmDelete" />
+      <q-btn v-if="currentCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
+      <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewCompany ? t('companies.create') : t('app.actions.save')" :loading="saving" @click="isNewCompany ? createCompany() : saveChanges()" />
+      <AutoSaveStatus v-if="!isNewCompany" :session-key="autoForm.key.value" />
+      <UndoRedoBar v-if="!isNewCompany" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
+    </EcPageHeader>
 
     <div v-if="pageLoading" class="row justify-center q-py-xl">
       <q-spinner color="primary" size="48px" />
@@ -311,6 +303,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'

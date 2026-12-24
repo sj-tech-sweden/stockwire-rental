@@ -1,9 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('app.nav.crew') }}</div>
+    <EcPageHeader :title="t('app.nav.crew')">
       <q-btn v-if="authStore.canEdit" color="primary" :icon="activeTab === 'members' ? 'person_add' : 'add'" :label="createBtnLabel" unelevated @click="openCreate" />
-    </div>
+    </EcPageHeader>
 
     <div class="row q-col-gutter-md q-mb-md">
       <template v-if="activeTab === 'members'">
@@ -374,6 +373,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

@@ -1,25 +1,9 @@
-import { Dark } from 'quasar'
+import { applyThemeMode, readThemeMode } from '../utils/theme'
 
 export default () => {
-  try {
-    const saved = localStorage.getItem('ec_dark_mode')
-    if (saved !== null) {
-      Dark.set(saved === 'true')
-      return
-    }
+  applyThemeMode(readThemeMode())
 
-    // No saved preference — use system preference and follow changes
-    const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
-    Dark.set(mq ? mq.matches : false)
-
-    if (mq) {
-      mq.addEventListener('change', (e) => {
-        if (localStorage.getItem('ec_dark_mode') === null) {
-          Dark.set(e.matches)
-        }
-      })
-    }
-  } catch (e) {
-    // no-op in environments without window/localStorage
-  }
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    if (readThemeMode() === 'auto') applyThemeMode('auto')
+  })
 }

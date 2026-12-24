@@ -1,9 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('maintenance.title') }}</div>
+    <EcPageHeader :title="t('maintenance.title')">
       <q-btn color="primary" icon="refresh" :label="t('maintenance.refresh')" unelevated @click="refresh" :loading="loading" />
-    </div>
+    </EcPageHeader>
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="defects" icon="report_problem" :label="t('maintenance.tabs.defects')">
@@ -404,6 +403,7 @@ import ProductDialog from '../components/ProductDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()

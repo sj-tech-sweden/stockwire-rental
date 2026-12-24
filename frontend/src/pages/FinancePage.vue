@@ -1,19 +1,16 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('finance.title') }}</div>
-      <div class="row q-gutter-sm">
-        <q-btn color="primary" icon="refresh" :label="t('finance.reload')" unelevated @click="reload" :loading="isLoading" />
-        <q-btn
-          v-if="authStore.canEdit"
-          color="secondary"
-          icon="add"
-          :label="t('finance.newTransaction')"
-          unelevated
-          @click="editing = null; dialogOpen = true"
-        />
-      </div>
-    </div>
+    <EcPageHeader :title="t('finance.title')">
+      <q-btn color="primary" icon="refresh" :label="t('finance.reload')" unelevated @click="reload" :loading="isLoading" />
+      <q-btn
+        v-if="authStore.canEdit"
+        color="secondary"
+        icon="add"
+        :label="t('finance.newTransaction')"
+        unelevated
+        @click="editing = null; dialogOpen = true"
+      />
+    </EcPageHeader>
 
     <q-banner v-if="missingRates.length" class="bg-warning text-dark rounded-borders q-mb-md" data-testid="finance-missing-rates">
       {{ t('finance.missingRates', { currencies: missingRates.join(', '), currency: totalsCurrency }) }}
@@ -416,6 +413,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import TransactionDialog from '../components/TransactionDialog.vue'
 import { useAuthStore } from '../stores/auth'

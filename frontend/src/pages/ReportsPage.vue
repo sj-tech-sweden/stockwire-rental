@@ -1,6 +1,6 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="ec-page-title q-mb-md">{{ t('reports.title') }}</div>
+    <EcPageHeader :title="t('reports.title')" />
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="warehouse" icon="insights" :label="t('warehouseReports.title')" />
@@ -35,6 +35,7 @@ import { useRoute } from 'vue-router'
 import WarehouseReports from '../components/WarehouseReports.vue'
 import LetterheadManager from '../components/LetterheadManager.vue'
 import ReportTemplateManager from '../components/ReportTemplateManager.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const { t } = useI18n()
 const route = useRoute()

@@ -3,7 +3,7 @@ export default {
     name: 'Stockwire Rental',
     menu: 'Meny',
     navigation: 'Navigering',
-    toggleDarkMode: 'Växla mörkt läge',
+    theme: { label: 'Tema', light: 'Ljust', dark: 'Mörkt', auto: 'Auto' },
     nav: {
       home: 'Hem',
       inventory: 'Lager',
