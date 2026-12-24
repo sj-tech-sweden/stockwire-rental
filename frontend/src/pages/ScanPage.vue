@@ -298,7 +298,7 @@
 
         <ScanLookupCard />
 
-        <LocateDeviceMapDialog v-model="lookupMapOpen" :device-id="lookupMapDeviceId" :highlight-duration="30" />
+        <LocateDeviceMapDialog v-model="lookupMapOpen" :device="lookupMapDevice" />
 
         <EcBanner v-if="scanResultMessage" :tone="scanResultSuccess ? 'success' : 'danger'" :text="scanResultMessage" class="q-mt-md" />
 
@@ -905,6 +905,7 @@ const productLocationMapOpen = ref(false)
 const productLocationMapProduct = ref(null)
 const lookupMapOpen = ref(false)
 const lookupMapDeviceId = ref(null)
+const lookupMapDevice = computed(() => store.devices.find(device => device.id === lookupMapDeviceId.value) || null)
 
 const checkedOutLocateOpen = ref(false)
 const checkedOutLocateDevice = ref(null)
