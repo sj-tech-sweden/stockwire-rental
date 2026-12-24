@@ -6111,6 +6111,13 @@ export default {
               'Lägg till en kontaktperson och anteckningar (parkering, lastkaj, åtkomstkoder) som föraren behöver den dagen.',
             ],
           },
+          {
+            heading: 'Se platsen i Stagewire',
+            body: [
+              'När en plats är kopplad till en spelplats i Stagewire öppnar du den där med Öppna i Stagewire, med scen, el och grundutrustning. Knappen finns i listan över platser och i själva platsen.',
+              'Kopplingen görs i Stagewire, första gången ett jobb på platsen kopplas. Om knappen saknas kontrollerar du att platsen finns under Kopplade spelplatser i Stagewires inställningar och testar anslutningen i Inställningar > Integrationer > Stagewire.',
+            ],
+          },
         ],
       },
       finance: {

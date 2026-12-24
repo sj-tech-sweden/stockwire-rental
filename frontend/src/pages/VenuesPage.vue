@@ -48,6 +48,21 @@
         </q-input>
       </template>
 
+      <template #body-cell-name="props">
+        <q-td :props="props">
+          <div>{{ props.value }}</div>
+          <a
+            v-if="store.stagewireUrls[props.row.id]"
+            :href="store.stagewireUrls[props.row.id]"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary text-caption"
+          >
+            {{ t('jobs.openInStagewire') }}
+          </a>
+        </q-td>
+      </template>
+
       <template #body-cell-address="props">
         <q-td :props="props">
           <a
@@ -111,9 +126,21 @@
               <div class="text-caption">{{ t('venues.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
               <div class="text-caption">{{ props.row.notes || t('venues.noNotes') }}</div>
             </q-card-section>
-            <q-card-actions v-if="authStore.canEdit" align="right">
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
+            <q-card-actions v-if="authStore.canEdit || store.stagewireUrls[props.row.id]" align="right">
+              <q-btn
+                v-if="store.stagewireUrls[props.row.id]"
+                flat
+                dense
+                no-caps
+                icon="open_in_new"
+                color="primary"
+                :label="t('jobs.openInStagewire')"
+                :href="store.stagewireUrls[props.row.id]"
+                target="_blank"
+                rel="noopener noreferrer"
+              />
+              <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
+              <q-btn v-if="authStore.canEdit" flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
             </q-card-actions>
           </q-card>
         </div>
@@ -207,6 +234,7 @@ async function focusVenueFromQuery() {
 }
 
 onMounted(async () => {
+  store.fetchStagewireUrls()
   await store.fetchAll()
   await focusVenueFromQuery()
 })

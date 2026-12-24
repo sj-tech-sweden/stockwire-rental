@@ -589,6 +589,14 @@ class StagewireDeeplinkRead(BaseModel):
     message: str | None = None
 
 
+class StagewireVenueLinkRead(BaseModel):
+    """A venue that is linked to a venue in Stagewire, and the page it has there."""
+
+    venue_id: int
+    name: str
+    url: str
+
+
 class IntegrationConnectionTestRequest(BaseModel):
     config: IntegrationPluginConfig | None = None
     # Which stored Eventory instance a blank (unchanged) credential falls back to.

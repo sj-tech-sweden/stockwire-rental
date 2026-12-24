@@ -8,6 +8,9 @@ A deeplink token is an HMAC-SHA256 signature over a JSON payload:
 The token is ``<base64url(payload)>.<base64url(hmac)>``. The HMAC secret is the
 integration instance's stored API key (``api_key``), so each linked instance has
 its own secret and the raw key is never placed in the token.
+
+``sign_request`` makes a token with a ``scope`` instead of a ``job_id``. This server sends it
+to Stagewire to ask for something; Stagewire doesn't accept one kind in place of the other.
 """
 
 from __future__ import annotations
@@ -22,6 +25,10 @@ import uuid
 
 DEFAULT_TTL_SECONDS = 900
 
+# Asks Stagewire which venues are linked. Stagewire checks for the same word.
+VENUE_LINKS_SCOPE = "venue-links"
+REQUEST_TTL_SECONDS = 300
+
 
 def _b64url_encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
@@ -34,6 +41,27 @@ def _b64url_decode(value: str) -> bytes:
 
 def _normalize_secret(secret: str) -> bytes:
     return secret.encode("utf-8")
+
+
+def _sign(secret: str, payload: dict) -> str:
+    payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    signature = hmac.new(_normalize_secret(secret), payload_bytes, hashlib.sha256).digest()
+    return f"{_b64url_encode(payload_bytes)}.{_b64url_encode(signature)}"
+
+
+def sign_request(secret: str, *, scope: str, instance_id: str) -> str:
+    """Create a short-lived token for a request from this server to Stagewire."""
+    return _sign(
+        secret,
+        {
+            "src": "stockwire",
+            "scope": scope,
+            "instance_id": str(instance_id),
+            "ts": int(time.time()),
+            "nonce": uuid.uuid4().hex,
+            "ttl": REQUEST_TTL_SECONDS,
+        },
+    )
 
 
 def sign_deeplink(
@@ -54,9 +82,7 @@ def sign_deeplink(
         "nonce": uuid.uuid4().hex,
         "ttl": int(ttl_seconds),
     }
-    payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    signature = hmac.new(_normalize_secret(secret), payload_bytes, hashlib.sha256).digest()
-    return f"{_b64url_encode(payload_bytes)}.{_b64url_encode(signature)}"
+    return _sign(secret, payload)
 
 
 def verify_deeplink(secret: str, token: str, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> dict:
