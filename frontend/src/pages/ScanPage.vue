@@ -124,7 +124,7 @@
         </div>
 
         <div class="row items-center justify-center q-gutter-xs q-mb-sm">
-          <div class="text-caption text-grey-5">{{ t('scan.hotkeysHint') }}</div>
+          <div class="text-caption ec-text-muted">{{ t('scan.hotkeysHint') }}</div>
           <q-btn
             flat
             dense
@@ -307,7 +307,7 @@
 
         <div v-if="inputMode === 'nfc'" class="nfc-wrap q-mb-md text-center">
           <q-icon name="nfc" size="44px" :color="nfcRunning ? 'primary' : 'grey-5'" />
-          <div class="text-caption q-mt-sm" :class="nfcRunning ? 'text-primary' : 'text-grey-5'">
+          <div class="text-caption q-mt-sm" :class="nfcRunning ? 'text-primary' : 'ec-text-muted'">
             {{ nfcRunning ? t('scan.nfcReady') : nfcError || t('scan.startingNfc') }}
           </div>
         </div>
@@ -1939,7 +1939,6 @@ provide(SCAN_PAGE_KEY, {
 }
 
 .scanner-card {
-  background: linear-gradient(155deg, rgba(24, 34, 40, 0.97), rgba(17, 24, 29, 0.96));
   border: 1px solid rgba(63, 135, 63, 0.26);
   border-radius: 18px;
 }
@@ -1969,7 +1968,7 @@ provide(SCAN_PAGE_KEY, {
 }
 
 .step-active {
-  color: #7dd77d;
+  color: var(--ec-text-brand);
 }
 
 .step-active .step-dot {
@@ -1987,7 +1986,7 @@ provide(SCAN_PAGE_KEY, {
 }
 
 .step-pending {
-  color: var(--ec-text-secondary);
+  color: var(--ec-text-muted);
 }
 
 .step-pending .step-dot {
