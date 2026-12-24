@@ -39,7 +39,7 @@ defineProps({
   justify-content: center;
   min-height: 160px;
   padding: var(--ec-space-lg, 24px);
-  background: var(--ec-surface-800, #11181D);
+  background: var(--ec-drawer-bg);
   border: 2px dashed var(--ec-primary, #3F873F);
   border-radius: 16px;
   color: var(--ec-text, #e9f1ee);
@@ -63,7 +63,7 @@ defineProps({
 }
 
 .ec-scanner-target__label {
-  font-family: var(--ec-font-heading, "Myriad Pro", sans-serif);
+  font-family: var(--ec-font-heading);
   font-size: 1.1rem;
   font-weight: 600;
 }

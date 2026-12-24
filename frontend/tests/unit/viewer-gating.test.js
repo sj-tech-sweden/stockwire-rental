@@ -13,7 +13,7 @@ describe('viewer gating (#953)', () => {
     const layout = src('src/layouts/MainLayout.vue')
     expect(layout).toContain("to: '/receive', requiresScan: true")
     expect(layout).toContain('!child.requiresScan || authStore.canScan')
-    expect(layout).toContain('v-for="group in visibleNavGroups"')
+    expect(layout).toContain('...visibleNavGroups.value.map(')
   })
 
   it('hides purchase order write actions from viewers', () => {

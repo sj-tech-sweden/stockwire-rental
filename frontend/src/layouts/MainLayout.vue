@@ -32,142 +32,16 @@
       :mini-width="56"
       :overlay="isPhone"
       :behavior="isPhone ? 'mobile' : 'desktop'"
-      class="ec-drawer"
     >
        <q-scroll-area class="fit">
-        <q-list padding>
-          <q-item-label v-if="!isFolded" header class="ec-drawer-header">{{ t('app.navigation') }}</q-item-label>
-
-          <!-- Folded (mini) view: flat icons for every page so nested routes stay reachable -->
-          <template v-if="isFolded">
-            <q-item
-              v-for="item in allNavItems"
-              :key="item.to"
-              clickable
-              v-ripple
-              :to="item.to"
-              :active="isNavActive(item.to)"
-              @click="onChildNavigate"
-              dense
-            >
-              <q-item-section avatar>
-                <q-icon :name="item.icon" class="text-primary" />
-              </q-item-section>
-              <q-tooltip anchor="center right" self="center left" :offset="[8, 0]">
-                {{ t(item.labelKey) }}
-              </q-tooltip>
-            </q-item>
-          </template>
-
-          <!-- Expanded view: grouped navigation -->
-          <template v-else>
-            <!-- Home -->
-            <q-item
-              clickable
-              v-ripple
-              to="/"
-              :active="isNavActive('/')"
-              @click="onChildNavigate"
-            >
-              <q-item-section avatar>
-                <q-icon name="home" class="text-primary" />
-              </q-item-section>
-              <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                {{ t('app.nav.home') }}
-              </q-item-section>
-            </q-item>
-            <q-separator />
-
-            <!-- Grouped nav items -->
-            <q-expansion-item
-              v-for="group in visibleNavGroups"
-              :key="group.key"
-              :label="t(group.labelKey)"
-              :icon="group.icon"
-              v-model="expandedGroups[group.key]"
-              :header-inset-level="0"
-              content-inset-level="0.2"
-              dense
-            >
-              <q-item
-                v-for="child in group.children"
-                :key="child.to"
-                clickable
-                v-ripple
-                :to="child.to"
-                :active="isNavActive(child.to)"
-                @click="onChildNavigate"
-              >
-                <q-item-section avatar>
-                  <q-icon :name="child.icon" class="text-primary" />
-                </q-item-section>
-                <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                  {{ t(child.labelKey) }}
-                </q-item-section>
-              </q-item>
-            </q-expansion-item>
-
-            <!-- Standalone items -->
-            <q-separator />
-            <q-item
-              clickable
-              v-ripple
-              to="/activity"
-              :active="isNavActive('/activity')"
-              @click="onChildNavigate"
-            >
-              <q-item-section avatar>
-                <q-icon name="history" class="text-primary" />
-              </q-item-section>
-              <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                {{ t('app.nav.activity') }}
-              </q-item-section>
-            </q-item>
-            <q-item
-              clickable
-              v-ripple
-              to="/reports"
-              :active="isNavActive('/reports')"
-              @click="onChildNavigate"
-            >
-              <q-item-section avatar>
-                <q-icon name="summarize" class="text-primary" />
-              </q-item-section>
-              <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                {{ t('app.nav.reports') }}
-              </q-item-section>
-            </q-item>
-            <q-item
-              clickable
-              v-ripple
-              to="/help"
-              :active="isNavActive('/help')"
-              @click="onChildNavigate"
-            >
-              <q-item-section avatar>
-                <q-icon name="help" class="text-primary" />
-              </q-item-section>
-              <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                {{ t('app.nav.help') }}
-              </q-item-section>
-            </q-item>
-            <q-item
-              v-if="authStore.canManageSettings"
-              clickable
-              v-ripple
-              to="/settings"
-              :active="isNavActive('/settings')"
-              @click="onChildNavigate"
-            >
-              <q-item-section avatar>
-                <q-icon name="tune" class="text-primary" />
-              </q-item-section>
-              <q-item-section :class="$q.dark.isActive ? 'text-grey-3' : 'text-grey-8'">
-                {{ t('app.nav.settings') }}
-              </q-item-section>
-            </q-item>
-          </template>
-        </q-list>
+        <EcSideMenu
+          v-model:expanded="expandedGroups"
+          :title="t('app.navigation')"
+          :items="navItems"
+          :path="route.path"
+          :mini="isFolded"
+          @navigate="onChildNavigate"
+        />
       </q-scroll-area>
     </q-drawer>
 
@@ -203,11 +77,12 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcHeader from '@sj-tech-sweden/ui/vue/EcHeader.vue'
+import EcSideMenu from '@sj-tech-sweden/ui/vue/EcSideMenu.vue'
 import EcThemeSwitch from '@sj-tech-sweden/ui/vue/EcThemeSwitch.vue'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -372,11 +247,9 @@ const navGroups = [
   },
 ]
 
-const expandedGroups = reactive(loadExpandedState())
+const expandedGroups = ref(loadExpandedState())
 
-watch(expandedGroups, (val) => {
-  saveExpandedState({ ...val })
-}, { deep: true })
+watch(expandedGroups, saveExpandedState)
 
 function onChildNavigate() {
   if (isPhone.value) {
@@ -402,29 +275,21 @@ const visibleNavGroups = computed(() => navGroups.map(group => ({
   children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite) && modulesStore.isPathOn(child.to)),
 })).filter(group => group.children.length))
 
-// Every address starts with "/", so Home is only active on its own page. The other items
-// stay active on the pages below them, such as a job under Jobs.
-function isNavActive(to) {
-  return route.path === to || (to !== '/' && route.path.startsWith(`${to}/`))
-}
-
-const allNavItems = computed(() => {
-  const items = [
-    { icon: 'home', labelKey: 'app.nav.home', to: '/' },
-  ]
-  visibleNavGroups.value.forEach((group) => {
-    group.children.forEach((child) => {
-      items.push({ icon: child.icon, labelKey: child.labelKey, to: child.to })
-    })
-  })
-  items.push({ icon: 'history', labelKey: 'app.nav.activity', to: '/activity' })
-  items.push({ icon: 'summarize', labelKey: 'app.nav.reports', to: '/reports' })
-  items.push({ icon: 'help', labelKey: 'app.nav.help', to: '/help' })
-  if (authStore.canManageSettings) {
-    items.push({ icon: 'tune', labelKey: 'app.nav.settings', to: '/settings' })
-  }
-  return items
-})
+const navItem = ({ icon, labelKey, to }) => ({ icon, label: t(labelKey), to })
+const navItems = computed(() => [
+  { ...navItem({ icon: 'home', labelKey: 'app.nav.home', to: '/' }), separator: true },
+  ...visibleNavGroups.value.map(({ key, icon, labelKey, children }, index, all) => ({
+    key,
+    icon,
+    label: t(labelKey),
+    children: children.map(navItem),
+    separator: index === all.length - 1,
+  })),
+  navItem({ icon: 'history', labelKey: 'app.nav.activity', to: '/activity' }),
+  navItem({ icon: 'summarize', labelKey: 'app.nav.reports', to: '/reports' }),
+  navItem({ icon: 'help', labelKey: 'app.nav.help', to: '/help' }),
+  ...(authStore.canManageSettings ? [navItem({ icon: 'tune', labelKey: 'app.nav.settings', to: '/settings' })] : []),
+])
 
 function setDrawerForScreen() {
   if (forceMini.value) {
