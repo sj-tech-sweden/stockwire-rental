@@ -67,7 +67,7 @@
             </div>
           </div>
         </div>
-        <EcBanner v-if="captureError" tone="danger" :text="captureError" class="q-mt-sm" />
+        <q-banner v-if="captureError" class="ec-banner ec-banner--danger q-mt-sm rounded-borders" dense>{{ captureError }}</q-banner>
       </q-card-section>
       <q-card-actions align="right">
         <q-btn flat :label="t('app.actions.close')" @click="$emit('update:modelValue', false)" />
@@ -79,7 +79,6 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
