@@ -24,7 +24,7 @@ export default configure(function () {
   return {
     supportTS: false,
     boot: ['axios', 'i18n', 'theme', 'realtime-sync', 'orbit-sync', 'auto-save', 'metrics'],
-    css: ['~@sj-tech-sweden/ui/fonts.css', '~@sj-tech-sweden/ui/tokens.css', 'app.css'],
+    css: ['~@sj-tech-sweden/ui/fonts.css', '~@sj-tech-sweden/ui/tokens.css', '~@sj-tech-sweden/ui/quasar.css', 'app.css'],
     extras: ['material-icons'],
     build: {
       target: {
