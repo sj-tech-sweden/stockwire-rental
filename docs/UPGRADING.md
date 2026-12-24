@@ -63,8 +63,9 @@ put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.e
 
 If the API has its own address (`API_BASE_URL`), update the backend before the frontend. The new
 frontend sends a header, `X-Change-Id`, that an older backend refuses. Until both are updated, scans
-wait in the offline queue instead of being saved, and looking up a code by scanning fails. If your ingress or reverse proxy has its own list of allowed CORS headers, add
-`X-Change-Id` to it.
+wait in the offline queue instead of being saved, and looking up a code by scanning fails.
+
+If your ingress or reverse proxy has its own list of allowed CORS headers, add `X-Change-Id` to it.
 
 ### From 0.47.0 or earlier
 
