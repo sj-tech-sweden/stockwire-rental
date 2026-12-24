@@ -126,17 +126,14 @@
       </template>
       <template #body-cell-currency="props">
         <q-td :props="props">
-          <q-select
-            v-model="props.row.currency"
+          <SearchSelect
+            :model-value="props.row.currency"
             :options="currencyOptions"
-            emit-value
-            map-options
-            dense
+            :outlined="false"
             borderless
-            use-input
-            input-debounce="0"
-            new-value-mode="uppercase"
             :label="t('purchasing.currency')"
+            allow-new
+            @update:model-value="value => { props.row.currency = value?.toUpperCase() }"
           />
         </q-td>
       </template>
@@ -296,6 +293,7 @@ import { usePurchasingStore } from '../stores/purchasing'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 import CatalogPickerDialog from './CatalogPickerDialog.vue'
 import FxRatesManager from './FxRatesManager.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

@@ -27,21 +27,7 @@
                   />
                 </div>
                 <div class="col-12 col-md-6">
-                  <q-select
-                    v-model="form.device_ids"
-                    :options="filteredDeviceOptions"
-                    :label="t('inventory.additionalSpecificDevicesOptional')"
-                    outlined
-                    dense
-                    multiple
-                    use-chips
-                    use-input
-                    fill-input
-                    input-debounce="0"
-                    emit-value
-                    map-options
-                    @filter="filterDeviceOptions"
-                  />
+                  <SearchSelect v-model="form.device_ids" :options="deviceSelectOptions" :label="t('inventory.additionalSpecificDevicesOptional')" multiple />
                 </div>
               </div>
             </div>
@@ -49,38 +35,10 @@
         </div>
         <div class="col-12" v-if="!task && mode === 'task'">
           <EcBanner tone="info" :text="t('inventory.directMaintenanceTaskBanner')" class="q-mb-sm" />
-          <q-select
-            v-model="form.device_ids"
-            :options="filteredDeviceOptions"
-            :label="t('inventory.device')"
-            outlined
-            dense
-            multiple
-            use-chips
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
-            @filter="filterDeviceOptions"
-          />
+          <SearchSelect v-model="form.device_ids" :options="deviceSelectOptions" :label="t('inventory.device')" multiple />
         </div>
         <div class="col-12 col-md-6" v-if="task">
-          <q-select
-            v-model="form.device_ids"
-            :options="filteredDeviceOptions"
-            :label="t('inventory.device')"
-            outlined
-            dense
-            multiple
-            use-chips
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
-            @filter="filterDeviceOptions"
-          />
+          <SearchSelect v-model="form.device_ids" :options="deviceSelectOptions" :label="t('inventory.device')" multiple />
         </div>
         <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
         <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-select v-model="form.status" v-on="autoForm.discrete('status')" :options="maintenanceStatusOptions" :label="t('inventory.status')" outlined dense emit-value map-options /></div>
@@ -128,6 +86,7 @@ import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import DateField from './DateField.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -272,23 +231,6 @@ const deviceSelectOptions = computed(() =>
   })
 )
 
-const deviceFilter = ref('')
-const filteredDeviceOptions = computed(() => {
-  const needle = deviceFilter.value.trim().toLowerCase()
-  if (!needle) {
-    return deviceSelectOptions.value
-  }
-  return deviceSelectOptions.value.filter(option =>
-    option.label.toLowerCase().includes(needle)
-  )
-})
-
-function filterDeviceOptions(val, update) {
-  update(() => {
-    deviceFilter.value = val
-  })
-}
-
 // A cost left empty is unknown (null), not zero.
 function normalizeCost(value) {
   if (value === null || value === undefined || value === '') return null
@@ -304,7 +246,6 @@ watch(() => props.modelValue, (open) => {
   if (!open) return
   error.value = ''
   targetsExpanded.value = true
-  deviceFilter.value = ''
   if (props.task) {
     form.value = {
       product_ids: props.task.product_id ? [props.task.product_id] : [],

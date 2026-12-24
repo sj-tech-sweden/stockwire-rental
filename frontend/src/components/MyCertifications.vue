@@ -51,23 +51,11 @@
 
     <!-- Add Certification Dialog -->
     <EcDialog v-model="showAddDialog" persistent :title="t('crew.addCertification')" size="sm">
-      <q-select
-        v-model="newCert.certification_type_id"
-        :options="certTypeOptions"
-        :label="t('crew.certificationType')"
-        outlined dense emit-value map-options use-input input-debounce="300"
-        :rules="[v => !!v || t('common.required')]"
-        @filter="filterCertTypes"
-      >
+      <SearchSelect v-model="newCert.certification_type_id" :options="certTypeOptions" :empty-label="t('crew.noMatchingCertTypes')" :label="t('crew.certificationType')" :rules="[v => !!v || t('common.required')]">
         <template v-if="authStore.canEdit" #after>
           <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="certTypeCreateDialogOpen = true" />
         </template>
-        <template #no-option>
-          <q-item>
-            <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
+      </SearchSelect>
       <CertificationCreateDialog v-model="certTypeCreateDialogOpen" @saved="onCertTypeCreated" />
       <q-input v-model="newCert.certificate_number" :label="t('crew.certificateNumber')" outlined dense class="q-mt-sm" />
       <div class="row q-col-gutter-sm q-mt-sm">
@@ -90,7 +78,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
@@ -103,6 +91,7 @@ import { openDocument } from '../utils/stored-file'
 import CertificationCreateDialog from './CertificationCreateDialog.vue'
 import DateField from './DateField.vue'
 import { confirm } from '../utils/confirm'
+import SearchSelect from './SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -116,16 +105,11 @@ const showAddDialog = ref(false)
 const adding = ref(false)
 const fileInput = ref(null)
 const uploadingCertId = ref(null)
-const certTypeFilter = ref('')
 const noProfile = ref(false)
 const certTypeCreateDialogOpen = ref(false)
 
 async function onCertTypeCreated(cert) {
   certTypes.value = [cert, ...certTypes.value.filter(c => c.id !== cert.id)]
-  const term = (certTypeFilter.value || '').toLowerCase()
-  certTypeOptions.value = certTypes.value
-    .filter(c => !term || c.name.toLowerCase().includes(term) || (c.category || '').toLowerCase().includes(term))
-    .map(c => ({ label: c.name + (c.category ? ` (${c.category})` : ''), value: c.id }))
   newCert.value.certification_type_id = cert.id
 }
 
@@ -136,17 +120,8 @@ const newCert = ref({
   expiry_date: '',
 })
 
-const certTypeOptions = ref([])
-
-function filterCertTypes(val, update) {
-  certTypeFilter.value = val
-  update(() => {
-    const term = (val || '').toLowerCase()
-    certTypeOptions.value = certTypes.value
-      .filter(c => !term || c.name.toLowerCase().includes(term) || (c.category || '').toLowerCase().includes(term))
-      .map(c => ({ label: c.name + (c.category ? ` (${c.category})` : ''), value: c.id }))
-  })
-}
+const certTypeOptions = computed(() => certTypes.value
+  .map(c => ({ label: c.name + (c.category ? ` (${c.category})` : ''), value: c.id })))
 
 function statusTone(status) {
   if (status === 'valid') return 'success'

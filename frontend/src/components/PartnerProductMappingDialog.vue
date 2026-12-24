@@ -69,34 +69,10 @@
       <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.manualTitle') }}</div>
       <div class="row q-col-gutter-sm items-center q-mb-md">
         <div class="col-12 col-md-5">
-          <q-select
-            v-model="manualLocal"
-            :options="localOptions"
-            :label="t('settings.integrations.stockwire.localProduct')"
-            outlined
-            dense
-            use-input
-            input-debounce="0"
-            emit-value
-            map-options
-            clearable
-            @filter="filterLocal"
-          />
+          <SearchSelect v-model="manualLocal" :options="localOptions" :label="t('settings.integrations.stockwire.localProduct')" clearable />
         </div>
         <div class="col-12 col-md-5">
-          <q-select
-            v-model="manualRemote"
-            :options="remoteOptions"
-            :label="t('settings.integrations.stockwire.mapping.remoteProduct')"
-            outlined
-            dense
-            use-input
-            input-debounce="0"
-            emit-value
-            map-options
-            clearable
-            @filter="filterRemote"
-          />
+          <SearchSelect v-model="manualRemote" :options="remoteOptions" :label="t('settings.integrations.stockwire.mapping.remoteProduct')" clearable />
         </div>
         <div class="col-12 col-md-2">
           <q-btn
@@ -142,6 +118,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { useInventoryStore } from '../stores/inventory'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -161,8 +138,6 @@ const remoteProducts = ref([])
 const mappings = ref([])
 const manualLocal = ref(null)
 const manualRemote = ref(null)
-const localFilter = ref('')
-const remoteFilter = ref('')
 
 const localById = computed(() => new Map((inventoryStore.products || []).map(p => [Number(p.id), p])))
 const remoteBySku = computed(() => new Map(remoteProducts.value.map(p => [String(p.sku).toLowerCase(), p])))
@@ -180,29 +155,13 @@ function remoteLabel(sku) {
 const mappedLocalIds = computed(() => new Set(mappings.value.map(m => Number(m.local_product_id))))
 const mappedRemoteSkus = computed(() => new Set(mappings.value.map(m => String(m.remote_product_sku).toLowerCase())))
 
-function matches(label, query) {
-  return !query || label.toLowerCase().includes(query.toLowerCase())
-}
-
 const localOptions = computed(() => (inventoryStore.products || [])
   .filter(p => !mappedLocalIds.value.has(Number(p.id)))
-  .map(p => ({ label: `${p.sku} · ${p.name}`, value: p.id }))
-  .filter(o => matches(o.label, localFilter.value))
-  .slice(0, 200))
+  .map(p => ({ label: `${p.sku} · ${p.name}`, value: p.id })))
 
 const remoteOptions = computed(() => remoteProducts.value
   .filter(p => !mappedRemoteSkus.value.has(String(p.sku).toLowerCase()))
-  .map(p => ({ label: `${p.sku} · ${p.name}`, value: p.sku }))
-  .filter(o => matches(o.label, remoteFilter.value))
-  .slice(0, 200))
-
-function filterLocal(value, update) {
-  update(() => { localFilter.value = value })
-}
-
-function filterRemote(value, update) {
-  update(() => { remoteFilter.value = value })
-}
+  .map(p => ({ label: `${p.sku} · ${p.name}`, value: p.sku })))
 
 function commit(next) {
   mappings.value = next

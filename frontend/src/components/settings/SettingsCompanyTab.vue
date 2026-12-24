@@ -27,20 +27,11 @@
         <q-input v-model="companyProfileDraft.company_name" v-on="companyProfileAuto.typed('company_name')" :label="t('settings.company.companyName')" outlined dense />
       </div>
       <div class="col-12 col-md-3">
-        <q-select
+        <SearchSelect
           v-model="companyProfileDraft.currency"
           v-on="companyProfileAuto.discrete('currency')"
           :options="companyCurrencyOptions"
           :label="t('settings.company.currencyIso')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          fill-input
-          hide-selected
-          input-debounce="0"
-          @filter="filterCompanyCurrencyOptions"
         />
       </div>
       <div class="col-12 col-md-3">
@@ -127,12 +118,12 @@ import UndoConfirmDialog from '../UndoConfirmDialog.vue'
 import {
   CURRENCY_OPTIONS,
   currencyOptionFor,
-  filterCurrencyOptions,
   normalizeCurrencyCode,
 } from '../../constants/currencies'
 import { COUNTRIES } from '../../constants/countries'
 import { getApiBaseUrl } from '../../utils/runtime-config'
 import FileField from '../FileField.vue'
+import SearchSelect from '../SearchSelect.vue'
 
 const apiBaseUrl = getApiBaseUrl()
 
@@ -295,21 +286,11 @@ const languageOptions = computed(() => [
   { label: t('app.language.english'), value: 'en' },
   { label: t('app.language.swedish'), value: 'sv' },
 ])
-const companyCurrencyOptions = ref([...CURRENCY_OPTIONS])
-
-function ensureCompanyCurrencyOption(value) {
-  const option = currencyOptionFor(value)
-  if (!companyCurrencyOptions.value.some(item => item.value === option.value)) {
-    companyCurrencyOptions.value = [...companyCurrencyOptions.value, option]
-  }
-}
-
-function filterCompanyCurrencyOptions(val, update) {
-  update(() => {
-    companyCurrencyOptions.value = filterCurrencyOptions(CURRENCY_OPTIONS, val)
-    ensureCompanyCurrencyOption(companyProfileDraft.value.currency)
-  })
-}
+// The common currencies, and the one that is chosen.
+const companyCurrencyOptions = computed(() => {
+  const own = currencyOptionFor(companyProfileDraft.value.currency)
+  return CURRENCY_OPTIONS.some(item => item.value === own.value) ? CURRENCY_OPTIONS : [...CURRENCY_OPTIONS, own]
+})
 
 function applyCompanyProfileDraft(profile) {
   companyProfileDraft.value = {
@@ -340,7 +321,6 @@ function applyCompanyProfileDraft(profile) {
     website: String(profile?.website || '').trim(),
   }
   profileBaseline.value = { ...companyProfileDraft.value }
-  ensureCompanyCurrencyOption(companyProfileDraft.value.currency)
 }
 
 async function uploadCompanyLogo(slotKey) {

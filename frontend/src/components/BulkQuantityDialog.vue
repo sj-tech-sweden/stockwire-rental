@@ -31,20 +31,13 @@
         :clearable="action === 'job_out'"
         :hint="action === 'job_out' ? t('bulkStock.takeFromAnyHint') : ''"
       />
-      <q-select
+      <SearchSelect
         v-if="showToZone"
         v-model="toZoneId"
         :options="zoneOptions"
         :label="action === 'job_in' ? t('bulkStock.putBackIn') : t('bulkStock.moveTo')"
-        outlined
-        dense
-        emit-value
-        map-options
-        use-input
-        input-debounce="0"
         :clearable="action === 'job_in'"
         :hint="action === 'job_in' ? t('bulkStock.putBackInHint') : ''"
-        @filter="filterZones"
       />
     </div>
     <template #actions>
@@ -59,6 +52,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -79,7 +73,6 @@ const { t } = useI18n()
 const quantity = ref(null)
 const fromZoneId = ref(null)
 const toZoneId = ref(null)
-const zoneFilter = ref('')
 const quantityRef = ref(null)
 
 watch(() => props.modelValue, open => {
@@ -87,7 +80,6 @@ watch(() => props.modelValue, open => {
   quantity.value = props.suggestedQuantity || null
   fromZoneId.value = props.levels.length === 1 ? props.levels[0].zone_id : null
   toZoneId.value = props.presetToZoneId
-  zoneFilter.value = ''
 })
 
 const levelOptions = computed(() => props.levels.map(level => ({
@@ -95,9 +87,7 @@ const levelOptions = computed(() => props.levels.map(level => ({
   value: level.zone_id,
 })))
 const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.toLowerCase()
   return props.zones
-    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
     .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
 })
 const showFromZone = computed(() => (props.action === 'move' || props.action === 'job_out') && props.levels.length > 1)
@@ -108,10 +98,6 @@ const canSubmit = computed(() => {
   if (props.action === 'move' && !toZoneId.value) return false
   return true
 })
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = String(value || '') })
-}
 
 function submit() {
   if (!canSubmit.value) return

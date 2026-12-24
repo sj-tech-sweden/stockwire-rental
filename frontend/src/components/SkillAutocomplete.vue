@@ -1,41 +1,19 @@
 <template>
   <div>
-    <q-select
-      v-model="selected"
-      :options="filteredOptions"
+    <SearchSelect
+      :model-value="selectedIds"
+      :options="options"
       :label="label || t('crew.skills')"
-      outlined
-      dense
+      :empty-label="t('crew.noSkillsFound')"
       multiple
-      use-chips
-      use-input
-      map-options
       clearable
-      input-debounce="300"
       :loading="loading"
-      @filter="onFilter"
       @update:model-value="onUpdate"
     >
-      <template #option="scope">
-        <q-item v-bind="scope.itemProps">
-          <q-item-section>
-            <q-item-label>{{ scope.opt.label }}</q-item-label>
-            <q-item-label v-if="scope.opt.category" caption>{{ scope.opt.category }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </template>
-      <template #no-option>
-        <q-item>
-          <q-item-section class="text-grey">
-            <q-item-label v-if="filterText">{{ t('crew.noSkillsFound') }}</q-item-label>
-            <q-item-label v-else>{{ t('crew.typeToSearch') }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </template>
       <template #after>
         <q-btn flat dense icon="add" color="primary" @click="showCreateDialog = true" :title="t('crew.createSkill')" />
       </template>
-    </q-select>
+    </SearchSelect>
 
     <EcDialog v-model="showCreateDialog" persistent :title="t('crew.createSkill')" size="sm">
       <q-input v-model="newSkillName" :label="t('crew.skillName')" outlined dense class="q-mb-sm" autofocus @keyup.enter="createSkill" :rules="[v => !!v || t('common.required')]" />
@@ -53,6 +31,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -65,50 +44,41 @@ const { t } = useI18n()
 
 const selected = ref([...props.modelValue])
 const allOptions = ref([])
-const filteredOptions = ref([])
 const loading = ref(false)
-const filterText = ref('')
 const showCreateDialog = ref(false)
 const newSkillName = ref('')
 const newSkillCategory = ref('')
 const creating = ref(false)
 
-const selectedIds = computed(() => selected.value.map(s => typeof s === 'object' ? s.id : s))
+const idOf = skill => (typeof skill === 'object' ? skill.id : skill)
+const selectedIds = computed(() => selected.value.map(idOf))
+// A chosen skill can be missing from the list, so its own name is used then.
+const options = computed(() => {
+  const listed = new Set(allOptions.value.map(o => o.id))
+  const missing = selected.value.filter(s => typeof s === 'object' && !listed.has(s.id))
+  return [...missing, ...allOptions.value].map(o => ({ label: o.label || o.name, caption: o.category || '', value: o.id }))
+})
 
 watch(() => props.modelValue, (val) => {
   selected.value = [...val]
 })
 
-async function fetchSkills(query = '') {
+async function fetchSkills() {
   loading.value = true
   try {
-    const params = query ? { q: query } : {}
-    const { data } = await api.get('/api/v1/crew/skills', { params })
+    const { data } = await api.get('/api/v1/crew/skills')
     allOptions.value = data.map(s => ({ label: s.name, value: s.id, id: s.id, name: s.name, category: s.category }))
-    filteredOptions.value = allOptions.value.filter(o => !selectedIds.value.includes(o.id))
   } catch {
     allOptions.value = []
-    filteredOptions.value = []
   } finally {
     loading.value = false
   }
 }
 
-function onFilter(val, update) {
-  filterText.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    filteredOptions.value = allOptions.value
-      .filter(o => !selectedIds.value.includes(o.id))
-      .filter(o => !term || o.name.toLowerCase().includes(term) || (o.category || '').toLowerCase().includes(term))
-  })
-  if (val && val.length >= 2) {
-    fetchSkills(val)
-  }
-}
-
-function onUpdate(val) {
-  emit('update:modelValue', val || [])
+function onUpdate(ids) {
+  const known = new Map([...selected.value, ...allOptions.value].map(s => [idOf(s), s]))
+  selected.value = (ids || []).map(id => known.get(id))
+  emit('update:modelValue', [...selected.value])
 }
 
 async function createSkill() {

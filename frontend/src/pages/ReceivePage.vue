@@ -147,19 +147,12 @@
         <!-- Bulk (counted) product: the units go on a shelf, no devices -->
         <template v-if="activeLine.bulk_stock">
           <EcBanner tone="info" :text="t('bulkStock.receiveBulkNote')" class="q-mt-sm" />
-          <q-select
+          <SearchSelect
             v-model="bulkZoneId"
             :options="zoneOptions"
             :label="t('inventory.location')"
             class="q-mt-md"
-            outlined
-            dense
-            emit-value
-            map-options
-            use-input
-            input-debounce="0"
             :rules="[value => !!value || t('bulkStock.locationRequired')]"
-            @filter="filterZones"
           />
         </template>
 
@@ -251,6 +244,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -279,18 +273,11 @@ const deviceDraft = ref(emptyDevice())
 const submitting = ref(false)
 const receiveQtyInput = ref(0)
 const bulkZoneId = ref(null)
-const zoneFilter = ref('')
 
 const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.toLowerCase()
   return (store.zones || [])
-    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
     .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
 })
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = String(value || '') })
-}
 
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },

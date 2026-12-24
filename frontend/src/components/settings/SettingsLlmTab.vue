@@ -22,17 +22,7 @@
      <div class="q-mb-md">
        <div class="text-subtitle2 q-mb-xs">{{ t('settings.llm.model') }}</div>
       <div v-if="llmModels.length" class="q-mb-xs">
-        <q-select
-          v-model="llmDraft.model"
-          :options="llmModels.map(m => ({ label: m.id, value: m.id }))"
-          :label="t('settings.llm.selectModel')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          fill-input
-        />
+        <SearchSelect v-model="llmDraft.model" :options="llmModels.map(m => ({ label: m.id, value: m.id }))" :label="t('settings.llm.selectModel')" />
         <div class="row q-gutter-sm q-mt-xs">
           <q-btn
             v-if="llmDraft.model"
@@ -76,17 +66,7 @@
 
     <div v-if="llmModels.length" class="q-mb-md">
       <div class="text-subtitle2 q-mb-sm">{{ t('settings.llm.availableModels') }} ({{ llmModels.length }})</div>
-      <q-select
-        v-model="llmDraft.model"
-        :options="llmModels.map(m => ({ label: m.id, value: m.id }))"
-        :label="t('settings.llm.model')"
-        outlined
-        dense
-        emit-value
-        map-options
-        use-input
-        fill-input
-      />
+      <SearchSelect v-model="llmDraft.model" :options="llmModels.map(m => ({ label: m.id, value: m.id }))" :label="t('settings.llm.model')" />
     </div>
 
     <div class="row justify-end">
@@ -103,6 +83,7 @@ import { useI18n } from 'vue-i18n'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../../boot/axios'
 import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
+import SearchSelect from '../SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

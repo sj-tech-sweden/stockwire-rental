@@ -43,13 +43,34 @@
           <q-form ref="formRef" @submit.prevent="isNew ? createMember() : saveChanges()">
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-md-4">
-                <q-select v-model="form.user_id" v-on="autoForm.discrete('user_id')" :options="filteredUserOptions" :label="t('crew.linkUser')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterUsers" />
+                <SearchSelect
+                  v-model="form.user_id"
+                  v-on="autoForm.discrete('user_id')"
+                  :options="userOptions" @popup-show="loadUsers"
+                  :label="t('crew.linkUser')"
+                  clearable
+                  :disable="!authStore.canEdit"
+                />
               </div>
               <div class="col-12 col-md-4">
-                <q-select v-model="form.person_id" v-on="autoForm.discrete('person_id')" :options="filteredPersonOptions" :label="t('crew.linkPerson')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterPersons" />
+                <SearchSelect
+                  v-model="form.person_id"
+                  v-on="autoForm.discrete('person_id')"
+                  :options="personOptions" @popup-show="loadPersons"
+                  :label="t('crew.linkPerson')"
+                  clearable
+                  :disable="!authStore.canEdit"
+                />
               </div>
               <div class="col-12 col-md-4">
-                <q-select v-model="form.supplier_id" v-on="autoForm.discrete('supplier_id')" :options="filteredSupplierOptions" :label="t('crew.linkSupplier')" outlined dense clearable emit-value map-options use-input :disable="!authStore.canEdit" @filter="filterSuppliers" />
+                <SearchSelect
+                  v-model="form.supplier_id"
+                  v-on="autoForm.discrete('supplier_id')"
+                  :options="supplierOptions" @popup-show="loadSuppliers"
+                  :label="t('crew.linkSupplier')"
+                  clearable
+                  :disable="!authStore.canEdit"
+                />
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
@@ -154,20 +175,7 @@
     </div>
 
     <EcDialog v-model="showCertDialog" persistent @show="loadCertTypes" :title="t('crew.addCertification')" size="sm">
-      <q-select
-        v-model="newCertTypeId"
-        :options="certTypeOptions"
-        :label="t('crew.certificationType')"
-        outlined dense emit-value map-options use-input input-debounce="300"
-        :rules="[v => !!v || t('common.required')]"
-        @filter="filterCertTypes"
-      >
-        <template #no-option>
-          <q-item>
-            <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
+      <SearchSelect v-model="newCertTypeId" :options="certTypeOptions" :empty-label="t('crew.noMatchingCertTypes')" :label="t('crew.certificationType')" :rules="[v => !!v || t('common.required')]" />
       <DateField v-model="newCertExpiry" :label="t('crew.expiryDate')" class="q-mt-sm" />
       <template #actions>
         <q-btn flat :label="t('app.actions.cancel')" @click="cancelCert" />
@@ -213,6 +221,7 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import DateField from '../components/DateField.vue'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -292,12 +301,15 @@ async function confirmRedo() {
   if (!result.ok) $q.notify({ type: 'negative', message: result.error })
 }
 
-const filteredUserOptions = ref([])
-const filteredSupplierOptions = ref([])
-const filteredPersonOptions = ref([])
-const userSearch = ref('')
-const supplierSearch = ref('')
-const personSearch = ref('')
+const userOptions = computed(() => usersStore.users
+  .map(u => ({ label: u.full_name || u.email, caption: u.full_name ? u.email : '', value: u.id })))
+const supplierOptions = computed(() => companiesStore.companies
+  .filter(c => c.is_crew_supplier)
+  .map(c => ({ label: c.name, value: c.id })))
+// With a supplier chosen, only the people of that company.
+const personOptions = computed(() => (personsStore.persons || [])
+  .filter(p => !form.value.supplier_id || p.company_id === form.value.supplier_id)
+  .map(p => ({ label: `${p.first_name} ${p.last_name}`, caption: p.email || '', value: p.id })))
 
 const showCertDialog = ref(false)
 const newCertTypeId = ref(null)
@@ -305,9 +317,9 @@ const newCertExpiry = ref('')
 const addingCert = ref(false)
 const certFileInput = ref(null)
 const uploadingCertId = ref(null)
-const certTypeFilter = ref('')
 const certTypes = ref([])
-const certTypeOptions = ref([])
+const certTypeOptions = computed(() => certTypes.value
+  .map(c => ({ label: c.name + (c.category ? ` (${c.category})` : ''), value: c.id })))
 
 const roleOptions = computed(() => crewStore.roles.map(r => ({ label: r.name, value: r.id })))
 
@@ -339,49 +351,15 @@ function formatDate(value) {
   return d.toLocaleDateString(displayLocale())
 }
 
-function filterUsers(val, update) {
-  userSearch.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    if (!usersStore.users.length) {
-      usersStore.fetchUsers().catch(() => {})
-    }
-    filteredUserOptions.value = usersStore.users
-      .filter(u => !term || (u.full_name || '').toLowerCase().includes(term) || (u.email || '').toLowerCase().includes(term))
-      .map(u => ({ label: `${u.full_name || u.email}`, value: u.id }))
-  })
+// The lists are read when a field is opened for the first time.
+function loadUsers() {
+  if (!usersStore.users.length) usersStore.fetchUsers().catch(() => {})
 }
-
-function filterSuppliers(val, update) {
-  supplierSearch.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    if (!companiesStore.companies.length) {
-      companiesStore.fetchAll().catch(() => {})
-    }
-    filteredSupplierOptions.value = companiesStore.companies
-      .filter(c => c.is_crew_supplier)
-      .filter(c => !term || c.name.toLowerCase().includes(term))
-      .map(c => ({ label: c.name, value: c.id }))
-  })
+function loadSuppliers() {
+  if (!companiesStore.companies.length) companiesStore.fetchAll().catch(() => {})
 }
-
-function filterPersons(val, update) {
-  personSearch.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    if (!personsStore.persons.length) {
-      personsStore.fetchAll().catch(() => {})
-    }
-    let persons = personsStore.persons || []
-    // Filter by selected company if one is set
-    if (form.value.supplier_id) {
-      persons = persons.filter(p => p.company_id === form.value.supplier_id)
-    }
-    filteredPersonOptions.value = persons
-      .filter(p => !term || `${p.first_name} ${p.last_name}`.toLowerCase().includes(term) || (p.email || '').toLowerCase().includes(term))
-      .map(p => ({ label: `${p.first_name} ${p.last_name}`, value: p.id }))
-  })
+function loadPersons() {
+  if (!personsStore.persons.length) personsStore.fetchAll().catch(() => {})
 }
 
 function goBack() {
@@ -546,16 +524,6 @@ function confirmDelete() {
     } catch (err) {
       $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('crew.failedDeleteMember') })
     }
-  })
-}
-
-function filterCertTypes(val, update) {
-  certTypeFilter.value = val
-  update(() => {
-    const term = (val || '').toLowerCase()
-    certTypeOptions.value = certTypes.value
-      .filter(c => !term || c.name.toLowerCase().includes(term) || (c.category || '').toLowerCase().includes(term))
-      .map(c => ({ label: c.name + (c.category ? ` (${c.category})` : ''), value: c.id }))
   })
 }
 

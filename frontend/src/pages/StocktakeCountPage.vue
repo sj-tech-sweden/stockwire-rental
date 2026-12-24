@@ -24,13 +24,7 @@
       <q-card class="ec-card q-pa-md q-mb-md">
         <div class="row q-col-gutter-sm items-center">
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="zoneId"
-              :options="zoneOptions"
-              :label="t('stocktake.countingIn')"
-              outlined dense emit-value map-options use-input input-debounce="0"
-              @filter="filterZones"
-            />
+            <SearchSelect v-model="zoneId" :options="zoneOptions" :label="t('stocktake.countingIn')" />
           </div>
           <div class="col">
             <q-input
@@ -207,6 +201,7 @@ import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -226,7 +221,6 @@ const typed = ref('')
 const captureOpen = ref(false)
 const scanInput = ref(null)
 const zoneId = ref(null)
-const zoneFilter = ref('')
 const addOpen = ref(false)
 const INCLUDE_SUB_KEY = 'stocktakeIncludeSubZones'
 const includeSub = ref(localStorage.getItem(INCLUDE_SUB_KEY) !== 'false')
@@ -243,10 +237,8 @@ const countZones = computed(() => {
 
 const zoneOptions = computed(() => {
   const all = inventory.zones?.length ? inventory.zones : countZones.value
-  const needle = zoneFilter.value.toLowerCase()
   return countZones.value
     .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, all) || zone.name }))
-    .filter(option => !needle || option.label.toLowerCase().includes(needle))
 })
 
 const activeIds = computed(() => activeZoneIds(countZones.value, zoneId.value, includeSub.value))
@@ -256,10 +248,6 @@ watch(includeSub, value => localStorage.setItem(INCLUDE_SUB_KEY, String(value)))
 function zoneName(zid) {
   const zone = countZones.value.find(row => row.id === zid) || (inventory.zones || []).find(row => row.id === zid)
   return zone?.name || '-'
-}
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value || '' })
 }
 
 const deviceLines = computed(() => new Map(

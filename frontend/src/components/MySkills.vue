@@ -16,29 +16,11 @@
         </EcStatusChip>
       </div>
       <div v-else class="text-caption text-grey-7 q-mb-sm">{{ t('crew.noSkills') }}</div>
-      <q-select
-        v-model="selectedSkill"
-        :options="availableSkills"
-        :label="t('crew.addSkill')"
-        outlined
-        dense
-        emit-value
-        map-options
-        use-input
-        input-debounce="300"
-        clearable
-        @filter="filterSkills"
-        @update:model-value="addSkill"
-      >
+      <SearchSelect v-model="selectedSkill" :options="availableSkills" :empty-label="t('crew.noMatchingSkills')" :label="t('crew.addSkill')" clearable @update:model-value="addSkill">
         <template v-if="authStore.canEdit" #after>
           <q-btn flat round dense icon="add" :aria-label="t('app.actions.add')" color="primary" size="sm" @click="skillCreateDialogOpen = true" />
         </template>
-        <template #no-option>
-          <q-item>
-            <q-item-section class="text-grey">{{ t('crew.noMatchingSkills') }}</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
+      </SearchSelect>
       <SkillCreateDialog v-model="skillCreateDialogOpen" @saved="onSkillCreated" />
     </div>
   </div>
@@ -52,6 +34,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import SkillCreateDialog from './SkillCreateDialog.vue'
+import SearchSelect from './SearchSelect.vue'
 
 defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -68,7 +51,6 @@ const loading = ref(false)
 const mySkills = ref([])
 const allSkills = ref([])
 const selectedSkill = ref(null)
-const filterText = ref('')
 const noProfile = ref(false)
 const skillCreateDialogOpen = ref(false)
 
@@ -80,17 +62,10 @@ async function onSkillCreated(skill) {
 
 const availableSkills = computed(() => {
   const myIds = new Set(mySkills.value.map(s => s.id))
-  const term = filterText.value.toLowerCase()
   return allSkills.value
     .filter(s => !myIds.has(s.id))
-    .filter(s => !term || s.name.toLowerCase().includes(term) || (s.category || '').toLowerCase().includes(term))
     .map(s => ({ label: s.name + (s.category ? ` (${s.category})` : ''), value: s.id }))
 })
-
-function filterSkills(val, update) {
-  filterText.value = val
-  update()
-}
 
 async function loadSkills() {
   loading.value = true

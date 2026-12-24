@@ -29,24 +29,10 @@
         <div class="text-subtitle2 q-mb-sm">{{ t('stocktake.newCount') }}</div>
         <div class="row q-col-gutter-sm items-start">
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="newZoneId"
-              :options="zoneOptions"
-              :label="t('stocktake.zone')"
-              :hint="t('stocktake.zoneHint')"
-              outlined dense emit-value map-options clearable use-input input-debounce="0"
-              @filter="filterZones"
-            />
+            <SearchSelect v-model="newZoneId" :options="zoneOptions" :label="t('stocktake.zone')" :hint="t('stocktake.zoneHint')" clearable />
           </div>
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="newProductIds"
-              :options="productOptions"
-              :label="t('stocktake.products')"
-              :hint="t('stocktake.productsHint')"
-              outlined dense emit-value map-options multiple use-chips clearable use-input input-debounce="0"
-              @filter="filterProducts"
-            />
+            <SearchSelect v-model="newProductIds" :options="productOptions" :label="t('stocktake.products')" :hint="t('stocktake.productsHint')" multiple clearable />
           </div>
           <div class="col-12 col-sm-2">
             <q-btn
@@ -197,6 +183,7 @@ import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
 import DateField from '../components/DateField.vue'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -212,36 +199,19 @@ const creating = ref(false)
 const loadingReport = ref(false)
 const newZoneId = ref(null)
 const newProductIds = ref([])
-const zoneFilter = ref('')
-const productFilter = ref('')
 const today = new Date()
 const dateTo = ref(today.toISOString().slice(0, 10))
 const dateFrom = ref(new Date(today.getFullYear() - 1, today.getMonth(), 1).toISOString().slice(0, 10))
 
 const zoneOptions = computed(() => {
   const zones = inventory.zones || []
-  const needle = zoneFilter.value.toLowerCase()
   return zones
     .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, zones) || zone.name }))
-    .filter(option => !needle || option.label.toLowerCase().includes(needle))
     .sort((a, b) => a.label.localeCompare(b.label))
 })
 
-const productOptions = computed(() => {
-  const needle = productFilter.value.toLowerCase()
-  return countableProducts(inventory.products)
-    .filter(product => !needle || `${product.name} ${product.sku}`.toLowerCase().includes(needle))
-    .slice(0, 200)
-    .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` }))
-})
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value || '' })
-}
-
-function filterProducts(value, update) {
-  update(() => { productFilter.value = value || '' })
-}
+const productOptions = computed(() => countableProducts(inventory.products)
+  .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` })))
 
 function formatDate(value) {
   if (!value) return ''

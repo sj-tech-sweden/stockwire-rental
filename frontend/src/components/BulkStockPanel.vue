@@ -49,18 +49,7 @@
           emit-value
           map-options
         />
-        <q-select
-          v-model="form.zone_id"
-          :options="zoneOptions"
-          :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          input-debounce="0"
-          @filter="filterZones"
-        />
+        <SearchSelect v-model="form.zone_id" :options="zoneOptions" :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')" />
         <CalcInput live integer
           v-model="form.quantity"
           :min="action === 'count' ? 0 : 1"
@@ -90,6 +79,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { subscribeRealtime } from '../services/realtime/client'
 import { translateScanError } from '../utils/scan-messages'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   productId: { type: Number, required: true },
@@ -104,7 +94,6 @@ const stock = ref(null)
 const action = ref('receive')
 const actionOpen = ref(false)
 const saving = ref(false)
-const zoneFilter = ref('')
 const form = reactive({ zone_id: null, from_zone_id: null, quantity: null })
 let unsubscribe = null
 
@@ -129,9 +118,7 @@ const levelOptions = computed(() => (stock.value?.levels || []).map(level => ({
   value: level.zone_id,
 })))
 const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.toLowerCase()
   return (store.zones || [])
-    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
     .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
 })
 const currentInZone = computed(() => (stock.value?.levels || []).find(level => level.zone_id === form.zone_id)?.on_hand ?? 0)
@@ -142,10 +129,6 @@ const canSave = computed(() => {
   if (action.value === 'move') return quantity >= 1 && !!form.from_zone_id && form.from_zone_id !== form.zone_id
   return quantity >= 1
 })
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = String(value || '') })
-}
 
 function openAction(kind) {
   action.value = kind

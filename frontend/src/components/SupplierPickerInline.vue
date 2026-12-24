@@ -2,19 +2,13 @@
   <div>
     <div class="row q-col-gutter-sm items-end">
       <div class="col">
-        <q-select
+        <SearchSelect
           :model-value="modelValue"
-          :options="filteredOptions"
+          :options="options"
           :label="label"
-          outlined
-          dense
           clearable
-          emit-value
-          map-options
-          use-input
-          fill-input
-          input-debounce="0"
-          @filter="onFilter"
+          remote
+          @search="value => { needle = value }"
           @update:model-value="emit('update:modelValue', $event)"
         />
       </div>
@@ -45,6 +39,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import SearchSelect from './SearchSelect.vue'
 import { useCompaniesStore } from '../stores/companies'
 
 const props = defineProps({
@@ -68,7 +63,7 @@ const newPhone = ref('')
 const newIsProductSupplier = ref(props.supplierType === 'product')
 const newIsRentalSupplier = ref(props.supplierType === 'rental')
 const newIsCrewSupplier = ref(props.supplierType === 'crew')
-const searchFilter = ref('')
+const needle = ref('')
 
 watch(() => props.supplierType, (val) => {
   newIsProductSupplier.value = val === 'product'
@@ -76,47 +71,18 @@ watch(() => props.supplierType, (val) => {
   newIsCrewSupplier.value = val === 'crew'
 })
 
-const allOptions = computed(() => {
-  let list = companiesStore.companies
-  if (props.supplierType === 'product') {
-    list = list.filter(c => c.is_product_supplier)
-  } else if (props.supplierType === 'rental') {
-    list = list.filter(c => c.is_rental_supplier)
-  } else if (props.supplierType === 'crew') {
-    list = list.filter(c => c.is_crew_supplier)
-  }
-  if (props.productSupplierIds && props.productSupplierIds.length) {
-    const allowedIds = new Set(props.productSupplierIds)
-    list = list.filter(c => allowedIds.has(c.id))
-  }
-  return list.map(c => ({ label: c.name, value: c.id }))
+const FLAGS = { product: 'is_product_supplier', rental: 'is_rental_supplier', crew: 'is_crew_supplier' }
+
+// The suppliers of the product are listed; a search finds every supplier of this kind.
+const options = computed(() => {
+  const flag = FLAGS[props.supplierType]
+  const term = needle.value.toLowerCase()
+  const own = props.productSupplierIds?.length ? new Set(props.productSupplierIds) : null
+  return companiesStore.companies
+    .filter(c => !flag || c[flag])
+    .filter(c => (term ? c.name.toLowerCase().includes(term) : !own || own.has(c.id) || c.id === props.modelValue))
+    .map(c => ({ label: c.name, value: c.id }))
 })
-
-const filteredOptions = ref([])
-
-function onFilter(val, update) {
-  searchFilter.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    if (term && props.productSupplierIds && props.productSupplierIds.length) {
-      let list = companiesStore.companies
-      if (props.supplierType === 'product') {
-        list = list.filter(c => c.is_product_supplier)
-      } else if (props.supplierType === 'rental') {
-        list = list.filter(c => c.is_rental_supplier)
-      } else if (props.supplierType === 'crew') {
-        list = list.filter(c => c.is_crew_supplier)
-      }
-      filteredOptions.value = list
-        .map(c => ({ label: c.name, value: c.id }))
-        .filter(o => o.label.toLowerCase().includes(term))
-    } else {
-      filteredOptions.value = allOptions.value.filter(
-        o => !term || o.label.toLowerCase().includes(term)
-      )
-    }
-  })
-}
 
 async function createSupplier() {
   if (!newName.value.trim()) return

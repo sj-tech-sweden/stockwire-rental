@@ -31,42 +31,15 @@
             >
               <template #prepend><q-icon name="search" /></template>
             </q-input>
-            <q-select
-              v-model="brandFilter"
-              :options="brandOptions"
-              :label="t('vendorCatalog.brand')"
-              outlined
-              dense
-              clearable
-              use-input
-              input-debounce="200"
-              style="min-width: 160px; flex: 1 1 160px"
-              @filter="filterBrand"
-            />
-            <q-select
+            <SearchSelect v-model="brandFilter" :options="brandOptions" :label="t('vendorCatalog.brand')" clearable style="min-width: 160px; flex: 1 1 160px" />
+            <SearchSelect
               v-model="manufacturerFilter"
               :options="manufacturerOptions"
               :label="t('purchasing.manufacturer')"
-              outlined
-              dense
               clearable
-              use-input
-              input-debounce="200"
               style="min-width: 160px; flex: 1 1 160px"
-              @filter="filterManufacturer"
             />
-            <q-select
-              v-model="categoryFilter"
-              :options="categoryOptions"
-              :label="t('vendorCatalog.category')"
-              outlined
-              dense
-              clearable
-              use-input
-              input-debounce="200"
-              style="min-width: 160px; flex: 1 1 160px"
-              @filter="filterCategory"
-            />
+            <SearchSelect v-model="categoryFilter" :options="categoryOptions" :label="t('vendorCatalog.category')" clearable style="min-width: 160px; flex: 1 1 160px" />
             <q-toggle v-model="excludeRental" :label="t('purchasing.excludeRental')" />
           </div>
 
@@ -107,6 +80,7 @@ import { useI18n } from 'vue-i18n'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
 import VendorProductTable from './VendorProductTable.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -161,51 +135,22 @@ function distinct(field) {
   return Array.from(set).sort().map((v) => ({ label: v, value: v }))
 }
 
-const brandOptions = ref([])
-const manufacturerOptions = ref([])
-const categoryOptions = ref([])
-
-function loadFacets() {
-  brandOptions.value = distinct('brand')
-  manufacturerOptions.value = distinct('manufacturer')
-  categoryOptions.value = distinct('category')
-}
-
-function filterBrand(val, update) {
-  const needle = String(val || '').toLowerCase()
-  update(() => {
-    brandOptions.value = distinct('brand').filter((o) => o.label.toLowerCase().includes(needle))
-  })
-}
-function filterManufacturer(val, update) {
-  const needle = String(val || '').toLowerCase()
-  update(() => {
-    manufacturerOptions.value = distinct('manufacturer').filter((o) => o.label.toLowerCase().includes(needle))
-  })
-}
-function filterCategory(val, update) {
-  const needle = String(val || '').toLowerCase()
-  update(() => {
-    categoryOptions.value = distinct('category').filter((o) => o.label.toLowerCase().includes(needle))
-  })
-}
+const brandOptions = computed(() => distinct('brand'))
+const manufacturerOptions = computed(() => distinct('manufacturer'))
+const categoryOptions = computed(() => distinct('category'))
 
 function pickProduct(row) {
   emit('select', { type: 'product', data: row })
 }
 
 function ensureLoaded() {
-  if (inventoryStore.products.length) {
-    loadFacets()
-    return
-  }
+  if (inventoryStore.products.length) return
   loadingProducts.value = true
   inventoryStore
     .fetchAll()
     .catch(() => {})
     .finally(() => {
       loadingProducts.value = false
-      loadFacets()
     })
 }
 

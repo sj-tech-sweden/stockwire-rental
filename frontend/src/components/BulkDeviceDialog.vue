@@ -4,16 +4,9 @@
     <div class="row q-col-gutter-sm">
       <div class="col-12 col-md-4"><q-select v-model="form.status" :options="statusOptions" :label="t('inventory.status')" outlined dense clearable emit-value map-options /></div>
       <div class="col-12 col-md-4"><q-select v-model="form.condition" :options="conditionOptions" :label="t('inventory.condition')" outlined dense clearable emit-value map-options /></div>
-      <div class="col-12 col-md-4"><q-select v-model="form.location_zone_id" :options="locationSearch.options.value" :label="t('inventory.location')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="locationSearch.onFilter" /></div>
+      <div class="col-12 col-md-4"><SearchSelect v-model="form.location_zone_id" :options="locationSelectOptions" :label="t('inventory.location')" clearable /></div>
       <div class="col-12 col-md-6">
-        <q-select
-          v-model="form.case_device_id"
-          :options="caseSearch.options.value"
-          @filter="caseSearch.onFilter"
-          :label="t('inventory.case')"
-          outlined dense clearable emit-value map-options
-          use-input input-debounce="0" fill-input
-        />
+        <SearchSelect v-model="form.case_device_id" :options="caseDeviceOptions" :label="t('inventory.case')" clearable />
       </div>
       <div class="col-12 col-md-6">
         <q-input v-model="form.pre_prep" :label="t('inventory.prepInstructions')" outlined dense clearable />
@@ -36,8 +29,8 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { MANUAL_DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
+import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -110,8 +103,6 @@ const caseDeviceOptions = computed(() => {
     })
 })
 
-const locationSearch = useSearchableOptions(locationSelectOptions)
-const caseSearch = useSearchableOptions(caseDeviceOptions)
 
 function selectedRowIds(rows) {
   return [...new Set((rows || []).map(row => Number(row?.id || 0)).filter(Boolean))]

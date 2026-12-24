@@ -21,19 +21,7 @@
         />
       </div>
       <div class="col-12 col-md-3">
-        <q-select
-          v-if="rule.matchType === 'product'"
-          v-model="rule.value"
-          :options="productOptions"
-          emit-value
-          map-options
-          use-input
-          fill-input
-          input-debounce="0"
-          dense
-          outlined
-          :label="t('cases.product')"
-        />
+        <SearchSelect v-if="rule.matchType === 'product'" v-model="rule.value" :options="productOptions" :label="t('cases.product')" />
         <q-select
           v-else-if="rule.matchType === 'product_type'"
           v-model="rule.value"
@@ -44,19 +32,7 @@
           outlined
           :label="t('cases.productType')"
         />
-        <q-select
-          v-else-if="rule.matchType === 'category'"
-          v-model="rule.value"
-          :options="categoryOptions"
-          emit-value
-          map-options
-          use-input
-          fill-input
-          input-debounce="0"
-          dense
-          outlined
-          :label="t('cases.category')"
-        />
+        <SearchSelect v-else-if="rule.matchType === 'category'" v-model="rule.value" :options="categoryOptions" :label="t('cases.category')" />
         <q-input
           v-else
           v-model="rule.value"
@@ -66,18 +42,7 @@
         />
       </div>
       <div class="col-12 col-md-3">
-        <q-select
-          v-model="rule.caseProductId"
-          :options="caseOptions"
-          emit-value
-          map-options
-          use-input
-          fill-input
-          input-debounce="0"
-          dense
-          outlined
-          :label="t('cases.caseProduct')"
-        />
+        <SearchSelect v-model="rule.caseProductId" :options="caseOptions" :label="t('cases.caseProduct')" />
       </div>
       <div class="col-12 col-md-2">
         <q-input v-model="rule.reason" dense outlined :label="t('cases.reason')" />
@@ -97,6 +62,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },

@@ -13,44 +13,18 @@
       </div>
       <div class="col-12 col-md-6"><q-input v-model="form.supplier_name" :label="t('customers.supplier')" outlined dense clearable /></div>
       <div class="col-12 col-md-6">
-        <q-select
-          v-model="form.brand"
-          :options="brandOptions"
-          :label="t('inventory.brand')"
-          outlined
-          dense
-          clearable
-          use-input
-          fill-input
-          input-debounce="0"
-          emit-value
-          map-options
-          @new-value="onNewBrandValue"
-        >
+        <SearchSelect v-model="form.brand" :options="brandOptions" :label="t('inventory.brand')" clearable allow-new>
           <template #prepend>
             <q-icon name="storefront" color="grey-6" />
           </template>
-        </q-select>
+        </SearchSelect>
       </div>
       <div class="col-12 col-md-6">
-        <q-select
-          v-model="form.manufacturer"
-          :options="manufacturerOptions"
-          :label="t('inventory.manufacturer')"
-          outlined
-          dense
-          clearable
-          use-input
-          fill-input
-          input-debounce="0"
-          emit-value
-          map-options
-          @new-value="onNewManufacturerValue"
-        >
+        <SearchSelect v-model="form.manufacturer" :options="manufacturerOptions" :label="t('inventory.manufacturer')" clearable allow-new>
           <template #prepend>
             <q-icon name="factory" color="grey-6" />
           </template>
-        </q-select>
+        </SearchSelect>
       </div>
       <div class="col-12 col-md-6"><CalcInput live integer nullable v-model="form.maintenance_interval_days" :min="1" :label="t('inventory.maintenanceInterval', { unit: t('inventory.unitDays') })" outlined dense clearable /></div>
       <div v-if="authStore.canSeeFinances" class="col-12 col-md-6">
@@ -106,31 +80,15 @@
             { label: t('inventory.clearOwner'), value: 'clear' },
           ]"
         />
-        <q-select
+        <SearchSelect
           v-if="form.owner_mode === 'set'"
           v-model="form.owner_crew_id"
           class="q-mt-sm"
-          :options="ownerCrewSearch.options.value"
+          :options="ownerCrewOptions"
           :label="t('inventory.owner')"
           :hint="t('inventory.ownerHint')"
-          outlined
-          dense
           clearable
-          use-input
-          input-debounce="0"
-          emit-value
-          map-options
-          @filter="ownerCrewSearch.onFilter"
-        >
-          <template #option="{ itemProps, opt }">
-            <q-item v-bind="itemProps">
-              <q-item-section>
-                <q-item-label>{{ opt.label }}</q-item-label>
-                <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </template>
-        </q-select>
+        />
       </div>
       <div class="col-12">
         <q-btn-toggle
@@ -187,11 +145,11 @@ import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import { useProductModelsStore } from '../stores/productModels'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { BASE_MODELS } from '../utils/base-models'
 import { INHERIT } from '../composables/useModelChoice'
 import { translateCategory } from '../utils/translate-helpers'
+import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -279,10 +237,9 @@ const ownerCrewOptions = computed(() =>
   (crewStore.members || []).map(m => ({
     label: m.name || `#${m.id}`,
     value: m.id,
-    company: m.company_name || null,
+    caption: m.company_name || '',
   }))
 )
-const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 
 const brandOptions = computed(() => settingsStore.brandOptions.map(value => ({ label: value, value })))
 const manufacturerOptions = computed(() => settingsStore.manufacturerOptions.map(value => ({ label: value, value })))
@@ -303,14 +260,6 @@ const allCategorySelectOptions = computed(() => {
 
 function selectedRowIds(rows) {
   return [...new Set((rows || []).map(row => Number(row?.id || 0)).filter(Boolean))]
-}
-
-function onNewBrandValue(val, done) {
-  done(val, 'add-unique')
-}
-
-function onNewManufacturerValue(val, done) {
-  done(val, 'add-unique')
 }
 
 // Sent as they are once filled in.

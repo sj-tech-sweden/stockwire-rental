@@ -59,16 +59,7 @@
     </q-table>
 
     <div class="row items-center q-gutter-sm">
-      <q-select
-        v-model="newCurrency"
-        :options="currencyOptions"
-        :label="t('purchasing.fxAddCurrency')"
-        dense
-        outlined
-        use-input
-        new-value-mode="add-unique"
-        style="width: 180px"
-      />
+      <SearchSelect v-model="newCurrency" :options="currencyOptions" :label="t('purchasing.fxAddCurrency')" style="width: 180px" allow-new />
       <q-btn outline :label="t('app.actions.add')" @click="addRow" />
     </div>
   </div>
@@ -80,6 +71,7 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { api } from '../boot/axios'
+import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()

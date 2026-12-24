@@ -23,7 +23,14 @@
       </EcBanner>
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-md-6 row items-center no-wrap">
-          <q-select v-model="deviceForm.product_id" v-on="autoForm.discrete('product_id')" :options="productSearch.options.value" :label="t('inventory.deviceDialog.product')" outlined dense emit-value map-options use-input input-debounce="0" @filter="productSearch.onFilter" :rules="[v => !!v || t('inventory.deviceDialog.required')]" class="col" />
+          <SearchSelect
+            v-model="deviceForm.product_id"
+            v-on="autoForm.discrete('product_id')"
+            :options="productOptions"
+            :label="t('inventory.deviceDialog.product')"
+            :rules="[v => !!v || t('inventory.deviceDialog.required')]"
+            class="col"
+          />
           <q-img
             v-if="selectedProductImageUrl"
             :src="selectedProductImageUrl"
@@ -84,7 +91,13 @@
         <div class="col-12 col-md-4"><q-select v-model="deviceForm.status" v-on="autoForm.discrete('status')" :options="statusOptions" :label="t('inventory.deviceDialog.status')" :disable="Boolean(device?.current_job_id)" outlined dense emit-value map-options /></div>
         <div class="col-12 col-md-4"><q-select v-model="deviceForm.condition" v-on="autoForm.discrete('condition')" :options="conditionOptions" :label="t('inventory.deviceDialog.condition')" outlined dense emit-value map-options /></div>
         <div class="col-12 col-md-4">
-          <q-select v-model="deviceForm.location_zone_id" v-on="autoForm.discrete('location_zone_id')" :options="locationSearch.options.value" :label="t('inventory.deviceDialog.location')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="locationSearch.onFilter">
+          <SearchSelect
+            v-model="deviceForm.location_zone_id"
+            v-on="autoForm.discrete('location_zone_id')"
+            :options="locationSelectOptions"
+            :label="t('inventory.deviceDialog.location')"
+            clearable
+          >
             <template #after>
               <q-btn flat dense round color="positive" icon="qr_code_scanner" :aria-label="t('inventory.deviceDialog.scanLocation')" @click="openDeviceFieldCapture('location_zone_id', t('inventory.deviceDialog.location'))">
                 <q-tooltip>{{ t('inventory.deviceDialog.scanLocation') }}</q-tooltip>
@@ -93,30 +106,26 @@
                 <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
               </q-btn>
             </template>
-          </q-select>
+          </SearchSelect>
         </div>
-        <div class="col-12 col-md-4"><q-select v-model="deviceForm.case_device_id" v-on="autoForm.discrete('case_device_id')" :options="caseSearch.options.value" :label="t('inventory.deviceDialog.insideCase')" outlined dense emit-value map-options clearable use-input input-debounce="0" @filter="caseSearch.onFilter" /></div>
+        <div class="col-12 col-md-4"><SearchSelect
+          v-model="deviceForm.case_device_id"
+          v-on="autoForm.discrete('case_device_id')"
+          :options="caseDeviceOptions"
+          :label="t('inventory.deviceDialog.insideCase')"
+          clearable
+        /></div>
         <div class="col-12 col-md-4">
-          <q-select
+          <SearchSelect
             v-model="componentDeviceIds"
-            :options="componentSearch.options.value"
-            use-input
-            input-debounce="0"
-            @filter="componentSearch.onFilter"
+            :options="componentDeviceOptions"
+            :empty-label="t('inventory.deviceDialog.noAvailableComponentDevices')"
             :label="t('inventory.deviceDialog.componentDevices')"
-            outlined dense
             multiple
-            use-chips
-            emit-value
-            map-options
             :loading="loadingComponentDevices"
             :disable="!deviceEditing"
             :hint="!deviceEditing ? t('inventory.deviceDialog.saveFirstToAssignComponents') : ''"
-          >
-            <template #no-option>
-              <q-item><q-item-section class="text-grey">{{ t('inventory.deviceDialog.noAvailableComponentDevices') }}</q-item-section></q-item>
-            </template>
-          </q-select>
+          />
         </div>
         <div class="col-12 col-md-4"><DateField v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" :label="t('inventory.deviceDialog.purchaseDate')" @update:model-value="onPurchaseDateChanged" /></div>
         <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" :hint="purchasePriceHint" outlined dense /></div>
@@ -129,22 +138,14 @@
           />
         </div>
         <div class="col-12 col-md-4">
-          <q-select
-            v-model="deviceForm.owner_crew_id" v-on="autoForm.discrete('owner_crew_id')"
+          <SearchSelect
+            v-model="deviceForm.owner_crew_id"
+            v-on="autoForm.discrete('owner_crew_id')"
             :label="t('inventory.deviceDialog.ownerCrew')"
-            :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
-            outlined dense clearable emit-value map-options
+            :options="ownerCrewOptions"
+            clearable
             :hint="deviceForm.owner_crew_id ? '' : t('inventory.deviceDialog.ownerInheritsFromProduct')"
-          >
-            <template #option="{ itemProps, opt }">
-              <q-item v-bind="itemProps">
-                <q-item-section>
-                  <q-item-label>{{ opt.label }}</q-item-label>
-                  <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
+          />
         </div>
         <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchased_from" v-on="autoForm.typed('purchased_from')" :label="t('inventory.deviceDialog.purchasedFrom')" outlined dense /></div>
         <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.sold_price" v-on="autoForm.typed('sold_price')" :label="t('inventory.deviceDialog.soldPrice')" outlined dense /></div>
@@ -226,7 +227,6 @@ import { isRentalProduct } from '../utils/inventory-overview'
 import { useProductImage } from '../composables/useProductImage'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
@@ -238,6 +238,7 @@ import CustomFieldsDialog from './CustomFieldsDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
 import DateField from './DateField.vue'
 import { useAuthStore } from '../stores/auth'
+import SearchSelect from './SearchSelect.vue'
 
 const authStore = useAuthStore()
 
@@ -444,19 +445,14 @@ const componentDeviceOptions = computed(() => {
     }))
 })
 
-const productSearch = useSearchableOptions(productOptions)
-const locationSearch = useSearchableOptions(locationSelectOptions)
-const caseSearch = useSearchableOptions(caseDeviceOptions)
-const componentSearch = useSearchableOptions(componentDeviceOptions)
 
 const ownerCrewOptions = computed(() =>
   (crewStore.members || []).map(m => ({
     label: m.name || `#${m.id}`,
     value: m.id,
-    company: m.company_name || null,
+    caption: m.company_name || '',
   }))
 )
-const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 
 function loadPrefixMemory() {
   if (typeof window === 'undefined') return

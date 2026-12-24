@@ -131,16 +131,7 @@
             <q-select v-model="productManufacturerFilter" :options="productManufacturerOptions" :label="t('inventory.manufacturer')" outlined dense clearable emit-value map-options />
           </div>
           <div class="col-12 col-md-3">
-            <q-select v-model="productOwnerFilter" :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter" :label="t('inventory.owner')" outlined dense clearable emit-value map-options>
-              <template #option="{ itemProps, opt }">
-                <q-item v-bind="itemProps">
-                  <q-item-section>
-                    <q-item-label>{{ opt.label }}</q-item-label>
-                    <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
-                  </q-item-section>
-                </q-item>
-              </template>
-            </q-select>
+            <SearchSelect v-model="productOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
           </div>
           <div class="col-12 col-md-3">
             <q-select v-model="productSort" :options="productSortOptions" :label="t('inventory.sort')" outlined dense emit-value map-options />
@@ -577,20 +568,7 @@
             <q-select v-model="deviceLocationFilter" :options="locationSelectOptions" :label="t('inventory.columnLocation')" outlined dense clearable clear-value="undefined" emit-value map-options />
           </div>
           <div class="col-12 col-md-3">
-            <q-select
-              v-model="deviceOwnerFilter"
-              :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
-              :label="t('inventory.owner')" outlined dense clearable emit-value map-options
-            >
-              <template #option="{ itemProps, opt }">
-                <q-item v-bind="itemProps">
-                  <q-item-section>
-                    <q-item-label>{{ opt.label }}</q-item-label>
-                    <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
-                  </q-item-section>
-                </q-item>
-              </template>
-            </q-select>
+            <SearchSelect v-model="deviceOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
           </div>
         </div>
 
@@ -1082,7 +1060,6 @@ import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import ProductDialog from '../components/ProductDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
@@ -1133,6 +1110,7 @@ import {
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -1158,10 +1136,9 @@ const ownerCrewOptions = computed(() =>
   (crewStore.members || []).map(m => ({
     label: m.name || `#${m.id}`,
     value: m.id,
-    company: m.company_name || null,
+    caption: m.company_name || '',
   }))
 )
-const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 
 const tab = ref('products')
 const saving = ref(false)

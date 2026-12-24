@@ -1,17 +1,13 @@
 <template>
   <q-page class="route-planner-page">
-    <!-- Header row -->
-    <div class="row items-center q-pa-md q-pb-sm">
-      <q-icon name="alt_route" size="md" color="primary" class="q-mr-sm" />
-      <div class="ec-page-title">{{ t('routePlanner.title') }}</div>
-      <q-space />
+    <EcPageHeader :title="t('routePlanner.title')" class="q-px-md q-pt-md">
+      <template #before><q-icon name="alt_route" size="md" color="primary" /></template>
       <q-btn
         v-if="authStore.canEdit"
         unelevated
         color="primary"
         icon="add"
         :label="t('routePlanner.newRoute')"
-        class="q-mr-sm"
         data-tour="route-new"
         @click="showCreateRoute = true"
       />
@@ -23,7 +19,7 @@
         :label="t('routePlanner.vehicles')"
         @click="showVehicles = true"
       />
-    </div>
+    </EcPageHeader>
 
     <!-- Filter row -->
     <div class="row items-center q-px-md q-pb-sm">
@@ -482,6 +478,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import 'leaflet/dist/leaflet.css'
 import { locationQueryFromParts } from '../utils/maps'
 import { confirm } from '../utils/confirm'

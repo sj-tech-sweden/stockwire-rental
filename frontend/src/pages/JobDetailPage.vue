@@ -206,77 +206,50 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-4">
-                <q-select
+                <SearchSelect
                   v-model="form.company_id"
                   v-on="autoForm.discrete('company_id')"
-                  :options="filteredCompanyOptions"
+                  :options="companyOptions"
                   data-tour="job-company"
                   :label="t('jobs.company')"
-                  outlined
-                  dense
                   clearable
-                  use-input
-                  fill-input
-                  hide-selected
-                  input-debounce="0"
-                  emit-value
-                  map-options
                   :disable="!authStore.canEdit"
-                  @filter="filterCompanyOptions"
                 >
                   <template #after>
                     <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('companies.newCompany')" color="primary" size="sm" @click="companyCreateDialogOpen = true" />
                   </template>
-                </q-select>
+                </SearchSelect>
               </div>
               <div class="col-12 col-md-4">
-                <q-select
+                <SearchSelect
                   v-model="form.contact_person_id"
                   v-on="autoForm.discrete('contact_person_id')"
-                  :options="filteredPersonOptions"
+                  :options="personOptions"
                   data-tour="job-person"
                   :label="t('jobs.contactPerson')"
-                  outlined
-                  dense
                   clearable
-                  use-input
-                  fill-input
-                  hide-selected
-                  input-debounce="0"
-                  emit-value
-                  map-options
                   :disable="!authStore.canEdit"
-                  @filter="filterPersonOptions"
                 >
                   <template #after>
                     <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('persons.newPerson')" color="primary" size="sm" @click="personCreateDialogOpen = true" />
                   </template>
-                </q-select>
+                </SearchSelect>
               </div>
             </div>
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-select
+                <SearchSelect
                   v-model="form.venue_id"
                   v-on="autoForm.discrete('venue_id')"
-                  :options="filteredVenueOptions"
+                  :options="venueOptions"
                   :label="t('jobs.venue')"
-                  outlined
-                  dense
                   clearable
-                  use-input
-                  fill-input
-                  hide-selected
-                  input-debounce="0"
-                  emit-value
-                  map-options
                   :disable="!authStore.canEdit"
-                  @filter="filterVenueOptions"
                 >
                   <template #after>
                     <q-btn v-if="authStore.canEdit" flat round dense icon="add" :aria-label="t('venues.newVenue')" color="primary" size="sm" @click="venueCreateDialogOpen = true" />
                   </template>
-                </q-select>
+                </SearchSelect>
               </div>
               <div v-if="sitesStore.multiSite" class="col-12 col-md-6">
                 <JobSiteSelect v-model="form.site_id" v-on="autoForm.discrete('site_id')" :disable="!authStore.canEdit" />
@@ -880,6 +853,7 @@ import ReportExportDialog from '../components/ReportExportDialog.vue'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
 import DateField from '../components/DateField.vue'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const $q = useQuasar()
 const route = useRoute()
@@ -926,9 +900,6 @@ const startDateRef = ref(null)
 const endDateRef = ref(null)
 const crewRequirementRows = ref([])
 const crewAssignmentRows = ref([])
-const filteredCompanyOptions = ref([])
-const filteredPersonOptions = ref([])
-const filteredVenueOptions = ref([])
 const twentyConfig = ref(null)
 const form = ref(emptyForm())
 const requirementRows = ref([])
@@ -1616,51 +1587,6 @@ function flushRequirementAutoSave() {
   pendingRequirementJobId = null
   if (forJob) void onRequirementsSaved({ quiet: true, jobId: forJob })
 }
-
-function filterCompanyOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      filteredCompanyOptions.value = companyOptions.value
-      return
-    }
-    filteredCompanyOptions.value = companyOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
-
-function filterPersonOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      filteredPersonOptions.value = personOptions.value
-      return
-    }
-    filteredPersonOptions.value = personOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
-
-function filterVenueOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      filteredVenueOptions.value = venueOptions.value
-      return
-    }
-    filteredVenueOptions.value = venueOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
-
-watch(companyOptions, (options) => {
-  filteredCompanyOptions.value = options
-}, { immediate: true })
-
-watch(personOptions, (options) => {
-  filteredPersonOptions.value = options
-}, { immediate: true })
-
-watch(venueOptions, (options) => {
-  filteredVenueOptions.value = options
-}, { immediate: true })
 
 watch(() => form.value, () => { isDirty.value = true }, { deep: true })
 

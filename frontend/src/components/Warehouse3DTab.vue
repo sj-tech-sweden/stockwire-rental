@@ -8,10 +8,13 @@
         />
       </div>
       <div class="col">
-        <q-select
-          :model-value="selectedZoneId" :options="zoneSelectOptions" :label="t('inventory.warehouse3d.findLocation')"
-          outlined dense clearable use-input hide-selected fill-input emit-value map-options input-debounce="0"
-          data-test="zone-select" @filter="filterZones" @update:model-value="selectZone"
+        <SearchSelect
+          :model-value="selectedZoneId"
+          :options="zoneSelectOptions"
+          :label="t('inventory.warehouse3d.findLocation')"
+          clearable
+          data-test="zone-select"
+          @update:model-value="selectZone"
         />
       </div>
       <div v-if="!unsupported" class="col-auto">
@@ -173,11 +176,7 @@
     </EcDialog>
 
     <EcDialog v-model="moveOpen" data-test="move-dialog" :title="t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length)">
-      <q-select
-        v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
-        outlined dense use-input hide-selected fill-input emit-value map-options input-debounce="0" autofocus
-        data-test="move-target" @filter="filterZones"
-      />
+      <SearchSelect v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')" autofocus data-test="move-target" />
       <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
       <template #actions>
         <q-btn flat no-caps :label="t('app.actions.cancel')" @click="moveOpen = false" />
@@ -222,6 +221,7 @@ import {
   applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
 } from '../utils/device-editor'
 import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
+import SearchSelect from './SearchSelect.vue'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -236,7 +236,6 @@ const unsupported = ref(false)
 const siteId = ref(sitesStore.currentSiteId)
 const selectedZoneId = ref(null)
 const selectedDeviceIds = ref([])
-const zoneFilter = ref('')
 const moveOpen = ref(false)
 const moveTarget = ref(null)
 const moving = ref(false)
@@ -1025,23 +1024,14 @@ const findings = computed(() => {
 const warningCount = computed(() => findings.value.filter(f => f.severity === 'warning').length)
 
 const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
-const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.trim().toLowerCase()
-  return siteZones.value
-    .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id }))
-    .filter(o => !needle || o.label.toLowerCase().includes(needle))
-    .slice(0, 50)
-})
-// The selection can come from a click in the view, so it must be an option even past the first 50.
+const zoneOptions = computed(() => siteZones.value
+  .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id })))
+// The selection can come from a click in the view, so it must be an option even at another site.
 const zoneSelectOptions = computed(() => {
   const id = selectedZoneId.value
   if (id == null || zoneOptions.value.some(o => o.value === id)) return zoneOptions.value
   return [{ label: zonePath(viewZones.value, id).map(p => p.name).join(' / '), value: id }, ...zoneOptions.value]
 })
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value })
-}
-
 // The distances from what is being placed to what is nearby (shown in the view as lines).
 const measures = computed(() => {
   if (!showMeasures.value) return []

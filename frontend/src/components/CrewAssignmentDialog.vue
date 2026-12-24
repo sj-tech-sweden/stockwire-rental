@@ -46,13 +46,7 @@
         </q-list>
       </div>
       <div class="text-subtitle2 q-mb-sm q-mt-md">{{ t('crew.orSelectMember') }}</div>
-      <q-select
-        v-model="selectedMemberId"
-        :options="memberOptions"
-        :label="t('crew.member')"
-        outlined dense emit-value map-options use-input fill-input input-debounce="0"
-        @filter="filterMembers"
-      />
+      <SearchSelect v-model="selectedMemberId" :options="memberOptions" :label="t('crew.member')" />
     </div>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -69,6 +63,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useCrewStore } from '../stores/crew'
 import ComplianceBadge from './ComplianceBadge.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -90,7 +85,6 @@ const allMembers = ref([])
 const loadingSuggestions = ref(false)
 const selectedRequirementId = ref(null)
 const selectedMemberId = ref(null)
-const memberSearch = ref('')
 const complianceData = ref(null)
 
 const requirementOptions = computed(() => {
@@ -109,17 +103,9 @@ const roleName = computed(() => {
   return requirement.value.crew_role_name || requirement.value.custom_role_name || t('crew.unknownRole')
 })
 
-const memberOptions = computed(() => {
-  const term = memberSearch.value.toLowerCase()
-  return allMembers.value
-    .filter(m => m.is_active && (!term || m.name.toLowerCase().includes(term)))
-    .map(m => ({ label: m.name, value: m.id }))
-})
-
-function filterMembers(val, update) {
-  memberSearch.value = val
-  update(() => {})
-}
+const memberOptions = computed(() => allMembers.value
+  .filter(m => m.is_active)
+  .map(m => ({ label: m.name, value: m.id })))
 
 function getMemberWarnings(memberId) {
   if (!complianceData.value?.warnings) return []
@@ -172,7 +158,6 @@ watch(() => props.modelValue, async (open) => {
     selectedRequirementId.value = null
     selectedMemberId.value = null
     suggestions.value = []
-    memberSearch.value = ''
     complianceData.value = null
 
     try {

@@ -71,20 +71,7 @@
         <q-input v-model="editForm.name" outlined dense :label="t('warehouse.displays.name')" />
         <q-select v-model="editForm.presetId" outlined dense emit-value map-options clearable :options="presetOptions" :label="t('warehouse.displays.presetLabel')" />
         <q-select v-model="editForm.mode" outlined dense emit-value map-options :options="modeOptions" :label="t('warehouse.displays.mode')" />
-        <q-select
-          v-if="editForm.mode === 'packing'"
-          v-model="editForm.jobId"
-          outlined
-          dense
-          emit-value
-          map-options
-          clearable
-          use-input
-          input-debounce="0"
-          :options="jobOptions"
-          :label="t('warehouse.displays.job')"
-          @filter="filterJobs"
-        />
+        <SearchSelect v-if="editForm.mode === 'packing'" v-model="editForm.jobId" clearable :options="jobOptions" :label="t('warehouse.displays.job')" />
         <div class="row q-gutter-md">
           <q-toggle v-model="editForm.high_contrast" :label="t('warehouse.displays.highContrast')" />
           <q-toggle v-model="editForm.large_type" :label="t('warehouse.displays.largeType')" />
@@ -119,6 +106,7 @@ import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useDisplaysStore } from '../stores/displays'
 import { useJobsStore } from '../stores/jobs'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const REFRESH_MS = 15000
 
@@ -138,7 +126,6 @@ const linking = ref(false)
 const editOpen = ref(false)
 const editId = ref(null)
 const saving = ref(false)
-const jobFilter = ref('')
 const editForm = reactive({
   name: '',
   presetId: null,
@@ -159,14 +146,9 @@ const modeOptions = computed(() => [
 
 const presetOptions = computed(() => presetsStore.presets.map(preset => ({ label: preset.name, value: preset.id })))
 
-const jobOptions = computed(() => {
-  const query = jobFilter.value.trim().toLowerCase()
-  return (jobsStore.jobs || [])
-    .filter(job => !['cancelled', 'completed'].includes(job.status))
-    .filter(job => !query || String(job.job_code || '').toLowerCase().includes(query))
-    .slice(0, 50)
-    .map(job => ({ label: job.job_code, value: job.id }))
-})
+const jobOptions = computed(() => (jobsStore.jobs || [])
+  .filter(job => !['cancelled', 'completed'].includes(job.status))
+  .map(job => ({ label: job.job_code, value: job.id })))
 
 function jobCode(jobId) {
   return (jobsStore.jobs || []).find(job => job.id === jobId)?.job_code || `#${jobId}`
@@ -175,12 +157,6 @@ function jobCode(jobId) {
 function formatDateTime(value) {
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString(displayLocale())
-}
-
-function filterJobs(value, update) {
-  update(() => {
-    jobFilter.value = value || ''
-  })
 }
 
 function notifyError(error) {

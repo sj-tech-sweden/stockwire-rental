@@ -13,19 +13,17 @@ const ownerSelects = [
 ]
 
 describe('owner dropdowns', () => {
-  it('binds Quasar itemProps from the option slot scope so clicks select an owner', () => {
+  it('shows the company of an owner, and can be searched', () => {
     for (const file of ownerSelects) {
       const text = source(file)
-      expect(text).toContain('#option="{ itemProps, opt }"')
-      expect(text).toContain('v-bind="itemProps"')
-      expect(text).not.toContain('opt.itemProps')
+      expect(text).toContain("caption: m.company_name || ''")
+      expect(text).toMatch(/<SearchSelect[^>]*:options="ownerCrewOptions"/)
     }
   })
 
   it('offers leave-unchanged, set and clear modes in the bulk editor', () => {
     const dialog = source('src/components/BulkProductDialog.vue')
     expect(dialog).toContain("import { useCrewStore } from '../stores/crew'")
-    expect(dialog).toContain("import { useSearchableOptions } from '../composables/useSearchableOptions'")
     expect(dialog).toContain("owner_mode: 'keep'")
     expect(dialog).toContain("t('inventory.leaveUnchanged')")
     expect(dialog).toContain("t('inventory.setOwner')")

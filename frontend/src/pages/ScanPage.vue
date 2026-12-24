@@ -224,33 +224,10 @@
             />
           </div>
           <div class="col-12 col-md-4" v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out') && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="openJobSelectOptions"
-              data-tour="scan-job-select"
-              :label="t('scan.selectJob')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="openJobSelectOptions" data-tour="scan-job-select" :label="t('scan.selectJob')" clearable />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'job_in' && !globalCheckin && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="intakeJobSelectOptions"
-              :label="t('scan.selectJobWithCheckedOutDevices')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="intakeJobSelectOptions" :label="t('scan.selectJobWithCheckedOutDevices')" clearable />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'job_in'">
             <q-toggle
@@ -267,18 +244,7 @@
             />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'rental_job_in' && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="jobSelectOptions"
-              :label="t('scan.selectJob')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="jobSelectOptions" :label="t('scan.selectJob')" clearable />
           </div>
         </div>
 
@@ -474,6 +440,7 @@ import ScanCheckinCard from '../components/scan/ScanCheckinCard.vue'
 import ScanRentalCard from '../components/scan/ScanRentalCard.vue'
 import ScanLookupCard from '../components/scan/ScanLookupCard.vue'
 import ScanMaintenanceActions from '../components/scan/ScanMaintenanceActions.vue'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
