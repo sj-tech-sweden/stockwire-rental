@@ -113,9 +113,16 @@
           </q-card-section>
           <q-card-section class="q-pt-none">
             <q-select v-model="entityType" :options="entityTypeOptions" :label="t('labels.entity')" outlined dense emit-value map-options class="q-mb-sm" />
-            <SearchSelect v-model="selectedEntityIds" data-tour="labels-select" :options="entityOptions"
+            <SearchSelect
+              v-model="selectedEntityIds"
+              data-tour="labels-select"
+              :options="entityOptions"
+              :label="t('labels.selectOneOrMany')"
+              clearable
+              multiple
               remote
-              @search="value => { entitySearch = value }" :label="t('labels.selectOneOrMany')" clearable multiple />
+              @search="value => { entitySearch = value }"
+            />
             <div class="text-caption text-grey-7 q-mt-sm">{{ t('labels.selectedCount', { count: selectedRows.length }) }}</div>
           </q-card-section>
         </q-card>

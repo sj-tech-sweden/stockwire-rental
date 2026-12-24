@@ -117,6 +117,10 @@ Use these instead of Quasar's own parts:
   `frontend/src/utils/confirm.js`.
 - **A number, a date or a colour:** `CalcInput`, `DateField` and `ColorField` in `frontend/src/components/`, which
   give the shared fields the texts of this app.
+- **A list to search in, or a file:** `SearchSelect` (give it every option, it does the searching) and `FileField`,
+  also in `frontend/src/components/`.
+- **A message in the page, an empty list or a status:** `EcBanner`, `EcEmptyState` and `EcStatusChip` from the package.
+  Colours have a meaning there: `tone` is `success`, `warning`, `danger`, `info` or `neutral`.
 
 `frontend/quasar.config.js` loads the package. `frontend/src/css/app.css` holds the styles that have not
 been moved yet and those that belong to this app.
