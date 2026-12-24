@@ -59,6 +59,14 @@ put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.e
 
 ## Notes per version
 
+### From 0.48.0 or earlier
+
+If the API has its own address (`API_BASE_URL`), update the backend before the frontend. The new
+frontend sends a header, `X-Change-Id`, that an older backend refuses. Until both are updated, scans
+wait in the offline queue instead of being saved, and looking up a code by scanning fails.
+
+If your ingress or reverse proxy has its own list of allowed CORS headers, add `X-Change-Id` to it.
+
 ### From 0.47.0 or earlier
 
 Docker Compose 2.24 or later is required.
@@ -109,3 +117,25 @@ If you run the images without this compose file, for example in Kubernetes:
 - Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and
   `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress
   sends `/api` to the backend, or while `API_BASE_URL` points to it.
+- `BACKEND_ORIGIN` and `METRICS_BACKEND_ORIGIN` must be the address inside the cluster, without a path.
+  Use the name of the backend's Service, not the public address of an ingress. With a path, or a name
+  that doesn't exist, the frontend container doesn't start.
+- If the backend has its own hostname, set `API_BASE_URL=https://api.example.com` on the frontend and
+  `CORS_ORIGINS=https://rental.example.com` on the backend, with your own addresses.
+- Check the backend with `httpGet` probes on `/api/v1/health/live`, port 8000. The backend image no
+  longer has `curl`, so a probe that runs it fails.
+- Add a `startupProbe` that allows several minutes. The database is updated before the backend answers,
+  and a liveness probe would otherwise stop it halfway:
+
+  ```yaml
+  startupProbe:
+    httpGet:
+      path: /api/v1/health/live
+      port: 8000
+    periodSeconds: 10
+    failureThreshold: 60
+  livenessProbe:
+    httpGet:
+      path: /api/v1/health/live
+      port: 8000
+  ```
