@@ -788,12 +788,22 @@ function zoomIn() { scale.value = Math.min(3, scale.value * 1.2) }
 function zoomOut() { scale.value = Math.max(0.3, scale.value / 1.2) }
 function resetView() { fitToView() }
 
+function showAtOrigin() {
+  scale.value = 1
+  panX.value = 0
+  panY.value = 0
+}
+
 function fitToView() {
   updateViewportSize()
   const vh = viewportHeight.value
   if (vh < 50) return
-  const zones = renderMappedZones.value.filter(z => z.depth === 0)
-  if (!zones.length) return resetView()
+  let zones = renderMappedZones.value.filter(z => z.depth === 0)
+  // Nothing at this level has a place on the map: show what else is drawn
+  if (!zones.length) zones = [parentOutline.value, ...renderUnmappedZones.value].filter(Boolean)
+  // A location that is pointed out must be in view, also when it has no place on the map
+  else zones.push(...renderUnmappedZones.value.filter(z => isHighlighted(z.id)))
+  if (!zones.length) return showAtOrigin()
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const z of zones) {
     minX = Math.min(minX, z.x)
@@ -803,7 +813,7 @@ function fitToView() {
   }
   const contentW = maxX - minX
   const contentH = maxY - minY
-  if (contentW <= 0 || contentH <= 0) return resetView()
+  if (contentW <= 0 || contentH <= 0) return showAtOrigin()
   const pad = 40
   const scaleX = (viewportWidth.value - pad * 2) / contentW
   const scaleY = (viewportHeight.value - pad * 2) / contentH

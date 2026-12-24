@@ -123,6 +123,8 @@ function getTopAncestorId(z) {
 
 const initialFocusId = computed(() => {
   if (!zone.value) return null
+  // With nothing above or inside it, the location is only marked among the other top locations
+  if (!zone.value.parent_id && !store.zones.some(z => z.parent_id === zone.value.id)) return null
   return getTopAncestorId(zone.value)
 })
 
