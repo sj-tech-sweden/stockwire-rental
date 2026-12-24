@@ -2,60 +2,16 @@
    @sj-tech-sweden/ui (tokens.css and fonts.css, loaded in quasar.config.js). Change them there.
    Only values that belong to this app are set here. */
 :root {
-  /* Header (defaults to dark theme; overridden below for light) */
-  --ec-header-bg: #182228;
-  --ec-header-text: #e9f1ee;
-
-  /* Constant header tokens, independent of theme class placement, used by the
-     layout's reactive inline style so the banner always matches the mode. */
-  --ec-header-bg-dark: #182228;
-  --ec-header-text-dark: #e9f1ee;
-  --ec-header-bg-light: #f3f9f3;
-  --ec-header-text-light: #0f1720;
-
   /* Quasar primary color variables */
   --q-color-primary: var(--ec-primary);
   --q-color-primary-7: #2f6b30;
   --q-color-primary-9: #1f4d21;
 }
 
-/* Some environments put Quasar's dark class on the <html> element instead of <body>. */
-html.q-dark,
-body.q-dark,
-html.body--dark,
-body.body--dark {
-  --ec-header-bg: #182228;
-  --ec-header-text: #e9f1ee;
-}
-
-html:not(.q-dark):not(.body--dark),
-body:not(.q-dark):not(.body--dark),
-html.body--light,
-body.body--light {
-  --ec-header-bg: #f3f9f3;
-  --ec-header-text: #0f1720;
-}
-
 body {
   background: var(--ec-bg);
   color: var(--ec-text);
   font-family: "Myriad Roman", "Myriad Pro", Arial, sans-serif;
-}
-
-/* Header banner theme — keyed off Quasar's `body--dark` class (which Quasar
-   reliably applies to <body>) and the constant tokens so the banner always
-   matches the active mode regardless of CSS-variable cascade. */
-body.body--dark .ec-header,
-html.q-dark .ec-header {
-  background-color: var(--ec-header-bg-dark) !important;
-  color: var(--ec-header-text-dark) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
-}
-
-body:not(.body--dark):not(.q-dark) .ec-header {
-  background-color: var(--ec-header-bg-light) !important;
-  color: var(--ec-header-text-light) !important;
-  border-bottom: 1px solid rgba(15, 23, 32, 0.06) !important;
 }
 
 .ec-page {
@@ -100,14 +56,6 @@ body:not(.body--dark) .ec-card--inset {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ec-text-primary);
-}
-
-/* Improve readability for small header captions (user name) */
-.ec-header .text-caption {
-  font-family: "Segoe UI", "Helvetica Neue", "Source Sans Pro", Arial, sans-serif;
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: var(--ec-header-text) !important;
 }
 
 .ec-drawer {
@@ -312,67 +260,6 @@ body:not(.q-dark) .q-field__native {
   font-size: 0.95rem;
 }
 
-/* Header username visibility */
-.ec-username {
-  opacity: 1 !important;
-  color: var(--ec-header-text) !important;
-  font-weight: 700;
-}
-
-body.q-dark .ec-username,
-body.body--dark .ec-username {
-  text-shadow: 0 1px 0 rgba(0,0,0,0.45);
-}
-
-/* Ensure header icons, buttons and title use readable colors */
-.ec-header .q-toolbar-title {
-  font-weight: 600;
-}
-
-.ec-header .q-btn,
-.ec-header .q-btn .q-icon,
-.ec-header .q-icon,
-.ec-header .q-toolbar-title,
-.ec-header i.material-icons,
-.ec-header .q-icon * {
-  color: var(--ec-header-text) !important;
-  background: transparent !important;
-  -webkit-text-fill-color: var(--ec-header-text) !important;
-  -webkit-text-stroke-color: var(--ec-header-text) !important;
-  fill: currentColor !important;
-  stroke: currentColor !important;
-}
-
-/* Force all q-btn internals in the header to be transparent and inherit header text color */
-.ec-header .q-btn,
-.ec-header .q-btn .q-btn__content,
-.ec-header .q-btn .q-btn__bg,
-.ec-header .q-btn .q-btn__wrapper,
-.ec-header .q-btn .q-btn__inner,
-.ec-header .q-btn svg {
-  background: transparent !important;
-  color: var(--ec-header-text) !important;
-  fill: currentColor !important;
-  stroke: currentColor !important;
-}
-
-.ec-header .q-btn .q-btn__content::before,
-.ec-header .q-btn .q-btn__bg::before {
-  background: transparent !important;
-}
-
-/* Make sure flat header buttons stay transparent */
-.ec-header .q-btn--flat,
-.ec-header .q-btn--flat.q-btn--dense,
-.ec-header .q-btn--flat.q-btn--round,
-.ec-header .q-btn--flat.q-btn--dense.q-btn--round {
-  background: transparent !important;
-}
-
-.ec-header .q-btn--flat.q-btn--dense .q-icon {
-  font-size: 18px;
-}
-
 body.body--dark .q-field__label,
 body.body--dark .q-field__label--float,
 body.body--dark .q-field__hint,
@@ -462,11 +349,6 @@ body.body--dark .ec-card .q-table tbody td {
 
 /* ── Safe area / PWA insets ──────────────────────────────────────────────── */
 
-/* Pad the fixed header if the browser reports a safe-area inset (e.g. notch). */
-.q-header {
-  padding-top: env(safe-area-inset-top);
-}
-
 /* Keep left/right page padding within device display cutouts */
 .q-page-container {
   padding-left: env(safe-area-inset-left);
@@ -504,11 +386,6 @@ body.body--dark .ec-card .q-table tbody td {
     max-width: 100% !important;
   }
 
-  /* Login / reset / setup cards use a fixed inline width. */
-  .ec-auth-card {
-    max-width: calc(100vw - 16px);
-  }
-
   /* Make rows wrap properly */
   .ec-page .row {
     min-width: 0;
@@ -530,58 +407,9 @@ body.body--dark .ec-card .q-table tbody td {
 
 /* ── Design system utilities ─────────────────────────────────────────────── */
 
-/* Page title */
-/* The title keeps its own width, and the buttons next to it wrap below it on a phone. */
-.ec-page-title.col {
-  flex: 1 0 auto;
-  width: auto;
-  max-width: 100%;
-  padding-right: 12px;
-}
+/* Empty state. EcEmptyState in @sj-tech-sweden/ui replaces it, page by page. */
+.ec-empty-state__title + .ec-empty-state__text { margin-top: 0; }
 
-.row:has(> .ec-page-title.col) {
-  row-gap: 8px;
-}
-
-.ec-page-title {
-  font-family: var(--ec-font-heading);
-  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
-  font-size: 1.5rem;
-  font-weight: var(--ec-font-semibold);
-  color: var(--ec-text);
-  line-height: 1.2;
-}
-
-/* Card / section title */
-.ec-card-title {
-  font-family: var(--ec-font-heading);
-  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
-  font-size: 1.1rem;
-  font-weight: var(--ec-font-semibold);
-  color: var(--ec-text);
-  line-height: 1.3;
-}
-
-/* Dashboard metric cards */
-.ec-metric-label {
-  font-family: var(--ec-font-body);
-  font-size: 0.75rem;
-  font-weight: var(--ec-font-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ec-text-secondary);
-}
-
-.ec-metric-value {
-  font-family: var(--ec-font-heading);
-  font-variant-numeric: lining-nums; /* Raleway's own digits are uneven in height */
-  font-size: 1.5rem;
-  font-weight: var(--ec-font-semibold);
-  color: var(--ec-text);
-  line-height: 1.2;
-}
-
-/* Empty state */
 .ec-empty-state {
   display: flex;
   flex-direction: column;
@@ -612,45 +440,6 @@ body.body--dark .ec-card .q-table tbody td {
   color: var(--ec-text-secondary);
   max-width: 320px;
   margin-bottom: var(--ec-space-md);
-}
-
-/* Status chips */
-.ec-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-family: var(--ec-font-body);
-  font-size: 0.75rem;
-  font-weight: var(--ec-font-semibold);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.ec-chip--success {
-  background: rgba(63, 135, 63, 0.16);
-  color: var(--ec-text-success);
-}
-
-.ec-chip--warning {
-  background: rgba(247, 184, 75, 0.16);
-  color: var(--ec-text-warning);
-}
-
-.ec-chip--danger {
-  background: rgba(230, 86, 86, 0.16);
-  color: var(--ec-text-danger);
-}
-
-.ec-chip--info {
-  background: rgba(63, 135, 63, 0.16);
-  color: var(--ec-text-success);
-}
-
-.ec-chip--neutral {
-  background: rgba(128, 128, 128, 0.18);
-  color: var(--ec-text-secondary);
 }
 
 /* Scanner target */
@@ -691,17 +480,6 @@ body.body--dark .ec-card .q-table tbody td {
 .ec-text-danger { color: var(--ec-text-danger) !important; }
 .ec-text-info { color: var(--ec-profile-blue) !important; }
 .ec-text-muted { color: var(--ec-text-secondary) !important; }
-
-/* Semantic banner surfaces — brand-aligned, theme-independent */
-.ec-banner {
-  border-radius: var(--ec-radius-md, 8px);
-  padding: 8px 12px;
-  font-weight: 500;
-}
-.ec-banner--success { background: var(--ec-success); color: #fff; }
-.ec-banner--warning { background: var(--ec-warning); color: #1a1a1a; }
-.ec-banner--info { background: var(--ec-profile-blue); color: #fff; }
-.ec-banner--danger { background: var(--ec-danger); color: #fff; }
 
 /* Respect user's motion preferences */
 @media (prefers-reduced-motion: reduce) {

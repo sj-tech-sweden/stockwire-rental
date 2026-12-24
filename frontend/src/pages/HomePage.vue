@@ -1,21 +1,15 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md q-col-gutter-sm">
-      <div class="col-12 col-md">
-        <div class="ec-page-title">{{ t('warehouse.title') }}</div>
-        <div class="text-caption text-grey-7">{{ t('warehouse.subtitle', { date: todayLabel }) }}</div>
-      </div>
-      <div class="col-auto row items-center q-gutter-sm">
-        <q-badge
-          :color="onlineStatus ? 'positive' : 'warning'"
-          :label="onlineStatus ? t('warehouse.online') : t('warehouse.offlineCached')"
-        />
-        <q-badge v-if="pendingCount > 0" color="info" :label="t('warehouse.pendingSync', { count: pendingCount })" />
-        <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.presets.button')" @click="openPresets" />
-        <q-btn flat color="primary" icon="tune" :label="t('warehouse.customize')" @click="layoutOpen = true" />
-        <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" unelevated :loading="store.loading" @click="refreshAll" />
-      </div>
-    </div>
+    <EcPageHeader :title="t('warehouse.title')" :subtitle="t('warehouse.subtitle', { date: todayLabel })">
+      <q-badge
+        :color="onlineStatus ? 'positive' : 'warning'"
+        :label="onlineStatus ? t('warehouse.online') : t('warehouse.offlineCached')"
+      />
+      <q-badge v-if="pendingCount > 0" color="info" :label="t('warehouse.pendingSync', { count: pendingCount })" />
+      <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.presets.button')" @click="openPresets" />
+      <q-btn flat color="primary" icon="tune" :label="t('warehouse.customize')" @click="layoutOpen = true" />
+      <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" unelevated :loading="store.loading" @click="refreshAll" />
+    </EcPageHeader>
 
     <FirstStartCard />
 
@@ -148,6 +142,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import FirstStartCard from '../components/FirstStartCard.vue'
 import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'

@@ -1,19 +1,11 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
-      <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="$q.screen.lt.sm ? undefined : t('persons.backToPersons')" :aria-label="t('persons.backToPersons')" @click="goBack" />
-      </div>
-      <div class="col">
-        <div class="ec-page-title">{{ isNewPerson ? t('persons.newPerson') : personFullName }}</div>
-      </div>
-      <div class="col-auto row q-gutter-sm">
-        <q-btn v-if="!isNewPerson && authStore.canEdit" color="negative" outline icon="delete" :label="t('persons.delete')" @click="confirmDelete" />
-        <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewPerson ? t('persons.create') : t('app.actions.save')" :loading="saving" @click="isNewPerson ? createPerson() : saveChanges()" />
-        <AutoSaveStatus v-if="!isNewPerson" :session-key="autoForm.key.value" />
-        <UndoRedoBar v-if="!isNewPerson" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
-      </div>
-    </div>
+    <EcPageHeader :title="isNewPerson ? t('persons.newPerson') : personFullName" :back-label="t('persons.backToPersons')" @back="goBack">
+      <q-btn v-if="!isNewPerson && authStore.canEdit" color="negative" outline icon="delete" :label="t('persons.delete')" @click="confirmDelete" />
+      <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewPerson ? t('persons.create') : t('app.actions.save')" :loading="saving" @click="isNewPerson ? createPerson() : saveChanges()" />
+      <AutoSaveStatus v-if="!isNewPerson" :session-key="autoForm.key.value" />
+      <UndoRedoBar v-if="!isNewPerson" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
+    </EcPageHeader>
 
     <div v-if="pageLoading" class="row justify-center q-py-xl">
       <q-spinner color="primary" size="48px" />
@@ -246,6 +238,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useCompaniesStore } from '../stores/companies'

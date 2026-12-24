@@ -1,9 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('settings.title') }}</div>
+    <EcPageHeader :title="t('settings.title')">
       <q-btn v-if="authStore.isAdmin" flat no-caps color="primary" icon="checklist" :label="t('firstStart.title')" to="/first-start" />
-    </div>
+    </EcPageHeader>
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
       <q-tab name="auth" icon="manage_accounts" :label="t('settings.tabs.auth')" />
@@ -140,6 +139,7 @@ import SettingsOfflineQueueTab from '../components/settings/SettingsOfflineQueue
 import SettingsLlmTab from '../components/settings/SettingsLlmTab.vue'
 import SettingsBackupTab from '../components/settings/SettingsBackupTab.vue'
 import SettingsAboutTab from '../components/settings/SettingsAboutTab.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const route = useRoute()
 const DRAFT_TABS = ['auth', 'backup', 'company', 'custom-fields', 'inventory', 'cases', 'integrations', 'email', 'llm']

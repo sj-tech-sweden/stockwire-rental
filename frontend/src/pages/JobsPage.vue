@@ -1,21 +1,19 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('jobs.title') }}</div>
+    <EcPageHeader :title="t('jobs.title')">
       <q-btn-toggle
         v-model="viewMode"
         flat
         dense
         toggle-color="primary"
-        class="q-mr-sm"
         :options="[
           { label: t('jobs.viewTable'), value: 'table', icon: 'table_rows' },
           { label: t('jobs.viewCalendar'), value: 'calendar', icon: 'view_agenda' },
         ]"
       />
-      <q-btn v-if="jobsFeedUrl" flat dense icon="calendar_month" :label="t('jobs.calendarFeed')" :title="t('jobs.calendarFeedTitle')" class="q-mr-sm" @click="copyFeedUrl(jobsFeedUrl)" />
+      <q-btn v-if="jobsFeedUrl" flat dense icon="calendar_month" :label="t('jobs.calendarFeed')" :title="t('jobs.calendarFeedTitle')" @click="copyFeedUrl(jobsFeedUrl)" />
       <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('jobs.newJob')" data-tour="jobs-new" unelevated @click="openCreate" />
-    </div>
+    </EcPageHeader>
 
     <q-banner
       v-if="showCachedOfflineBanner"
@@ -295,6 +293,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard, useQuasar } from 'quasar'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
