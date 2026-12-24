@@ -1,10 +1,9 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('app.nav.inventory') }}</div>
-      <q-btn v-if="authStore.canEdit" class="q-mr-sm" color="secondary" :label="t('inventory.importData')" icon="upload_file" @click="openImportDialog" />
+    <EcPageHeader :title="t('app.nav.inventory')">
+      <q-btn v-if="authStore.canEdit" color="secondary" :label="t('inventory.importData')" icon="upload_file" @click="openImportDialog" />
       <q-btn color="primary" :label="t('finance.reload')" icon="refresh" unelevated @click="loadAll" :loading="store.loading" />
-    </div>
+    </EcPageHeader>
 
     <q-banner
       v-if="showCachedOfflineBanner"
@@ -1091,6 +1090,7 @@ import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCustomFieldsStore } from '../stores/customFields'

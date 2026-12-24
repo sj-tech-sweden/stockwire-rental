@@ -1,14 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md q-col-gutter-sm">
-      <div class="col">
-        <div class="ec-page-title">{{ t('warehouse.displays.title') }}</div>
-        <div class="text-caption text-grey-7">{{ t('warehouse.displays.subtitle') }}</div>
-      </div>
-      <div class="col-auto row q-gutter-sm">
-        <q-btn v-if="authStore.canEdit" unelevated color="primary" icon="add" :label="t('warehouse.displays.link')" @click="openLink()" />
-      </div>
-    </div>
+    <EcPageHeader :title="t('warehouse.displays.title')" :subtitle="t('warehouse.displays.subtitle')">
+      <q-btn v-if="authStore.canEdit" unelevated color="primary" icon="add" :label="t('warehouse.displays.link')" @click="openLink()" />
+    </EcPageHeader>
 
     <q-card class="ec-card q-pa-md q-mb-md">
       <PresetManager />
@@ -127,6 +121,7 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import { subscribeRealtime } from '../services/realtime/client'

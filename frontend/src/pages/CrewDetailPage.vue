@@ -1,19 +1,11 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
-      <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="$q.screen.lt.sm ? undefined : t('crew.backToMembers')" :aria-label="t('crew.backToMembers')" @click="goBack" />
-      </div>
-      <div class="col">
-        <div class="ec-page-title">{{ isNew ? t('crew.newMember') : (member?.name || t('crew.members')) }}</div>
-      </div>
-      <div class="col-auto row q-gutter-sm">
-        <q-btn v-if="!isNew && authStore.canEdit" color="negative" outline icon="delete" :label="t('app.actions.delete')" @click="confirmDelete" />
-        <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNew ? t('crew.create') : t('app.actions.save')" :loading="saving" @click="isNew ? createMember() : saveChanges()" />
-        <AutoSaveStatus v-if="!isNew" :session-key="autoForm.key.value" />
-        <UndoRedoBar v-if="!isNew" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
-      </div>
-    </div>
+    <EcPageHeader :title="isNew ? t('crew.newMember') : (member?.name || t('crew.members'))" :back-label="t('crew.backToMembers')" @back="goBack">
+      <q-btn v-if="!isNew && authStore.canEdit" color="negative" outline icon="delete" :label="t('app.actions.delete')" @click="confirmDelete" />
+      <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNew ? t('crew.create') : t('app.actions.save')" :loading="saving" @click="isNew ? createMember() : saveChanges()" />
+      <AutoSaveStatus v-if="!isNew" :session-key="autoForm.key.value" />
+      <UndoRedoBar v-if="!isNew" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+    </EcPageHeader>
 
     <div v-if="pageLoading" class="row justify-center q-py-xl">
       <q-spinner color="primary" size="48px" />
@@ -229,6 +221,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

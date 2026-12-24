@@ -1,9 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('persons.title') }}</div>
+    <EcPageHeader :title="t('persons.title')">
       <q-btn v-if="authStore.canEdit" color="primary" icon="person_add" :label="t('persons.newPerson')" data-tour="persons-new" unelevated @click="openCreate" />
-    </div>
+    </EcPageHeader>
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-4">
@@ -108,6 +107,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'

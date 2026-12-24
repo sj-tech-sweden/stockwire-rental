@@ -1,59 +1,27 @@
 <template>
   <q-layout view="hHh lpR fFf" class="ec-layout">
-    <q-header elevated class="ec-header" :style="headerStyle">
-      <q-toolbar>
-        <q-btn
-          flat
-          dense
-          round
-          icon="menu"
-          :aria-label="t('app.menu')"
-          @click="handleMenuClick"
-        />
-        <q-toolbar-title class="title row items-center no-wrap q-gutter-sm">
-          <q-img
-            v-if="headerLogoUrl"
-            :src="headerLogoUrl"
-            style="width: 36px; height: 36px"
-            fit="contain"
-            spinner-color="primary"
-            alt="Company logo"
-          />
-          <span>{{ settingsStore.companyProfile?.company_name || t('app.name') }}</span>
-        </q-toolbar-title>
-        <div class="row items-center q-gutter-sm" v-if="autoSaveStore.activeKey">
-          <AutoSaveStatus :session-key="autoSaveStore.activeKey" />
-        </div>
-        <div class="row items-center q-gutter-sm"> 
-          <q-btn
-              flat
-              round
-              :icon="$q.dark.isActive ? 'light_mode' : 'dark_mode'"
-              @click="toggleDark"
-              :aria-label="t('app.toggleDarkMode')"
-            />
-          <q-btn
-              flat
-              round
-              icon="smart_toy"
-              :color="assistantStore.isOpen ? 'primary' : undefined"
-              @click="assistantStore.toggle()"
-              :aria-label="t('assistant.title')"
-            />
-        </div>
-        <div v-if="authStore.me" class="row items-center q-gutter-sm">
-          <q-btn
-            flat
-            dense
-            no-caps
-            class="text-caption ec-username"
-            :label="authStore.me.full_name"
-            @click="goToProfile"
-          />
-          <q-btn flat dense round icon="logout" :aria-label="t('app.actions.logout')" @click="logout" />
-        </div>
-      </q-toolbar>
-    </q-header>
+    <EcHeader
+      :title="settingsStore.companyProfile?.company_name || t('app.name')"
+      :logo="pickCompanyLogo(settingsStore.companyProfile, $q.dark.isActive)"
+      :menu-label="t('app.menu')"
+      @menu="handleMenuClick"
+    >
+      <AutoSaveStatus v-if="autoSaveStore.activeKey" :session-key="autoSaveStore.activeKey" />
+      <EcThemeSwitch :model-value="themeMode" :label="t('app.theme.label')" :labels="themeLabels" @update:model-value="setTheme" />
+      <q-btn
+        flat
+        dense
+        round
+        icon="smart_toy"
+        :color="assistantStore.isOpen ? 'primary' : undefined"
+        @click="assistantStore.toggle()"
+        :aria-label="t('assistant.title')"
+      />
+      <template v-if="authStore.me">
+        <q-btn flat dense no-caps :label="authStore.me.full_name" @click="goToProfile" />
+        <q-btn flat dense round icon="logout" :aria-label="t('app.actions.logout')" @click="logout" />
+      </template>
+    </EcHeader>
 
     <q-drawer
       v-model="drawerOpen"
@@ -239,6 +207,8 @@ import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcHeader from '@sj-tech-sweden/ui/vue/EcHeader.vue'
+import EcThemeSwitch from '@sj-tech-sweden/ui/vue/EcThemeSwitch.vue'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useAssistantStore } from '../stores/assistantStore'
@@ -251,6 +221,8 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAutoSaveStore } from '../stores/autoSave'
 import { useSitesStore } from '../stores/sites'
 import { useModulesStore } from '../stores/modules'
+import { pickCompanyLogo } from '../utils/company-logo'
+import { readThemeMode, saveThemeMode } from '../utils/theme'
 
 const drawerOpen = ref(false)
 const drawerExpanded = ref(false)
@@ -275,26 +247,13 @@ const route = useRoute()
 const $q = useQuasar()
 const { t } = useI18n()
 
-const headerStyle = computed(() => ({
-  background: $q.dark.isActive ? 'var(--ec-header-bg-dark)' : 'var(--ec-header-bg-light)',
-  color: $q.dark.isActive ? 'var(--ec-header-text-dark)' : 'var(--ec-header-text-light)',
-}))
+const themeMode = ref(readThemeMode())
+const themeLabels = computed(() => ({ light: t('app.theme.light'), dark: t('app.theme.dark'), auto: t('app.theme.auto') }))
 
-const headerLogoUrl = computed(() => {
-  const profile = settingsStore.companyProfile || {}
-  const preferred = $q.dark.isActive
-    ? [profile.logo_light_small_url, profile.logo_light_wide_url]
-    : [profile.logo_dark_small_url, profile.logo_dark_wide_url]
-
-  return [
-    ...preferred,
-    profile.logo_url,
-    profile.logo_dark_small_url,
-    profile.logo_dark_wide_url,
-    profile.logo_light_small_url,
-    profile.logo_light_wide_url,
-  ].map(value => String(value || '').trim()).find(Boolean) || ''
-})
+function setTheme(mode) {
+  themeMode.value = mode
+  saveThemeMode(mode)
+}
 
 onMounted(() => {
   if (authStore.me) {
@@ -338,15 +297,6 @@ async function logout() {
 
 function goToProfile() {
   router.push('/profile')
-}
-
-function toggleDark() {
-  $q.dark.toggle()
-  try {
-    localStorage.setItem('ec_dark_mode', $q.dark.isActive ? 'true' : 'false')
-  } catch (e) {
-    // ignore storage errors
-  }
 }
 
 // ── Grouped navigation ──────────────────────────────────────────────────────

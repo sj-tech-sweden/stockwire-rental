@@ -1,9 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-mb-md">
-      <div class="ec-page-title col">{{ t('activity.title') }}</div>
+    <EcPageHeader :title="t('activity.title')">
       <q-btn color="primary" icon="refresh" :label="t('home.refresh')" unelevated @click="refresh" :loading="store.loading" />
-    </div>
+    </EcPageHeader>
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-3">
@@ -109,6 +108,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { useActivityStore } from '../stores/activity'
 import { useCompactGrid } from '../composables/useCompactGrid'

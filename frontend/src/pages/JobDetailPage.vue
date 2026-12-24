@@ -1,19 +1,16 @@
 <template>
   <q-page class="q-pa-md ec-page">
-    <div class="row items-center q-col-gutter-sm q-mb-md">
-      <div class="col-auto">
-        <q-btn flat icon="arrow_back" :label="isPhone ? undefined : t('jobs.backToJobs')" @click="goBack" />
-      </div>
-      <div class="col" style="min-width: auto;">
-        <div class="ec-page-title text-no-wrap">{{ isNewJob ? t('jobs.newJob') : (currentJob?.job_code || t('jobs.viewJob')) }}</div>
-      </div>
-      <div class="col-auto" style="margin-left: auto;" v-if="authStore.canEdit && !isNewJob">
+    <EcPageHeader
+      :title="isNewJob ? t('jobs.newJob') : (currentJob?.job_code || t('jobs.viewJob'))"
+      :back-label="t('jobs.backToJobs')"
+      @back="goBack"
+    >
+      <template v-if="authStore.canEdit && !isNewJob">
         <q-btn
           color="secondary"
           outline
           icon="description"
           :label="isPhone ? undefined : t('reports.export')"
-          class="q-mr-sm"
           @click="showExportDialog = true"
         />
         <q-btn
@@ -22,7 +19,6 @@
           outline
           icon="open_in_new"
           :label="isPhone ? undefined : t('jobs.openInStagewire')"
-          class="q-mr-sm"
           :disable="!currentJob?.id"
           @click="openInStagewire"
         />
@@ -32,7 +28,6 @@
           outline
           icon="receipt_long"
           :label="isPhone ? undefined : t('purchasing.createPo')"
-          class="q-mr-sm"
           @click="openJobPo"
         />
         <q-btn
@@ -41,7 +36,6 @@
           outline
           icon="playlist_add"
           :label="isPhone ? undefined : t('purchasing.addToPo')"
-          class="q-mr-sm"
           @click="openAddToPo"
         />
         <AutoSaveStatus :session-key="autoForm.key.value" />
@@ -51,17 +45,16 @@
           @redo="requestRedo"
           @history="autoHistoryOpen = true"
         />
-      </div>
-      <div class="col-auto" style="margin-left: auto;" v-if="authStore.canEdit && isNewJob">
-        <q-btn
-          color="primary"
-          unelevated
-          :label="isPhone ? t('app.actions.create') : t('jobs.create')"
-          :loading="saving"
-          @click="createJob()"
-        />
-      </div>
-    </div>
+      </template>
+      <q-btn
+        v-if="authStore.canEdit && isNewJob"
+        color="primary"
+        unelevated
+        :label="isPhone ? t('app.actions.create') : t('jobs.create')"
+        :loading="saving"
+        @click="createJob()"
+      />
+    </EcPageHeader>
 
     <div v-if="pageLoading" class="row justify-center q-py-xl">
       <q-spinner color="primary" size="48px" />
@@ -866,6 +859,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'

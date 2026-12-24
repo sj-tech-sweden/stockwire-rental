@@ -1,116 +1,109 @@
 <template>
-  <q-page class="ec-auth-page flex flex-center">
-    <q-card class="ec-auth-card q-pa-lg" style="width: 380px">
-      <div class="text-center q-mb-lg">
-        <q-img
-          v-if="companyLogoUrl"
-          :src="companyLogoUrl"
-          style="width: 120px; height: 72px; margin: 0 auto 8px auto"
-          fit="contain"
-          spinner-color="primary"
-          :alt="companyName || 'Company logo'"
-        />
-        <div v-if="!companyLogoUrl" class="ec-title text-h5 q-mb-xs">{{ companyName || 'Stockwire Rental' }}</div>
-        <div class="text-caption text-grey">{{ t('login.subtitle') }}</div>
-      </div>
+  <EcAuthPage
+    :title="companyLogo ? '' : companyName"
+    :subtitle="t('login.subtitle')"
+    :logo="companyLogo"
+    :logo-alt="companyName"
+  >
+    <q-select
+      v-model="selectedLocale"
+      :options="localeOptions"
+      emit-value
+      map-options
+      dense
+      outlined
+      :label="t('app.language.label')"
+      class="q-mb-md"
+      @update:model-value="onLocaleChange"
+    />
 
-      <q-select
-        v-model="selectedLocale"
-        :options="localeOptions"
-        emit-value
-        map-options
-        dense
+    <q-form @submit.prevent="submit">
+      <q-input
+        v-model="email"
+        :label="t('login.email')"
+        type="text"
         outlined
-        :label="t('app.language.label')"
+        dense
+        class="q-mb-sm"
+        autocomplete="email"
+        :rules="[v => !!v || t('login.required')]"
+      />
+      <q-input
+        v-model="password"
+        :label="t('login.password')"
+        :type="showPw ? 'text' : 'password'"
+        outlined
+        dense
         class="q-mb-md"
-        @update:model-value="onLocaleChange"
+        autocomplete="current-password"
+        :rules="[v => !!v || t('login.required')]"
+      >
+        <template #append>
+          <q-icon
+            :name="showPw ? 'visibility_off' : 'visibility'"
+            class="cursor-pointer"
+            @click="showPw = !showPw"
+          />
+        </template>
+      </q-input>
+
+      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
+        {{ error }}
+      </q-banner>
+
+      <q-btn
+        type="submit"
+        :label="t('login.signIn')"
+        color="primary"
+        class="full-width"
+        :loading="loading"
+        unelevated
       />
 
-      <q-form @submit.prevent="submit">
-        <q-input
-          v-model="email"
-          :label="t('login.email')"
-          type="text"
-          outlined
-          dense
-          class="q-mb-sm"
-          autocomplete="email"
-          :rules="[v => !!v || t('login.required')]"
-        />
-        <q-input
-          v-model="password"
-          :label="t('login.password')"
-          :type="showPw ? 'text' : 'password'"
-          outlined
-          dense
-          class="q-mb-md"
-          autocomplete="current-password"
-          :rules="[v => !!v || t('login.required')]"
-        >
-          <template #append>
-            <q-icon
-              :name="showPw ? 'visibility_off' : 'visibility'"
-              class="cursor-pointer"
-              @click="showPw = !showPw"
-            />
-          </template>
-        </q-input>
-
-        <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
-          {{ error }}
-        </q-banner>
-
+      <div class="text-center q-mt-sm">
         <q-btn
-          type="submit"
-          :label="t('login.signIn')"
-          color="primary"
-          class="full-width"
-          :loading="loading"
-          unelevated
-        />
-
-        <div class="text-center q-mt-sm">
-          <q-btn
-            :label="t('login.forgotPassword')"
-            color="grey-7"
-            flat
-            dense
-            size="sm"
-            :to="{ name: 'forgot-password' }"
-          />
-        </div>
-      </q-form>
-
-      <q-separator class="q-my-md" dark />
-
-      <div v-if="ssoProviders.length" class="q-gutter-sm">
-        <div class="text-caption text-grey-4 q-mb-xs">{{ t('login.sso') }}</div>
-        <q-btn
-          v-for="provider in ssoProviders"
-          :key="`${provider.kind}-${provider.provider}`"
-          :label="t('login.continueWith', { provider: provider.display_name })"
-          color="grey-8"
-          text-color="white"
-          class="full-width"
-          unelevated
-          :loading="ssoLoading"
-          @click="startSso(provider)"
+          :label="t('login.forgotPassword')"
+          color="grey-7"
+          flat
+          dense
+          size="sm"
+          :to="{ name: 'forgot-password' }"
         />
       </div>
-    </q-card>
-  </q-page>
+    </q-form>
+
+    <q-separator v-if="ssoProviders.length" class="q-my-md" />
+
+    <div v-if="ssoProviders.length" class="q-gutter-sm">
+      <div class="text-caption ec-text-muted q-mb-xs">{{ t('login.sso') }}</div>
+      <q-btn
+        v-for="provider in ssoProviders"
+        :key="`${provider.kind}-${provider.provider}`"
+        :label="t('login.continueWith', { provider: provider.display_name })"
+        color="grey-8"
+        text-color="white"
+        class="full-width"
+        unelevated
+        :loading="ssoLoading"
+        @click="startSso(provider)"
+      />
+    </div>
+  </EcAuthPage>
 </template>
 
 <script setup>
 import axios from 'axios'
+import { useQuasar } from 'quasar'
 import { computed, ref } from 'vue'
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { resolveLoginLocale, setLocale, setUserLocalePreference } from '../i18n'
+import { pickCompanyLogo } from '../utils/company-logo'
 import { newScanId } from '../utils/packing'
 import { getApiBaseUrl } from '../utils/runtime-config'
 
@@ -118,6 +111,7 @@ const authStore = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
+const $q = useQuasar()
 
 const email = ref('')
 const password = ref('')
@@ -127,7 +121,13 @@ const ssoLoading = ref(false)
 const error = ref('')
 const ssoProviders = ref([])
 const companyName = ref('Stockwire Rental')
-const companyLogoUrl = ref('')
+const companyProfile = ref(null)
+// The logo's address is relative to the API.
+const companyLogo = computed(() => {
+  const logo = pickCompanyLogo(companyProfile.value, $q.dark.isActive, true)
+  if (!logo || /^(https?:|data:|blob:)/i.test(logo)) return logo
+  return `${apiBaseUrl}${logo.startsWith('/') ? '' : '/'}${logo}`
+})
 const selectedLocale = ref('en')
 
 const localeOptions = computed(() => [
@@ -142,25 +142,10 @@ async function loadPublicBranding() {
     const { data } = await axios.get(`${apiBaseUrl}/api/v1/storage/public/company-profile`, { timeout: 8000 })
     companyName.value = String(data?.company_name || '').trim() || 'Stockwire Rental'
     selectedLocale.value = setLocale(resolveLoginLocale(data?.default_language))
-
-    const rawLogo = [
-      data?.logo_light_wide_url,
-      data?.logo_light_small_url,
-      data?.logo_url,
-    ].map(value => String(value || '').trim()).find(Boolean) || ''
-
-    if (!rawLogo) {
-      companyLogoUrl.value = ''
-    } else if (/^(https?:|data:|blob:)/i.test(rawLogo)) {
-      companyLogoUrl.value = rawLogo
-    } else if (rawLogo.startsWith('/')) {
-      companyLogoUrl.value = `${apiBaseUrl}${rawLogo}`
-    } else {
-      companyLogoUrl.value = `${apiBaseUrl}/${rawLogo}`
-    }
+    companyProfile.value = data
   } catch {
     companyName.value = 'Stockwire Rental'
-    companyLogoUrl.value = ''
+    companyProfile.value = null
     selectedLocale.value = setLocale(resolveLoginLocale('en'))
   }
 }
@@ -366,31 +351,3 @@ async function startSso(provider) {
   }
 }
 </script>
-
-<style scoped>
-.ec-auth-page {
-  background: #0d1117;
-  min-height: 100vh;
-}
-.ec-auth-card {
-  background: #161b22;
-  border: 1px solid #30363d;
-  border-radius: 8px;
-}
-
-/* Improve contrast for labels and input text on dark auth pages */
-.ec-auth-card :deep(.q-field__label) {
-  color: rgba(255,255,255,0.86) !important;
-}
-.ec-auth-card :deep(.q-field__control),
-.ec-auth-card :deep(.q-field__native),
-.ec-auth-card :deep(.q-input__control .q-field__control) {
-  color: rgba(255,255,255,0.95) !important;
-}
-.ec-auth-card :deep(.q-icon) {
-  color: rgba(255,255,255,0.85) !important;
-}
-.ec-auth-card .text-caption {
-  color: rgba(255,255,255,0.7) !important;
-}
-</style>
