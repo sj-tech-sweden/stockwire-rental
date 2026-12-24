@@ -25,7 +25,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="persons"
       :rows="filteredPersons"
       :columns="columns"
       row-key="id"
@@ -92,7 +93,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <PersonDeleteDialog
       v-model="deleteDialogOpen"
@@ -114,6 +115,7 @@ import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import PersonDeleteDialog from '../components/PersonDeleteDialog.vue'
+import DataTable from '../components/DataTable.vue'
 
 const compactGrid = useCompactGrid(1024)
 const router = useRouter()
@@ -136,7 +138,7 @@ const columns = [
     align: 'left',
     format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 const personsWithCompany = computed(() => store.persons.filter(p => !!p.company_name).length)

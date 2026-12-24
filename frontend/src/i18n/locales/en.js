@@ -104,6 +104,10 @@ export default {
     hidePassword: 'Hide',
     copied: 'Copied',
     copyFailed: 'Could not copy. Select the text and copy it yourself.',
+    columns: 'Columns',
+    columnsHint: 'Drag the edge of a column to change its width. Press it twice for the automatic width.',
+    columnsReset: 'Reset columns',
+    resizeColumn: 'Change the width of {column}',
     all: 'All',
     true: 'True',
     false: 'False',
@@ -4469,6 +4473,7 @@ export default {
     complianceMissing: 'Missing',
   },
   reports: {
+    builtIn: 'Built-in',
     title: 'Reports',
     letterheads: 'Letterheads',
     letterhead: 'Letterhead',
@@ -4743,7 +4748,6 @@ export default {
     incoming: 'Incoming',
     upcomingStock: 'Upcoming stock',
     upcomingDeliveries: 'Upcoming deliveries',
-    columns: 'Columns',
     productDetails: 'Product details',
     viewOnWebshop: 'View on webshop',
     status: 'Status',
@@ -5347,6 +5351,13 @@ export default {
               'Edits save automatically: toggles and dropdowns straight away, typed fields on blur, and notes after a short pause. The status indicator shows Unsaved, Saving..., Saved or Error — Retry.',
               'Each edit view keeps its own change history with Undo and Redo. Undo shows which fields will change and which external effects will not be reversed.',
               'Other people using the app see updates through realtime sync as soon as they reconnect.',
+            ],
+          },
+          {
+            heading: 'Choosing columns in a list',
+            body: [
+              'Press Columns above a list to choose which columns show. Drag the edge of a column to change its width, or press the edge twice for the automatic width.',
+              'The browser remembers your choice for each list. Reset columns goes back to how it was. On a phone, lists show cards or a simple table instead.',
             ],
           },
           {

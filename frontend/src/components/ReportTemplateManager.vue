@@ -27,7 +27,8 @@
       />
     </div>
 
-    <q-table
+    <DataTable
+      name="report-templates"
       :rows="templates"
       :columns="columns"
       row-key="id"
@@ -116,7 +117,7 @@
           {{ filter ? t('reports.noResults') : t('reports.noTemplates') }}
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <!-- Designer Dialog -->
     <EcDialog
@@ -141,6 +142,7 @@ import { SUPPORTED_LOCALES } from '../i18n'
 import ReportDesigner from './ReportDesigner.vue'
 import { confirm } from '../utils/confirm'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import DataTable from './DataTable.vue'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -191,12 +193,12 @@ async function updateTemplateUseLetterhead(row, value) {
 
 const columns = [
   { name: 'name', label: t('reports.templateName'), field: 'name', align: 'left', sortable: true },
-  { name: 'languages', label: t('reports.languages'), field: 'languages', align: 'left' },
-  { name: 'category', label: t('reports.category'), field: 'category', align: 'left', sortable: true },
-  { name: 'data_source_type', label: t('reports.dataSource'), field: 'data_source_type', align: 'left' },
-  { name: 'letterhead', label: t('reports.letterhead'), field: 'letterhead_id', align: 'left' },
-  { name: 'is_builtin', label: '', field: 'is_builtin', align: 'center' },
-  { name: 'actions', label: '', field: 'actions', align: 'center' },
+  { name: 'languages', label: t('reports.languages'), field: 'languages', min: 170, align: 'left' },
+  { name: 'category', label: t('reports.category'), field: 'category', min: 170, align: 'left', sortable: true },
+  { name: 'data_source_type', label: t('reports.dataSource'), field: 'data_source_type', min: 150, align: 'left' },
+  { name: 'letterhead', label: t('reports.letterhead'), field: 'letterhead_id', min: 200, align: 'left' },
+  { name: 'is_builtin', label: '', chooserLabel: t('reports.builtIn'), field: 'is_builtin', width: 60, grow: 0, resizable: false, align: 'center' },
+  { name: 'actions', buttons: 3, label: '', field: 'actions', align: 'center' },
 ]
 
 function translateCategory(cat) {

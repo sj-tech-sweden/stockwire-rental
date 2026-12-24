@@ -47,7 +47,8 @@
       <span v-if="offlineQueueLastResult"> · Last flush: {{ offlineQueueLastResult.flushed }} flushed, {{ offlineQueueLastResult.failed }} failed</span>
     </div>
 
-    <q-table
+    <DataTable
+      name="offline-queue"
       :rows="offlineQueueRows"
       :columns="offlineQueueColumns"
       row-key="id"
@@ -80,7 +81,7 @@
           <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeOfflineQueueRow(props.row)" />
         </q-td>
       </template>
-    </q-table>
+    </DataTable>
   </q-card>
 </template>
 
@@ -92,6 +93,7 @@ import { useI18n } from 'vue-i18n'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 import { flushQueue } from '../../boot/orbit-sync'
+import DataTable from '../DataTable.vue'
 import {
   clearQueuedMutations,
   isOnline,
@@ -122,7 +124,7 @@ const offlineQueueColumns = [
   { name: 'conflictPolicy', label: 'Policy', field: 'conflictPolicy', align: 'left' },
   { name: 'status', label: 'Status', field: 'status', align: 'left' },
   { name: 'createdAt', label: 'Queued At', field: 'createdAt', align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 1, label: '', field: 'actions', align: 'right' },
 ]
 
 const offlineOnline = computed(() => isOnline())

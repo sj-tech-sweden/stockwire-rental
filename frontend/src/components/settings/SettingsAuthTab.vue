@@ -5,7 +5,8 @@
       <q-btn color="primary" icon="person_add" :label="t('settings.auth.newUser')" unelevated @click="openCreateUser" />
     </div>
 
-    <q-table
+    <DataTable
+      name="users"
       :rows="authStore.users"
       :columns="authColumns"
       :filter="authFilter"
@@ -76,7 +77,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
   </q-card>
 
   <UserInvitations v-if="authStore.isAdmin" class="q-mt-md" />
@@ -87,7 +88,8 @@
       <q-btn color="primary" icon="vpn_key" :label="t('settings.auth.newApiKey')" unelevated @click="openCreateApiKey" />
     </div>
 
-    <q-table
+    <DataTable
+      name="api-keys"
       :rows="authStore.apiKeys.filter(k => k.is_active !== false)"
       :columns="apiKeyColumns"
       row-key="id"
@@ -132,7 +134,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
   </q-card>
 
   <q-card class="ec-card q-pa-md q-mt-md" data-tour="settings-sso-card">
@@ -289,6 +291,7 @@ import SettingsDeleteUserDialog from '../SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../ApiKeyDialog.vue'
 import UserInvitations from '../UserInvitations.vue'
 import PasswordField from '../PasswordField.vue'
+import DataTable from '../DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -309,14 +312,14 @@ const authColumns = [
   { name: 'email', label: t('settings.auth.email'), field: 'email', sortable: true, align: 'left' },
   { name: 'role', label: t('settings.auth.role'), field: 'role', sortable: true, align: 'left' },
   { name: 'is_active', label: t('settings.auth.active'), field: 'is_active', sortable: true, align: 'center' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 const apiKeyColumns = [
   { name: 'name', label: t('users.name'), field: 'name', sortable: true, align: 'left' },
   { name: 'is_admin', label: t('settings.auth.scope'), field: 'is_admin', sortable: true, align: 'left' },
   { name: 'created_at', label: t('settings.auth.created'), field: 'created_at', sortable: true, align: 'left', format: v => new Date(v).toLocaleDateString(displayLocale()) },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 1, label: '', field: 'actions', align: 'right' },
 ]
 
 const userDialogOpen = ref(false)

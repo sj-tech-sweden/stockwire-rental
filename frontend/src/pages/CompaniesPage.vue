@@ -33,7 +33,8 @@
       <q-tab name="crew_supplier" :label="t('customers.isCrewSupplier')" />
     </q-tabs>
 
-    <q-table
+    <DataTable
+      name="companies"
       :rows="filteredCustomers"
       :columns="columns"
       row-key="id"
@@ -98,7 +99,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <CompanyDeleteDialog
       v-model="deleteDialogOpen"
@@ -120,6 +121,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import CompanyDeleteDialog from '../components/CompanyDeleteDialog.vue'
+import DataTable from '../components/DataTable.vue'
 
 const compactGrid = useCompactGrid(1024)
 const route = useRoute()
@@ -146,7 +148,7 @@ const columns = [
     align: 'left',
     format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 const customerCount = computed(() => store.companies.filter(c => c.is_customer).length)

@@ -6,7 +6,8 @@
     </div>
     <div class="text-caption ec-text-muted q-mb-md">{{ t('settings.calendarFeeds.description') }}</div>
 
-    <q-table
+    <DataTable
+      name="calendar-feeds"
       :rows="calendarFeedsStore.feeds"
       :columns="columns"
       row-key="id"
@@ -55,7 +56,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <EcDialog v-model="dialogOpen" persistent :title="editingFeed ? t('settings.calendarFeeds.editFeed') : t('settings.calendarFeeds.newFeed')" size="sm">
       <q-input v-model="form.name" :label="t('settings.calendarFeeds.feedName')" outlined dense class="q-mb-sm" :rules="[v => !!String(v || '').trim() || t('login.required')]" />
@@ -86,6 +87,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useCalendarFeedsStore } from '../stores/calendarFeeds'
 import { confirm } from '../utils/confirm'
+import DataTable from './DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -108,7 +110,7 @@ const columns = [
   { name: 'feed_type', label: t('settings.calendarFeeds.feedType'), field: 'feed_type', sortable: true, align: 'left' },
   { name: 'is_active', label: t('settings.calendarFeeds.active'), field: 'is_active', sortable: true, align: 'center' },
   { name: 'token', label: t('settings.calendarFeeds.token'), field: 'token', sortable: false, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 5, label: '', field: 'actions', align: 'right' },
 ]
 
 function feedUrl(feed) {

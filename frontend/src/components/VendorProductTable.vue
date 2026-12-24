@@ -117,14 +117,14 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      :name="productId ? 'supplier-item' : 'supplier-items'"
       v-else
       :rows="rows"
       :columns="columns"
       row-key="id"
       :loading="loading"
       v-model:pagination="pagination"
-      v-model:visible-columns="visibleColumns"
       @request="onRequest"
       @row-click="onRowClick"
       flat
@@ -132,32 +132,6 @@
       dense
       class="vendor-product-table__table"
     >
-      <template #top-right>
-        <q-btn-dropdown
-          outline
-          dense
-          icon="view_column"
-          :label="t('vendorCatalog.columns')"
-          menu-anchor="bottom-end"
-          menu-self="top-end"
-        >
-          <q-list dense>
-            <q-item
-              v-for="col in columns.filter((c) => c.name !== 'info')"
-              :key="col.name"
-              tag="label"
-            >
-              <q-item-section avatar>
-                <q-checkbox v-model="visibleColumns" :val="col.name" />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ col.label }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-btn-dropdown>
-      </template>
-
       <template #body-cell-vendorItemNumber="props">
         <q-td :props="props">{{ props.value || '' }}</q-td>
       </template>
@@ -246,7 +220,7 @@
       <template #no-data>
         <EcEmptyState :text="t('vendorCatalog.noProducts')" dense />
       </template>
-    </q-table>
+    </DataTable>
 
     <!-- Per-row detail popup (catalog mode). Shows the full product detail,
          including every advertised upcoming delivery and a webshop link. -->
@@ -330,6 +304,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
 import { columnsFor } from '../utils/finance-access'
 import SearchSelect from './SearchSelect.vue'
+import DataTable from './DataTable.vue'
 
 const authStore = useAuthStore()
 
@@ -426,7 +401,7 @@ const defaultVisibleColumns = [
 // full upcoming-delivery list, drop the now-redundant info button, and reveal
 // the heavier detail columns so the focused view is informative by default
 // (still customizable via the Columns menu).
-const detailDefaults = props.productId
+const visibleAtFirst = props.productId
   ? defaultVisibleColumns
       .filter((c) => c !== 'info')
       .concat([
@@ -440,10 +415,6 @@ const detailDefaults = props.productId
         'incoming_deliveries',
       ])
   : defaultVisibleColumns
-const visibleColumns = ref(
-  [...detailDefaults, ...(props.selectable ? ['select'] : [])],
-)
-
 const columns = columnsFor([
   { name: 'sku', label: t('vendorCatalog.sku'), field: 'sku', align: 'left', sortable: true },
   { name: 'vendorItemNumber', label: t('vendorCatalog.vendorItemNumber'), field: 'vendor_item_number', align: 'left', sortable: true },
@@ -467,9 +438,9 @@ const columns = columnsFor([
   { name: 'vendor', label: t('vendorCatalog.vendor'), field: 'vendor_id', align: 'left' },
   { name: 'source_plugin', label: t('vendorCatalog.source'), field: 'source_plugin', align: 'left' },
   { name: 'is_active', label: t('vendorCatalog.active'), field: 'is_active', align: 'center' },
-  { name: 'info', label: '', field: 'id', align: 'center' },
-  { name: 'select', label: '', field: 'select', align: 'right' },
-], authStore.canSeeFinances)
+  ...(props.productId ? [] : [{ name: 'info', label: '', field: 'id', align: 'center', required: true, resizable: false, width: 60, grow: 0 }]),
+  ...(props.selectable ? [{ name: 'select', label: '', field: 'select', align: 'right', required: true, resizable: false, width: 120, grow: 0 }] : []),
+], authStore.canSeeFinances).map(column => ({ defaultVisible: visibleAtFirst.includes(column.name), ...column }))
 
 // Columns for a merged cluster card: every supplier that sells the same item.
 const mergeColumns = columnsFor([

@@ -42,7 +42,8 @@
         class="q-mb-sm"
         :label="report === 'idle' ? t('warehouseReports.showBulk') : t('warehouseReports.perDevice')"
       />
-      <q-table
+      <DataTable
+        :name="`report-${report}${showDetail && detailRows.length ? '-detail' : ''}`"
         flat
         bordered
         dense
@@ -78,6 +79,7 @@ import { formatMoney } from '../utils/inventory-helpers'
 import { defaultPeriod, formatPercent } from '../utils/warehouse-reports'
 import { columnsFor } from '../utils/finance-access'
 import { useAuthStore } from '../stores/auth'
+import DataTable from './DataTable.vue'
 
 const authStore = useAuthStore()
 

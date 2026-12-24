@@ -122,6 +122,9 @@ Use these instead of Quasar's own parts:
 - **A list to search in, or a file:** `SearchSelect` (give it every option, it does the searching) and `FileField`,
   also in `frontend/src/components/`.
 - **A password, an API key or another secret, or a text to copy:** `PasswordField` and `CopyField`, also there.
+- **A list in a table:** `DataTable` in `frontend/src/components/`, with a `name` that no other table has. Users choose its
+  columns and their widths. `frontend/src/utils/table-columns.js` holds the widths to start with. A small table in a form
+  or a dialog can be a `q-table`.
 - **A message in the page, an empty list or a status:** `EcBanner`, `EcEmptyState` and `EcStatusChip` from the package.
   Colours have a meaning there: `tone` is `success`, `warning`, `danger`, `info` or `neutral`.
 

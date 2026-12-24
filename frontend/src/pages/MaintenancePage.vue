@@ -67,7 +67,8 @@
         <q-btn flat :label="t('maintenance.clear')" @click="selectedDefects = []" />
       </div>
 
-      <q-table
+      <DataTable
+        name="defects"
         :rows="filteredDefects"
         :columns="defectColumns"
         row-key="id"
@@ -161,7 +162,7 @@
                   <div class="col-12" v-if="props.row.description">
                     <div class="text-caption q-mt-xs">{{ props.row.description }}</div>
                   </div>
-                  <div class="col-12 text-caption text-grey-6 q-mt-xs">{{ t('maintenance.created') }}: {{ props.row.created_at }}</div>
+                  <div class="col-12 text-caption text-grey-6 q-mt-xs">{{ t('maintenance.created') }}: {{ formatDateTime(props.row.created_at) }}</div>
                   <div class="col-12" v-if="expandedDefectId === props.row.id">
                     <div class="text-subtitle2 q-mt-sm q-mb-sm">{{ t('maintenance.comments') }}</div>
                     <div v-if="!expandedDefectComments.length" class="text-caption text-grey-6 q-mb-sm">{{ t('maintenance.noComments') }}</div>
@@ -184,7 +185,7 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </q-tab-panel>
 
     <!-- ==================== TASKS TAB ==================== -->
@@ -224,7 +225,8 @@
         <q-btn flat :label="t('maintenance.clear')" @click="selectedMaintenance = []" />
       </div>
 
-      <q-table
+      <DataTable
+        name="maintenance-tasks"
         :rows="filteredMaintenance"
         :columns="maintenanceColumns"
         row-key="id"
@@ -279,7 +281,7 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </q-tab-panel>
 
     <!-- ==================== SCHEDULES TAB ==================== -->
@@ -295,7 +297,7 @@
         <div class="col-6 col-sm-4 col-md-3">
           <q-card class="ec-card q-pa-sm">
             <div class="ec-metric-label">{{ t('maintenance.totalSchedules') }}</div>
-            <div class="ec-metric-value">{{ store.maintenanceSchedules.length }}</div>
+            <div class="ec-metric-value">{{ store.schedules.length }}</div>
           </q-card>
         </div>
         <div class="col-6 col-sm-4 col-md-3">
@@ -313,7 +315,8 @@
         <q-btn flat :label="t('maintenance.clear')" @click="selectedSchedules = []" />
       </div>
 
-      <q-table
+      <DataTable
+        name="maintenance-schedules"
         :rows="filteredSchedules"
         :columns="scheduleColumns"
         row-key="id"
@@ -366,7 +369,7 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </q-tab-panel>
     </q-tab-panels>
 
@@ -407,6 +410,7 @@ import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import DataTable from '../components/DataTable.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -436,7 +440,7 @@ const overdueTaskCount = computed(() => {
   const today = new Date().toISOString().slice(0, 10)
   return store.maintenances.filter(m => m.status !== 'completed' && m.status !== 'canceled' && m.scheduled_date && m.scheduled_date < today).length
 })
-const activeScheduleCount = computed(() => store.maintenanceSchedules.filter(s => s.is_active !== false).length)
+const activeScheduleCount = computed(() => store.schedules.filter(s => s.is_active !== false).length)
 
 function formatDateTime(val) {
   if (!val) return '-'
@@ -475,15 +479,15 @@ const defectStatusFilterOptions = computed(() => [{ label: t('maintenance.all'),
 const defectSeverityFilterOptions = computed(() => [{ label: t('maintenance.all'), value: null }, ...defectSeverityOptions])
 
 const defectColumns = [
-  { name: 'id', label: t('maintenance.columnId'), field: 'id', sortable: true, style: 'width: 60px' },
-  { name: 'asset_tag', label: t('maintenance.columnDevice'), field: 'asset_tag', sortable: true },
-  { name: 'product_name', label: t('maintenance.columnProduct'), field: 'product_name', sortable: true },
-  { name: 'title', label: t('maintenance.columnTitle'), field: 'title', sortable: true, style: 'min-width: 180px' },
-  { name: 'description', label: t('maintenance.columnDescription'), field: 'description', style: 'min-width: 200px' },
-  { name: 'status', label: t('maintenance.columnStatus'), field: 'status', sortable: true },
-  { name: 'severity', label: t('maintenance.columnSeverity'), field: 'severity', sortable: true },
-  { name: 'created_at', label: t('maintenance.columnCreated'), field: 'created_at', sortable: true },
-  { name: 'actions', label: '', field: 'actions', style: 'width: 90px' },
+  { name: 'id', label: t('maintenance.columnId'), field: 'id', sortable: true, align: 'left' },
+  { name: 'asset_tag', label: t('maintenance.columnDevice'), field: 'asset_tag', sortable: true, align: 'left' },
+  { name: 'product_name', label: t('maintenance.columnProduct'), field: 'product_name', sortable: true, align: 'left' },
+  { name: 'title', label: t('maintenance.columnTitle'), field: 'title', min: 200, sortable: true, align: 'left' },
+  { name: 'description', label: t('maintenance.columnDescription'), field: 'description', min: 220, align: 'left' },
+  { name: 'status', label: t('maintenance.columnStatus'), field: 'status', sortable: true, align: 'left', width: 165 },
+  { name: 'severity', label: t('maintenance.columnSeverity'), field: 'severity', width: 165, sortable: true, align: 'left' },
+  { name: 'created_at', label: t('maintenance.columnCreated'), field: 'created_at', sortable: true, align: 'left', format: formatDateTime, width: 200 },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 const filteredDefects = computed(() => {
@@ -601,7 +605,7 @@ const maintenanceColumns = [
   { name: 'scheduled_date', label: t('maintenance.columnScheduled'), field: 'scheduled_date', sortable: true, align: 'left' },
   { name: 'completed_date', label: t('maintenance.columnCompleted'), field: 'completed_date', sortable: true, align: 'left' },
   { name: 'notes', label: t('maintenance.columnNotes'), field: 'notes', sortable: false, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 4, label: '', field: 'actions', align: 'right' },
 ]
 
 const filteredMaintenance = computed(() => {
@@ -705,7 +709,7 @@ const scheduleColumns = [
   { name: 'task_count', label: t('maintenance.columnLinkedTasks'), field: row => scheduleTaskCount(row.id), sortable: false, align: 'left' },
   { name: 'notes', label: t('maintenance.columnNotes'), field: 'notes', sortable: false, align: 'left' },
   { name: 'updated_at', label: t('maintenance.columnUpdated'), field: 'updated_at', sortable: true, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 function scheduleTaskCount(scheduleId) {

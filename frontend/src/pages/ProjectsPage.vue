@@ -31,7 +31,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="projects"
       :rows="filteredProjects"
       :columns="columns"
       row-key="id"
@@ -186,7 +187,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <ProjectDialog v-model="dialogOpen" :project="editing" @saved="onProjectSaved" />
     <ProjectDeleteDialog v-model="deleteDialogOpen" :project="deleteTarget" @deleted="onProjectDeleted" />
@@ -212,6 +213,7 @@ import { useSettingsStore } from '../stores/settings'
 import ProjectDialog from '../components/ProjectDialog.vue'
 import ProjectDeleteDialog from '../components/ProjectDeleteDialog.vue'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import DataTable from '../components/DataTable.vue'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -245,7 +247,7 @@ const columns = computed(() => [
   { name: 'job_count', label: t('projects.jobs'), field: 'job_count', sortable: true, align: 'left' },
   { name: 'productionplanner', label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' },
   { name: 'created_at', label: t('projects.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 5, label: '', field: 'actions', align: 'right' },
 ])
 
 const activeProjectsCount = computed(() => projectsStore.projects.filter(p => p.status === 'active').length)
