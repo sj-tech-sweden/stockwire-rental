@@ -5,8 +5,8 @@
       <q-item-label v-if="own?.source === 'file'" caption>{{ own.file_name }}</q-item-label>
     </q-item-section>
     <q-item-section class="category-model__choice">
-      <q-select
-        :model-value="choice" :options="options" :aria-label="`${t('inventory.models.title')}: ${path}`" outlined dense emit-value map-options
+      <ModelSelect
+        :model-value="choice" :options="options" :aria-label="`${t('inventory.models.title')}: ${path}`"
         :disable="!canEdit || busy" :loading="busy" data-test="category-model-select" @update:model-value="choose"
       />
     </q-item-section>
@@ -15,6 +15,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import ModelSelect from '../ModelSelect.vue'
 import { useModelChoice } from '../../composables/useModelChoice'
 
 const props = defineProps({

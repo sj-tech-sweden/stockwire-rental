@@ -59,12 +59,9 @@
       <div class="col-6 col-md-3"><CalcInput live nullable v-model="form.depth_cm" :min="0" :label="t('inventory.depth', { unit: t('inventory.unitCm') })" outlined dense clearable /></div>
       <div class="col-6 col-md-3"><CalcInput live nullable v-model="form.height_cm" :min="0" :label="t('inventory.height', { unit: t('inventory.unitCm') })" outlined dense clearable /></div>
       <div class="col-12">
-        <q-select
-          v-model="form.product_model" :options="modelOptions" :label="t('inventory.models.title')" outlined dense clearable emit-value map-options
-          data-test="bulk-model"
-        >
+        <ModelSelect v-model="form.product_model" :options="modelOptions" :label="t('inventory.models.title')" clearable data-test="bulk-model">
           <template #prepend><q-icon name="view_in_ar" color="grey-6" /></template>
-        </q-select>
+        </ModelSelect>
         <div v-if="removedFiles" class="text-caption text-orange-9 q-mt-xs" data-test="bulk-model-files">{{ t('inventory.models.bulkRemovesFiles', { count: removedFiles }) }}</div>
       </div>
       <div class="col-12">
@@ -135,6 +132,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import ModelSelect from './ModelSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

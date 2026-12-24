@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_MODELS, CASE_FRAME, PLAIN_BOX, baseModelShapes, typicalSize } from '../../src/utils/base-models'
+import { BASE_MODELS, CASE_FRAME, PLAIN_BOX, baseModelShapes, groupOfModel, typicalSize } from '../../src/utils/base-models'
 import { assignedModel, indexModels, modelToDraw } from '../../src/utils/product-models'
 import { fitScale } from '../../src/utils/warehouse-models'
 import en from '../../src/i18n/locales/en'
+import sv from '../../src/i18n/locales/sv'
 
 // The outer box of a shape, per axis.
 function extent(shape) {
+  if (shape.form === 'wedge') return [[shape.x - shape.sx / 2, shape.x + shape.sx / 2], ...[0, 1].map(axis => [Math.min(...shape.side.map(c => c[axis])), Math.max(...shape.side.map(c => c[axis]))])]
   if (shape.form !== 'bar') return [['x', 'sx'], ['y', 'sy'], ['z', 'sz']].map(([at, size]) => [shape[at] - shape[size] / 2, shape[at] + shape[size] / 2])
   const length = Math.hypot(...shape.to.map((v, i) => v - shape.from[i]))
   return shape.to.map((v, i) => {
     const across = Math.sqrt(Math.max(0, 1 - ((v - shape.from[i]) / length) ** 2))
     return [Math.min(shape.from[i] - shape.r * across, v - shape.r2 * across), Math.max(shape.from[i] + shape.r * across, v + shape.r2 * across)]
+  })
+}
+
+// How much the side of a wedge turns at each corner: all above zero when it goes round one way and
+// is not folded, so that all its faces look outwards.
+function turns(side) {
+  return side.map((corner, i) => {
+    const [next, after] = [side[(i + 1) % 4], side[(i + 2) % 4]]
+    return (next[0] - corner[0]) * (after[1] - next[1]) - (next[1] - corner[1]) * (after[0] - next[0])
   })
 }
 
@@ -23,7 +34,7 @@ describe('base models', () => {
       const shapes = baseModelShapes(key, { w, d, h })
       expect(shapes.length).toBeGreaterThan(0)
       for (const shape of shapes) {
-        const sides = shape.form === 'bar' ? [shape.r, shape.r2, Math.hypot(...shape.to.map((v, i) => v - shape.from[i]))] : [shape.sx, shape.sy, shape.sz]
+        const sides = shape.form === 'wedge' ? [shape.sx, ...turns(shape.side)] : shape.form === 'bar' ? [shape.r, shape.r2, Math.hypot(...shape.to.map((v, i) => v - shape.from[i]))] : [shape.sx, shape.sy, shape.sz]
         expect(sides.every(side => side > 0), `${key} ${w}x${d}x${h} ${JSON.stringify(shape)}`).toBe(true)
         extent(shape).forEach(([lo, hi], axis) => {
           const [min, max] = [[-w / 2, w / 2], [-d / 2, d / 2], [0, h]][axis]
@@ -35,7 +46,10 @@ describe('base models', () => {
   })
 
   it('has a name in the app for each', () => {
-    for (const key of BASE_MODELS) expect(en.inventory.models[`base_${key}`]).toBeTruthy()
+    for (const { inventory: { models } } of [en, sv]) {
+      for (const key of BASE_MODELS) expect(models[`base_${key}`], key).toBeTruthy()
+      for (const key of BASE_MODELS.filter(one => one !== PLAIN_BOX)) expect(models[`group_${groupOfModel(key)}`], key).toBeTruthy()
+    }
   })
 })
 
