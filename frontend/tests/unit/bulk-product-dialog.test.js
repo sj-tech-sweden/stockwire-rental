@@ -85,7 +85,7 @@ describe('CategoryModelsCard', () => {
       inventory.categories = [{ id: 1, name: 'Sound things', parent_id: null }, { id: 2, name: 'Tops', parent_id: 1 }]
       inventory.categoryTree = [{ id: 1, name: 'Sound things', children: [{ id: 2, name: 'Tops', children: [] }] }]
     })
-    const rows = [...el.querySelectorAll('.q-item')].map(row => row.textContent)
+    const rows = [...el.querySelectorAll('.q-item')].map(row => row.querySelector('input').value)
     expect(rows).toHaveLength(2)
     expect(rows[0]).toContain('Speaker')
     expect(rows[1]).toContain('Not chosen here (Speaker)')

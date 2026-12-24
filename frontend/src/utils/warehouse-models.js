@@ -14,6 +14,7 @@ const FINISH = {
   screen: { roughness: 0.2, metalness: 0.1 },
 }
 const FLAT = 1e-6
+const MIN_REPEATS = 5
 
 // Shiny metal only mirrors its surroundings, and there are none here: past this it would turn black.
 const MAX_METALNESS = 0.45
@@ -58,6 +59,29 @@ export function createModelLibrary(THREE, { mergeGeometries, textureFor, loadMod
     return finishes.get(key)
   }
 
+  // Repeats the grille on something round, so its holes stay small. Never fewer than MIN_REPEATS
+  // times, or the head of a microphone would have only a few.
+  function repeatUVs(uv, across, up) {
+    const repeats = length => Math.max(MIN_REPEATS, Math.round(length / TEXTURE_TILE_CM.grille))
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * repeats(across), uv.getY(i) * repeats(up))
+  }
+
+  // A box with its corners moved to the four of the wedge's side.
+  function wedgeGeometry({ x, sx, side: [lowBack, lowFront, highFront, highBack], finish }) {
+    const geometry = new THREE.BoxGeometry(1, 1, 1)
+    const { position, uv } = geometry.attributes
+    for (let i = 0; i < position.count; i += 1) {
+      const front = position.getZ(i) > 0
+      const [y, z] = position.getY(i) > 0 ? (front ? highFront : highBack) : (front ? lowFront : lowBack)
+      position.setXYZ(i, x + position.getX(i) * sx, z, y)
+    }
+    geometry.computeVertexNormals()
+    const tile = TEXTURE_TILE_CM[FINISH[finish]?.texture]
+    const across = axis => Math.max(...[lowFront, highFront, highBack].map(corner => Math.abs(corner[axis] - lowBack[axis])))
+    if (tile) scaleBoxUVs(uv, sx, across(1), across(0), tile)
+    return geometry
+  }
+
   function shapeGeometry(shape) {
     let geometry
     if (shape.form === 'box') {
@@ -67,13 +91,17 @@ export function createModelLibrary(THREE, { mergeGeometries, textureFor, loadMod
       geometry.translate(shape.x, shape.z, shape.y)
     } else if (shape.form === 'ball') {
       geometry = new THREE.SphereGeometry(0.5, 10, 6)
+      if (shape.finish === 'grille') repeatUVs(geometry.attributes.uv, Math.PI * shape.sx, (Math.PI / 2) * shape.sz)
       geometry.scale(shape.sx, shape.sz, shape.sy)
       geometry.translate(shape.x, shape.z, shape.y)
+    } else if (shape.form === 'wedge') {
+      geometry = wedgeGeometry(shape)
     } else {
       const from = new THREE.Vector3(shape.from[0], shape.from[2], shape.from[1])
       const to = new THREE.Vector3(shape.to[0], shape.to[2], shape.to[1])
       const along = to.clone().sub(from)
       geometry = new THREE.CylinderGeometry(shape.r2, shape.r, along.length(), shape.r > 4 ? 20 : 8)
+      if (shape.finish === 'grille') repeatUVs(geometry.attributes.uv, 2 * shape.r, 2 * shape.r)
       geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize()))
       const middle = from.add(to).multiplyScalar(0.5)
       geometry.translate(middle.x, middle.y, middle.z)

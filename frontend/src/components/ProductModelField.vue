@@ -4,8 +4,8 @@
       <ProductModelPreview :draw="draw" :size="size" :label="currentLabel" />
     </div>
     <div class="col-12 col-sm-7">
-      <q-select
-        :model-value="choice" :options="options" :label="t('inventory.models.model')" outlined dense emit-value map-options
+      <ModelSelect
+        :model-value="choice" :options="options" :label="t('inventory.models.model')"
         :disable="!canEdit || busy" :loading="busy" data-test="model-select" @update:model-value="choose"
       />
       <div class="text-caption text-grey-7 q-mt-xs" data-test="model-source">
@@ -48,6 +48,7 @@ import { useModelChoice } from '../composables/useModelChoice'
 import { isOnline } from '../services/offline/orbitSync'
 import { PLAIN_BOX, typicalSize } from '../utils/base-models'
 import { productDims } from '../utils/warehouse-scene'
+import ModelSelect from './ModelSelect.vue'
 import ProductModelPreview from './ProductModelPreview.vue'
 
 // Which 3D model a product, a category or a product type is drawn with in the 3D warehouse.
