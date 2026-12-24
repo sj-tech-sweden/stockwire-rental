@@ -1,118 +1,110 @@
 <template>
-  <q-dialog v-model="dialogOpen" persistent :maximized="isPhone">
-    <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 520px; max-width: 95vw'" class="ec-card">
-      <q-card-section class="row items-center q-gutter-sm">
-        <div class="text-h6">{{ project ? t('projects.editProject') : t('projects.newProject') }}</div>
-        <q-space />
-        <template v-if="project">
-          <AutoSaveStatus :session-key="autoForm.key.value" />
-          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
-        </template>
-      </q-card-section>
-
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="saveProject">
-          <q-input
-            v-model="form.name"
-            v-on="autoForm.typed('name')"
-            :label="t('projects.name')"
-            outlined
-            dense
-            :rules="[v => !!v || t('login.required')]"
-          />
-
-          <q-input
-            v-model="form.description"
-            v-on="autoForm.textarea('description')"
-            :label="t('projects.description')"
-            type="textarea"
-            autogrow
-            outlined
-            dense
-            class="q-mt-sm"
-          />
-
-          <EcSelect
-            v-model="form.company_id"
-            v-on="autoForm.discrete('company_id')"
-            :options="companyOptions"
-            :label="t('projects.customer')"
-            :empty-label="t('customers.noCustomersFound')"
-            clearable
-            class="q-mt-sm"
-          />
-
-          <CompanyCreateInline class="q-mt-sm" @created="onCompanyCreated" />
-
-          <EcSelect
-            v-model="form.venue_id"
-            v-on="autoForm.discrete('venue_id')"
-            :options="venueOptions"
-            :label="t('projects.venue')"
-            :empty-label="t('venues.noVenuesFound')"
-            clearable
-            class="q-mt-sm"
-          />
-
-          <VenueCreateInline class="q-mt-sm" @created="onVenueCreated" />
-
-          <div class="row q-col-gutter-sm q-mt-sm">
-            <div class="col-12 col-md-6">
-              <DateField v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('projects.startDate')" />
-            </div>
-            <div class="col-12 col-md-6">
-              <DateField v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" :error="datesReversed(form.start_date, form.end_date)" :error-message="t('inputErrors.datesReversed')" />
-            </div>
-          </div>
-
-          <q-input
-            v-model="form.notes"
-            v-on="autoForm.textarea('notes')"
-            :label="t('projects.notes')"
-            type="textarea"
-            autogrow
-            outlined
-            dense
-            class="q-mt-sm"
-          />
-
-          <q-select
-            v-model="form.status"
-            v-on="autoForm.discrete('status')"
-            :options="statusOptions"
-            :label="t('projects.status')"
-            outlined
-            dense
-            emit-value
-            map-options
-            class="q-mt-sm"
-          />
-
-          <q-toggle
-            v-if="showAutoSyncToggle"
-            v-model="form.productionplanner_auto_sync"
-            v-on="autoForm.discrete('productionplanner_auto_sync')"
-            :label="t('projects.productionPlannerAutoSync')"
-            class="q-mt-sm"
-          />
-          <div v-if="showAutoSyncToggle" class="text-caption text-grey-7">
-            {{ t('projects.productionPlannerAutoSyncHint') }}
-          </div>
-
-          <div class="row justify-end q-mt-md q-gutter-sm">
-            <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
-            <q-btn color="primary" type="submit" :label="t('projects.create')" :loading="saving" unelevated />
-          </div>
-        </q-form>
-      </q-card-section>
-
+  <EcDialog v-model="dialogOpen" persistent :maximized="isPhone" :title="project ? t('projects.editProject') : t('projects.newProject')">
+    <template #title>
       <template v-if="project">
-        <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
-        <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
-        <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
+        <AutoSaveStatus :session-key="autoForm.key.value" />
+        <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />
       </template>
-    </q-card>
-  </q-dialog>
+    </template>
+    <q-form ref="formRef" @submit.prevent="saveProject">
+      <q-input
+        v-model="form.name"
+        v-on="autoForm.typed('name')"
+        :label="t('projects.name')"
+        outlined
+        dense
+        :rules="[v => !!v || t('login.required')]"
+      />
+
+      <q-input
+        v-model="form.description"
+        v-on="autoForm.textarea('description')"
+        :label="t('projects.description')"
+        type="textarea"
+        autogrow
+        outlined
+        dense
+        class="q-mt-sm"
+      />
+
+      <EcSelect
+        v-model="form.company_id"
+        v-on="autoForm.discrete('company_id')"
+        :options="companyOptions"
+        :label="t('projects.customer')"
+        :empty-label="t('customers.noCustomersFound')"
+        clearable
+        class="q-mt-sm"
+      />
+
+      <CompanyCreateInline class="q-mt-sm" @created="onCompanyCreated" />
+
+      <EcSelect
+        v-model="form.venue_id"
+        v-on="autoForm.discrete('venue_id')"
+        :options="venueOptions"
+        :label="t('projects.venue')"
+        :empty-label="t('venues.noVenuesFound')"
+        clearable
+        class="q-mt-sm"
+      />
+
+      <VenueCreateInline class="q-mt-sm" @created="onVenueCreated" />
+
+      <div class="row q-col-gutter-sm q-mt-sm">
+        <div class="col-12 col-md-6">
+          <DateField v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('projects.startDate')" />
+        </div>
+        <div class="col-12 col-md-6">
+          <DateField v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" :error="datesReversed(form.start_date, form.end_date)" :error-message="t('inputErrors.datesReversed')" />
+        </div>
+      </div>
+
+      <q-input
+        v-model="form.notes"
+        v-on="autoForm.textarea('notes')"
+        :label="t('projects.notes')"
+        type="textarea"
+        autogrow
+        outlined
+        dense
+        class="q-mt-sm"
+      />
+
+      <q-select
+        v-model="form.status"
+        v-on="autoForm.discrete('status')"
+        :options="statusOptions"
+        :label="t('projects.status')"
+        outlined
+        dense
+        emit-value
+        map-options
+        class="q-mt-sm"
+      />
+
+      <q-toggle
+        v-if="showAutoSyncToggle"
+        v-model="form.productionplanner_auto_sync"
+        v-on="autoForm.discrete('productionplanner_auto_sync')"
+        :label="t('projects.productionPlannerAutoSync')"
+        class="q-mt-sm"
+      />
+      <div v-if="showAutoSyncToggle" class="text-caption text-grey-7">
+        {{ t('projects.productionPlannerAutoSyncHint') }}
+      </div>
+
+      <div class="row justify-end q-mt-md q-gutter-sm">
+        <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
+        <q-btn color="primary" type="submit" :label="t('projects.create')" :loading="saving" unelevated />
+      </div>
+    </q-form>
+    <template v-if="project">
+      <HistoryPanel v-model="autoHistoryOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
+      <UndoConfirmDialog v-model="undoDialogOpen" :entry="pendingUndoEntry" direction="undo" @cancel="pendingUndoEntry = null" @confirm="confirmUndo" />
+      <UndoConfirmDialog v-model="redoDialogOpen" :entry="pendingRedoEntry" direction="redo" @cancel="pendingRedoEntry = null" @confirm="confirmRedo" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -134,6 +126,7 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import DateField from './DateField.vue'
 import EcSelect from '@sj-tech-sweden/ui/vue/EcSelect.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { datesReversed } from '../utils/api-errors'
 
 const props = defineProps({

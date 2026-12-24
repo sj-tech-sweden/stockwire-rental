@@ -1,90 +1,82 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 520px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">
-          {{ mode === 'invite' ? t('settings.integrations.stockwire.pairing.inviteTitle') : t('settings.integrations.stockwire.pairing.connectTitle') }}
-        </div>
-        <div class="text-caption ec-text-muted q-mt-xs">
-          {{ mode === 'invite' ? t('settings.integrations.stockwire.pairing.inviteHint') : t('settings.integrations.stockwire.pairing.connectHint') }}
-        </div>
-      </q-card-section>
-
-      <q-card-section class="q-pt-none">
-        <q-input
-          v-model="ownUrl"
-          :label="t('settings.integrations.stockwire.pairing.ownUrl')"
-          :hint="t('settings.integrations.stockwire.pairing.ownUrlHint')"
-          outlined
-          dense
-          class="q-mb-sm"
-          :disable="mode === 'invite' && !!code"
-        />
-        <template v-if="mode === 'invite'">
-          <q-input
-            v-if="code"
-            :model-value="code"
-            type="textarea"
-            autogrow
-            readonly
-            outlined
-            dense
-            :label="t('settings.integrations.stockwire.pairing.code')"
-            :hint="t('settings.integrations.stockwire.pairing.codeHint', { expires: expiresLabel })"
-          >
-            <template #append>
-              <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyCode" />
-            </template>
-          </q-input>
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="mode === 'invite' ? t('settings.integrations.stockwire.pairing.inviteTitle') : t('settings.integrations.stockwire.pairing.connectTitle')"
+    :subtitle="mode === 'invite' ? t('settings.integrations.stockwire.pairing.inviteHint') : t('settings.integrations.stockwire.pairing.connectHint')"
+  >
+    <q-input
+      v-model="ownUrl"
+      :label="t('settings.integrations.stockwire.pairing.ownUrl')"
+      :hint="t('settings.integrations.stockwire.pairing.ownUrlHint')"
+      outlined
+      dense
+      class="q-mb-sm"
+      :disable="mode === 'invite' && !!code"
+    />
+    <template v-if="mode === 'invite'">
+      <q-input
+        v-if="code"
+        :model-value="code"
+        type="textarea"
+        autogrow
+        readonly
+        outlined
+        dense
+        :label="t('settings.integrations.stockwire.pairing.code')"
+        :hint="t('settings.integrations.stockwire.pairing.codeHint', { expires: expiresLabel })"
+      >
+        <template #append>
+          <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyCode" />
         </template>
-        <template v-else>
-          <q-input
-            v-model="connectCode"
-            type="textarea"
-            autogrow
-            outlined
-            dense
-            class="q-mb-sm"
-            :label="t('settings.integrations.stockwire.pairing.code')"
-          />
-          <q-input
-            v-model="instanceName"
-            outlined
-            dense
-            :label="t('settings.integrations.stockwire.pairing.ownName')"
-            :hint="t('settings.integrations.stockwire.pairing.ownNameHint')"
-          />
-        </template>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-        <q-btn
-          v-if="mode === 'invite' && !code"
-          color="primary"
-          unelevated
-          :loading="busy"
-          :label="t('settings.integrations.stockwire.pairing.generate')"
-          @click="createInvite"
-        />
-        <q-btn
-          v-if="mode === 'connect'"
-          color="primary"
-          unelevated
-          :loading="busy"
-          :disable="!connectCode.trim()"
-          :label="t('settings.integrations.stockwire.pairing.connect')"
-          @click="connect"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      </q-input>
+    </template>
+    <template v-else>
+      <q-input
+        v-model="connectCode"
+        type="textarea"
+        autogrow
+        outlined
+        dense
+        class="q-mb-sm"
+        :label="t('settings.integrations.stockwire.pairing.code')"
+      />
+      <q-input
+        v-model="instanceName"
+        outlined
+        dense
+        :label="t('settings.integrations.stockwire.pairing.ownName')"
+        :hint="t('settings.integrations.stockwire.pairing.ownNameHint')"
+      />
+    </template>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
+      <q-btn
+        v-if="mode === 'invite' && !code"
+        color="primary"
+        unelevated
+        :loading="busy"
+        :label="t('settings.integrations.stockwire.pairing.generate')"
+        @click="createInvite"
+      />
+      <q-btn
+        v-if="mode === 'connect'"
+        color="primary"
+        unelevated
+        :loading="busy"
+        :disable="!connectCode.trim()"
+        :label="t('settings.integrations.stockwire.pairing.connect')"
+        @click="connect"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'

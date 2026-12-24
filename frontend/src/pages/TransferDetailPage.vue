@@ -191,31 +191,21 @@
     <TransferDialog v-model="editOpen" :transfer="transfer" />
     <FieldScanDialog v-model="scanOpen" :field-label="t('transfers.scanDevice')" @captured="onCaptured" />
 
-    <q-dialog v-model="cancelOpen">
-      <q-card style="width: 420px; max-width: 95vw" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ inTransit ? t('transfers.callBack') : t('transfers.cancel') }}</div>
-          <div class="q-mt-sm">{{ inTransit ? t('transfers.callBackConfirm') : t('transfers.cancelConfirm') }}</div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.close')" @click="cancelOpen = false" />
-          <q-btn color="negative" unelevated :label="inTransit ? t('transfers.callBack') : t('transfers.cancel')" data-test="transfer-cancel-confirm" @click="confirmCancel" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="cancelOpen" :title="inTransit ? t('transfers.callBack') : t('transfers.cancel')" size="sm">
+      <div class="q-mt-sm">{{ inTransit ? t('transfers.callBackConfirm') : t('transfers.cancelConfirm') }}</div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.close')" @click="cancelOpen = false" />
+        <q-btn color="negative" unelevated :label="inTransit ? t('transfers.callBack') : t('transfers.cancel')" data-test="transfer-cancel-confirm" @click="confirmCancel" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="closeShortOpen">
-      <q-card style="width: 420px; max-width: 95vw" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('transfers.closeShort') }}</div>
-          <div class="q-mt-sm">{{ t('transfers.closeShortConfirm') }}</div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.close')" @click="closeShortOpen = false" />
-          <q-btn color="negative" unelevated :label="t('transfers.closeShort')" data-test="transfer-close-short-confirm" @click="confirmCloseShort" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="closeShortOpen" :title="t('transfers.closeShort')" size="sm">
+      <div class="q-mt-sm">{{ t('transfers.closeShortConfirm') }}</div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.close')" @click="closeShortOpen = false" />
+        <q-btn color="negative" unelevated :label="t('transfers.closeShort')" data-test="transfer-close-short-confirm" @click="confirmCloseShort" />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -225,6 +215,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import TransferDevicePicker from '../components/TransferDevicePicker.vue'

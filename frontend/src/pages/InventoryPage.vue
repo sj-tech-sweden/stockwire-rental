@@ -1005,82 +1005,75 @@
       :entity-id="deviceExportTarget.id"
     />
 
-    <q-dialog v-model="printDialogOpen" persistent>
-      <q-card style="min-width: 360px" class="ec-card">
-        <q-card-section class="row items-center q-pb-none">
-          <div class="text-h6">{{ t('labels.printLabelsTitle') }}</div>
-        </q-card-section>
-        <q-card-section>
-          <div class="text-body2 q-mb-sm">
-            {{ t('labels.printLabelsCount', { count: printDialogCount, entity: printDialogEntity }) }}
+    <EcDialog v-model="printDialogOpen" persistent :title="t('labels.printLabelsTitle')" size="sm">
+      <div class="text-body2 q-mb-sm">
+        {{ t('labels.printLabelsCount', { count: printDialogCount, entity: printDialogEntity }) }}
+      </div>
+      <q-select
+        v-model="printDialogTemplateId"
+        :options="labelTemplatesForEntity"
+        :label="t('labels.chooseTemplate')"
+        outlined
+        dense
+        emit-value
+        map-options
+        :option-label="opt => opt.name"
+        :option-value="opt => opt.id"
+      >
+        <template v-slot:no-option>
+          <q-item>
+            <q-item-section class="text-grey-7">
+              {{ t('labels.noTemplatesForEntity') }}
+            </q-item-section>
+          </q-item>
+        </template>
+      </q-select>
+      <div class="text-caption q-mt-sm q-mb-xs">{{ t('labels.printTarget') }}</div>
+      <q-btn-toggle
+        v-model="printDialogTarget"
+        spread
+        unelevated
+        toggle-color="primary"
+        :options="printTargetOptions"
+        :disable="printingLabels"
+      />
+      <div v-if="printDialogTarget === 'brother'" class="q-mt-sm">
+        <div v-if="printerConnected" class="text-positive text-caption">
+          <q-icon name="check_circle" /> {{ t('labels.brotherConnected') }}
+        </div>
+        <div v-else class="row items-center q-gutter-sm">
+          <div class="text-warning text-caption">
+            <q-icon name="warning" /> {{ t('labels.noBrotherPrinter') }}
           </div>
-          <q-select
-            v-model="printDialogTemplateId"
-            :options="labelTemplatesForEntity"
-            :label="t('labels.chooseTemplate')"
-            outlined
+          <q-btn
             dense
-            emit-value
-            map-options
-            :option-label="opt => opt.name"
-            :option-value="opt => opt.id"
-          >
-            <template v-slot:no-option>
-              <q-item>
-                <q-item-section class="text-grey-7">
-                  {{ t('labels.noTemplatesForEntity') }}
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-          <div class="text-caption q-mt-sm q-mb-xs">{{ t('labels.printTarget') }}</div>
-          <q-btn-toggle
-            v-model="printDialogTarget"
-            spread
-            unelevated
-            toggle-color="primary"
-            :options="printTargetOptions"
-            :disable="printingLabels"
-          />
-          <div v-if="printDialogTarget === 'brother'" class="q-mt-sm">
-            <div v-if="printerConnected" class="text-positive text-caption">
-              <q-icon name="check_circle" /> {{ t('labels.brotherConnected') }}
-            </div>
-            <div v-else class="row items-center q-gutter-sm">
-              <div class="text-warning text-caption">
-                <q-icon name="warning" /> {{ t('labels.noBrotherPrinter') }}
-              </div>
-              <q-btn
-                dense
-                flat
-                color="primary"
-                :label="t('labels.connectPrinter')"
-                :loading="connectingPrinter"
-                @click="connectDialogPrinter"
-              />
-            </div>
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('labels.cancel')" color="primary" @click="closePrintDialog" />
-          <q-btn
             flat
-            :label="t('labels.openEditor')"
-            color="secondary"
-            @click="customizePrintLabels"
+            color="primary"
+            :label="t('labels.connectPrinter')"
+            :loading="connectingPrinter"
+            @click="connectDialogPrinter"
           />
-          <q-btn
-            unelevated
-            :label="printingLabels ? t('labels.printing') : t('labels.print')"
-            color="positive"
-            icon="print"
-            :disable="!canPrintFromDialog"
-            :loading="printingLabels"
-            @click="confirmPrintLabels"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('labels.cancel')" color="primary" @click="closePrintDialog" />
+        <q-btn
+          flat
+          :label="t('labels.openEditor')"
+          color="secondary"
+          @click="customizePrintLabels"
+        />
+        <q-btn
+          unelevated
+          :label="printingLabels ? t('labels.printing') : t('labels.print')"
+          color="positive"
+          icon="print"
+          :disable="!canPrintFromDialog"
+          :loading="printingLabels"
+          @click="confirmPrintLabels"
+        />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -1091,6 +1084,7 @@ import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useCustomFieldsStore } from '../stores/customFields'
@@ -1150,6 +1144,7 @@ import {
 } from '../utils/labelPrint'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -2523,12 +2518,11 @@ async function runBulkDeleteProducts() {
   const ids = selectedRowIds(selectedProducts.value)
   if (!ids.length) return
 
-  $q.dialog({
+  confirm($q, t, {
     title: t('inventory.deleteProducts'),
     message: t('inventory.bulkDeleteProductsConfirm', { count: ids.length }),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     saving.value = true
     try {
@@ -2555,12 +2549,11 @@ async function runBulkDeleteDevices() {
   const ids = selectedRowIds(selectedDevices.value)
   if (!ids.length) return
 
-  $q.dialog({
+  confirm($q, t, {
     title: t('inventory.deleteDevices'),
     message: t('inventory.bulkDeleteDevicesConfirm', { count: ids.length }),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     saving.value = true
     try {

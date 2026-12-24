@@ -161,34 +161,27 @@
       </q-card>
     </div>
 
-    <q-dialog v-model="showCertDialog" persistent @show="loadCertTypes">
-      <q-card style="min-width: 320px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('crew.addCertification') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-select
-            v-model="newCertTypeId"
-            :options="certTypeOptions"
-            :label="t('crew.certificationType')"
-            outlined dense emit-value map-options use-input input-debounce="300"
-            :rules="[v => !!v || t('common.required')]"
-            @filter="filterCertTypes"
-          >
-            <template #no-option>
-              <q-item>
-                <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-          <DateField v-model="newCertExpiry" :label="t('crew.expiryDate')" class="q-mt-sm" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="cancelCert" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="addingCert" @click="addCertification" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showCertDialog" persistent @show="loadCertTypes" :title="t('crew.addCertification')" size="sm">
+      <q-select
+        v-model="newCertTypeId"
+        :options="certTypeOptions"
+        :label="t('crew.certificationType')"
+        outlined dense emit-value map-options use-input input-debounce="300"
+        :rules="[v => !!v || t('common.required')]"
+        @filter="filterCertTypes"
+      >
+        <template #no-option>
+          <q-item>
+            <q-item-section class="text-grey">{{ t('crew.noMatchingCertTypes') }}</q-item-section>
+          </q-item>
+        </template>
+      </q-select>
+      <DateField v-model="newCertExpiry" :label="t('crew.expiryDate')" class="q-mt-sm" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="cancelCert" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="addingCert" @click="addCertification" />
+      </template>
+    </EcDialog>
 
     <!-- Hidden file input for certification document upload -->
     <input ref="certFileInput" type="file" class="hidden" accept="image/*,.pdf" @change="onCertFileSelected" />
@@ -222,7 +215,9 @@ import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import DateField from '../components/DateField.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -543,12 +538,11 @@ async function saveChanges() {
 }
 
 function confirmDelete() {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.deleteMember'),
     message: t('crew.deleteMemberConfirm', { name: member.value?.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteMember(member.value.id)

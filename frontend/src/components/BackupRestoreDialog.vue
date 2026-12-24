@@ -1,86 +1,77 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="close">
-    <q-card class="ec-card" style="width: 560px; max-width: 95vw">
-      <q-card-section>
-        <div class="text-h6">{{ t('backup.restore.title') }}</div>
-      </q-card-section>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="close" :title="t('backup.restore.title')">
+    <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense data-test="restore-error">{{ error }}</q-banner>
 
-      <q-card-section class="q-pt-none">
-        <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense data-test="restore-error">{{ error }}</q-banner>
+    <div v-if="running" class="column items-center q-py-lg">
+      <q-spinner color="primary" size="40px" class="q-mb-md" />
+      <div>{{ stepLabel({ t, te }, step) || t('backup.steps.starting') }}</div>
+    </div>
 
-        <div v-if="running" class="column items-center q-py-lg">
-          <q-spinner color="primary" size="40px" class="q-mb-md" />
-          <div>{{ stepLabel({ t, te }, step) || t('backup.steps.starting') }}</div>
+    <div v-else-if="loading" class="column items-center q-py-lg">
+      <q-spinner color="primary" size="40px" />
+    </div>
+
+    <q-form v-else-if="needsKey" @submit.prevent="inspect">
+      <div class="text-body2 q-mb-sm">{{ t('backup.restore.needsKey') }}</div>
+      <q-input v-model="key" :label="t('backup.key.label')" outlined dense autocomplete="off" autofocus data-test="restore-key" />
+    </q-form>
+
+    <template v-else-if="content">
+      <div class="text-body2 q-mb-sm">
+        {{ t('backup.restore.holds', { date: formatDate(content.created_at), version: content.app_version }) }}
+      </div>
+      <div v-if="content.uploads === 's3'" class="text-body2 q-mb-sm">{{ t('backup.restore.filesInS3') }}</div>
+
+      <template v-if="content.environment.length">
+        <q-banner class="bg-warning text-dark q-mb-sm rounded-borders" dense>{{ t('backup.restore.environment') }}</q-banner>
+        <div class="row items-start no-wrap q-pa-sm q-mb-md environment">
+          <pre class="col q-ma-none" data-test="environment">{{ content.environment.join('\n') }}</pre>
+          <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copyEnvironment" />
         </div>
+      </template>
 
-        <div v-else-if="loading" class="column items-center q-py-lg">
-          <q-spinner color="primary" size="40px" />
-        </div>
-
-        <q-form v-else-if="needsKey" @submit.prevent="inspect">
-          <div class="text-body2 q-mb-sm">{{ t('backup.restore.needsKey') }}</div>
-          <q-input v-model="key" :label="t('backup.key.label')" outlined dense autocomplete="off" autofocus data-test="restore-key" />
-        </q-form>
-
-        <template v-else-if="content">
-          <div class="text-body2 q-mb-sm">
-            {{ t('backup.restore.holds', { date: formatDate(content.created_at), version: content.app_version }) }}
-          </div>
-          <div v-if="content.uploads === 's3'" class="text-body2 q-mb-sm">{{ t('backup.restore.filesInS3') }}</div>
-
-          <template v-if="content.environment.length">
-            <q-banner class="bg-warning text-dark q-mb-sm rounded-borders" dense>{{ t('backup.restore.environment') }}</q-banner>
-            <div class="row items-start no-wrap q-pa-sm q-mb-md environment">
-              <pre class="col q-ma-none" data-test="environment">{{ content.environment.join('\n') }}</pre>
-              <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copyEnvironment" />
-            </div>
-          </template>
-
-          <q-form id="restore-form" @submit.prevent="start">
-            <template v-if="!setup">
-              <div class="text-body2 text-weight-medium q-mb-sm">{{ t('backup.restore.warning') }}</div>
-              <q-input
-                v-if="hasPassword"
-                v-model="password"
-                type="password"
-                :label="t('backup.restore.password')"
-                autocomplete="current-password"
-                outlined
-                dense
-                class="q-mb-sm"
-                data-test="restore-password"
-              />
-              <q-input
-                v-model="typed"
-                :label="t('backup.restore.typeToConfirm', { word: confirmWord })"
-                autocomplete="off"
-                outlined
-                dense
-                data-test="restore-confirm"
-              />
-            </template>
-            <div class="text-caption ec-text-muted q-mt-sm">{{ t('backup.restore.trust') }}</div>
-          </q-form>
+      <q-form id="restore-form" @submit.prevent="start">
+        <template v-if="!setup">
+          <div class="text-body2 text-weight-medium q-mb-sm">{{ t('backup.restore.warning') }}</div>
+          <q-input
+            v-if="hasPassword"
+            v-model="password"
+            type="password"
+            :label="t('backup.restore.password')"
+            autocomplete="current-password"
+            outlined
+            dense
+            class="q-mb-sm"
+            data-test="restore-password"
+          />
+          <q-input
+            v-model="typed"
+            :label="t('backup.restore.typeToConfirm', { word: confirmWord })"
+            autocomplete="off"
+            outlined
+            dense
+            data-test="restore-confirm"
+          />
         </template>
-      </q-card-section>
-
-      <q-card-actions v-if="!running" align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="close" />
-        <q-btn v-if="needsKey" color="primary" unelevated :label="t('app.actions.continue')" :disable="!key.trim()" :loading="loading" @click="inspect" />
-        <q-btn
-          v-else-if="content"
-          type="submit"
-          form="restore-form"
-          :color="setup ? 'primary' : 'negative'"
-          unelevated
-          :label="t('backup.restore.start')"
-          :disable="!ready"
-          :loading="starting"
-          data-test="restore-start"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+        <div class="text-caption ec-text-muted q-mt-sm">{{ t('backup.restore.trust') }}</div>
+      </q-form>
+    </template>
+    <template v-if="!running" #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="close" />
+      <q-btn v-if="needsKey" color="primary" unelevated :label="t('app.actions.continue')" :disable="!key.trim()" :loading="loading" @click="inspect" />
+      <q-btn
+        v-else-if="content"
+        type="submit"
+        form="restore-form"
+        :color="setup ? 'primary' : 'negative'"
+        unelevated
+        :label="t('backup.restore.start')"
+        :disable="!ready"
+        :loading="starting"
+        data-test="restore-start"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -88,6 +79,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { checkRestore, fetchRestoreStatus, rememberRestore } from '../services/restore'

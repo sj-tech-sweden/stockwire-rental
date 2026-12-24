@@ -1,23 +1,19 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('inventory.bulkDelete') }}</div>
-        <div class="text-caption text-grey-7">{{ t('inventory.bulkDeleteConfirm', { count: deleteTarget?.count || 0 }) }}</div>
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
-        <q-btn color="negative" unelevated :label="t('inventory.bulkDelete')" :loading="saving" @click="confirm" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)" :title="t('inventory.bulkDelete')" size="sm">
+    {{ t('inventory.bulkDeleteConfirm', { count: deleteTarget?.count || 0 }) }}
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
+      <q-btn color="negative" unelevated :label="t('inventory.bulkDelete')" :loading="saving" @click="confirm" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({

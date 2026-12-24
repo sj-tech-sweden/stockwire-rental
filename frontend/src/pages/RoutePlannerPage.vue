@@ -471,30 +471,25 @@
     />
 
     <!-- Create route dialog -->
-    <q-dialog v-model="showCreateRoute" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section class="text-h6">{{ t('routePlanner.createRoute') }}</q-card-section>
-        <q-card-section>
-          <q-form @submit="onCreateRoute" class="q-gutter-md">
-            <q-input
-              v-model="newRouteName"
-              :label="t('routePlanner.routeName')"
-              outlined
-              autofocus
-              :rules="[val => !!val || t('common.required')]"
-            />
-            <DateField
-              v-model="newRouteDate"
-              :label="t('routePlanner.startDate')"
-            />
-          </q-form>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" v-close-popup />
-          <q-btn unelevated :label="t('common.save')" color="primary" @click="onCreateRoute" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showCreateRoute" persistent :title="t('routePlanner.createRoute')" size="sm">
+      <q-form @submit="onCreateRoute" class="q-gutter-md">
+        <q-input
+          v-model="newRouteName"
+          :label="t('routePlanner.routeName')"
+          outlined
+          autofocus
+          :rules="[val => !!val || t('common.required')]"
+        />
+        <DateField
+          v-model="newRouteDate"
+          :label="t('routePlanner.startDate')"
+        />
+      </q-form>
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" v-close-popup />
+        <q-btn unelevated :label="t('common.save')" color="primary" @click="onCreateRoute" />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -512,8 +507,10 @@ import PackingListDialog from '../components/PackingListDialog.vue'
 import VehicleSuggestionDialog from '../components/VehicleSuggestionDialog.vue'
 import DateField from '../components/DateField.vue'
 import L from 'leaflet'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import 'leaflet/dist/leaflet.css'
 import { locationQueryFromParts } from '../utils/maps'
+import { confirm } from '../utils/confirm'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -1015,12 +1012,11 @@ async function onUpdateRoute() {
 
 async function onDeleteRoute() {
   if (!route.value) return
-  $q.dialog({
+  confirm($q, t, {
     title: t('common.confirm'),
     message: t('common.deleteConfirm'),
-    cancel: t('common.cancel'),
-    ok: t('common.delete'),
-    color: 'negative',
+    okLabel: t('common.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteRoute(route.value.id)
@@ -1139,12 +1135,11 @@ async function quickOpenPackList(route) {
 }
 
 function quickDeleteRoute(route) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('common.confirm'),
     message: t('common.deleteConfirm'),
-    cancel: t('common.cancel'),
-    ok: t('common.delete'),
-    color: 'negative',
+    okLabel: t('common.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteRoute(route.id)

@@ -37,37 +37,30 @@
     </q-list>
 
     <!-- Upload Dialog -->
-    <q-dialog v-model="showUpload" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('reports.uploadLetterhead') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="uploadForm.name" :label="t('reports.letterheadName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('common.required')]" />
-          <q-file v-model="uploadFile" :label="t('reports.selectPdfFile')" outlined dense accept=".pdf" class="q-mb-sm" />
-          <q-toggle v-model="uploadForm.is_default" :label="t('reports.setAsDefault')" color="primary" />
-          <div class="text-caption text-grey-7 q-mt-sm">{{ t('reports.marginHint') }}</div>
-          <div class="row q-col-gutter-sm q-mt-xs">
-            <div class="col-3">
-              <CalcInput live v-model="uploadForm.margin_top_mm" :label="t('reports.topMm')" outlined dense />
-            </div>
-            <div class="col-3">
-              <CalcInput live v-model="uploadForm.margin_bottom_mm" :label="t('reports.bottomMm')" outlined dense />
-            </div>
-            <div class="col-3">
-              <CalcInput live v-model="uploadForm.margin_left_mm" :label="t('reports.leftMm')" outlined dense />
-            </div>
-            <div class="col-3">
-              <CalcInput live v-model="uploadForm.margin_right_mm" :label="t('reports.rightMm')" outlined dense />
-            </div>
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="cancelUpload" />
-          <q-btn color="primary" unelevated :label="t('app.actions.upload')" :loading="uploading" :disable="!uploadFile" @click="doUpload" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showUpload" persistent :title="t('reports.uploadLetterhead')" size="sm">
+      <q-input v-model="uploadForm.name" :label="t('reports.letterheadName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('common.required')]" />
+      <q-file v-model="uploadFile" :label="t('reports.selectPdfFile')" outlined dense accept=".pdf" class="q-mb-sm" />
+      <q-toggle v-model="uploadForm.is_default" :label="t('reports.setAsDefault')" color="primary" />
+      <div class="text-caption text-grey-7 q-mt-sm">{{ t('reports.marginHint') }}</div>
+      <div class="row q-col-gutter-sm q-mt-xs">
+        <div class="col-3">
+          <CalcInput live v-model="uploadForm.margin_top_mm" :label="t('reports.topMm')" outlined dense />
+        </div>
+        <div class="col-3">
+          <CalcInput live v-model="uploadForm.margin_bottom_mm" :label="t('reports.bottomMm')" outlined dense />
+        </div>
+        <div class="col-3">
+          <CalcInput live v-model="uploadForm.margin_left_mm" :label="t('reports.leftMm')" outlined dense />
+        </div>
+        <div class="col-3">
+          <CalcInput live v-model="uploadForm.margin_right_mm" :label="t('reports.rightMm')" outlined dense />
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="cancelUpload" />
+        <q-btn color="primary" unelevated :label="t('app.actions.upload')" :loading="uploading" :disable="!uploadFile" @click="doUpload" />
+      </template>
+    </EcDialog>
 
     <!-- Calibrator Dialog -->
     <q-dialog v-model="showCalibrator" persistent :maximized="$q.screen.lt.md">
@@ -95,8 +88,10 @@ import CalcInput from './CalcInput.vue'
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useReportsStore } from '../stores/reports'
 import LetterheadCalibrator from './LetterheadCalibrator.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -178,12 +173,11 @@ async function saveMargins(margins) {
 }
 
 function confirmDelete(lh) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('reports.deleteLetterhead'),
     message: t('reports.deleteLetterheadConfirm', { name: lh.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await reportsStore.deleteLetterhead(lh.id)

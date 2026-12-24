@@ -6,6 +6,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { BASE_MODELS, PLAIN_BOX } from '../utils/base-models'
 import { assignedModel, modelToDraw } from '../utils/product-models'
+import { confirm } from '../utils/confirm'
 
 const PROBLEMS = new Set(['invalid', 'large', 'external', 'extension', 'picture', 'picture_large', 'triangles', 'empty', 'skeleton'])
 export const INHERIT = '' // nothing chosen here
@@ -78,7 +79,12 @@ export function useModelChoice(props) {
       : store.setModel(props.scope, props.refId, { base_model: value, fit: 'contain', turn: 0 })))
     if (own.value?.source !== 'file') { change(); return }
     // The uploaded file is deleted with this, so ask.
-    $q.dialog({ title: t('inventory.models.replaceTitle'), message: t('inventory.models.replaceText', { name: own.value.file_name }), cancel: true }).onOk(change)
+    confirm($q, t, {
+      title: t('inventory.models.replaceTitle'),
+      message: t('inventory.models.replaceText', { name: own.value.file_name }),
+      okLabel: t('app.actions.delete'),
+      danger: true,
+    }).onOk(change)
   }
   function adjust(patch) {
     const { base_model: base, fit, turn } = own.value

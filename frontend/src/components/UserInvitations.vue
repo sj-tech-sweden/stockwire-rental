@@ -96,30 +96,25 @@
     </q-list>
   </q-card>
 
-  <q-dialog v-model="linkOpen">
-    <q-card class="ec-card" style="width: 520px; max-width: 95vw">
-      <q-card-section>
-        <div class="text-h6">{{ t('invitations.linkTitle', { name: shown.invitation.full_name }) }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none q-gutter-sm">
-        <q-banner v-if="shown.email_error" dense class="bg-negative text-white rounded-borders">
-          {{ t('invitations.emailFailed', { error: shown.email_error }) }}
-        </q-banner>
-        <div class="text-body2">{{ t('invitations.linkHint') }}</div>
-        <q-input :model-value="shown.link" readonly outlined dense data-test="invitation-link" @focus="$event.target.select()">
-          <template #append>
-            <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyLink" />
-          </template>
-        </q-input>
-        <q-banner v-if="linkIsLocal" dense class="bg-warning text-black rounded-borders">
-          {{ t('invitations.localLink') }}
-        </q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn color="primary" unelevated :label="t('app.actions.close')" @click="linkOpen = false" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog v-model="linkOpen" :title="t('invitations.linkTitle', { name: shown.invitation.full_name })">
+    <div class="q-gutter-sm">
+      <q-banner v-if="shown.email_error" dense class="bg-negative text-white rounded-borders">
+        {{ t('invitations.emailFailed', { error: shown.email_error }) }}
+      </q-banner>
+      <div class="text-body2">{{ t('invitations.linkHint') }}</div>
+      <q-input :model-value="shown.link" readonly outlined dense data-test="invitation-link" @focus="$event.target.select()">
+        <template #append>
+          <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyLink" />
+        </template>
+      </q-input>
+      <q-banner v-if="linkIsLocal" dense class="bg-warning text-black rounded-borders">
+        {{ t('invitations.localLink') }}
+      </q-banner>
+    </div>
+    <template #actions>
+      <q-btn color="primary" unelevated :label="t('app.actions.close')" @click="linkOpen = false" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -127,10 +122,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { useAuthStore } from '../stores/auth'
 import { isLocalLink } from '../utils/local-link'
+import { confirm } from '../utils/confirm'
 
 defineOptions({ inheritAttrs: false })
 
@@ -217,11 +214,11 @@ async function resend(invitation, sendEmail) {
 }
 
 function withdraw(invitation) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('invitations.withdraw'),
     message: t('invitations.withdrawConfirm', { name: invitation.full_name }),
-    ok: { label: t('invitations.withdraw'), color: 'negative', unelevated: true },
-    cancel: { label: t('app.actions.cancel'), flat: true },
+    okLabel: t('invitations.withdraw'),
+    danger: true,
   }).onOk(async () => {
     try {
       await authStore.withdrawInvitation(invitation.id)

@@ -241,48 +241,43 @@
       </template>
     </q-card-section>
 
-    <q-dialog v-model="addDialogOpen" persistent>
-      <q-card style="min-width: 320px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ addMode === 'rental' ? t('quotes.addRentalItem') : t('quotes.addVendorItem') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none column q-gutter-sm">
-          <template v-if="addMode === 'rental'">
-            <q-select
-              v-model="addSelection"
-              :options="addOptions"
-              :label="t('quotes.selectProduct')"
-              outlined
-              dense
-              use-input
-              emit-value
-              map-options
-              :option-label="opt => opt.label"
-              :option-value="opt => opt.value"
-              @filter="filterAddOptions"
-            />
-          </template>
-          <template v-else>
-            <q-btn
-              color="primary"
-              outline
-              no-caps
-              :label="t('vendorCatalog.selectVendorItem')"
-              icon="search"
-              @click="pickerOpen = true"
-            />
-            <div v-if="addSelection" class="text-subtitle2">
-              {{ addSelection.label || addSelection.name }}
-            </div>
-          </template>
-          <CalcInput live integer v-model="addQty" :min="1" :label="t('quotes.quantity')" outlined dense />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="addDialogOpen = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.add')" :disable="!addSelection" @click="addItem" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="addDialogOpen" persistent :title="addMode === 'rental' ? t('quotes.addRentalItem') : t('quotes.addVendorItem')" size="sm">
+      <div class="q-gutter-sm">
+        <template v-if="addMode === 'rental'">
+          <q-select
+            v-model="addSelection"
+            :options="addOptions"
+            :label="t('quotes.selectProduct')"
+            outlined
+            dense
+            use-input
+            emit-value
+            map-options
+            :option-label="opt => opt.label"
+            :option-value="opt => opt.value"
+            @filter="filterAddOptions"
+          />
+        </template>
+        <template v-else>
+          <q-btn
+            color="primary"
+            outline
+            no-caps
+            :label="t('vendorCatalog.selectVendorItem')"
+            icon="search"
+            @click="pickerOpen = true"
+          />
+          <div v-if="addSelection" class="text-subtitle2">
+            {{ addSelection.label || addSelection.name }}
+          </div>
+        </template>
+        <CalcInput live integer v-model="addQty" :min="1" :label="t('quotes.quantity')" outlined dense />
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="addDialogOpen = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.add')" :disable="!addSelection" @click="addItem" />
+      </template>
+    </EcDialog>
 
     <VendorProductPicker v-model="pickerOpen" :title="t('vendorCatalog.selectVendorItem')" @select="onPickVendorProduct" />
 
@@ -307,6 +302,7 @@ import { usePurchasingStore } from '../stores/purchasing'
 import { productClientRate, quoteMarkupFactor, requirementLine } from '../utils/job-pricing'
 import VendorProductPicker from './VendorProductPicker.vue'
 import { Notify } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
 import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'

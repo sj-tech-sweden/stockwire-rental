@@ -1,44 +1,43 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card style="width: 520px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ tr('inventory.bulkCreateSubzones.title', 'Create multiple subzones') }}</div>
-        <div class="text-caption text-grey-7">{{ tr('inventory.bulkCreateSubzones.hint', 'Enter one subzone name per line. These will be created as children of the chosen location.') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="q-mb-sm">
-          <q-input type="textarea" autogrow v-model="text" :label="tr('inventory.bulkCreateSubzones.names', 'Subzone names (one per line)')" outlined dense />
-        </div>
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-6">
-            <q-select v-model="zoneType" :options="locationTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options />
-          </div>
-          <div class="col-12 col-md-6">
-            <q-toggle v-model="isActive" :label="t('settings.auth.active')" color="primary" />
-          </div>
-        </div>
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-6">
-            <q-toggle v-model="interpretRanges" :label="tr('inventory.bulkCreateSubzones.interpretRanges', 'Interpret ranges (A-D, 01-05)')" color="primary" />
-          </div>
-          <div class="col-12 col-md-6">
-            <q-toggle v-model="autoGenerateCode" :label="tr('inventory.bulkCreateSubzones.autoGenerateCode', 'Auto-generate codes from names')" color="primary" />
-          </div>
-        </div>
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="tr('inventory.create', 'Create')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="$emit('update:modelValue', $event)"
+    :title="tr('inventory.bulkCreateSubzones.title', 'Create multiple subzones')"
+    :subtitle="tr('inventory.bulkCreateSubzones.hint', 'Enter one subzone name per line. These will be created as children of the chosen location.')"
+  >
+    <div class="q-mb-sm">
+      <q-input type="textarea" autogrow v-model="text" :label="tr('inventory.bulkCreateSubzones.names', 'Subzone names (one per line)')" outlined dense />
+    </div>
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12 col-md-6">
+        <q-select v-model="zoneType" :options="locationTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options />
+      </div>
+      <div class="col-12 col-md-6">
+        <q-toggle v-model="isActive" :label="t('settings.auth.active')" color="primary" />
+      </div>
+    </div>
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12 col-md-6">
+        <q-toggle v-model="interpretRanges" :label="tr('inventory.bulkCreateSubzones.interpretRanges', 'Interpret ranges (A-D, 01-05)')" color="primary" />
+      </div>
+      <div class="col-12 col-md-6">
+        <q-toggle v-model="autoGenerateCode" :label="tr('inventory.bulkCreateSubzones.autoGenerateCode', 'Auto-generate codes from names')" color="primary" />
+      </div>
+    </div>
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="tr('inventory.create', 'Create')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { slugify } from '../utils/slugify'
 

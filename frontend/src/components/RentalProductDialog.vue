@@ -1,165 +1,166 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
-    <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 760px; max-width: 95vw'" class="ec-card">
-      <q-card-section><div class="text-h6">{{ draft.id ? t('inventory.editRentalProduct') : t('inventory.newRentalProduct') }}</div></q-card-section>
-      <q-card-section class="q-pt-none" :style="isPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
-        <q-form ref="formRef" @submit.prevent="save">
-          <q-expansion-item v-model="generalExpanded" icon="sell" :label="t('inventory.general')" dense header-class="rounded-borders">
-            <div class="q-pt-sm row q-col-gutter-sm">
-              <div class="col-12 col-md-4"><q-input v-model="draft.sku" :label="t('inventory.columnSku')" outlined dense :rules="[v => !!v || t('login.required')]" /></div>
-              <div class="col-12 col-md-8"><q-input v-model="draft.name" :label="t('inventory.columnName')" outlined dense :rules="[v => !!v || t('login.required')]" /></div>
-              <div class="col-12 col-md-4"><q-input v-model="draft.category" :label="t('inventory.columnCategory')" outlined dense /></div>
-              <div class="col-12 col-md-4">
-                <SupplierPickerInline
-                  v-model="draft.supplier_id"
-                  :label="t('inventory.columnSupplier')"
-                  supplier-type="rental"
-                />
-              </div>
-              <div class="col-12 col-md-4">
-                <q-input v-model="draft.supplier_name" :label="t('inventory.columnSupplier') + ' (legacy)'" outlined dense />
-              </div>
-            </div>
-            <div class="row items-center q-col-gutter-sm q-mt-sm">
-              <div class="col-auto">
-                <q-img
-                  v-if="productImageUrl"
-                  :src="productImageUrl"
-                  style="width: 80px; height: 80px; border-radius: 8px"
-                  fit="cover"
-                >
-                  <template #error>
-                    <div class="absolute-full flex flex-center bg-grey-3">
-                      <q-icon name="broken_image" color="grey-6" size="24px" />
-                    </div>
-                  </template>
-                </q-img>
-                <q-avatar v-else color="grey-3" text-color="grey-6" size="80px">
-                  <q-icon name="inventory_2" size="36px" />
-                </q-avatar>
-              </div>
-              <div class="col">
-                <div class="text-subtitle2 q-mb-xs">{{ t('inventory.productImage') }}</div>
-                <q-file
-                  v-model="productImageFile"
-                  accept="image/*"
-                  outlined
-                  dense
-                  :label="t('inventory.uploadImage')"
-                  @update:model-value="onProductImageSelected"
-                >
-                  <template #prepend><q-icon name="image" /></template>
-                  <template #append>
-                    <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
-                  </template>
-                </q-file>
-              </div>
-            </div>
-          </q-expansion-item>
-
-          <q-expansion-item v-model="pricingExpanded" icon="payments" :label="t('inventory.pricingAndSync')" dense header-class="rounded-borders" class="q-mt-sm">
-            <div class="q-pt-sm row q-col-gutter-sm">
-              <div class="col-12 col-md-4">
-                <CalcInput live nullable
-                  v-model="draft.rental_price"
-                  :min="0"
-                  :label="t('inventory.columnSupplierPrice')"
-                  :suffix="activeCurrencyCode"
-                  :hint="currencyHelperText"
-                  outlined
-                  dense
-                  @update:model-value="onSupplierPriceChanged"
-                />
-              </div>
-              <div class="col-12 col-md-4">
-                <CalcInput live nullable
-                  v-model="draft.daily_rate"
-                  :min="0"
-                  :label="t('inventory.columnClientPrice')"
-                  :suffix="activeCurrencyCode"
-                  :hint="currencyHelperText"
-                  outlined
-                  dense
-                />
-              </div>
-              <div class="col-12">
-                <q-banner v-if="isCurrentDraftSynced" dense class="bg-info text-white rounded-borders">
-                  {{ t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(draft.external_reference) }) }}
-                </q-banner>
-                <div v-else class="text-caption text-grey-7">{{ t('inventory.manualRentalProductHint') }}</div>
-              </div>
-            </div>
-          </q-expansion-item>
-
-          <q-expansion-item v-model="customFieldsExpanded" icon="tune" :label="t('inventory.customFields')" dense header-class="rounded-borders" class="q-mt-sm">
-            <div class="q-pt-sm">
-              <div v-if="fieldRows.length">
-                <div v-for="field in fieldRows" :key="field.field_definition_id" class="q-mb-sm">
-                  <q-input
-                    v-if="field.value_type === 'text'"
-                    v-model="field.value"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                  />
-                  <q-input
-                    v-else-if="field.value_type === 'number'"
-                    v-model="field.value"
-                    type="number"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                  />
-                  <q-select
-                    v-else-if="field.value_type === 'boolean'"
-                    v-model="field.value"
-                    :options="booleanValueOptions"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                    emit-value
-                    map-options
-                  />
-                  <DateField
-                    v-else-if="field.value_type === 'date'"
-                    v-model="field.value"
-                    :label="customFieldLabel(field.label)"
-                  />
-                  <q-select
-                    v-else-if="field.value_type === 'select'"
-                    v-model="field.value"
-                    :options="(field.options || []).map(option => ({ label: customFieldOption(option), value: option }))"
-                    :label="customFieldLabel(field.label)"
-                    outlined
-                    dense
-                    clearable
-                    emit-value
-                    map-options
-                  />
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    :maximized="isPhone"
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="draft.id ? t('inventory.editRentalProduct') : t('inventory.newRentalProduct')"
+    size="xl"
+  >
+    <q-form ref="formRef" @submit.prevent="save">
+      <q-expansion-item v-model="generalExpanded" icon="sell" :label="t('inventory.general')" dense header-class="rounded-borders">
+        <div class="q-pt-sm row q-col-gutter-sm">
+          <div class="col-12 col-md-4"><q-input v-model="draft.sku" :label="t('inventory.columnSku')" outlined dense :rules="[v => !!v || t('login.required')]" /></div>
+          <div class="col-12 col-md-8"><q-input v-model="draft.name" :label="t('inventory.columnName')" outlined dense :rules="[v => !!v || t('login.required')]" /></div>
+          <div class="col-12 col-md-4"><q-input v-model="draft.category" :label="t('inventory.columnCategory')" outlined dense /></div>
+          <div class="col-12 col-md-4">
+            <SupplierPickerInline
+              v-model="draft.supplier_id"
+              :label="t('inventory.columnSupplier')"
+              supplier-type="rental"
+            />
+          </div>
+          <div class="col-12 col-md-4">
+            <q-input v-model="draft.supplier_name" :label="t('inventory.columnSupplier') + ' (legacy)'" outlined dense />
+          </div>
+        </div>
+        <div class="row items-center q-col-gutter-sm q-mt-sm">
+          <div class="col-auto">
+            <q-img
+              v-if="productImageUrl"
+              :src="productImageUrl"
+              style="width: 80px; height: 80px; border-radius: 8px"
+              fit="cover"
+            >
+              <template #error>
+                <div class="absolute-full flex flex-center bg-grey-3">
+                  <q-icon name="broken_image" color="grey-6" size="24px" />
                 </div>
-              </div>
-              <div v-else class="text-caption text-grey-7">{{ t('inventory.noProductCustomFields') }}</div>
-            </div>
-          </q-expansion-item>
+              </template>
+            </q-img>
+            <q-avatar v-else color="grey-3" text-color="grey-6" size="80px">
+              <q-icon name="inventory_2" size="36px" />
+            </q-avatar>
+          </div>
+          <div class="col">
+            <div class="text-subtitle2 q-mb-xs">{{ t('inventory.productImage') }}</div>
+            <q-file
+              v-model="productImageFile"
+              accept="image/*"
+              outlined
+              dense
+              :label="t('inventory.uploadImage')"
+              @update:model-value="onProductImageSelected"
+            >
+              <template #prepend><q-icon name="image" /></template>
+              <template #append>
+                <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
+              </template>
+            </q-file>
+          </div>
+        </div>
+      </q-expansion-item>
 
-          <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-            {{ dialogError }}
-          </q-banner>
-        </q-form>
-      </q-card-section>
-      <q-card-actions :align="isPhone ? 'stretch' : 'right'" :class="isPhone ? 'q-pa-md bg-grey-2' : ''">
-        <q-btn flat :class="isPhone ? 'full-width q-mb-sm' : ''" :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn
-          color="primary"
-          unelevated
-          :class="isPhone ? 'full-width' : ''"
-          :label="draft.id ? t('app.actions.save') : t('users.create')"
-          :loading="saving"
-          @click="save"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      <q-expansion-item v-model="pricingExpanded" icon="payments" :label="t('inventory.pricingAndSync')" dense header-class="rounded-borders" class="q-mt-sm">
+        <div class="q-pt-sm row q-col-gutter-sm">
+          <div class="col-12 col-md-4">
+            <CalcInput live nullable
+              v-model="draft.rental_price"
+              :min="0"
+              :label="t('inventory.columnSupplierPrice')"
+              :suffix="activeCurrencyCode"
+              :hint="currencyHelperText"
+              outlined
+              dense
+              @update:model-value="onSupplierPriceChanged"
+            />
+          </div>
+          <div class="col-12 col-md-4">
+            <CalcInput live nullable
+              v-model="draft.daily_rate"
+              :min="0"
+              :label="t('inventory.columnClientPrice')"
+              :suffix="activeCurrencyCode"
+              :hint="currencyHelperText"
+              outlined
+              dense
+            />
+          </div>
+          <div class="col-12">
+            <q-banner v-if="isCurrentDraftSynced" dense class="bg-info text-white rounded-borders">
+              {{ t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(draft.external_reference) }) }}
+            </q-banner>
+            <div v-else class="text-caption text-grey-7">{{ t('inventory.manualRentalProductHint') }}</div>
+          </div>
+        </div>
+      </q-expansion-item>
+
+      <q-expansion-item v-model="customFieldsExpanded" icon="tune" :label="t('inventory.customFields')" dense header-class="rounded-borders" class="q-mt-sm">
+        <div class="q-pt-sm">
+          <div v-if="fieldRows.length">
+            <div v-for="field in fieldRows" :key="field.field_definition_id" class="q-mb-sm">
+              <q-input
+                v-if="field.value_type === 'text'"
+                v-model="field.value"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+              />
+              <q-input
+                v-else-if="field.value_type === 'number'"
+                v-model="field.value"
+                type="number"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+              />
+              <q-select
+                v-else-if="field.value_type === 'boolean'"
+                v-model="field.value"
+                :options="booleanValueOptions"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+                emit-value
+                map-options
+              />
+              <DateField
+                v-else-if="field.value_type === 'date'"
+                v-model="field.value"
+                :label="customFieldLabel(field.label)"
+              />
+              <q-select
+                v-else-if="field.value_type === 'select'"
+                v-model="field.value"
+                :options="(field.options || []).map(option => ({ label: customFieldOption(option), value: option }))"
+                :label="customFieldLabel(field.label)"
+                outlined
+                dense
+                clearable
+                emit-value
+                map-options
+              />
+            </div>
+          </div>
+          <div v-else class="text-caption text-grey-7">{{ t('inventory.noProductCustomFields') }}</div>
+        </div>
+      </q-expansion-item>
+
+      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
+        {{ dialogError }}
+      </q-banner>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn
+        color="primary"
+        unelevated
+        :label="draft.id ? t('app.actions.save') : t('users.create')"
+        :loading="saving"
+        @click="save"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -167,6 +168,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
 import { useProductImage } from '../composables/useProductImage'
 import { useInventoryStore } from '../stores/inventory'

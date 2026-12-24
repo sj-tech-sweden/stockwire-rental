@@ -425,6 +425,7 @@ import { useSettingsStore } from '../stores/settings'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { transactionNote } from '../utils/converted-amount'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
@@ -625,11 +626,11 @@ async function settle(row) {
 }
 
 function remove(row) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('finance.deleteTransaction'),
     message: t('finance.deleteTransactionPrompt', { id: row.id }),
-    cancel: true,
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteTransaction(row.id)

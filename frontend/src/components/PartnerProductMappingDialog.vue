@@ -1,145 +1,142 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 760px; max-width: 95vw" class="ec-card">
-      <q-card-section class="row items-center">
-        <div class="col">
-          <div class="text-h6">{{ t('settings.integrations.stockwire.mapping.title', { name: instance?.name || '' }) }}</div>
-          <div class="text-caption ec-text-muted">{{ t('settings.integrations.stockwire.mapping.hint') }}</div>
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="t('settings.integrations.stockwire.mapping.title', { name: instance?.name || '' })"
+    :subtitle="t('settings.integrations.stockwire.mapping.hint')"
+    :close-label="t('app.actions.close')"
+    size="lg"
+  >
+    <q-inner-loading :showing="loading" />
+    <q-banner v-if="error" dense class="bg-negative text-white q-mx-md q-mb-sm rounded-borders">{{ error }}</q-banner>
+    <div v-if="!loading && !error" class="q-mt-md">
+      <!-- Exact matches -->
+      <div class="row items-center q-mb-xs">
+        <div class="text-subtitle2 col">{{ t('settings.integrations.stockwire.mapping.autoTitle', { count: auto.length }) }}</div>
+        <q-btn
+          v-if="auto.length"
+          dense
+          unelevated
+          no-caps
+          color="primary"
+          icon="done_all"
+          :label="t('settings.integrations.stockwire.mapping.applyAll')"
+          @click="applyAuto"
+        />
+      </div>
+      <div v-if="!auto.length" class="text-caption ec-text-muted q-mb-md">{{ t('settings.integrations.stockwire.mapping.noAuto') }}</div>
+      <q-list v-else dense bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="match in auto" :key="match.local_product_id">
+          <q-item-section>{{ localLabel(match.local_product_id) }}</q-item-section>
+          <q-item-section side>{{ remoteLabel(match.remote_product_sku) }}</q-item-section>
+          <q-item-section side>
+            <q-badge outline color="primary" :label="t(`settings.integrations.stockwire.mapping.reason.${match.reason}`)" />
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <!-- Name suggestions -->
+      <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.suggestionsTitle', { count: suggestions.length }) }}</div>
+      <div v-if="!suggestions.length" class="text-caption ec-text-muted q-mb-md">{{ t('settings.integrations.stockwire.mapping.noSuggestions') }}</div>
+      <q-card v-for="suggestion in suggestions" :key="suggestion.local_product_id" flat bordered class="q-mb-sm">
+        <q-card-section class="q-pa-sm">
+          <div class="text-body2 q-mb-xs">{{ localLabel(suggestion.local_product_id) }}</div>
+          <div
+            v-for="candidate in suggestion.candidates"
+            :key="candidate.remote_product_sku"
+            class="row items-center q-col-gutter-sm q-mb-xs"
+          >
+            <div class="col">
+              <span class="text-body2">{{ candidate.remote_product_sku }} · {{ candidate.name }}</span>
+              <span class="text-caption ec-text-muted q-ml-sm">{{ Math.round(candidate.score * 100) }}%</span>
+            </div>
+            <div class="col-auto">
+              <q-btn
+                dense
+                unelevated
+                no-caps
+                color="secondary"
+                icon="link"
+                :label="t('settings.integrations.stockwire.mapping.link')"
+                @click="link(suggestion.local_product_id, candidate.remote_product_sku)"
+              />
+            </div>
+          </div>
+        </q-card-section>
+      </q-card>
+
+      <!-- Manual link: any two products -->
+      <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.manualTitle') }}</div>
+      <div class="row q-col-gutter-sm items-center q-mb-md">
+        <div class="col-12 col-md-5">
+          <q-select
+            v-model="manualLocal"
+            :options="localOptions"
+            :label="t('settings.integrations.stockwire.localProduct')"
+            outlined
+            dense
+            use-input
+            input-debounce="0"
+            emit-value
+            map-options
+            clearable
+            @filter="filterLocal"
+          />
         </div>
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
-
-      <q-inner-loading :showing="loading" />
-      <q-banner v-if="error" dense class="bg-negative text-white q-mx-md q-mb-sm rounded-borders">{{ error }}</q-banner>
-
-      <q-card-section v-if="!loading && !error" class="q-pt-none scroll" style="max-height: 65vh">
-        <!-- Exact matches -->
-        <div class="row items-center q-mb-xs">
-          <div class="text-subtitle2 col">{{ t('settings.integrations.stockwire.mapping.autoTitle', { count: auto.length }) }}</div>
+        <div class="col-12 col-md-5">
+          <q-select
+            v-model="manualRemote"
+            :options="remoteOptions"
+            :label="t('settings.integrations.stockwire.mapping.remoteProduct')"
+            outlined
+            dense
+            use-input
+            input-debounce="0"
+            emit-value
+            map-options
+            clearable
+            @filter="filterRemote"
+          />
+        </div>
+        <div class="col-12 col-md-2">
           <q-btn
-            v-if="auto.length"
             dense
             unelevated
             no-caps
             color="primary"
-            icon="done_all"
-            :label="t('settings.integrations.stockwire.mapping.applyAll')"
-            @click="applyAuto"
+            icon="link"
+            class="full-width"
+            :disable="!manualLocal || !manualRemote"
+            :label="t('settings.integrations.stockwire.mapping.link')"
+            @click="linkManual"
           />
         </div>
-        <div v-if="!auto.length" class="text-caption ec-text-muted q-mb-md">{{ t('settings.integrations.stockwire.mapping.noAuto') }}</div>
-        <q-list v-else dense bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="match in auto" :key="match.local_product_id">
-            <q-item-section>{{ localLabel(match.local_product_id) }}</q-item-section>
-            <q-item-section side>{{ remoteLabel(match.remote_product_sku) }}</q-item-section>
-            <q-item-section side>
-              <q-badge outline color="primary" :label="t(`settings.integrations.stockwire.mapping.reason.${match.reason}`)" />
-            </q-item-section>
-          </q-item>
-        </q-list>
+      </div>
 
-        <!-- Name suggestions -->
-        <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.suggestionsTitle', { count: suggestions.length }) }}</div>
-        <div v-if="!suggestions.length" class="text-caption ec-text-muted q-mb-md">{{ t('settings.integrations.stockwire.mapping.noSuggestions') }}</div>
-        <q-card v-for="suggestion in suggestions" :key="suggestion.local_product_id" flat bordered class="q-mb-sm">
-          <q-card-section class="q-pa-sm">
-            <div class="text-body2 q-mb-xs">{{ localLabel(suggestion.local_product_id) }}</div>
-            <div
-              v-for="candidate in suggestion.candidates"
-              :key="candidate.remote_product_sku"
-              class="row items-center q-col-gutter-sm q-mb-xs"
-            >
-              <div class="col">
-                <span class="text-body2">{{ candidate.remote_product_sku }} · {{ candidate.name }}</span>
-                <span class="text-caption ec-text-muted q-ml-sm">{{ Math.round(candidate.score * 100) }}%</span>
-              </div>
-              <div class="col-auto">
-                <q-btn
-                  dense
-                  unelevated
-                  no-caps
-                  color="secondary"
-                  icon="link"
-                  :label="t('settings.integrations.stockwire.mapping.link')"
-                  @click="link(suggestion.local_product_id, candidate.remote_product_sku)"
-                />
-              </div>
-            </div>
-          </q-card-section>
-        </q-card>
-
-        <!-- Manual link: any two products -->
-        <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.manualTitle') }}</div>
-        <div class="row q-col-gutter-sm items-center q-mb-md">
-          <div class="col-12 col-md-5">
-            <q-select
-              v-model="manualLocal"
-              :options="localOptions"
-              :label="t('settings.integrations.stockwire.localProduct')"
-              outlined
-              dense
-              use-input
-              input-debounce="0"
-              emit-value
-              map-options
-              clearable
-              @filter="filterLocal"
-            />
-          </div>
-          <div class="col-12 col-md-5">
-            <q-select
-              v-model="manualRemote"
-              :options="remoteOptions"
-              :label="t('settings.integrations.stockwire.mapping.remoteProduct')"
-              outlined
-              dense
-              use-input
-              input-debounce="0"
-              emit-value
-              map-options
-              clearable
-              @filter="filterRemote"
-            />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-btn
-              dense
-              unelevated
-              no-caps
-              color="primary"
-              icon="link"
-              class="full-width"
-              :disable="!manualLocal || !manualRemote"
-              :label="t('settings.integrations.stockwire.mapping.link')"
-              @click="linkManual"
-            />
-          </div>
-        </div>
-
-        <!-- Current links -->
-        <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.currentTitle', { count: mappings.length }) }}</div>
-        <q-list v-if="mappings.length" dense bordered separator class="rounded-borders">
-          <q-item v-for="mapping in mappings" :key="`${mapping.local_product_id}:${mapping.remote_product_sku}`">
-            <q-item-section>{{ localLabel(mapping.local_product_id) }}</q-item-section>
-            <q-item-section side>{{ remoteLabel(mapping.remote_product_sku) }}</q-item-section>
-            <q-item-section side>
-              <q-btn flat dense round icon="link_off" :aria-label="t('app.actions.unlink')" color="negative" @click="unlink(mapping)" />
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card-section>
-
-      <q-card-actions align="between">
-        <div class="text-caption ec-text-muted q-ml-sm">{{ t('settings.integrations.stockwire.mapping.saveHint') }}</div>
-        <q-btn flat :label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      <!-- Current links -->
+      <div class="text-subtitle2 q-mb-xs">{{ t('settings.integrations.stockwire.mapping.currentTitle', { count: mappings.length }) }}</div>
+      <q-list v-if="mappings.length" dense bordered separator class="rounded-borders">
+        <q-item v-for="mapping in mappings" :key="`${mapping.local_product_id}:${mapping.remote_product_sku}`">
+          <q-item-section>{{ localLabel(mapping.local_product_id) }}</q-item-section>
+          <q-item-section side>{{ remoteLabel(mapping.remote_product_sku) }}</q-item-section>
+          <q-item-section side>
+            <q-btn flat dense round icon="link_off" :aria-label="t('app.actions.unlink')" color="negative" @click="unlink(mapping)" />
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </div>
+    <template #actions>
+      <div class="text-caption ec-text-muted q-ml-sm">{{ t('settings.integrations.stockwire.mapping.saveHint') }}</div>
+      <q-space />
+      <q-btn flat :label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { useInventoryStore } from '../stores/inventory'

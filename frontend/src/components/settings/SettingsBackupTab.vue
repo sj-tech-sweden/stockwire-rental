@@ -191,6 +191,7 @@ import BackupKeyDialog from '../BackupKeyDialog.vue'
 import BackupRestoreDialog from '../BackupRestoreDialog.vue'
 import BackupUploadButton from '../BackupUploadButton.vue'
 import CalcInput from '../CalcInput.vue'
+import { confirm } from '../../utils/confirm'
 
 const FIRST_SHOWN = 10
 const POLL_MS = 3000
@@ -276,11 +277,11 @@ async function download(backup, place) {
 }
 
 function confirmDelete(backup) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('backup.deleteTitle'),
     message: t('backup.deleteText', { date: formatDate(backup.created_at) }),
-    ok: { label: t('app.actions.delete'), color: 'negative', unelevated: true },
-    cancel: { label: t('app.actions.cancel'), flat: true },
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.remove(backup.name)

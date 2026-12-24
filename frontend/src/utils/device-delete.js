@@ -1,3 +1,5 @@
+import { confirm } from './confirm'
+
 // What deleting a device would affect: a device out on a job cannot be deleted
 // (the job would keep counting it), and a case's contents are unpacked.
 export function deviceDeleteImpact(device, devices = []) {
@@ -18,12 +20,11 @@ export function confirmDeviceDelete($q, t, device, devices) {
   let message = t('inventory.deleteDeviceConfirm', { name })
   if (packedCount) message += ` ${t('inventory.caseContentsUnpacked', { count: packedCount })}`
   return new Promise(resolve => {
-    $q.dialog({
+    confirm($q, t, {
       title: t('inventory.deleteDevice'),
       message,
-      cancel: t('app.actions.cancel'),
-      ok: { label: t('app.actions.delete'), color: 'negative' },
-      persistent: true,
+      okLabel: t('app.actions.delete'),
+      danger: true,
     })
       .onOk(() => resolve(true))
       .onCancel(() => resolve(false))

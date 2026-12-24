@@ -1,30 +1,23 @@
 <template>
-  <q-dialog :model-value="Boolean(backupKey)" persistent>
-    <q-card class="ec-card" style="width: 520px; max-width: 95vw">
-      <q-card-section>
-        <div class="text-h6">{{ t('backup.key.title', { place }) }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="text-body2 q-mb-md">{{ t('backup.key.text') }}</div>
-        <div class="row items-center no-wrap q-pa-sm q-mb-md backup-key">
-          <code class="col" data-test="backup-key">{{ backupKey }}</code>
-          <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copy" />
-        </div>
-        <q-checkbox v-if="isNew" v-model="saved" :label="t('backup.key.saved')" data-test="key-saved" />
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn v-if="isNew" flat :label="t('app.actions.cancel')" @click="emit('cancel')" />
-        <q-btn
-          color="primary"
-          unelevated
-          :disable="isNew && !saved"
-          :label="isNew ? t('backup.key.use') : t('app.actions.close')"
-          data-test="use-key"
-          @click="emit('done')"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="Boolean(backupKey)" persistent :title="t('backup.key.title', { place })">
+    <div class="text-body2 q-mb-md">{{ t('backup.key.text') }}</div>
+    <div class="row items-center no-wrap q-pa-sm q-mb-md backup-key">
+      <code class="col" data-test="backup-key">{{ backupKey }}</code>
+      <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copy" />
+    </div>
+    <q-checkbox v-if="isNew" v-model="saved" :label="t('backup.key.saved')" data-test="key-saved" />
+    <template #actions>
+      <q-btn v-if="isNew" flat :label="t('app.actions.cancel')" @click="emit('cancel')" />
+      <q-btn
+        color="primary"
+        unelevated
+        :disable="isNew && !saved"
+        :label="isNew ? t('backup.key.use') : t('app.actions.close')"
+        data-test="use-key"
+        @click="emit('done')"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -32,6 +25,7 @@
 import { ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const props = defineProps({
   // Empty: closed.

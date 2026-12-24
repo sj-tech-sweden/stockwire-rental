@@ -1,42 +1,40 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card style="width: 560px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('inventory.createDevices') }}</div>
-        <div class="text-caption text-grey-7">{{ product?.sku }} - {{ product?.name }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="row q-col-gutter-sm">
-          <div class="col-12 col-md-4">
-            <CalcInput live integer v-model="form.quantity" :min="1" :label="t('inventory.quantity')" outlined dense />
-          </div>
-          <div class="col-12 col-md-8">
-            <q-toggle v-model="form.auto_generate" :label="t('inventory.autoGenerateAssetTags')" color="primary" />
-          </div>
-          <div class="col-12 col-md-6" v-if="form.auto_generate">
-            <q-input v-model="form.asset_tag_prefix" :label="t('inventory.assetTagPrefixOptional')" outlined dense />
-          </div>
-          <div class="col-12 col-md-6" v-else>
-            <q-input v-model="form.asset_tag" :label="t('scan.assetTag')" outlined dense :rules="[v => !!v || t('inventory.requiredWhenAutoGenerateOff')]" />
-          </div>
-          <div class="col-12 col-md-4">
-            <q-select v-model="form.status" :options="statusOptions" label="Status" outlined dense emit-value map-options />
-          </div>
-          <div class="col-12 col-md-4">
-            <q-select v-model="form.condition" :options="conditionOptions" label="Condition" outlined dense emit-value map-options />
-          </div>
-          <div class="col-12 col-md-4">
-            <q-select v-model="form.location_zone_id" :options="locationSelectOptions" label="Location" outlined dense emit-value map-options clearable />
-          </div>
-        </div>
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('users.create')" :loading="saving" @click="run" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="$emit('update:modelValue', $event)"
+    :title="t('inventory.createDevices')"
+    :subtitle="`${product?.sku} - ${product?.name}`"
+  >
+    <div class="row q-col-gutter-sm">
+      <div class="col-12 col-md-4">
+        <CalcInput live integer v-model="form.quantity" :min="1" :label="t('inventory.quantity')" outlined dense />
+      </div>
+      <div class="col-12 col-md-8">
+        <q-toggle v-model="form.auto_generate" :label="t('inventory.autoGenerateAssetTags')" color="primary" />
+      </div>
+      <div class="col-12 col-md-6" v-if="form.auto_generate">
+        <q-input v-model="form.asset_tag_prefix" :label="t('inventory.assetTagPrefixOptional')" outlined dense />
+      </div>
+      <div class="col-12 col-md-6" v-else>
+        <q-input v-model="form.asset_tag" :label="t('scan.assetTag')" outlined dense :rules="[v => !!v || t('inventory.requiredWhenAutoGenerateOff')]" />
+      </div>
+      <div class="col-12 col-md-4">
+        <q-select v-model="form.status" :options="statusOptions" label="Status" outlined dense emit-value map-options />
+      </div>
+      <div class="col-12 col-md-4">
+        <q-select v-model="form.condition" :options="conditionOptions" label="Condition" outlined dense emit-value map-options />
+      </div>
+      <div class="col-12 col-md-4">
+        <q-select v-model="form.location_zone_id" :options="locationSelectOptions" label="Location" outlined dense emit-value map-options clearable />
+      </div>
+    </div>
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('users.create')" :loading="saving" @click="run" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -44,6 +42,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { MANUAL_DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({

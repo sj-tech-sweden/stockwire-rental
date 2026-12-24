@@ -37,27 +37,21 @@
       </template>
     </q-select>
 
-    <q-dialog v-model="showCreateDialog" persistent>
-      <q-card style="min-width: 320px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('crew.createSkill') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="newSkillName" :label="t('crew.skillName')" outlined dense class="q-mb-sm" autofocus @keyup.enter="createSkill" :rules="[v => !!v || t('common.required')]" />
-          <q-input v-model="newSkillCategory" :label="t('crew.skillCategory')" outlined dense :placeholder="t('crew.skillCategoryPlaceholder')" @keyup.enter="createSkill" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="cancelCreate" />
-          <q-btn color="primary" unelevated :label="t('app.actions.create')" :loading="creating" @click="createSkill" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="showCreateDialog" persistent :title="t('crew.createSkill')" size="sm">
+      <q-input v-model="newSkillName" :label="t('crew.skillName')" outlined dense class="q-mb-sm" autofocus @keyup.enter="createSkill" :rules="[v => !!v || t('common.required')]" />
+      <q-input v-model="newSkillCategory" :label="t('crew.skillCategory')" outlined dense :placeholder="t('crew.skillCategoryPlaceholder')" @keyup.enter="createSkill" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="cancelCreate" />
+        <q-btn color="primary" unelevated :label="t('app.actions.create')" :loading="creating" @click="createSkill" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
 
 const props = defineProps({

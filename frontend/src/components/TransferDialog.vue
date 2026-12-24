@@ -1,88 +1,82 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card style="width: 640px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ transfer ? t('transfers.edit') : t('transfers.new') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-sm-6">
-            <q-select
-              v-model="form.from_site_id"
-              :options="fromOptions"
-              :label="t('transfers.from')"
-              outlined
-              dense
-              emit-value
-              map-options
-              :disable="!!transfer"
-              data-test="transfer-from"
-            />
-          </div>
-          <div class="col-12 col-sm-6">
-            <q-select
-              v-model="form.to_site_id"
-              :options="toOptions"
-              :label="t('transfers.to')"
-              outlined
-              dense
-              emit-value
-              map-options
-              :disable="!!transfer"
-              data-test="transfer-to"
-            />
-          </div>
-        </div>
-        <q-input v-model="form.notes" :label="t('transfers.notes')" outlined dense autogrow class="q-mb-md" />
-
-        <div class="text-subtitle2 q-mb-xs">{{ t('transfers.lines') }}</div>
-        <div v-for="line in chosenLines" :key="line.product_id" class="row q-col-gutter-sm items-center q-mb-xs" data-test="transfer-line-row">
-          <div class="col">
-            {{ productLabel(line) }}
-            <q-badge v-if="devicesFor(line.product_id)" color="blue-grey" class="q-ml-xs" :label="t('transfers.pick.devicesPicked', { count: devicesFor(line.product_id) })" />
-          </div>
-          <div class="col-4 col-sm-3">
-            <CalcInput live integer
-              v-model="line.quantity"
-              :min="Math.max(1, line.packed || 0, devicesFor(line.product_id))"
-              :label="t('transfers.quantity')"
-              outlined
-              dense
-              data-test="transfer-line-quantity"
-            />
-          </div>
-          <div class="col-auto">
-            <q-btn flat round dense icon="close" :disable="lockedProduct(line)" :title="t('app.actions.delete')" @click="removeLine(line)" />
-          </div>
-        </div>
-        <div v-if="!chosenLines.length" class="text-caption text-grey-7 q-mb-xs">{{ t('transfers.pick.empty') }}</div>
-
-        <q-btn
-          outline
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="$emit('update:modelValue', $event)"
+    :title="transfer ? t('transfers.edit') : t('transfers.new')"
+    size="lg"
+  >
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12 col-sm-6">
+        <q-select
+          v-model="form.from_site_id"
+          :options="fromOptions"
+          :label="t('transfers.from')"
+          outlined
           dense
-          no-caps
-          color="primary"
-          icon="inventory_2"
-          class="q-mt-xs"
-          :label="t('transfers.pick.addProducts')"
-          :disable="!form.from_site_id"
-          data-test="transfer-add-products"
-          @click="productsOpen = true"
+          emit-value
+          map-options
+          :disable="!!transfer"
+          data-test="transfer-from"
         />
+      </div>
+      <div class="col-12 col-sm-6">
+        <q-select
+          v-model="form.to_site_id"
+          :options="toOptions"
+          :label="t('transfers.to')"
+          outlined
+          dense
+          emit-value
+          map-options
+          :disable="!!transfer"
+          data-test="transfer-to"
+        />
+      </div>
+    </div>
+    <q-input v-model="form.notes" :label="t('transfers.notes')" outlined dense autogrow class="q-mb-md" />
 
-        <template v-if="!transfer">
-          <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('transfers.pick.devicesTitle') }}</div>
-          <div class="text-caption text-grey-7 q-mb-xs">{{ t('transfers.pick.devicesHint') }}</div>
-          <TransferItemPicker v-model:lines="form.lines" v-model:device-ids="form.device_ids" :from-site-id="form.from_site_id" />
-        </template>
-        <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mt-sm">{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" data-test="transfer-save" @click="save" />
-      </q-card-actions>
-    </q-card>
+    <div class="text-subtitle2 q-mb-xs">{{ t('transfers.lines') }}</div>
+    <div v-for="line in chosenLines" :key="line.product_id" class="row q-col-gutter-sm items-center q-mb-xs" data-test="transfer-line-row">
+      <div class="col">
+        {{ productLabel(line) }}
+        <q-badge v-if="devicesFor(line.product_id)" color="blue-grey" class="q-ml-xs" :label="t('transfers.pick.devicesPicked', { count: devicesFor(line.product_id) })" />
+      </div>
+      <div class="col-4 col-sm-3">
+        <CalcInput live integer
+          v-model="line.quantity"
+          :min="Math.max(1, line.packed || 0, devicesFor(line.product_id))"
+          :label="t('transfers.quantity')"
+          outlined
+          dense
+          data-test="transfer-line-quantity"
+        />
+      </div>
+      <div class="col-auto">
+        <q-btn flat round dense icon="close" :disable="lockedProduct(line)" :title="t('app.actions.delete')" @click="removeLine(line)" />
+      </div>
+    </div>
+    <div v-if="!chosenLines.length" class="text-caption text-grey-7 q-mb-xs">{{ t('transfers.pick.empty') }}</div>
 
+    <q-btn
+      outline
+      dense
+      no-caps
+      color="primary"
+      icon="inventory_2"
+      class="q-mt-xs"
+      :label="t('transfers.pick.addProducts')"
+      :disable="!form.from_site_id"
+      data-test="transfer-add-products"
+      @click="productsOpen = true"
+    />
+
+    <template v-if="!transfer">
+      <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('transfers.pick.devicesTitle') }}</div>
+      <div class="text-caption text-grey-7 q-mb-xs">{{ t('transfers.pick.devicesHint') }}</div>
+      <TransferItemPicker v-model:lines="form.lines" v-model:device-ids="form.device_ids" :from-site-id="form.from_site_id" />
+    </template>
+    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mt-sm">{{ error }}</q-banner>
     <JobProductRequirementDialog
       v-model="productsOpen"
       v-model:requirement-rows="requirementRows"
@@ -90,7 +84,11 @@
       :site-id="form.from_site_id"
       :title="t('transfers.pick.addProducts')"
     />
-  </q-dialog>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" data-test="transfer-save" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -98,6 +96,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'

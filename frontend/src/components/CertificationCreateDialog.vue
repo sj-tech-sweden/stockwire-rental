@@ -1,45 +1,37 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 420px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('crew.createCertification') }}</div>
-      </q-card-section>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('crew.createCertification')" size="sm">
+    <q-form ref="formRef" @submit.prevent="saveCertification">
+      <q-input
+        v-model="form.name"
+        :label="t('crew.certificationName')"
+        outlined
+        dense
+        class="q-mb-sm"
+        :rules="[v => !!v || t('common.required')]"
+      />
+      <q-input
+        v-model="form.category"
+        :label="t('crew.certificationCategory')"
+        outlined
+        dense
+      />
 
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="saveCertification">
-          <q-input
-            v-model="form.name"
-            :label="t('crew.certificationName')"
-            outlined
-            dense
-            class="q-mb-sm"
-            :rules="[v => !!v || t('common.required')]"
-          />
-          <q-input
-            v-model="form.category"
-            :label="t('crew.certificationCategory')"
-            outlined
-            dense
-          />
-
-          <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-            {{ dialogError }}
-          </q-banner>
-        </q-form>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('app.actions.create')" :loading="saving" @click="saveCertification" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
+        {{ dialogError }}
+      </q-banner>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('app.actions.create')" :loading="saving" @click="saveCertification" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useCrewStore } from '../stores/crew'
 
 const props = defineProps({

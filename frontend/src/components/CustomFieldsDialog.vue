@@ -1,74 +1,64 @@
 <template>
-  <q-dialog :model-value="modelValue" :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)">
-    <q-card :style="isPhone ? '' : 'min-width: 500px; max-width: 95vw'" class="ec-card">
-      <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ title }}</div>
-        <q-space />
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
-
-      <q-card-section>
-        <q-linear-progress v-if="loading" indeterminate />
-        <div v-else-if="!fieldRows.length" class="text-caption text-grey-7">
-          {{ emptyText }}
-        </div>
-        <div v-for="field in fieldRows" :key="field.field_definition_id" class="q-mb-sm">
-          <q-input
-            v-if="field.value_type === 'text'"
-            v-model="field.value"
-            :label="customFieldLabel(field.label)"
-            outlined
-            dense
-          />
-          <q-input
-            v-else-if="field.value_type === 'number'"
-            v-model="field.value"
-            :label="customFieldLabel(field.label)"
-            type="number"
-            outlined
-            dense
-          />
-          <q-select
-            v-else-if="field.value_type === 'boolean'"
-            v-model="field.value"
-            :label="customFieldLabel(field.label)"
-            :options="booleanOptions"
-            outlined
-            dense
-            emit-value
-            map-options
-          />
-          <DateField
-            v-else-if="field.value_type === 'date'"
-            v-model="field.value"
-            :label="customFieldLabel(field.label)"
-          />
-          <q-select
-            v-else-if="field.value_type === 'select'"
-            v-model="field.value"
-            :label="customFieldLabel(field.label)"
-            :options="(field.options || []).map(opt => ({ label: customFieldOption(opt), value: opt }))"
-            outlined
-            dense
-            emit-value
-            map-options
-            clearable
-          />
-        </div>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" :disable="loading" @click="saveValues" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" :maximized="isPhone" @update:model-value="emit('update:modelValue', $event)" :title="title" :close-label="t('app.actions.close')">
+    <q-linear-progress v-if="loading" indeterminate />
+    <div v-else-if="!fieldRows.length" class="text-caption text-grey-7">
+      {{ emptyText }}
+    </div>
+    <div v-for="field in fieldRows" :key="field.field_definition_id" class="q-mb-sm">
+      <q-input
+        v-if="field.value_type === 'text'"
+        v-model="field.value"
+        :label="customFieldLabel(field.label)"
+        outlined
+        dense
+      />
+      <q-input
+        v-else-if="field.value_type === 'number'"
+        v-model="field.value"
+        :label="customFieldLabel(field.label)"
+        type="number"
+        outlined
+        dense
+      />
+      <q-select
+        v-else-if="field.value_type === 'boolean'"
+        v-model="field.value"
+        :label="customFieldLabel(field.label)"
+        :options="booleanOptions"
+        outlined
+        dense
+        emit-value
+        map-options
+      />
+      <DateField
+        v-else-if="field.value_type === 'date'"
+        v-model="field.value"
+        :label="customFieldLabel(field.label)"
+      />
+      <q-select
+        v-else-if="field.value_type === 'select'"
+        v-model="field.value"
+        :label="customFieldLabel(field.label)"
+        :options="(field.options || []).map(opt => ({ label: customFieldOption(opt), value: opt }))"
+        outlined
+        dense
+        emit-value
+        map-options
+        clearable
+      />
+    </div>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" :disable="loading" @click="saveValues" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import DateField from './DateField.vue'

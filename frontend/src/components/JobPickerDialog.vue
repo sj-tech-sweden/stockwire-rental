@@ -1,74 +1,71 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: 700px; max-height: 80vh">
-      <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ t('routePlanner.addJobs') }}</div>
-        <q-space />
-        <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense @click="$emit('update:modelValue', false)" />
-      </q-card-section>
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="$emit('update:modelValue', $event)"
+    persistent
+    :title="t('routePlanner.addJobs')"
+    :close-label="t('app.actions.close')"
+    size="lg"
+  >
+    <q-input
+      v-model="search"
+      :label="t('common.search')"
+      outlined
+      dense
+      class="q-mb-md"
+      clearable
+    >
+      <template #prepend><q-icon name="search" /></template>
+    </q-input>
 
-      <q-card-section>
-        <q-input
-          v-model="search"
-          :label="t('common.search')"
-          outlined
-          dense
-          class="q-mb-md"
-          clearable
-        >
-          <template #prepend><q-icon name="search" /></template>
-        </q-input>
-
-        <q-table
-          :rows="filteredJobs"
-          :columns="columns"
-          row-key="id"
-          flat
-          dense
-          :rows-per-page-options="[0]"
-          :loading="loading"
-          hide-bottom
-          style="max-height: 50vh"
-          virtual-scroll
-        >
-          <template #body-cell-select="bodyProps">
-            <q-td :props="bodyProps">
-              <q-checkbox
-                :model-value="selectedIds.has(bodyProps.row.id)"
-                @update:model-value="toggleSelect(bodyProps.row.id)"
-              />
-            </q-td>
-          </template>
-          <template #body-cell-customer="bodyProps">
-            <q-td :props="bodyProps">
-              {{ bodyProps.row.company_name || '—' }}
-            </q-td>
-          </template>
-          <template #body-cell-venue="bodyProps">
-            <q-td :props="bodyProps">
-              {{ bodyProps.row.venue_name || '—' }}
-            </q-td>
-          </template>
-        </q-table>
-      </q-card-section>
-
-      <q-card-section class="row justify-end q-gutter-sm">
-        <q-btn :label="t('common.cancel')" flat @click="$emit('update:modelValue', false)" />
-        <q-btn
-          :label="t('routePlanner.addJobsCount', { count: selectedIds.size })"
-          color="primary"
-          :disable="selectedIds.size === 0"
-          :loading="adding"
-          @click="onAdd"
-        />
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+    <q-table
+      :rows="filteredJobs"
+      :columns="columns"
+      row-key="id"
+      flat
+      dense
+      :rows-per-page-options="[0]"
+      :loading="loading"
+      hide-bottom
+      style="max-height: 50vh"
+      virtual-scroll
+    >
+      <template #body-cell-select="bodyProps">
+        <q-td :props="bodyProps">
+          <q-checkbox
+            :model-value="selectedIds.has(bodyProps.row.id)"
+            @update:model-value="toggleSelect(bodyProps.row.id)"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-customer="bodyProps">
+        <q-td :props="bodyProps">
+          {{ bodyProps.row.company_name || '—' }}
+        </q-td>
+      </template>
+      <template #body-cell-venue="bodyProps">
+        <q-td :props="bodyProps">
+          {{ bodyProps.row.venue_name || '—' }}
+        </q-td>
+      </template>
+    </q-table>
+    <template #actions>
+      <q-btn :label="t('common.cancel')" flat @click="$emit('update:modelValue', false)" />
+      <q-btn
+        :label="t('routePlanner.addJobsCount', { count: selectedIds.size })"
+        color="primary"
+        :disable="selectedIds.size === 0"
+        :loading="adding"
+        @click="onAdd"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 
 const { t } = useI18n()

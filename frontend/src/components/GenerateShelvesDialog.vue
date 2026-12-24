@@ -1,65 +1,58 @@
 <template>
-  <q-dialog v-model="dialog" persistent>
-    <q-card style="width: 520px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ isBinMode ? t('inventory.generateBins') : t('inventory.generateShelves') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="text-caption text-grey-7 q-mb-sm">
-          {{ t('inventory.generatingChildrenFor', { count: selectedRacks.length, name: selectedRacks.length === 1 ? selectedRacks[0]?.name : 'zones' }) }}
-        </div>
+  <EcDialog v-model="dialog" persistent :title="isBinMode ? t('inventory.generateBins') : t('inventory.generateShelves')">
+    <div class="text-caption text-grey-7 q-mb-sm">
+      {{ t('inventory.generatingChildrenFor', { count: selectedRacks.length, name: selectedRacks.length === 1 ? selectedRacks[0]?.name : 'zones' }) }}
+    </div>
 
+    <q-select
+      v-model="form.child_type"
+      :options="childTypeOptions"
+      :label="t('inventory.childType')"
+      outlined dense emit-value map-options
+      class="q-mb-sm"
+    />
+
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-6">
+        <CalcInput live integer v-model="form.count" :label="t('inventory.childCount')" outlined dense :min="1" :max="50" />
+      </div>
+      <div class="col-6">
+        <q-input v-model="form.prefix" :label="t('inventory.childPrefix')" outlined dense />
+      </div>
+    </div>
+
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12">
         <q-select
-          v-model="form.child_type"
-          :options="childTypeOptions"
-          :label="t('inventory.childType')"
+          v-model="form.naming_format"
+          :options="namingFormatOptions"
+          :label="t('inventory.namingFormat')"
           outlined dense emit-value map-options
-          class="q-mb-sm"
         />
+      </div>
+    </div>
 
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-6">
-            <CalcInput live integer v-model="form.count" :label="t('inventory.childCount')" outlined dense :min="1" :max="50" />
-          </div>
-          <div class="col-6">
-            <q-input v-model="form.prefix" :label="t('inventory.childPrefix')" outlined dense />
-          </div>
-        </div>
+    <div class="text-subtitle2 q-mb-xs">{{ t('inventory.childDimensions') }} (cm)</div>
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-4"><CalcInput live v-model="form.child_width" label="Width" outlined dense :min="1" /></div>
+      <div class="col-4"><CalcInput live v-model="form.child_depth" label="Depth" outlined dense :min="1" /></div>
+      <div class="col-4"><CalcInput live v-model="form.child_height" label="Height" outlined dense :min="1" /></div>
+    </div>
 
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12">
-            <q-select
-              v-model="form.naming_format"
-              :options="namingFormatOptions"
-              :label="t('inventory.namingFormat')"
-              outlined dense emit-value map-options
-            />
-          </div>
-        </div>
+    <div class="row q-col-gutter-xs q-mb-sm">
+      <q-btn
+        v-for="p in filteredPresets" :key="p.label"
+        flat dense no-caps size="sm" :label="p.label"
+        @click="applyPreset(p.width, p.depth, p.height)"
+      />
+    </div>
 
-        <div class="text-subtitle2 q-mb-xs">{{ t('inventory.childDimensions') }} (cm)</div>
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-4"><CalcInput live v-model="form.child_width" label="Width" outlined dense :min="1" /></div>
-          <div class="col-4"><CalcInput live v-model="form.child_depth" label="Depth" outlined dense :min="1" /></div>
-          <div class="col-4"><CalcInput live v-model="form.child_height" label="Height" outlined dense :min="1" /></div>
-        </div>
-
-        <div class="row q-col-gutter-xs q-mb-sm">
-          <q-btn
-            v-for="p in filteredPresets" :key="p.label"
-            flat dense no-caps size="sm" :label="p.label"
-            @click="applyPreset(p.width, p.depth, p.height)"
-          />
-        </div>
-
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
-        <q-btn color="primary" unelevated :label="t('inventory.generate')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
+      <q-btn color="primary" unelevated :label="t('inventory.generate')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -67,6 +60,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 
