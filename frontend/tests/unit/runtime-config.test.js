@@ -4,6 +4,7 @@ import { getApiBaseUrl } from '../../src/utils/runtime-config'
 describe('getApiBaseUrl', () => {
   beforeEach(() => {
     delete window.__APP_CONFIG__
+    window.localStorage.clear()
     vi.unstubAllEnvs()
   })
 
@@ -21,6 +22,24 @@ describe('getApiBaseUrl', () => {
   })
 
   it('falls back to window.location.origin when runtime and Vite values are missing', () => {
+    expect(getApiBaseUrl()).toBe(window.location.origin)
+  })
+
+  it('uses the last known address when env-config.js could not be loaded', () => {
+    window.__APP_CONFIG__ = { API_BASE_URL: 'https://api.example.com' }
+    getApiBaseUrl()
+    delete window.__APP_CONFIG__
+
+    expect(getApiBaseUrl()).toBe('https://api.example.com')
+  })
+
+  it('forgets the last known address when the app and the API share one address again', () => {
+    window.__APP_CONFIG__ = { API_BASE_URL: 'https://api.example.com' }
+    getApiBaseUrl()
+    window.__APP_CONFIG__ = { API_BASE_URL: '' }
+    expect(getApiBaseUrl()).toBe(window.location.origin)
+    delete window.__APP_CONFIG__
+
     expect(getApiBaseUrl()).toBe(window.location.origin)
   })
 })
