@@ -58,16 +58,21 @@ describe('ColorField', () => {
   it('shows the colour in the box and in the swatch', async () => {
     const { el } = await mountField('#ff6600')
     expect(el.querySelector('input').value).toBe('#ff6600')
-    expect(el.querySelector('[data-test="color-swatch"]').style.background).toContain('rgb(255, 102, 0)')
+    expect(el.querySelector('.ec-color-field__swatch').style.background).toContain('rgb(255, 102, 0)')
   })
 
   it('emits a normalised colour once what is typed is valid, and nothing before', async () => {
     const { el, value } = await mountField('#112233')
     await type(el, '#12')
     expect(value.value).toBe('#112233') // half-typed: the form still has the last good colour
-    await type(el, 'F60')
+    await type(el, 'FF6600')
     expect(value.value).toBe('#ff6600')
-    expect(el.querySelector('input').value).toBe('F60') // what was typed stays in the box
+    expect(el.querySelector('input').value).toBe('FF6600') // what was typed stays in the box
+    await type(el, '0AF')
+    expect(value.value).toBe('#ff6600') // three digits can be the start of six
+    el.querySelector('input').dispatchEvent(new Event('change'))
+    await flush()
+    expect(value.value).toBe('#00aaff')
   })
 
   it('clears to null only when clearable', async () => {
@@ -103,7 +108,7 @@ describe('ColorField', () => {
 
   it('has a labelled button for the picker, and the same keys in English and Swedish', async () => {
     const { el } = await mountField('#ff6600')
-    expect(el.querySelector('[data-test="color-pick"]').getAttribute('aria-label')).toBe('Pick a color')
+    expect(el.querySelector('button').getAttribute('aria-label')).toBe('Pick a color')
     expect(sv.common.pickColor).toBeTruthy()
     expect(sv.common.invalidColor).toBeTruthy()
   })

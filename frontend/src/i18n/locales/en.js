@@ -109,6 +109,8 @@ export default {
     cancel: 'Cancel',
     pickColor: 'Pick a color',
     invalidColor: 'Enter a color like #FF6600',
+    pickDate: 'Pick a date',
+    invalidDate: 'Enter a date like 2027-01-31',
     save: 'Save',
     saved: 'Saved',
     saveFailed: 'Save failed',

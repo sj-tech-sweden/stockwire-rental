@@ -74,11 +74,11 @@
           :label="t('jobs.filterByProject')"
         />
       </div>
-      <div class="col-6 col-sm-3 col-md-2">
-        <q-input v-model="filterStartDateFrom" type="date" outlined dense clearable :label="t('jobs.startDateFrom')" />
+      <div class="col-6 col-sm-3">
+        <DateField v-model="filterStartDateFrom" clearable :label="t('jobs.startDateFrom')" />
       </div>
-      <div class="col-6 col-sm-3 col-md-2">
-        <q-input v-model="filterStartDateTo" type="date" outlined dense clearable :label="t('jobs.startDateTo')" />
+      <div class="col-6 col-sm-3">
+        <DateField v-model="filterStartDateTo" clearable :label="t('jobs.startDateTo')" />
       </div>
       <div class="col-12 col-sm-6 col-md-3">
         <q-input v-model="search" dense outlined clearable :placeholder="t('jobs.searchJobs')">
@@ -310,6 +310,7 @@ import { normalizeCurrencyCode } from '../constants/currencies'
 import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import JobDeleteDialog from '../components/JobDeleteDialog.vue'
+import DateField from '../components/DateField.vue'
 import { columnsFor } from '../utils/finance-access'
 
 const compactGrid = useCompactGrid(1024)

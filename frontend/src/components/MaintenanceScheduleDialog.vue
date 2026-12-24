@@ -15,7 +15,7 @@
             <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-6"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
-            <div class="col-12 col-md-6"><q-input v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
+            <div class="col-12 col-md-6"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
             <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
@@ -47,6 +47,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import DateField from './DateField.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },

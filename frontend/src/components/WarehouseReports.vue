@@ -2,10 +2,10 @@
   <div>
     <div class="row q-col-gutter-sm items-center q-mb-md">
       <div class="col-6 col-md-2">
-        <q-input v-model="period.date_from" type="date" dense outlined :label="t('warehouseReports.from')" :disable="report === 'idle'" />
+        <DateField v-model="period.date_from" :label="t('warehouseReports.from')" :disable="report === 'idle'" />
       </div>
       <div class="col-6 col-md-2">
-        <q-input v-model="period.date_to" type="date" dense outlined :label="t('warehouseReports.to')" :disable="report === 'idle'" />
+        <DateField v-model="period.date_to" :label="t('warehouseReports.to')" :disable="report === 'idle'" />
       </div>
       <div class="col-6 col-md-2">
         <CalcInput live integer v-model="idleMonths" :min="1" :max="120" dense outlined :label="t('warehouseReports.idleMonths')" />
@@ -71,6 +71,7 @@ import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 
 import ReportExportDialog from './ReportExportDialog.vue'
+import DateField from './DateField.vue'
 import { WAREHOUSE_REPORTS, useWarehouseReportsStore } from '../stores/warehouseReports'
 import { formatMoney } from '../utils/inventory-helpers'
 import { defaultPeriod, formatPercent } from '../utils/warehouse-reports'

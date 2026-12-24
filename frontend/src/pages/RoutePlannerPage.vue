@@ -150,12 +150,9 @@
                       :class="{ 'full-width': isMobile }"
                       @update:model-value="onUpdateRoute"
                     />
-                    <q-input
+                    <DateField
                       v-model="route.start_date"
                       :label="t('routePlanner.startDate')"
-                      type="date"
-                      outlined
-                      dense
                       class="col"
                       :class="{ 'full-width': isMobile }"
                       @blur="onUpdateRoute"
@@ -486,11 +483,9 @@
               autofocus
               :rules="[val => !!val || t('common.required')]"
             />
-            <q-input
+            <DateField
               v-model="newRouteDate"
               :label="t('routePlanner.startDate')"
-              type="date"
-              outlined
             />
           </q-form>
         </q-card-section>
@@ -515,6 +510,7 @@ import VehicleDialog from '../components/VehicleDialog.vue'
 import JobPickerDialog from '../components/JobPickerDialog.vue'
 import PackingListDialog from '../components/PackingListDialog.vue'
 import VehicleSuggestionDialog from '../components/VehicleSuggestionDialog.vue'
+import DateField from '../components/DateField.vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { locationQueryFromParts } from '../utils/maps'

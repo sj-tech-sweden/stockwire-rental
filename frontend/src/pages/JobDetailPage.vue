@@ -319,10 +319,10 @@
 
             <div class="row q-col-gutter-sm q-mt-sm">
               <div class="col-12 col-md-6">
-                <q-input ref="startDateRef" v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('jobs.startDate')" type="date" outlined dense :disable="!authStore.canEdit" />
+                <DateField ref="startDateRef" v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('jobs.startDate')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-6">
-                <q-input ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" type="date" outlined dense :disable="!authStore.canEdit" :error="datesWrong" :error-message="t('inputErrors.datesReversed')" hide-bottom-space />
+                <DateField ref="endDateRef" v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('jobs.endDate')" :disable="!authStore.canEdit" :error="datesWrong" :error-message="t('inputErrors.datesReversed')" />
               </div>
             </div>
 
@@ -343,13 +343,10 @@
                 <q-toggle v-model="form.invoice_paid" v-on="autoForm.discrete('invoice_paid')" :label="t('jobs.invoicePaid')" :disable="!authStore.canEdit" />
               </div>
               <div class="col-12 col-md-4">
-                <q-input
+                <DateField
                   v-model="form.invoice_paid_at"
                   v-on="autoForm.typed('invoice_paid_at')"
                   :label="t('jobs.invoicePaidAt')"
-                  type="date"
-                  outlined
-                  dense
                   :disable="!authStore.canEdit || !form.invoice_paid"
                 />
               </div>
@@ -910,6 +907,7 @@ import CustomFieldsDialog from '../components/CustomFieldsDialog.vue'
 import QuoteBuilder from '../components/QuoteBuilder.vue'
 import ReportExportDialog from '../components/ReportExportDialog.vue'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
+import DateField from '../components/DateField.vue'
 
 const $q = useQuasar()
 const route = useRoute()

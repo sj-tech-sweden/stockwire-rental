@@ -79,10 +79,10 @@
           <q-input v-model="newCert.certificate_number" :label="t('crew.certificateNumber')" outlined dense class="q-mt-sm" />
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-6">
-              <q-input v-model="newCert.issued_at" :label="t('crew.issuedDate')" outlined dense type="date" />
+              <DateField v-model="newCert.issued_at" :label="t('crew.issuedDate')" />
             </div>
             <div class="col-6">
-              <q-input v-model="newCert.expiry_date" :label="t('crew.expiryDate')" outlined dense type="date" />
+              <DateField v-model="newCert.expiry_date" :label="t('crew.expiryDate')" />
             </div>
           </div>
         </q-card-section>
@@ -108,6 +108,7 @@ import { useCrewStore } from '../stores/crew'
 import { api } from '../boot/axios'
 import { openDocument } from '../utils/stored-file'
 import CertificationCreateDialog from './CertificationCreateDialog.vue'
+import DateField from './DateField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

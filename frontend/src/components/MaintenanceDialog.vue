@@ -94,8 +94,8 @@
             <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-select v-model="form.status" v-on="autoForm.discrete('status')" :options="maintenanceStatusOptions" :label="t('inventory.status')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
             <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" type="date" :label="t('inventory.scheduledDate')" outlined dense /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-input v-model="form.completed_date" v-on="autoForm.typed('completed_date')" type="date" :label="t('inventory.completedDate')" outlined dense /></div>
+            <div class="col-12 col-md-4"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
+            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><DateField v-model="form.completed_date" v-on="autoForm.typed('completed_date')" :label="t('inventory.completedDate')" /></div>
             <div class="col-12 col-md-4" v-if="task || mode === 'task'"><CalcInput live nullable v-model="form.cost" v-on="autoForm.typed('cost')" :min="0" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
             <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
           </div>
@@ -135,6 +135,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import DateField from './DateField.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },

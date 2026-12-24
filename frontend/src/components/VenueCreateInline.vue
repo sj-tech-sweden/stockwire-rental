@@ -41,13 +41,10 @@
             emit-value
             map-options
           />
-          <q-input
+          <DateField
             v-else-if="field.value_type === 'date'"
             v-model="field.value"
             :label="customFieldLabel(field.label)"
-            type="date"
-            outlined
-            dense
           />
           <q-select
             v-else-if="field.value_type === 'select'"
@@ -85,6 +82,7 @@ import { api } from '../boot/axios'
 import { useVenuesStore } from '../stores/venues'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
+import DateField from './DateField.vue'
 
 const emit = defineEmits(['created'])
 

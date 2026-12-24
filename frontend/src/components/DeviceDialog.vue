@@ -116,7 +116,7 @@
                 </template>
               </q-select>
             </div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" type="date" :label="t('inventory.deviceDialog.purchaseDate')" outlined dense @update:model-value="onPurchaseDateChanged" /></div>
+            <div class="col-12 col-md-4"><DateField v-model="deviceForm.purchase_date" v-on="autoForm.typed('purchase_date')" :label="t('inventory.deviceDialog.purchaseDate')" @update:model-value="onPurchaseDateChanged" /></div>
             <div v-if="authStore.canSeeFinances" class="col-12 col-md-4"><CalcInput live nullable v-model="deviceForm.purchase_price" v-on="autoForm.typed('purchase_price')" :label="t('inventory.deviceDialog.purchasePrice')" :hint="purchasePriceHint" outlined dense /></div>
             <div class="col-12 col-md-4">
               <SupplierPickerInline
@@ -150,8 +150,8 @@
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_company" v-on="autoForm.typed('finance_company')" :label="t('inventory.deviceDialog.financeCompany')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.finance_ref" v-on="autoForm.typed('finance_ref')" :label="t('inventory.deviceDialog.financeRef')" outlined dense /></div>
             <div class="col-12 col-md-4"><q-input v-model="deviceForm.pre_prep" v-on="autoForm.typed('pre_prep')" :label="t('inventory.deviceDialog.prePrep')" outlined dense /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.warranty_end_date" v-on="autoForm.typed('warranty_end_date')" type="date" :label="t('inventory.deviceDialog.warrantyEnd')" outlined dense @update:model-value="onWarrantyEndDateChanged" /></div>
-            <div class="col-12 col-md-4"><q-input v-model="deviceForm.retire_date" v-on="autoForm.typed('retire_date')" type="date" :label="t('inventory.deviceDialog.retireDate')" outlined dense /></div>
+            <div class="col-12 col-md-4"><DateField v-model="deviceForm.warranty_end_date" v-on="autoForm.typed('warranty_end_date')" :label="t('inventory.deviceDialog.warrantyEnd')" @update:model-value="onWarrantyEndDateChanged" /></div>
+            <div class="col-12 col-md-4"><DateField v-model="deviceForm.retire_date" v-on="autoForm.typed('retire_date')" :label="t('inventory.deviceDialog.retireDate')" /></div>
             <div class="col-12"><q-input v-model="deviceForm.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.deviceDialog.notes')" outlined dense /></div>
           </div>
           <q-banner v-if="deviceDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ deviceDialogError }}</q-banner>
@@ -235,6 +235,7 @@ import FieldScanDialog from './FieldScanDialog.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import CustomFieldsDialog from './CustomFieldsDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
+import DateField from './DateField.vue'
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()
