@@ -1,22 +1,18 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card class="ec-card">
-      <q-card-section class="row items-center">
-        <q-icon name="warning" color="negative" size="md" class="q-mr-md" />
-        <span>{{ t('settings.auth.deleteUserPrompt', { name: user?.full_name }) }}</span>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="negative" unelevated :loading="saving" :label="t('users.delete')" @click="doDelete" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('app.actions.delete')" size="sm">
+    {{ t('settings.auth.deleteUserPrompt', { name: user?.full_name }) }}
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="negative" unelevated :loading="saving" :label="t('users.delete')" @click="doDelete" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({

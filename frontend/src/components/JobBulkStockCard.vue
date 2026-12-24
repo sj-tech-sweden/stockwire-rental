@@ -34,46 +34,40 @@
       </q-list>
     </q-card-section>
 
-    <q-dialog v-model="returnOpen">
-      <q-card class="ec-card" style="min-width: 360px; max-width: 95vw">
-        <q-card-section>
-          <div class="text-h6">{{ t('bulkStock.returnConsumables') }}</div>
-          <div class="text-caption text-grey-7">{{ t('bulkStock.returnConsumablesHint') }}</div>
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <div v-for="row in returnRows" :key="row.product_id" class="row q-col-gutter-sm items-start">
-            <div class="col-12 text-subtitle2">{{ row.product_name }} · {{ t('bulkStock.stillOut', { count: row.out_quantity }) }}</div>
-            <div class="col-5">
-              <CalcInput live integer
-                v-model="row.returned_quantity"
-                :min="0"
-                :max="row.out_quantity"
-                outlined
-                dense
-                :label="t('bulkStock.returnedQuantity')"
-                :hint="t('bulkStock.usedPreview', { count: usedFor(row) })"
-              />
-            </div>
-            <div class="col-7">
-              <q-select
-                v-model="row.zone_id"
-                :options="zoneOptions"
-                :label="t('bulkStock.putBackIn')"
-                outlined
-                dense
-                emit-value
-                map-options
-                :disable="!Number(row.returned_quantity)"
-              />
-            </div>
+    <EcDialog v-model="returnOpen" :title="t('bulkStock.returnConsumables')" :subtitle="t('bulkStock.returnConsumablesHint')" size="sm">
+      <div class="q-gutter-md">
+        <div v-for="row in returnRows" :key="row.product_id" class="row q-col-gutter-sm items-start">
+          <div class="col-12 text-subtitle2">{{ row.product_name }} · {{ t('bulkStock.stillOut', { count: row.out_quantity }) }}</div>
+          <div class="col-5">
+            <CalcInput live integer
+              v-model="row.returned_quantity"
+              :min="0"
+              :max="row.out_quantity"
+              outlined
+              dense
+              :label="t('bulkStock.returnedQuantity')"
+              :hint="t('bulkStock.usedPreview', { count: usedFor(row) })"
+            />
           </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" @click="returnOpen = false" />
-          <q-btn unelevated color="primary" :label="t('bulkStock.bookReturn')" :loading="saving" :disable="!canSave" @click="saveReturn" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+          <div class="col-7">
+            <q-select
+              v-model="row.zone_id"
+              :options="zoneOptions"
+              :label="t('bulkStock.putBackIn')"
+              outlined
+              dense
+              emit-value
+              map-options
+              :disable="!Number(row.returned_quantity)"
+            />
+          </div>
+        </div>
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" @click="returnOpen = false" />
+        <q-btn unelevated color="primary" :label="t('bulkStock.bookReturn')" :loading="saving" :disable="!canSave" @click="saveReturn" />
+      </template>
+    </EcDialog>
   </q-card>
 </template>
 
@@ -82,6 +76,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'

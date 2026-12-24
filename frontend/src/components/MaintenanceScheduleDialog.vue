@@ -1,32 +1,26 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent>
-    <q-card style="width: 560px; max-width: 95vw" class="ec-card">
-      <q-card-section class="row items-center q-gutter-sm">
-        <div class="text-h6">{{ t('inventory.editMaintenanceSchedule') }}</div>
-        <q-space />
-        <template v-if="editingId">
-          <AutoSaveStatus :session-key="autoForm.key.value" />
-          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
-        </template>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="save">
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-6"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
-            <div class="col-12 col-md-6"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
-            <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
-          </div>
-          <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-        </q-form>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="t('inventory.saveSchedule')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent :title="t('inventory.editMaintenanceSchedule')">
+    <template #title>
+      <template v-if="editingId">
+        <AutoSaveStatus :session-key="autoForm.key.value" />
+        <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+      </template>
+    </template>
+    <q-form ref="formRef" @submit.prevent="save">
+      <div class="row q-col-gutter-sm">
+        <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
+        <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
+        <div class="col-12 col-md-6"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
+        <div class="col-12 col-md-6"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
+        <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
+      </div>
+      <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    </q-form>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="t('inventory.saveSchedule')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 
   <template v-if="editingId">
     <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
@@ -40,6 +34,7 @@ import CalcInput from './CalcInput.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'

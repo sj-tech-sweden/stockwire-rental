@@ -1,25 +1,19 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card class="ec-card">
-      <q-card-section class="row items-center">
-        <q-icon name="warning" color="negative" size="md" class="q-mr-md" />
-        <span>{{ t('jobs.deletePrompt', { code: job?.job_code || '' }) }}</span>
-      </q-card-section>
-      <q-card-section v-if="unitsOut" class="q-pt-none text-negative">
-        {{ t('jobs.itemsStillOut', { count: unitsOut }) }}
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('jobs.delete')" :loading="saving" :disable="unitsOut > 0" @click="doDelete" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('app.actions.delete')" size="sm">
+    {{ t('jobs.deletePrompt', { code: job?.job_code || '' }) }}
+    <div v-if="unitsOut" class="q-mt-sm text-negative">{{ t('jobs.itemsStillOut', { count: unitsOut }) }}</div>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('jobs.delete')" :loading="saving" :disable="unitsOut > 0" @click="doDelete" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useJobsStore } from '../stores/jobs'
 import { useAuthStore } from '../stores/auth'
 import { unitsOutOnJob } from '../utils/job-requirements'

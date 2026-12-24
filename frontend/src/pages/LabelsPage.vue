@@ -294,28 +294,21 @@
       </div>
     </div>
 
-    <q-dialog v-model="presetDialogOpen" persistent>
-      <q-card style="width: 400px; max-width: 95vw" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('labels.loadPreset') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-select
-            v-model="selectedPresetKey"
-            :options="presetOptions"
-            :label="t('labels.selectPreset')"
-            outlined
-            dense
-            emit-value
-            map-options
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="presetDialogOpen = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.load')" :disable="!selectedPresetKey" @click="loadPresetTemplate(selectedPresetKey)" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="presetDialogOpen" persistent :title="t('labels.loadPreset')" size="sm">
+      <q-select
+        v-model="selectedPresetKey"
+        :options="presetOptions"
+        :label="t('labels.selectPreset')"
+        outlined
+        dense
+        emit-value
+        map-options
+      />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="presetDialogOpen = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.load')" :disable="!selectedPresetKey" @click="loadPresetTemplate(selectedPresetKey)" />
+      </template>
+    </EcDialog>
   </q-page>
 </template>
 
@@ -326,6 +319,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'

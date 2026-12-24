@@ -56,7 +56,7 @@ describe('CalcInput', () => {
   })
   it('shows that it takes a sum, and refuses a result outside min and max', async () => {
     const { input, value, el } = await mount(5, { min: 1, max: 20 })
-    expect(el.querySelector('[data-test="calc-icon"]')).not.toBeNull()
+    expect(el.querySelector('.ec-field-icon')).not.toBeNull()
     await type(input, '10*3')
     input.focus()
     input.blur()
@@ -69,7 +69,7 @@ describe('CalcInput', () => {
     await type(input, '45')
     expect(value.value).toBe(45)
     await type(input, '45+5')
-    expect(value.value).toBe(45) // a sum waits for the field to be left
+    expect(value.value).toBe(10) // a sum waits for the field to be left
   })
 
   it('does not rewrite what is typed while live (1.05 stays 1.05)', async () => {

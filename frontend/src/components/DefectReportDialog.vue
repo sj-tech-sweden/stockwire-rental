@@ -1,89 +1,81 @@
 <template>
-  <q-dialog v-model="defectDialogOpen" persistent>
-        <q-card style="width: 95vw; max-width: 500px">
-          <q-card-section class="row items-center q-pb-none">
-            <div class="text-h6">{{ t('scan.defectReportDialogTitle') }}</div>
-            <q-space />
-            <q-btn icon="close" :aria-label="t('app.actions.close')" flat round dense v-close-popup :disable="defectSaving" />
-          </q-card-section>
-          <q-card-section class="q-pt-sm">
-            <q-input
-              v-model="defectTitle"
-              :label="t('scan.defectTitleLabel')"
-              :placeholder="t('scan.defectTitlePlaceholder')"
-              outlined
-              dense
-              class="q-mb-sm"
-              :rules="[v => !!v?.trim() || t('scan.required')]"
-              ref="defectTitleRef"
-            />
-            <q-select
-              v-if="needsDeviceSelect"
-              v-model="selectedDeviceId"
-              :label="t('maintenance.columnDevice')"
-              :options="deviceOptions"
-              outlined
-              dense
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-              class="q-mb-sm"
-              :rules="[v => !!v || t('scan.required')]"
-            />
-            <q-input
-              v-model="defectDescription"
-              :label="t('scan.defectDescriptionLabel')"
-              :placeholder="t('scan.defectDescriptionPlaceholder')"
-              outlined
-              dense
-              type="textarea"
-              autogrow
-              class="q-mb-sm"
-            />
-            <q-select
-              v-model="defectSeverity"
-              :label="t('scan.defectSeverityLabel')"
-              :options="defectSeverityOptions"
-              outlined
-              dense
-              emit-value
-              map-options
-              class="q-mb-sm"
-            />
-            <q-file
-              v-model="defectFiles"
-              :label="t('scan.defectPhotosLabel')"
-              outlined
-              dense
-              multiple
-              accept="image/*"
-              clearable
-            >
-              <template #prepend>
-                <q-icon name="photo_camera" />
-              </template>
-            </q-file>
-          </q-card-section>
-          <q-card-actions align="right" class="q-pb-md q-pr-md">
-            <q-btn flat :label="t('app.actions.cancel')" v-close-popup :disable="defectSaving" />
-            <q-btn
-              color="warning"
-              unelevated
-              icon="warning"
-              :label="t('scan.markAsDefective')"
-              :loading="defectSaving"
-              @click="submitDefectReport"
-            />
-          </q-card-actions>
-        </q-card>
-      </q-dialog>
+  <EcDialog v-model="defectDialogOpen" persistent :title="t('scan.defectReportDialogTitle')" :close-label="defectSaving ? '' : t('app.actions.close')">
+    <q-input
+      v-model="defectTitle"
+      :label="t('scan.defectTitleLabel')"
+      :placeholder="t('scan.defectTitlePlaceholder')"
+      outlined
+      dense
+      class="q-mb-sm"
+      :rules="[v => !!v?.trim() || t('scan.required')]"
+      ref="defectTitleRef"
+    />
+    <q-select
+      v-if="needsDeviceSelect"
+      v-model="selectedDeviceId"
+      :label="t('maintenance.columnDevice')"
+      :options="deviceOptions"
+      outlined
+      dense
+      emit-value
+      map-options
+      use-input
+      input-debounce="300"
+      class="q-mb-sm"
+      :rules="[v => !!v || t('scan.required')]"
+    />
+    <q-input
+      v-model="defectDescription"
+      :label="t('scan.defectDescriptionLabel')"
+      :placeholder="t('scan.defectDescriptionPlaceholder')"
+      outlined
+      dense
+      type="textarea"
+      autogrow
+      class="q-mb-sm"
+    />
+    <q-select
+      v-model="defectSeverity"
+      :label="t('scan.defectSeverityLabel')"
+      :options="defectSeverityOptions"
+      outlined
+      dense
+      emit-value
+      map-options
+      class="q-mb-sm"
+    />
+    <q-file
+      v-model="defectFiles"
+      :label="t('scan.defectPhotosLabel')"
+      outlined
+      dense
+      multiple
+      accept="image/*"
+      clearable
+    >
+      <template #prepend>
+        <q-icon name="photo_camera" />
+      </template>
+    </q-file>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" v-close-popup :disable="defectSaving" />
+      <q-btn
+        color="warning"
+        unelevated
+        icon="warning"
+        :label="t('scan.markAsDefective')"
+        :loading="defectSaving"
+        @click="submitDefectReport"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 
 const { t } = useI18n()

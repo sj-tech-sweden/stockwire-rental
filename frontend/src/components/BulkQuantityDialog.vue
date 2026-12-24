@@ -1,62 +1,64 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="value => !value && cancel()">
-    <q-card class="ec-card" style="min-width: 320px; max-width: 92vw">
-      <q-card-section>
-        <div class="text-h6">{{ t('bulkStock.howMany', { product: productName }) }}</div>
-        <div v-if="onHand !== null" class="text-caption text-grey-7">{{ t('bulkStock.onHandTotal', { count: onHand }) }}</div>
-      </q-card-section>
-      <q-card-section class="q-gutter-md">
-        <CalcInput live integer
-          ref="quantityRef"
-          v-model="quantity"
-          :min="1"
-          outlined
-          dense
-          autofocus
-          :label="t('bulkStock.quantity')"
-          :rules="[value => Number(value) >= 1 || t('bulkStock.quantityAtLeastOne')]"
-          @keyup.enter="submit"
-        />
-        <q-select
-          v-if="showFromZone"
-          v-model="fromZoneId"
-          :options="levelOptions"
-          :label="t('bulkStock.takeFrom')"
-          outlined
-          dense
-          emit-value
-          map-options
-          :clearable="action === 'job_out'"
-          :hint="action === 'job_out' ? t('bulkStock.takeFromAnyHint') : ''"
-        />
-        <q-select
-          v-if="showToZone"
-          v-model="toZoneId"
-          :options="zoneOptions"
-          :label="action === 'job_in' ? t('bulkStock.putBackIn') : t('bulkStock.moveTo')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          input-debounce="0"
-          :clearable="action === 'job_in'"
-          :hint="action === 'job_in' ? t('bulkStock.putBackInHint') : ''"
-          @filter="filterZones"
-        />
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('common.cancel')" @click="cancel" />
-        <q-btn unelevated color="primary" :label="t('common.save')" :disable="!canSubmit" @click="submit" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="value => !value && cancel()"
+    :title="t('bulkStock.howMany', { product: productName })"
+    :subtitle="onHand !== null ? t('bulkStock.onHandTotal', { count: onHand }) : ''"
+    size="sm"
+  >
+    <div class="q-gutter-md">
+      <CalcInput live integer
+        ref="quantityRef"
+        v-model="quantity"
+        :min="1"
+        outlined
+        dense
+        autofocus
+        :label="t('bulkStock.quantity')"
+        :rules="[value => Number(value) >= 1 || t('bulkStock.quantityAtLeastOne')]"
+        @keyup.enter="submit"
+      />
+      <q-select
+        v-if="showFromZone"
+        v-model="fromZoneId"
+        :options="levelOptions"
+        :label="t('bulkStock.takeFrom')"
+        outlined
+        dense
+        emit-value
+        map-options
+        :clearable="action === 'job_out'"
+        :hint="action === 'job_out' ? t('bulkStock.takeFromAnyHint') : ''"
+      />
+      <q-select
+        v-if="showToZone"
+        v-model="toZoneId"
+        :options="zoneOptions"
+        :label="action === 'job_in' ? t('bulkStock.putBackIn') : t('bulkStock.moveTo')"
+        outlined
+        dense
+        emit-value
+        map-options
+        use-input
+        input-debounce="0"
+        :clearable="action === 'job_in'"
+        :hint="action === 'job_in' ? t('bulkStock.putBackInHint') : ''"
+        @filter="filterZones"
+      />
+    </div>
+    <template #actions>
+      <q-btn flat :label="t('common.cancel')" @click="cancel" />
+      <q-btn unelevated color="primary" :label="t('common.save')" :disable="!canSubmit" @click="submit" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

@@ -116,20 +116,17 @@
       </q-list>
     </div>
 
-    <q-dialog v-model="damaged.open">
-      <q-card style="min-width: 320px">
-        <q-card-section class="text-h6">{{ t('returns.damagedTitle', { device: damaged.line?.label || '' }) }}</q-card-section>
-        <q-card-section class="q-gutter-sm">
-          <q-input v-model="damaged.title" outlined dense autofocus :label="t('returns.damageSummary')" />
-          <q-input v-model="damaged.description" outlined dense type="textarea" autogrow :label="t('returns.damageDetails')" />
-          <q-select v-model="damaged.severity" :options="severityOptions" outlined dense emit-value map-options :label="t('returns.damageSeverity')" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
-          <q-btn unelevated color="warning" text-color="black" :label="t('returns.reportDamage')" :disable="!damaged.title.trim()" :loading="saving" @click="submitDamaged" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="damaged.open" :title="t('returns.damagedTitle', { device: damaged.line?.label || '' })" size="sm">
+      <div class="q-gutter-sm">
+        <q-input v-model="damaged.title" outlined dense autofocus :label="t('returns.damageSummary')" />
+        <q-input v-model="damaged.description" outlined dense type="textarea" autogrow :label="t('returns.damageDetails')" />
+        <q-select v-model="damaged.severity" :options="severityOptions" outlined dense emit-value map-options :label="t('returns.damageSeverity')" />
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
+        <q-btn unelevated color="warning" text-color="black" :label="t('returns.reportDamage')" :disable="!damaged.title.trim()" :loading="saving" @click="submitDamaged" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -137,6 +134,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useChargeBackPrompt } from '../../composables/useChargeBackPrompt'
 import { subscribeRealtime } from '../../services/realtime/client'

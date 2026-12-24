@@ -1,75 +1,76 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)" persistent>
-    <q-card style="min-width: min(750px, 95vw); max-width: 95vw; max-height: 85vh" class="ec-card column">
-      <q-card-section class="row items-center q-pb-sm shrink-0">
-        <q-icon name="inventory_2" size="24px" color="primary" class="q-mr-sm" />
-        <div class="text-h6">{{ t('inventory.productLocationMap.title') }}</div>
-        <q-space />
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
-      <q-card-section v-if="product" class="q-pt-none shrink-0">
-        <div class="q-mb-sm">
-          <q-badge color="primary" outline :label="product.name" class="q-mr-sm" />
-          <q-badge v-if="product.sku" color="grey-7" outline :label="product.sku" class="q-mr-sm" />
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="emit('update:modelValue', $event)"
+    persistent
+    :title="t('inventory.productLocationMap.title')"
+    icon="inventory_2"
+    :close-label="t('app.actions.close')"
+    size="lg"
+  >
+    <div v-if="product">
+      <div class="q-mb-sm">
+        <q-badge color="primary" outline :label="product.name" class="q-mr-sm" />
+        <q-badge v-if="product.sku" color="grey-7" outline :label="product.sku" class="q-mr-sm" />
+      </div>
+      <div class="row q-col-gutter-xs q-mb-sm">
+        <div class="col-auto">
+          <q-badge color="blue" :label="t('inventory.productLocationMap.totalDevices', { count: product.total_devices || 0 })" />
         </div>
-        <div class="row q-col-gutter-xs q-mb-sm">
-          <div class="col-auto">
-            <q-badge color="blue" :label="t('inventory.productLocationMap.totalDevices', { count: product.total_devices || 0 })" />
-          </div>
-          <div class="col-auto">
-            <q-badge color="green" :label="t('inventory.productLocationMap.inStoreDevices', { count: product.in_store_devices || 0 })" />
-          </div>
-          <div class="col-auto">
-            <q-badge color="orange" :label="t('inventory.productLocationMap.onSiteDevices', { count: product.on_site_devices || 0 })" />
-          </div>
-          <div class="col-auto">
-            <q-badge color="purple" :label="t('inventory.productLocationMap.locationsCount', { count: zoneDeviceCounts.length })" />
-          </div>
+        <div class="col-auto">
+          <q-badge color="green" :label="t('inventory.productLocationMap.inStoreDevices', { count: product.in_store_devices || 0 })" />
         </div>
-      </q-card-section>
-      <q-card-section v-if="zoneDeviceCounts.length" class="q-pt-none col" style="min-height: 300px">
-        <WarehouseMapSwitch
-          :zones="store.zones"
-          :zone-tree="store.zoneTree"
-          :devices="store.devices"
-          :products="store.products"
-          :highlight-zone-ids="highlightZoneIds"
-          :target-zone-ids="targetZoneIds"
-          :focus-zone-id="drillDownFocusId"
-          @drill-down="onDrillDown"
-          @drill-up="onDrillUp"
-        />
-      </q-card-section>
-      <q-card-section v-else class="q-pt-none shrink-0">
-        <q-banner class="bg-orange-1 text-orange-8 rounded-borders">
-          <q-icon name="info" class="q-mr-sm" />
-          {{ t('inventory.productLocationMap.noLocations') }}
-        </q-banner>
-      </q-card-section>
-      <q-card-section v-if="zoneDeviceCounts.length" class="q-pt-none shrink-0" style="max-height: 200px; overflow: auto">
-        <div class="text-subtitle2 q-mb-xs">Locations</div>
-        <q-list dense bordered separator class="rounded-borders">
-          <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id">
-            <q-item-section avatar>
-              <q-icon name="place" color="primary" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ zc.path }}</q-item-label>
-              <q-item-label caption>{{ zc.zone.name }} ({{ zc.zone.zone_type }})</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <q-badge color="primary" :label="`${zc.count} device${zc.count !== 1 ? 's' : ''}`" />
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+        <div class="col-auto">
+          <q-badge color="orange" :label="t('inventory.productLocationMap.onSiteDevices', { count: product.on_site_devices || 0 })" />
+        </div>
+        <div class="col-auto">
+          <q-badge color="purple" :label="t('inventory.productLocationMap.locationsCount', { count: zoneDeviceCounts.length })" />
+        </div>
+      </div>
+    </div>
+    <div v-if="zoneDeviceCounts.length" style="min-height: 300px" class="q-mt-md">
+      <WarehouseMapSwitch
+        :zones="store.zones"
+        :zone-tree="store.zoneTree"
+        :devices="store.devices"
+        :products="store.products"
+        :highlight-zone-ids="highlightZoneIds"
+        :target-zone-ids="targetZoneIds"
+        :focus-zone-id="drillDownFocusId"
+        @drill-down="onDrillDown"
+        @drill-up="onDrillUp"
+      />
+    </div>
+    <div v-else>
+      <q-banner class="bg-orange-1 text-orange-8 rounded-borders">
+        <q-icon name="info" class="q-mr-sm" />
+        {{ t('inventory.productLocationMap.noLocations') }}
+      </q-banner>
+    </div>
+    <div v-if="zoneDeviceCounts.length" style="max-height: 200px; overflow: auto" class="q-mt-md">
+      <div class="text-subtitle2 q-mb-xs">Locations</div>
+      <q-list dense bordered separator class="rounded-borders">
+        <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id">
+          <q-item-section avatar>
+            <q-icon name="place" color="primary" />
+          </q-item-section>
+          <q-item-section>
+            <q-item-label>{{ zc.path }}</q-item-label>
+            <q-item-label caption>{{ zc.zone.name }} ({{ zc.zone.zone_type }})</q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <q-badge color="primary" :label="`${zc.count} device${zc.count !== 1 ? 's' : ''}`" />
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </div>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 

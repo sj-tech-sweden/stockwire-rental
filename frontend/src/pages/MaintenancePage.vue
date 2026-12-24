@@ -404,6 +404,7 @@ import ProductDialog from '../components/ProductDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
+import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 const { t } = useI18n()
@@ -541,11 +542,11 @@ async function addDefectComment(defectId) {
 }
 
 async function deleteDefect(defect) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.deleteDefect'),
     message: t('maintenance.deleteDefectConfirm', { title: defect.title || defect.id }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteDefectReport(defect.id)
@@ -559,11 +560,11 @@ async function deleteDefect(defect) {
 async function runBulkDeleteDefects() {
   const ids = selectedRowIds(selectedDefects.value)
   if (!ids.length) return
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.bulkDeleteDefects'),
     message: t('maintenance.bulkDeleteDefectsConfirm', { count: ids.length }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     loading.value = true
     try {
@@ -656,11 +657,11 @@ function onBulkMaintenanceSaved() { selectedMaintenance.value = [] }
 function onBulkSchedulesSaved() { selectedSchedules.value = [] }
 
 async function deleteMaintenanceTask(item) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.deleteTask'),
     message: t('maintenance.deleteTaskConfirm', { id: item.id }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.bulkDeleteMaintenance([item.id])
@@ -674,11 +675,11 @@ async function deleteMaintenanceTask(item) {
 async function runBulkDeleteMaintenance() {
   const ids = selectedRowIds(selectedMaintenance.value)
   if (!ids.length) return
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.bulkDeleteTasks'),
     message: t('maintenance.bulkDeleteTasksConfirm', { count: ids.length }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     loading.value = true
     try {
@@ -728,11 +729,11 @@ const filteredSchedules = computed(() => {
 })
 
 async function deleteSchedule(schedule) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.deleteSchedule'),
     message: t('maintenance.deleteScheduleConfirm', { id: schedule.id }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.bulkDeleteMaintenanceSchedules([schedule.id])
@@ -746,11 +747,11 @@ async function deleteSchedule(schedule) {
 async function runBulkDeleteSchedules() {
   const ids = selectedRowIds(selectedSchedules.value)
   if (!ids.length) return
-  $q.dialog({
+  confirm($q, t, {
     title: t('maintenance.bulkDeleteSchedules'),
     message: t('maintenance.bulkDeleteSchedulesConfirm', { count: ids.length }),
-    cancel: true, persistent: true,
-    ok: { label: t('maintenance.delete'), color: 'negative' },
+    okLabel: t('maintenance.delete'),
+    danger: true,
   }).onOk(async () => {
     loading.value = true
     try {

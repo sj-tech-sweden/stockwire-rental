@@ -585,6 +585,7 @@ import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import { confirm } from '../utils/confirm'
 
 const authStore = useAuthStore()
 
@@ -950,11 +951,11 @@ async function updateDefectSeverity(defect, newSeverity) {
 }
 
 function deleteDefect(defect) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('inventory.deleteDefect'),
     message: t('inventory.deleteDefectConfirm'),
-    cancel: true,
-    ok: { label: t('inventory.delete'), color: 'negative' },
+    okLabel: t('inventory.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteDefectReport(defect.id)

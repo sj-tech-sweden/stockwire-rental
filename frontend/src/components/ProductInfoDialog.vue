@@ -339,6 +339,7 @@ import WarehouseMap from './WarehouseMap.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
 import MoveToSiteButton from './MoveToSiteButton.vue'
 import { useAuthStore } from '../stores/auth'
+import { confirm } from '../utils/confirm'
 
 const authStore = useAuthStore()
 
@@ -428,12 +429,11 @@ function confirmDeleteProduct() {
   const message = deviceCount > 0
     ? t('inventory.deleteProductWithDevicesConfirm', { name: props.product?.name || '', count: deviceCount })
     : t('inventory.deleteProductConfirm', { name: props.product?.name || '' })
-  $q.dialog({
+  confirm($q, t, {
     title: t('inventory.deleteProduct'),
     message,
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await store.deleteProduct(id, { deleteLinkedDevices: deviceCount > 0 })

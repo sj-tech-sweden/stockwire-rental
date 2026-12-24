@@ -793,34 +793,26 @@
       @done="onPoBuilderDone"
     />
 
-    <q-dialog v-model="addToPoOpen" style="width: 800px; max-width: 95vw">
-      <q-card style="width: 800px; max-width: 95vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6 q-mr-auto">{{ t('purchasing.addToPo') }}</div>
-          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="addToPoOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <q-table
-            :rows="poList"
-            :columns="poPickerColumns"
-            row-key="id"
-            :loading="poListLoading"
-            selection="single"
-            v-model:selected="pickedPo"
-            :rows-per-page-options="[25, 50, 100, 0]"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="addToPoOpen = false" />
-          <q-btn
-            color="primary"
-            :label="t('app.actions.continue')"
-            :disable="!pickedPo.length"
-            @click="startAddToPo"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="addToPoOpen" :title="t('purchasing.addToPo')" :close-label="t('app.actions.close')" size="lg">
+      <q-table
+        :rows="poList"
+        :columns="poPickerColumns"
+        row-key="id"
+        :loading="poListLoading"
+        selection="single"
+        v-model:selected="pickedPo"
+        :rows-per-page-options="[25, 50, 100, 0]"
+      />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="addToPoOpen = false" />
+        <q-btn
+          color="primary"
+          :label="t('app.actions.continue')"
+          :disable="!pickedPo.length"
+          @click="startAddToPo"
+        />
+      </template>
+    </EcDialog>
 
     <HistoryPanel
       v-model="autoHistoryOpen"
@@ -857,6 +849,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
@@ -908,6 +901,7 @@ import QuoteBuilder from '../components/QuoteBuilder.vue'
 import ReportExportDialog from '../components/ReportExportDialog.vue'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
 import DateField from '../components/DateField.vue'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const route = useRoute()
@@ -1911,12 +1905,11 @@ async function loadCrewData() {
 }
 
 async function deleteCrewRequirement(req) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.deleteRequirement'),
     message: t('crew.deleteRequirementConfirm', { name: req.crew_role_name || req.custom_role_name || t('crew.unknownRole') }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteJobCrewRequirement(currentJob.value.id, req.id)
@@ -1931,12 +1924,11 @@ async function deleteCrewRequirement(req) {
 }
 
 async function unassignCrew(assignment) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.unassign'),
     message: t('crew.unassignConfirm', { member: assignment.crew_member_name, role: assignment.crew_role_name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteCrewAssignment(assignment.id)

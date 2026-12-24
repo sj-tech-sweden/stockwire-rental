@@ -1,196 +1,182 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent :maximized="isPhone" @update:model-value="onDialogUpdate">
-    <q-card :style="isPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 900px; max-width: 98vw; height: 90vh'" class="ec-card column">
-      <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ title || t('jobs.addProductRequirements') }}</div>
-        <q-space />
-        <q-btn
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    :maximized="isPhone"
+    @update:model-value="onDialogUpdate"
+    :title="title || t('jobs.addProductRequirements')"
+    :close-label="t('app.actions.close')"
+    size="xl"
+  >
+    <q-banner class="bg-blue-1 text-primary rounded-borders q-mb-md">
+      <div class="text-subtitle2 q-mb-sm">{{ t('jobs.addedRequirements') }}</div>
+      <div v-if="addedRequirementProducts.length" class="column q-gutter-sm">
+        <q-card
+          v-for="item in addedRequirementProducts"
+          :key="`added-${item.product.id}`"
           flat
-          round
-          dense
-          icon="close"
-          :aria-label="t('app.actions.close')"
-          @click="finish"
-        />
-      </q-card-section>
+          bordered
+          class="bg-white"
+        >
+          <q-card-section class="q-pb-xs">
+            <div class="text-subtitle2">
+              {{ item.product.sku }} · {{ item.product.name }}
+              <template v-if="!siteId">
+                <q-badge v-if="item.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-ml-xs" />
+                <q-badge v-else color="warning" text-color="white" label="Check" class="q-ml-xs" />
+              </template>
+            </div>
+            <div v-if="item.parentProduct" class="text-caption text-primary q-mb-xs">
+              <q-icon name="link" size="12px" />
+              {{ t('jobs.packWith') }} {{ item.parentProduct.sku }} · {{ item.parentProduct.name }}
+            </div>
+            <div class="text-caption text-grey-7">
+              {{ productCategoryPath(item.product) }} · {{ item.product.brand || t('jobs.noBrand') }}
+            </div>
+          </q-card-section>
+          <q-card-section class="q-pt-none">
+            <div class="row q-col-gutter-sm items-end">
+              <div v-if="siteId" class="col-12 col-md-auto">
+                <q-badge color="positive" text-color="white" :label="siteStockLabel(item.product)" />
+              </div>
+              <template v-else>
+                <div class="col-12 col-md-auto">
+                  <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
+                </div>
+                <div class="col-12 col-md-auto">
+                  <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" />
+                </div>
+                <div class="col-12 col-md-auto">
+                  <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" />
+                </div>
+              </template>
+              <div class="col-12 col-md-2">
+                <CalcInput live integer
+                  :model-value="item.row.quantity_required"
+                  :min="0"
+                  :label="t('jobs.requiredQty')"
+                  outlined
+                  dense
+                  @update:model-value="value => setProductRequirementQty(item.product.id, value)"
+                />
+              </div>
+              <div class="col-12 col-md-auto">
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="negative"
+                  icon="delete"
+                  :label="t('scan.clear')"
+                  @click="removeRequirementRow(item.product.id)"
+                />
+              </div>
+            </div>
+          </q-card-section>
+        </q-card>
+      </div>
+      <div v-else class="text-caption text-grey-7">{{ t('jobs.noRequirements') }}</div>
+    </q-banner>
 
-      <q-card-section class="col overflow-auto q-pt-sm">
-        <q-banner class="bg-blue-1 text-primary rounded-borders q-mb-md">
-          <div class="text-subtitle2 q-mb-sm">{{ t('jobs.addedRequirements') }}</div>
-          <div v-if="addedRequirementProducts.length" class="column q-gutter-sm">
-            <q-card
-              v-for="item in addedRequirementProducts"
-              :key="`added-${item.product.id}`"
-              flat
-              bordered
-              class="bg-white"
-            >
-              <q-card-section class="q-pb-xs">
-                <div class="text-subtitle2">
-                  {{ item.product.sku }} · {{ item.product.name }}
-                  <template v-if="!siteId">
-                    <q-badge v-if="item.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-ml-xs" />
-                    <q-badge v-else color="warning" text-color="white" label="Check" class="q-ml-xs" />
-                  </template>
-                </div>
-                <div v-if="item.parentProduct" class="text-caption text-primary q-mb-xs">
-                  <q-icon name="link" size="12px" />
-                  {{ t('jobs.packWith') }} {{ item.parentProduct.sku }} · {{ item.parentProduct.name }}
-                </div>
-                <div class="text-caption text-grey-7">
-                  {{ productCategoryPath(item.product) }} · {{ item.product.brand || t('jobs.noBrand') }}
-                </div>
-              </q-card-section>
-              <q-card-section class="q-pt-none">
-                <div class="row q-col-gutter-sm items-end">
-                  <div v-if="siteId" class="col-12 col-md-auto">
-                    <q-badge color="positive" text-color="white" :label="siteStockLabel(item.product)" />
-                  </div>
-                  <template v-else>
-                    <div class="col-12 col-md-auto">
-                      <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
-                    </div>
-                    <div class="col-12 col-md-auto">
-                      <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" />
-                    </div>
-                    <div class="col-12 col-md-auto">
-                      <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" />
-                    </div>
-                  </template>
-                  <div class="col-12 col-md-2">
-                    <CalcInput live integer
-                      :model-value="item.row.quantity_required"
-                      :min="0"
-                      :label="t('jobs.requiredQty')"
-                      outlined
-                      dense
-                      @update:model-value="value => setProductRequirementQty(item.product.id, value)"
-                    />
-                  </div>
-                  <div class="col-12 col-md-auto">
-                    <q-btn
-                      flat
-                      dense
-                      no-caps
-                      color="negative"
-                      icon="delete"
-                      :label="t('scan.clear')"
-                      @click="removeRequirementRow(item.product.id)"
-                    />
-                  </div>
-                </div>
-              </q-card-section>
-            </q-card>
-          </div>
-          <div v-else class="text-caption text-grey-7">{{ t('jobs.noRequirements') }}</div>
-        </q-banner>
+    <ProductPicker :products="requirementSourceProducts" :empty-label="t('jobs.noRequirements')">
+      <template #help>
+        <div class="text-caption text-grey-7 q-mb-sm">
+      {{ t('jobs.requirementsHelp') }}
+    </div>
+      </template>
+      <template #product="{ product }">
+          <q-card
+          flat
+          bordered
+          class="q-mb-sm"
+        >
+          <q-card-section class="q-pb-xs">
+            <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
+            <div class="text-caption text-grey-7">
+              {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
+              <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
+              <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
+            </div>
+          </q-card-section>
 
-        <ProductPicker :products="requirementSourceProducts" :empty-label="t('jobs.noRequirements')">
-          <template #help>
-            <div class="text-caption text-grey-7 q-mb-sm">
-          {{ t('jobs.requirementsHelp') }}
-        </div>
-          </template>
-          <template #product="{ product }">
-              <q-card
-              flat
-              bordered
-              class="q-mb-sm"
-            >
-              <q-card-section class="q-pb-xs">
-                <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
-                <div class="text-caption text-grey-7">
-                  {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
-                  <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
-                  <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
+          <q-card-section class="q-pt-none">
+            <div class="row q-col-gutter-sm items-end">
+              <div v-if="siteId" class="col-12 col-md-9">
+                <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
+              </div>
+              <template v-else>
+                <div class="col-6 col-md-3">
+                  <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
                 </div>
-              </q-card-section>
-
-              <q-card-section class="q-pt-none">
-                <div class="row q-col-gutter-sm items-end">
-                  <div v-if="siteId" class="col-12 col-md-9">
-                    <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
-                  </div>
-                  <template v-else>
-                    <div class="col-6 col-md-3">
-                      <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
-                    </div>
-                    <div class="col-6 col-md-3">
-                      <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
-                    </div>
-                    <div class="col-6 col-md-3">
-                      <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
-                    </div>
-                  </template>
-                  <div class="col-6 col-md-auto">
-                    <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
-                  </div>
-                  <div class="col-12 col-md-2">
-                    <CalcInput live integer
-                      :model-value="productRequirementQty(product.id)"
-                      :min="0"
-                      :label="t('jobs.requiredQty')"
-                      outlined
-                      dense
-                      @update:model-value="value => setProductRequirementQty(product.id, value)"
-                    />
-                  </div>
-                  <div class="col-12 col-md-1">
-                    <q-btn
-                      flat
-                      dense
-                      no-caps
-                      color="negative"
-                      icon="delete"
-                      :label="t('scan.clear')"
-                      @click="removeRequirementRow(product.id)"
-                    />
-                  </div>
+                <div class="col-6 col-md-3">
+                  <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
                 </div>
-              </q-card-section>
-            </q-card>
-          </template>
-        </ProductPicker>
-      </q-card-section>
-
-      <q-card-actions align="right" class="q-pa-md">
-        <q-btn color="primary" unelevated :label="t('app.actions.done')" @click="finish" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+                <div class="col-6 col-md-3">
+                  <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
+                </div>
+              </template>
+              <div class="col-6 col-md-auto">
+                <q-btn flat dense no-caps color="primary" icon="place" size="sm" :label="t('inventory.deviceDialog.locateOnMap')" @click.stop="openProductLocationMap(product)" />
+              </div>
+              <div class="col-12 col-md-2">
+                <CalcInput live integer
+                  :model-value="productRequirementQty(product.id)"
+                  :min="0"
+                  :label="t('jobs.requiredQty')"
+                  outlined
+                  dense
+                  @update:model-value="value => setProductRequirementQty(product.id, value)"
+                />
+              </div>
+              <div class="col-12 col-md-1">
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="negative"
+                  icon="delete"
+                  :label="t('scan.clear')"
+                  @click="removeRequirementRow(product.id)"
+                />
+              </div>
+            </div>
+          </q-card-section>
+        </q-card>
+      </template>
+    </ProductPicker>
+    <template #actions>
+      <q-btn color="primary" unelevated :label="t('app.actions.done')" @click="finish" />
+    </template>
+  </EcDialog>
 
   <ProductLocationMapDialog
     v-model="productLocationMapOpen"
     :product="productLocationMapProduct"
   />
 
-  <q-dialog v-model="optionalAccessoryDialogOpen" persistent>
-    <q-card style="min-width: 400px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('jobs.optionalAccessories') }}</div>
-        <div class="text-caption text-grey-7">
-          {{ t('jobs.optionalAccessoriesHint', { product: optionalAccessoryProduct?.name || '' }) }}
-        </div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-list bordered separator class="rounded-borders">
-          <q-item v-for="item in optionalAccessorySelections" :key="`opt-${item.accessory_product_id}`" tag="label" clickable v-ripple>
-            <q-item-section avatar>
-              <q-checkbox v-model="item.selected" color="primary" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ item.name }}</q-item-label>
-              <q-item-label caption>Qty {{ item.quantity }} · {{ item.is_scannable ? t('jobs.scannable') : t('jobs.inspection') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="optionalAccessoryDialogOpen = false" />
-        <q-btn color="primary" unelevated :label="t('app.actions.confirm')" @click="confirmOptionalAccessories" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    v-model="optionalAccessoryDialogOpen"
+    persistent
+    :title="t('jobs.optionalAccessories')"
+    :subtitle="t('jobs.optionalAccessoriesHint', { product: optionalAccessoryProduct?.name || '' })"
+    size="sm"
+  >
+    <q-list bordered separator class="rounded-borders">
+      <q-item v-for="item in optionalAccessorySelections" :key="`opt-${item.accessory_product_id}`" tag="label" clickable v-ripple>
+        <q-item-section avatar>
+          <q-checkbox v-model="item.selected" color="primary" />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{ item.name }}</q-item-label>
+          <q-item-label caption>Qty {{ item.quantity }} · {{ item.is_scannable ? t('jobs.scannable') : t('jobs.inspection') }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </q-list>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="optionalAccessoryDialogOpen = false" />
+      <q-btn color="primary" unelevated :label="t('app.actions.confirm')" @click="confirmOptionalAccessories" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -198,6 +184,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'

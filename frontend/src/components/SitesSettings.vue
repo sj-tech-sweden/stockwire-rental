@@ -45,60 +45,48 @@
       </template>
     </q-table>
 
-    <q-dialog v-model="dialogOpen" persistent>
-      <q-card style="width: 480px; max-width: 95vw" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ editingId ? t('sites.edit') : t('sites.new') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-form ref="formRef" @submit.prevent="save">
-            <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[required]" />
-            <q-input v-model="form.code" :label="t('inventory.code')" outlined dense class="q-mb-sm" :rules="[required]" />
-            <q-input
-              v-model="form.mqtt_warehouse_id"
-              :label="t('sites.ledWarehouseId')"
-              :hint="t('sites.ledWarehouseHint')"
-              outlined
-              dense
-              class="q-mb-md"
-            />
-            <q-toggle
-              v-model="form.is_default"
-              :label="t('sites.makeDefault')"
-              :disable="editingDefault"
-              color="primary"
-              class="q-mb-xs"
-            />
-            <q-toggle
-              v-model="form.is_active"
-              :label="t('sites.active')"
-              :disable="editingDefault || form.is_default"
-              color="primary"
-            />
-          </q-form>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="dialogOpen = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" data-test="site-save" @click="save" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="dialogOpen" persistent :title="editingId ? t('sites.edit') : t('sites.new')">
+      <q-form ref="formRef" @submit.prevent="save">
+        <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[required]" />
+        <q-input v-model="form.code" :label="t('inventory.code')" outlined dense class="q-mb-sm" :rules="[required]" />
+        <q-input
+          v-model="form.mqtt_warehouse_id"
+          :label="t('sites.ledWarehouseId')"
+          :hint="t('sites.ledWarehouseHint')"
+          outlined
+          dense
+          class="q-mb-md"
+        />
+        <q-toggle
+          v-model="form.is_default"
+          :label="t('sites.makeDefault')"
+          :disable="editingDefault"
+          color="primary"
+          class="q-mb-xs"
+        />
+        <q-toggle
+          v-model="form.is_active"
+          :label="t('sites.active')"
+          :disable="editingDefault || form.is_default"
+          color="primary"
+        />
+      </q-form>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="dialogOpen = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" data-test="site-save" @click="save" />
+      </template>
+    </EcDialog>
 
-    <q-dialog v-model="deleteOpen">
-      <q-card style="width: 420px; max-width: 95vw" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ t('app.actions.delete') }}</div>
-          <div class="q-mt-sm">{{ t('sites.deleteConfirm', { name: deleting?.name || '' }) }}</div>
-          <div v-if="deleting?.zone_count" class="text-caption text-negative q-mt-xs">
-            {{ t('sites.deleteHasZones', { count: deleting.zone_count }) }}
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="deleteOpen = false" />
-          <q-btn color="negative" unelevated :label="t('app.actions.delete')" data-test="site-delete-confirm" @click="remove" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="deleteOpen" :title="t('app.actions.delete')" size="sm">
+      <div class="q-mt-sm">{{ t('sites.deleteConfirm', { name: deleting?.name || '' }) }}</div>
+      <div v-if="deleting?.zone_count" class="text-caption text-negative q-mt-xs">
+        {{ t('sites.deleteHasZones', { count: deleting.zone_count }) }}
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="deleteOpen = false" />
+        <q-btn color="negative" unelevated :label="t('app.actions.delete')" data-test="site-delete-confirm" @click="remove" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -106,6 +94,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useSitesStore } from '../stores/sites'
 

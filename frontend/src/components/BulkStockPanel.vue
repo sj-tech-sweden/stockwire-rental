@@ -37,47 +37,44 @@
       </q-item>
     </q-list>
 
-    <q-dialog v-model="actionOpen">
-      <q-card class="ec-card" style="min-width: 320px; max-width: 92vw">
-        <q-card-section class="text-h6">{{ actionTitle }}</q-card-section>
-        <q-card-section class="q-gutter-md">
-          <q-select
-            v-if="action === 'move'"
-            v-model="form.from_zone_id"
-            :options="levelOptions"
-            :label="t('bulkStock.takeFrom')"
-            outlined
-            dense
-            emit-value
-            map-options
-          />
-          <q-select
-            v-model="form.zone_id"
-            :options="zoneOptions"
-            :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')"
-            outlined
-            dense
-            emit-value
-            map-options
-            use-input
-            input-debounce="0"
-            @filter="filterZones"
-          />
-          <CalcInput live integer
-            v-model="form.quantity"
-            :min="action === 'count' ? 0 : 1"
-            outlined
-            dense
-            :label="action === 'count' ? t('bulkStock.countedQuantity') : t('bulkStock.quantity')"
-            :hint="action === 'count' ? t('bulkStock.countHint', { count: currentInZone }) : ''"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" @click="actionOpen = false" />
-          <q-btn unelevated color="primary" :label="t('common.save')" :loading="saving" :disable="!canSave" @click="save" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="actionOpen" :title="actionTitle" size="sm">
+      <div class="q-gutter-md">
+        <q-select
+          v-if="action === 'move'"
+          v-model="form.from_zone_id"
+          :options="levelOptions"
+          :label="t('bulkStock.takeFrom')"
+          outlined
+          dense
+          emit-value
+          map-options
+        />
+        <q-select
+          v-model="form.zone_id"
+          :options="zoneOptions"
+          :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')"
+          outlined
+          dense
+          emit-value
+          map-options
+          use-input
+          input-debounce="0"
+          @filter="filterZones"
+        />
+        <CalcInput live integer
+          v-model="form.quantity"
+          :min="action === 'count' ? 0 : 1"
+          outlined
+          dense
+          :label="action === 'count' ? t('bulkStock.countedQuantity') : t('bulkStock.quantity')"
+          :hint="action === 'count' ? t('bulkStock.countHint', { count: currentInZone }) : ''"
+        />
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('common.cancel')" @click="actionOpen = false" />
+        <q-btn unelevated color="primary" :label="t('common.save')" :loading="saving" :disable="!canSave" @click="save" />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -86,6 +83,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'

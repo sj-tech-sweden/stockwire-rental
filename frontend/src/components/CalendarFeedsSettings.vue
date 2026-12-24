@@ -57,30 +57,23 @@
       </template>
     </q-table>
 
-    <q-dialog v-model="dialogOpen" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section>
-          <div class="text-h6">{{ editingFeed ? t('settings.calendarFeeds.editFeed') : t('settings.calendarFeeds.newFeed') }}</div>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="form.name" :label="t('settings.calendarFeeds.feedName')" outlined dense class="q-mb-sm" :rules="[v => !!String(v || '').trim() || t('login.required')]" />
-          <q-select
-            v-model="form.feed_type"
-            :options="feedTypeOptions"
-            emit-value
-            map-options
-            outlined
-            dense
-            :label="t('settings.calendarFeeds.feedType')"
-            :rules="[v => !!v || t('login.required')]"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="dialogOpen = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="saveFeed" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="dialogOpen" persistent :title="editingFeed ? t('settings.calendarFeeds.editFeed') : t('settings.calendarFeeds.newFeed')" size="sm">
+      <q-input v-model="form.name" :label="t('settings.calendarFeeds.feedName')" outlined dense class="q-mb-sm" :rules="[v => !!String(v || '').trim() || t('login.required')]" />
+      <q-select
+        v-model="form.feed_type"
+        :options="feedTypeOptions"
+        emit-value
+        map-options
+        outlined
+        dense
+        :label="t('settings.calendarFeeds.feedType')"
+        :rules="[v => !!v || t('login.required')]"
+      />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="dialogOpen = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="saving" @click="saveFeed" />
+      </template>
+    </EcDialog>
   </q-card>
 </template>
 
@@ -88,8 +81,10 @@
 import { ref, onMounted } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useCalendarFeedsStore } from '../stores/calendarFeeds'
+import { confirm } from '../utils/confirm'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -164,12 +159,11 @@ async function saveFeed() {
 }
 
 function confirmDelete(feed) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('settings.calendarFeeds.deleteFeed'),
     message: t('settings.calendarFeeds.deleteConfirm', { name: feed.name }),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await calendarFeedsStore.deleteFeed(feed.id)
@@ -182,12 +176,10 @@ function confirmDelete(feed) {
 }
 
 function confirmRegenerateToken(feed) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('settings.calendarFeeds.regenerateToken'),
     message: t('settings.calendarFeeds.regenerateConfirm'),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('settings.calendarFeeds.regenerate'), color: 'warning' },
-    persistent: true,
+    okLabel: t('settings.calendarFeeds.regenerate'),
   }).onOk(async () => {
     try {
       await calendarFeedsStore.regenerateToken(feed.id)

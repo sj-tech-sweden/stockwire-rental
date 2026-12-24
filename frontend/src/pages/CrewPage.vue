@@ -292,65 +292,49 @@
     </div>
 
     <!-- Role dialog -->
-    <q-dialog v-model="roleDialog" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section class="row items-center q-gutter-sm">
-          <div class="text-h6">{{ editingRole ? t('crew.editRole') : t('crew.newRole') }}</div>
-          <q-space />
-          <template v-if="editingRole">
-            <AutoSaveStatus :session-key="roleAutoForm.key.value" />
-            <UndoRedoBar :session-key="roleAutoForm.key.value" @undo="requestRoleUndo" @redo="requestRoleRedo" @history="roleHistoryOpen = true" />
-          </template>
-        </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="roleForm.name" v-on="roleAutoForm.typed('name')" :label="t('crew.roleName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-          <q-input v-model="roleForm.description" v-on="roleAutoForm.textarea('description')" :label="t('crew.description')" outlined dense class="q-mb-sm" type="textarea" />
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
-              <CalcInput live nullable v-model="roleForm.default_hourly_rate" v-on="roleAutoForm.typed('default_hourly_rate')" :min="0" :label="t('crew.defaultHourlyRate')" outlined dense />
-            </div>
-            <div class="col-6">
-              <CalcInput live nullable v-model="roleForm.default_daily_rate" v-on="roleAutoForm.typed('default_daily_rate')" :min="0" :label="t('crew.defaultDailyRate')" outlined dense />
-            </div>
-          </div>
-          <q-toggle v-model="roleForm.is_default" v-on="roleAutoForm.discrete('is_default')" :label="t('crew.default')" color="primary" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="roleDialog = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingRole" @click="saveRole" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="roleDialog" persistent :title="editingRole ? t('crew.editRole') : t('crew.newRole')" size="sm">
+      <template #title>
+        <template v-if="editingRole">
+          <AutoSaveStatus :session-key="roleAutoForm.key.value" />
+          <UndoRedoBar :session-key="roleAutoForm.key.value" @undo="requestRoleUndo" @redo="requestRoleRedo" @history="roleHistoryOpen = true" />
+        </template>
+      </template>
+      <q-input v-model="roleForm.name" v-on="roleAutoForm.typed('name')" :label="t('crew.roleName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
+      <q-input v-model="roleForm.description" v-on="roleAutoForm.textarea('description')" :label="t('crew.description')" outlined dense class="q-mb-sm" type="textarea" />
+      <div class="row q-col-gutter-sm">
+        <div class="col-6">
+          <CalcInput live nullable v-model="roleForm.default_hourly_rate" v-on="roleAutoForm.typed('default_hourly_rate')" :min="0" :label="t('crew.defaultHourlyRate')" outlined dense />
+        </div>
+        <div class="col-6">
+          <CalcInput live nullable v-model="roleForm.default_daily_rate" v-on="roleAutoForm.typed('default_daily_rate')" :min="0" :label="t('crew.defaultDailyRate')" outlined dense />
+        </div>
+      </div>
+      <q-toggle v-model="roleForm.is_default" v-on="roleAutoForm.discrete('is_default')" :label="t('crew.default')" color="primary" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="roleDialog = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingRole" @click="saveRole" />
+      </template>
+    </EcDialog>
 
     <!-- Skill dialog -->
-    <q-dialog v-model="skillDialog" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section><div class="text-h6">{{ t('crew.createSkill') }}</div></q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="skillForm.name" :label="t('crew.skillName')" outlined dense class="q-mb-sm" autofocus :rules="[v => !!v || t('login.required')]" @keyup.enter="saveSkill" />
-          <q-input v-model="skillForm.category" :label="t('crew.skillCategory')" outlined dense :placeholder="t('crew.skillCategoryPlaceholder')" @keyup.enter="saveSkill" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="skillDialog = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingSkill" @click="saveSkill" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="skillDialog" persistent :title="t('crew.createSkill')" size="sm">
+      <q-input v-model="skillForm.name" :label="t('crew.skillName')" outlined dense class="q-mb-sm" autofocus :rules="[v => !!v || t('login.required')]" @keyup.enter="saveSkill" />
+      <q-input v-model="skillForm.category" :label="t('crew.skillCategory')" outlined dense :placeholder="t('crew.skillCategoryPlaceholder')" @keyup.enter="saveSkill" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="skillDialog = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingSkill" @click="saveSkill" />
+      </template>
+    </EcDialog>
 
     <!-- Certification dialog -->
-    <q-dialog v-model="certDialog" persistent>
-      <q-card style="min-width: 400px" class="ec-card">
-        <q-card-section><div class="text-h6">{{ t('crew.createCertification') }}</div></q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-input v-model="certForm.name" :label="t('crew.certificationName')" outlined dense class="q-mb-sm" autofocus :rules="[v => !!v || t('login.required')]" @keyup.enter="saveCert" />
-          <q-input v-model="certForm.category" :label="t('crew.certificationCategory')" outlined dense @keyup.enter="saveCert" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="certDialog = false" />
-          <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingCert" @click="saveCert" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="certDialog" persistent :title="t('crew.createCertification')" size="sm">
+      <q-input v-model="certForm.name" :label="t('crew.certificationName')" outlined dense class="q-mb-sm" autofocus :rules="[v => !!v || t('login.required')]" @keyup.enter="saveCert" />
+      <q-input v-model="certForm.category" :label="t('crew.certificationCategory')" outlined dense @keyup.enter="saveCert" />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="certDialog = false" />
+        <q-btn color="primary" unelevated :label="t('app.actions.save')" :loading="savingCert" @click="saveCert" />
+      </template>
+    </EcDialog>
 
     <HistoryPanel v-model="roleHistoryOpen" :session-key="roleAutoForm.key.value" @undo="requestRoleUndo" @redo="requestRoleRedo" />
     <UndoConfirmDialog v-model="roleUndoOpen" :entry="pendingRoleUndo" direction="undo" @cancel="pendingRoleUndo = null" @confirm="confirmRoleUndo" />
@@ -373,7 +357,9 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -612,12 +598,11 @@ async function saveCert() {
 }
 
 function confirmDeleteRole(role) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.deleteRole'),
     message: t('crew.deleteRoleConfirm', { name: role.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteRole(role.id)
@@ -629,12 +614,11 @@ function confirmDeleteRole(role) {
 }
 
 function confirmDeleteSkill(skill) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.deleteSkill'),
     message: t('crew.deleteSkillConfirm', { name: skill.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteSkill(skill.id)
@@ -646,12 +630,11 @@ function confirmDeleteSkill(skill) {
 }
 
 function confirmDeleteCert(cert) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('crew.deleteCertification'),
     message: t('crew.deleteCertificationConfirm', { name: cert.name }),
-    cancel: t('app.actions.cancel'),
-    ok: t('app.actions.delete'),
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await crewStore.deleteCertification(cert.id)

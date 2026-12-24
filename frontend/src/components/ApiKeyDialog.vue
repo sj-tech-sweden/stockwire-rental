@@ -1,32 +1,26 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 460px; max-width: 95vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('settings.auth.createApiKeyTitle') }}</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-input v-model="form.name" :label="t('users.keyName')" outlined dense class="q-mb-sm" />
-        <div class="row items-start q-col-gutter-sm q-mb-sm">
-          <div class="col">
-            <q-input v-model="form.raw_key" :label="t('settings.auth.rawKey')" outlined dense :hint="t('settings.auth.rawKeyHint')" />
-          </div>
-          <q-btn dense flat icon="autorenew" :aria-label="t('jobs.generate')" color="primary" @click="generateKey" class="q-mt-md" />
-          <q-btn dense flat icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyKey" class="q-mt-md" />
-        </div>
-        <q-toggle v-model="form.is_admin" :label="t('settings.auth.adminKey')" color="primary" />
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :loading="saving" :label="t('users.create')" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('settings.auth.createApiKeyTitle')">
+    <q-input v-model="form.name" :label="t('users.keyName')" outlined dense class="q-mb-sm" />
+    <div class="row items-start q-col-gutter-sm q-mb-sm">
+      <div class="col">
+        <q-input v-model="form.raw_key" :label="t('settings.auth.rawKey')" outlined dense :hint="t('settings.auth.rawKeyHint')" />
+      </div>
+      <q-btn dense flat icon="autorenew" :aria-label="t('jobs.generate')" color="primary" @click="generateKey" class="q-mt-md" />
+      <q-btn dense flat icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyKey" class="q-mt-md" />
+    </div>
+    <q-toggle v-model="form.is_admin" :label="t('settings.auth.adminKey')" color="primary" />
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :loading="saving" :label="t('users.create')" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({

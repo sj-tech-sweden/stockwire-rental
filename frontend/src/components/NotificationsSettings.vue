@@ -171,101 +171,95 @@
     </q-card>
 
     <!-- Create/Edit Template Dialog -->
-    <q-dialog v-model="templateDialogOpen" persistent>
-      <q-card style="min-width: 700px; max-width: 90vw">
-        <q-card-section>
-          <div class="text-h6">
-            {{ editingTemplate ? t('settings.notifications.editTemplate') : t('settings.notifications.createTemplate') }}
-          </div>
-        </q-card-section>
+    <EcDialog
+      v-model="templateDialogOpen"
+      persistent
+      :title="editingTemplate ? t('settings.notifications.editTemplate') : t('settings.notifications.createTemplate')"
+      size="lg"
+    >
+      <div class="row q-gutter-md">
+        <q-select
+          v-model="templateForm.template_key"
+          :options="templateKeyOptions"
+          :label="t('settings.notifications.templateKey')"
+          emit-value
+          map-options
+          outlined
+          dense
+          class="col-6"
+          :disable="!!editingTemplate"
+        />
+        <q-select
+          v-model="templateForm.locale"
+          :options="localeOptions"
+          :label="t('settings.notifications.locale')"
+          emit-value
+          map-options
+          outlined
+          dense
+          class="col-3"
+          :disable="!!editingTemplate"
+        />
+        <q-select
+          v-model="templateForm.recipient_type"
+          :options="recipientOptions"
+          :label="t('settings.notifications.recipient')"
+          emit-value
+          map-options
+          outlined
+          dense
+          class="col-3"
+        />
+      </div>
 
-        <q-card-section class="q-pt-none">
-          <div class="row q-gutter-md">
-            <q-select
-              v-model="templateForm.template_key"
-              :options="templateKeyOptions"
-              :label="t('settings.notifications.templateKey')"
-              emit-value
-              map-options
-              outlined
-              dense
-              class="col-6"
-              :disable="!!editingTemplate"
-            />
-            <q-select
-              v-model="templateForm.locale"
-              :options="localeOptions"
-              :label="t('settings.notifications.locale')"
-              emit-value
-              map-options
-              outlined
-              dense
-              class="col-3"
-              :disable="!!editingTemplate"
-            />
-            <q-select
-              v-model="templateForm.recipient_type"
-              :options="recipientOptions"
-              :label="t('settings.notifications.recipient')"
-              emit-value
-              map-options
-              outlined
-              dense
-              class="col-3"
-            />
-          </div>
+      <div class="q-mt-sm q-mb-md">
+        <q-badge :color="recipientColor(templateForm.recipient_type)" :label="recipientLabel(templateForm.recipient_type)" />
+        <span class="text-caption ec-text-muted q-ml-sm">
+          {{ recipientHint(templateForm.recipient_type) }}
+        </span>
+      </div>
 
-          <div class="q-mt-sm q-mb-md">
-            <q-badge :color="recipientColor(templateForm.recipient_type)" :label="recipientLabel(templateForm.recipient_type)" />
-            <span class="text-caption ec-text-muted q-ml-sm">
-              {{ recipientHint(templateForm.recipient_type) }}
-            </span>
-          </div>
+      <q-input
+        v-model="templateForm.subject_template"
+        :label="t('settings.notifications.subjectTemplate')"
+        outlined
+        dense
+        class="q-mt-md"
+      />
 
-          <q-input
-            v-model="templateForm.subject_template"
-            :label="t('settings.notifications.subjectTemplate')"
-            outlined
-            dense
-            class="q-mt-md"
-          />
+      <q-input
+        v-model="templateForm.text_template"
+        :label="t('settings.notifications.textTemplate')"
+        outlined
+        dense
+        type="textarea"
+        rows="4"
+        class="q-mt-md"
+      />
 
-          <q-input
-            v-model="templateForm.text_template"
-            :label="t('settings.notifications.textTemplate')"
-            outlined
-            dense
-            type="textarea"
-            rows="4"
-            class="q-mt-md"
-          />
+      <q-input
+        v-model="templateForm.html_template"
+        :label="t('settings.notifications.htmlTemplate')"
+        outlined
+        dense
+        type="textarea"
+        rows="8"
+        class="q-mt-md"
+      />
 
-          <q-input
-            v-model="templateForm.html_template"
-            :label="t('settings.notifications.htmlTemplate')"
-            outlined
-            dense
-            type="textarea"
-            rows="8"
-            class="q-mt-md"
-          />
-
-          <div class="text-caption ec-text-muted q-mt-sm">
-            {{ t('settings.notifications.templateHelp') }}
-          </div>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
-          <q-btn
-            color="primary"
-            :label="t('app.actions.save')"
-            :loading="savingTemplate"
-            @click="saveTemplate"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <div class="text-caption ec-text-muted q-mt-sm">
+        {{ t('settings.notifications.templateHelp') }}
+      </div>
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" v-close-popup />
+        <q-btn
+          color="primary"
+          :label="t('app.actions.save')"
+          :loading="savingTemplate"
+          @click="saveTemplate"
+        />
+      </template>
+    </EcDialog>
   </div>
 </template>
 
@@ -274,7 +268,9 @@ import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useNotificationsStore } from '../stores/notifications'
+import { confirm } from '../utils/confirm'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -411,12 +407,10 @@ async function loadTemplates() {
 }
 
 async function seedDefaults() {
-  $q.dialog({
+  confirm($q, t, {
     title: t('settings.notifications.loadDefaultsTitle'),
     message: t('settings.notifications.loadDefaultsMessage'),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('settings.notifications.loadDefaults'), color: 'primary' },
-    persistent: true,
+    okLabel: t('settings.notifications.loadDefaults'),
   }).onOk(async () => {
     seedingDefaults.value = true
     try {
@@ -533,12 +527,11 @@ async function saveTemplate() {
 }
 
 function confirmDeleteTemplate(tpl) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('settings.notifications.deleteTemplate'),
     message: t('settings.notifications.deleteTemplateConfirm'),
-    cancel: { label: t('app.actions.cancel'), flat: true },
-    ok: { label: t('app.actions.delete'), color: 'negative' },
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await notificationsStore.deleteTemplate(tpl.id)

@@ -1,54 +1,52 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card class="ec-card" style="min-width: 360px; max-width: 520px; width: 100%">
-      <q-card-section class="row items-center">
-        <div class="text-h6 col">{{ t('warehouse.layout.title') }}</div>
-        <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="close" />
-      </q-card-section>
-
-      <q-list separator>
-        <q-item v-for="(item, index) in draft" v-show="isShown(item)" :key="item.id">
-          <q-item-section avatar>
-            <q-toggle :model-value="item.visible" dense @update:model-value="setVisible(index, $event)" />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label>{{ widgetTitle(item.id) }}</q-item-label>
-          </q-item-section>
-          <q-item-section side style="min-width: 150px">
-            <q-select
-              :model-value="item.span"
-              :options="spanOptions"
-              emit-value
-              map-options
-              dense
-              outlined
-              :disable="!item.visible"
-              @update:model-value="setSpan(index, $event)"
-            />
-          </q-item-section>
-          <q-item-section side>
-            <div class="row no-wrap">
-              <q-btn flat dense round icon="arrow_upward" :disable="neighbour(index, -1) < 0" :aria-label="t('warehouse.layout.moveUp')" @click="move(index, -1)" />
-              <q-btn flat dense round icon="arrow_downward" :disable="neighbour(index, 1) < 0" :aria-label="t('warehouse.layout.moveDown')" @click="move(index, 1)" />
-            </div>
-          </q-item-section>
-        </q-item>
-      </q-list>
-
-      <q-card-actions align="between" class="q-pa-md">
-        <q-btn flat color="grey-7" :label="t('warehouse.layout.reset')" @click="resetDraft" />
-        <div>
-          <q-btn flat :label="t('warehouse.layout.cancel')" @click="close" />
-          <q-btn unelevated color="primary" :label="t('warehouse.layout.save')" @click="save" />
-        </div>
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="t('warehouse.layout.title')"
+    :close-label="t('app.actions.close')"
+  >
+    <q-list separator>
+      <q-item v-for="(item, index) in draft" v-show="isShown(item)" :key="item.id">
+        <q-item-section avatar>
+          <q-toggle :model-value="item.visible" dense @update:model-value="setVisible(index, $event)" />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{ widgetTitle(item.id) }}</q-item-label>
+        </q-item-section>
+        <q-item-section side style="min-width: 150px">
+          <q-select
+            :model-value="item.span"
+            :options="spanOptions"
+            emit-value
+            map-options
+            dense
+            outlined
+            :disable="!item.visible"
+            @update:model-value="setSpan(index, $event)"
+          />
+        </q-item-section>
+        <q-item-section side>
+          <div class="row no-wrap">
+            <q-btn flat dense round icon="arrow_upward" :disable="neighbour(index, -1) < 0" :aria-label="t('warehouse.layout.moveUp')" @click="move(index, -1)" />
+            <q-btn flat dense round icon="arrow_downward" :disable="neighbour(index, 1) < 0" :aria-label="t('warehouse.layout.moveDown')" @click="move(index, 1)" />
+          </div>
+        </q-item-section>
+      </q-item>
+    </q-list>
+    <template #actions>
+      <q-btn flat color="grey-7" :label="t('warehouse.layout.reset')" @click="resetDraft" />
+      <q-space />
+      <q-btn flat :label="t('warehouse.layout.cancel')" @click="close" />
+      <q-btn unelevated color="primary" :label="t('warehouse.layout.save')" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useModulesStore } from '../../stores/modules'
 import { moduleForWidget } from '../../utils/modules'

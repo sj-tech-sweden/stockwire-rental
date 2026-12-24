@@ -1,119 +1,113 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent>
-    <q-card style="width: 720px; max-width: 95vw" class="ec-card">
-      <q-card-section class="row items-center q-gutter-sm">
-        <div class="text-h6">{{ dialogTitle }}</div>
-        <q-space />
-        <template v-if="canAutoSave">
-          <AutoSaveStatus :session-key="autoForm.key.value" />
-          <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
-        </template>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-form ref="formRef" @submit.prevent="save">
-          <div class="row q-col-gutter-sm">
-            <div class="col-12" v-if="!task && mode === 'schedule'">
-              <q-expansion-item v-model="targetsExpanded" icon="tune" :label="t('inventory.targetsProductsDevices')" dense>
-                <div class="q-pt-sm">
-                  <q-banner dense class="bg-info text-white rounded-borders q-mb-sm">
-                    {{ t('inventory.productSchedulesBanner') }}
-                  </q-banner>
-                  <div class="row q-col-gutter-sm">
-                    <div class="col-12 col-md-6">
-                      <q-select
-                        v-model="form.product_ids"
-                        :options="productOptions"
-                        :label="t('inventory.products')"
-                        outlined
-                        dense
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                      />
-                    </div>
-                    <div class="col-12 col-md-6">
-                      <q-select
-                        v-model="form.device_ids"
-                        :options="filteredDeviceOptions"
-                        :label="t('inventory.additionalSpecificDevicesOptional')"
-                        outlined
-                        dense
-                        multiple
-                        use-chips
-                        use-input
-                        fill-input
-                        input-debounce="0"
-                        emit-value
-                        map-options
-                        @filter="filterDeviceOptions"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </q-expansion-item>
-            </div>
-            <div class="col-12" v-if="!task && mode === 'task'">
+  <EcDialog :model-value="modelValue" persistent :title="dialogTitle" size="lg">
+    <template #title>
+      <template v-if="canAutoSave">
+        <AutoSaveStatus :session-key="autoForm.key.value" />
+        <UndoRedoBar :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="historyOpen = true" />
+      </template>
+    </template>
+    <q-form ref="formRef" @submit.prevent="save">
+      <div class="row q-col-gutter-sm">
+        <div class="col-12" v-if="!task && mode === 'schedule'">
+          <q-expansion-item v-model="targetsExpanded" icon="tune" :label="t('inventory.targetsProductsDevices')" dense>
+            <div class="q-pt-sm">
               <q-banner dense class="bg-info text-white rounded-borders q-mb-sm">
-                {{ t('inventory.directMaintenanceTaskBanner') }}
+                {{ t('inventory.productSchedulesBanner') }}
               </q-banner>
-              <q-select
-                v-model="form.device_ids"
-                :options="filteredDeviceOptions"
-                :label="t('inventory.device')"
-                outlined
-                dense
-                multiple
-                use-chips
-                use-input
-                fill-input
-                input-debounce="0"
-                emit-value
-                map-options
-                @filter="filterDeviceOptions"
-              />
+              <div class="row q-col-gutter-sm">
+                <div class="col-12 col-md-6">
+                  <q-select
+                    v-model="form.product_ids"
+                    :options="productOptions"
+                    :label="t('inventory.products')"
+                    outlined
+                    dense
+                    multiple
+                    use-chips
+                    emit-value
+                    map-options
+                  />
+                </div>
+                <div class="col-12 col-md-6">
+                  <q-select
+                    v-model="form.device_ids"
+                    :options="filteredDeviceOptions"
+                    :label="t('inventory.additionalSpecificDevicesOptional')"
+                    outlined
+                    dense
+                    multiple
+                    use-chips
+                    use-input
+                    fill-input
+                    input-debounce="0"
+                    emit-value
+                    map-options
+                    @filter="filterDeviceOptions"
+                  />
+                </div>
+              </div>
             </div>
-            <div class="col-12 col-md-6" v-if="task">
-              <q-select
-                v-model="form.device_ids"
-                :options="filteredDeviceOptions"
-                :label="t('inventory.device')"
-                outlined
-                dense
-                multiple
-                use-chips
-                use-input
-                fill-input
-                input-debounce="0"
-                emit-value
-                map-options
-                @filter="filterDeviceOptions"
-              />
-            </div>
-            <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-select v-model="form.status" v-on="autoForm.discrete('status')" :options="maintenanceStatusOptions" :label="t('inventory.status')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
-            <div class="col-12 col-md-4"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><DateField v-model="form.completed_date" v-on="autoForm.typed('completed_date')" :label="t('inventory.completedDate')" /></div>
-            <div class="col-12 col-md-4" v-if="task || mode === 'task'"><CalcInput live nullable v-model="form.cost" v-on="autoForm.typed('cost')" :min="0" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
-            <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
-          </div>
-          <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-        </q-form>
-      </q-card-section>
-      <EntityAttachmentsPanel
-        entity-type="maintenance"
-        :entity-id="task?.id || null"
-        :title="t('inventory.maintenanceDocuments')"
-        default-category="maintenance-document"
-      />
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated :label="task ? t('app.actions.save') : t('users.create')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+          </q-expansion-item>
+        </div>
+        <div class="col-12" v-if="!task && mode === 'task'">
+          <q-banner dense class="bg-info text-white rounded-borders q-mb-sm">
+            {{ t('inventory.directMaintenanceTaskBanner') }}
+          </q-banner>
+          <q-select
+            v-model="form.device_ids"
+            :options="filteredDeviceOptions"
+            :label="t('inventory.device')"
+            outlined
+            dense
+            multiple
+            use-chips
+            use-input
+            fill-input
+            input-debounce="0"
+            emit-value
+            map-options
+            @filter="filterDeviceOptions"
+          />
+        </div>
+        <div class="col-12 col-md-6" v-if="task">
+          <q-select
+            v-model="form.device_ids"
+            :options="filteredDeviceOptions"
+            :label="t('inventory.device')"
+            outlined
+            dense
+            multiple
+            use-chips
+            use-input
+            fill-input
+            input-debounce="0"
+            emit-value
+            map-options
+            @filter="filterDeviceOptions"
+          />
+        </div>
+        <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" v-on="autoForm.discrete('maintenance_type')" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options /></div>
+        <div class="col-12 col-md-4" v-if="task || mode === 'task'"><q-select v-model="form.status" v-on="autoForm.discrete('status')" :options="maintenanceStatusOptions" :label="t('inventory.status')" outlined dense emit-value map-options /></div>
+        <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><q-select v-model="form.interval_mode" v-on="autoForm.discrete('interval_mode')" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense emit-value map-options /></div>
+        <div class="col-12 col-md-4" v-if="task || mode === 'schedule'"><CalcInput live integer v-model="form.interval_value" v-on="autoForm.typed('interval_value')" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense /></div>
+        <div class="col-12 col-md-4"><DateField v-model="form.scheduled_date" v-on="autoForm.typed('scheduled_date')" :label="t('inventory.scheduledDate')" /></div>
+        <div class="col-12 col-md-4" v-if="task || mode === 'task'"><DateField v-model="form.completed_date" v-on="autoForm.typed('completed_date')" :label="t('inventory.completedDate')" /></div>
+        <div class="col-12 col-md-4" v-if="task || mode === 'task'"><CalcInput live nullable v-model="form.cost" v-on="autoForm.typed('cost')" :min="0" :label="t('inventory.maintenanceCost')" :hint="t('inventory.maintenanceCostHint')" outlined dense /></div>
+        <div class="col-12"><q-input v-model="form.notes" v-on="autoForm.textarea('notes')" type="textarea" autogrow :label="t('inventory.notes')" outlined dense /></div>
+      </div>
+      <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    </q-form>
+    <EntityAttachmentsPanel
+      entity-type="maintenance"
+      :entity-id="task?.id || null"
+      :title="t('inventory.maintenanceDocuments')"
+      default-category="maintenance-document"
+    />
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated :label="task ? t('app.actions.save') : t('users.create')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 
   <template v-if="canAutoSave">
     <HistoryPanel v-model="historyOpen" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" />
@@ -127,6 +121,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'

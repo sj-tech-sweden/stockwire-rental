@@ -1,56 +1,55 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="v => emit('update:modelValue', v)">
-    <q-card class="dxf-dialog" data-test="dxf-dialog">
-      <q-card-section>
-        <div class="text-subtitle1">{{ t('inventory.warehouse3d.dxf.title') }}</div>
-        <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.warehouse3d.dxf.hint') }}</div>
-        <q-btn dense unelevated no-caps color="primary" icon="upload_file" :label="fileName || t('inventory.warehouse3d.dxf.choose')" data-test="dxf-choose" @click="input?.click()" />
-        <input ref="input" type="file" accept=".dxf" class="dxf-dialog__file" data-test="dxf-file" @change="onFile">
-        <div v-if="problem" class="text-negative q-mt-sm" data-test="dxf-problem">{{ t(`inventory.warehouse3d.dxf.problem_${problem}`) }}</div>
-      </q-card-section>
-
-      <q-card-section v-if="parsed" class="q-pt-none">
-        <div class="row q-col-gutter-sm">
-          <div class="col-12 col-sm-6">
-            <q-select v-model="unit" :options="unitOptions" emit-value map-options dense outlined :label="t('inventory.warehouse3d.dxf.unit')" data-test="dxf-unit" />
-          </div>
-          <div class="col-6 col-sm-3"><CalcInput v-model="offsetX" integer suffix="cm" :label="t('inventory.warehouse3d.dxf.offsetX')" data-test="dxf-x" /></div>
-          <div class="col-6 col-sm-3"><CalcInput v-model="offsetY" integer suffix="cm" :label="t('inventory.warehouse3d.dxf.offsetY')" data-test="dxf-y" /></div>
+  <EcDialog
+    :model-value="modelValue"
+    @update:model-value="v => emit('update:modelValue', v)"
+    data-test="dxf-dialog"
+    :title="t('inventory.warehouse3d.dxf.title')"
+    :subtitle="t('inventory.warehouse3d.dxf.hint')"
+  >
+    <q-btn dense unelevated no-caps color="primary" icon="upload_file" :label="fileName || t('inventory.warehouse3d.dxf.choose')" data-test="dxf-choose" @click="input?.click()" />
+    <input ref="input" type="file" accept=".dxf" class="dxf-dialog__file" data-test="dxf-file" @change="onFile">
+    <div v-if="problem" class="text-negative q-mt-sm" data-test="dxf-problem">{{ t(`inventory.warehouse3d.dxf.problem_${problem}`) }}</div>
+    <div v-if="parsed" class="q-mt-md">
+      <div class="row q-col-gutter-sm">
+        <div class="col-12 col-sm-6">
+          <q-select v-model="unit" :options="unitOptions" emit-value map-options dense outlined :label="t('inventory.warehouse3d.dxf.unit')" data-test="dxf-unit" />
         </div>
-        <div class="text-caption q-mt-xs" data-test="dxf-size">{{ t('inventory.warehouse3d.dxf.size', { width: meters(extent.width), depth: meters(extent.depth) }) }}</div>
-        <div v-if="skippedCount" class="text-caption text-orange-8" data-test="dxf-skipped">{{ t('inventory.warehouse3d.dxf.skipped', { count: skippedCount }) }}</div>
+        <div class="col-6 col-sm-3"><CalcInput v-model="offsetX" integer suffix="cm" :label="t('inventory.warehouse3d.dxf.offsetX')" data-test="dxf-x" /></div>
+        <div class="col-6 col-sm-3"><CalcInput v-model="offsetY" integer suffix="cm" :label="t('inventory.warehouse3d.dxf.offsetY')" data-test="dxf-y" /></div>
+      </div>
+      <div class="text-caption q-mt-xs" data-test="dxf-size">{{ t('inventory.warehouse3d.dxf.size', { width: meters(extent.width), depth: meters(extent.depth) }) }}</div>
+      <div v-if="skippedCount" class="text-caption text-orange-8" data-test="dxf-skipped">{{ t('inventory.warehouse3d.dxf.skipped', { count: skippedCount }) }}</div>
 
-        <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.warehouse3d.dxf.layers') }}</div>
-        <div class="row q-gutter-xs">
-          <q-chip v-for="layer in layers" :key="layer.name" dense clickable :color="chosenLayers.includes(layer.name) ? 'primary' : 'grey-4'" :text-color="chosenLayers.includes(layer.name) ? 'white' : 'grey-9'" :data-test="`dxf-layer-${layer.name}`" @click="toggleLayer(layer.name)">
-            {{ layer.name }} ({{ layer.count }})
-          </q-chip>
-        </div>
+      <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.warehouse3d.dxf.layers') }}</div>
+      <div class="row q-gutter-xs">
+        <q-chip v-for="layer in layers" :key="layer.name" dense clickable :color="chosenLayers.includes(layer.name) ? 'primary' : 'grey-4'" :text-color="chosenLayers.includes(layer.name) ? 'white' : 'grey-9'" :data-test="`dxf-layer-${layer.name}`" @click="toggleLayer(layer.name)">
+          {{ layer.name }} ({{ layer.count }})
+        </q-chip>
+      </div>
 
-        <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.warehouse3d.dxf.rooms', { count: rooms.length }) }}</div>
-        <div v-if="!rooms.length" class="text-caption text-grey-7" data-test="dxf-none">{{ t('inventory.warehouse3d.dxf.none') }}</div>
-        <q-list dense class="dxf-dialog__rooms">
-          <q-item v-for="(room, i) in rooms" :key="i" tag="label" :data-test="`dxf-room-${i}`">
-            <q-item-section side><q-checkbox v-model="picked" :val="i" dense /></q-item-section>
-            <q-item-section>
-              <q-item-label>{{ t('inventory.warehouse3d.dxf.roomN', { n: i + 1 }) }} · {{ room.layer }}</q-item-label>
-              <q-item-label caption>{{ squareMeters(room.area) }} m² · {{ t('inventory.warehouse3d.dxf.corners', { count: room.points.length }) }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat no-caps :label="t('common.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.dxf.import', { count: picked.length })" :disable="!picked.length" data-test="dxf-import" @click="doImport" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      <div class="text-caption text-grey-8 q-mt-sm">{{ t('inventory.warehouse3d.dxf.rooms', { count: rooms.length }) }}</div>
+      <div v-if="!rooms.length" class="text-caption text-grey-7" data-test="dxf-none">{{ t('inventory.warehouse3d.dxf.none') }}</div>
+      <q-list dense class="dxf-dialog__rooms">
+        <q-item v-for="(room, i) in rooms" :key="i" tag="label" :data-test="`dxf-room-${i}`">
+          <q-item-section side><q-checkbox v-model="picked" :val="i" dense /></q-item-section>
+          <q-item-section>
+            <q-item-label>{{ t('inventory.warehouse3d.dxf.roomN', { n: i + 1 }) }} · {{ room.layer }}</q-item-label>
+            <q-item-label caption>{{ squareMeters(room.area) }} m² · {{ t('inventory.warehouse3d.dxf.corners', { count: room.points.length }) }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </div>
+    <template #actions>
+      <q-btn flat no-caps :label="t('common.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn unelevated no-caps color="primary" :label="t('inventory.warehouse3d.dxf.import', { count: picked.length })" :disable="!picked.length" data-test="dxf-import" @click="doImport" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import CalcInput from './CalcInput.vue'
 import { extentOf, layersOf, parseDxf, roomsFromPaths, UNIT_CM } from '../utils/dxf'
 
@@ -124,7 +123,6 @@ defineExpose({ onFile })
 </script>
 
 <style scoped>
-.dxf-dialog { width: 560px; max-width: 95vw; }
 .dxf-dialog__file { display: none; }
 .dxf-dialog__rooms { max-height: 220px; overflow: auto; }
 </style>

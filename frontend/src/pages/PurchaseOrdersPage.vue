@@ -53,35 +53,27 @@
     </q-table>
 
     <!-- Job picker for combined PO -->
-    <q-dialog v-model="combinedOpen" style="width: 600px; max-width: 95vw">
-      <q-card style="width: 600px; max-width: 95vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6 q-mr-auto">{{ t('purchasing.createCombined') }}</div>
-          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="combinedOpen = false" />
-        </q-card-section>
-        <q-card-section>
-          <q-select
-            v-model="combinedJobIds"
-            :options="jobOptions"
-            multiple
-            use-chips
-            emit-value
-            map-options
-            outlined
-            :label="t('purchasing.jobs')"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('app.actions.cancel')" @click="combinedOpen = false" />
-          <q-btn
-            color="primary"
-            :label="t('app.actions.continue')"
-            :disable="!combinedJobIds.length"
-            @click="startBuilder"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <EcDialog v-model="combinedOpen" :title="t('purchasing.createCombined')" :close-label="t('app.actions.close')">
+      <q-select
+        v-model="combinedJobIds"
+        :options="jobOptions"
+        multiple
+        use-chips
+        emit-value
+        map-options
+        outlined
+        :label="t('purchasing.jobs')"
+      />
+      <template #actions>
+        <q-btn flat :label="t('app.actions.cancel')" @click="combinedOpen = false" />
+        <q-btn
+          color="primary"
+          :label="t('app.actions.continue')"
+          :disable="!combinedJobIds.length"
+          @click="startBuilder"
+        />
+      </template>
+    </EcDialog>
 
     <!-- Reusable builder dialog -->
     <PurchaseOrderBuilderDialog
@@ -93,126 +85,118 @@
     />
 
     <!-- PO detail dialog -->
-    <q-dialog v-model="detailOpen" persistent style="width: 900px; max-width: 95vw">
-      <q-card v-if="selectedPo" style="width: 900px; max-width: 95vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6 q-mr-auto">
-            {{ selectedPo.po_number }}
-            <q-chip color="grey-7" text-color="white" size="sm" dense>{{ selectedPo.status }}</q-chip>
+    <EcDialog v-model="detailOpen" persistent :title="selectedPo?.po_number || ''" :close-label="t('app.actions.close')" size="xl">
+      <template #title>
+        <q-chip v-if="selectedPo" color="grey-7" text-color="white" size="sm" dense>{{ selectedPo.status }}</q-chip>
+      </template>
+      <template v-if="selectedPo">
+        <div class="row q-col-gutter-sm q-mb-md">
+          <div class="col-4">
+            <div class="text-caption">{{ t('purchasing.supplier') }}</div>
+            <div>{{ selectedPo.supplier_name || '—' }}</div>
           </div>
-          <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="detailOpen = false" />
-        </q-card-section>
-
-        <q-card-section>
-          <div class="row q-col-gutter-sm q-mb-md">
-            <div class="col-4">
-              <div class="text-caption">{{ t('purchasing.supplier') }}</div>
-              <div>{{ selectedPo.supplier_name || '—' }}</div>
+          <div v-if="authStore.canSeeFinances" class="col-4">
+            <div class="text-caption">{{ t('purchasing.total') }}</div>
+            <div>
+              {{ selectedPo.grand_total_base != null ? selectedPo.grand_total_base : '—' }}
+              {{ selectedPo.report_currency }}
             </div>
-            <div v-if="authStore.canSeeFinances" class="col-4">
-              <div class="text-caption">{{ t('purchasing.total') }}</div>
-              <div>
-                {{ selectedPo.grand_total_base != null ? selectedPo.grand_total_base : '—' }}
-                {{ selectedPo.report_currency }}
-              </div>
-              <div v-if="selectedPo.freight_base" class="text-caption">
-                {{ t('purchasing.subtotal') }}: {{ selectedPo.total_base }} ·
-                {{ t('purchasing.freight') }}: {{ selectedPo.freight_base }}
-              </div>
-            </div>
-            <div class="col-4">
-              <div class="text-caption">{{ t('purchasing.changeStatus') }}</div>
-              <div class="row items-center">
-                <q-select
-                  v-model="statusDraft"
-                  v-on="poAutoForm.discrete('status')"
-                  :options="statusOptions"
-                  :readonly="!authStore.canEdit"
-                  emit-value
-                  map-options
-                  dense
-                  outlined
-                  class="col"
-                />
-                <q-btn
-                  v-if="authStore.canEdit"
-                  flat
-                  dense
-                  icon="save" :aria-label="t('purchasing.saveStatus')"
-                  color="primary"
-                  class="q-ml-xs"
-                  data-tour="po-save-status"
-                  :loading="statusSaving"
-                  @click="saveStatus"
-                >
-                  <q-tooltip>{{ t('purchasing.saveStatus') }}</q-tooltip>
-                </q-btn>
-              </div>
+            <div v-if="selectedPo.freight_base" class="text-caption">
+              {{ t('purchasing.subtotal') }}: {{ selectedPo.total_base }} ·
+              {{ t('purchasing.freight') }}: {{ selectedPo.freight_base }}
             </div>
           </div>
+          <div class="col-4">
+            <div class="text-caption">{{ t('purchasing.changeStatus') }}</div>
+            <div class="row items-center">
+              <q-select
+                v-model="statusDraft"
+                v-on="poAutoForm.discrete('status')"
+                :options="statusOptions"
+                :readonly="!authStore.canEdit"
+                emit-value
+                map-options
+                dense
+                outlined
+                class="col"
+              />
+              <q-btn
+                v-if="authStore.canEdit"
+                flat
+                dense
+                icon="save" :aria-label="t('purchasing.saveStatus')"
+                color="primary"
+                class="q-ml-xs"
+                data-tour="po-save-status"
+                :loading="statusSaving"
+                @click="saveStatus"
+              >
+                <q-tooltip>{{ t('purchasing.saveStatus') }}</q-tooltip>
+              </q-btn>
+            </div>
+          </div>
+        </div>
 
-          <q-table
-            :rows="selectedPo.lines"
-            :columns="lineColumns"
-            row-key="id"
-            hide-bottom
-            dense
-          >
-            <template #body-cell-name="props">
-              <q-td :props="props">
-                {{ props.row.name }}
-                <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
-                  {{ t('purchasing.restock') }}
-                </q-chip>
-                <q-chip v-if="props.row.is_manual" color="teal" text-color="white" size="xs" dense>
-                  {{ t('purchasing.manual') }}
-                </q-chip>
-              </q-td>
-            </template>
-            <template #body-cell-received_qty="props">
-              <q-td :props="props">
-                <CalcInput live integer
-                  v-model="props.row.received_qty"
-                  dense
-                  borderless
-                  :outlined="false"
-                  :max="props.row.qty"
-                  :min="0"
-                />
-              </q-td>
-            </template>
-            <template #body-cell-actions="props">
-              <q-td :props="props" class="text-right">
-                <q-btn
-                  v-if="authStore.canEdit"
-                  flat
-                  dense
-                  icon="edit"
-                  :label="t('purchasing.editLine')"
-                  class="q-mr-xs"
-                  @click="openEditLine(props.row)"
-                />
-              </q-td>
-            </template>
-          </q-table>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn v-if="authStore.canEdit" flat icon="delete" color="negative" :label="t('purchasing.delete')" @click="confirmDelete(selectedPo)" />
-          <q-btn v-if="authStore.canSeeFinances" flat icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(selectedPo)" />
-          <q-btn
-            v-if="authStore.canEdit"
-            flat
-            color="secondary"
-            icon="playlist_add"
-            :label="t('purchasing.addLine')"
-            data-tour="po-add-line"
-            @click="addLineToPo"
-          />
-          <q-btn v-if="authStore.canScan" color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        <q-table
+          :rows="selectedPo.lines"
+          :columns="lineColumns"
+          row-key="id"
+          hide-bottom
+          dense
+        >
+          <template #body-cell-name="props">
+            <q-td :props="props">
+              {{ props.row.name }}
+              <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
+                {{ t('purchasing.restock') }}
+              </q-chip>
+              <q-chip v-if="props.row.is_manual" color="teal" text-color="white" size="xs" dense>
+                {{ t('purchasing.manual') }}
+              </q-chip>
+            </q-td>
+          </template>
+          <template #body-cell-received_qty="props">
+            <q-td :props="props">
+              <CalcInput live integer
+                v-model="props.row.received_qty"
+                dense
+                borderless
+                :outlined="false"
+                :max="props.row.qty"
+                :min="0"
+              />
+            </q-td>
+          </template>
+          <template #body-cell-actions="props">
+            <q-td :props="props" class="text-right">
+              <q-btn
+                v-if="authStore.canEdit"
+                flat
+                dense
+                icon="edit"
+                :label="t('purchasing.editLine')"
+                class="q-mr-xs"
+                @click="openEditLine(props.row)"
+              />
+            </q-td>
+          </template>
+        </q-table>
+      </template>
+      <template v-if="selectedPo" #actions>
+        <q-btn v-if="authStore.canEdit" flat icon="delete" color="negative" :label="t('purchasing.delete')" @click="confirmDelete(selectedPo)" />
+        <q-btn v-if="authStore.canSeeFinances" flat icon="picture_as_pdf" :label="t('purchasing.downloadPdf')" @click="downloadPdf(selectedPo)" />
+        <q-btn
+          v-if="authStore.canEdit"
+          flat
+          color="secondary"
+          icon="playlist_add"
+          :label="t('purchasing.addLine')"
+          data-tour="po-add-line"
+          @click="addLineToPo"
+        />
+        <q-btn v-if="authStore.canScan" color="primary" :label="t('purchasing.receive')" @click="goReceive(selectedPo.id)" />
+      </template>
+    </EcDialog>
 
     <EditPOLineDialog
       v-model="editLineOpen"
@@ -235,6 +219,7 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { date as qdate } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { usePurchasingStore } from '../stores/purchasing'
 import { useAuthStore } from '../stores/auth'
 import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog.vue'
@@ -246,6 +231,7 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 import { columnsFor } from '../utils/finance-access'
+import { confirm } from '../utils/confirm'
 
 const { t, locale } = useI18n()
 const $q = useQuasar()
@@ -497,11 +483,11 @@ async function saveStatus() {
 }
 
 function confirmDelete(po) {
-  $q.dialog({
+  confirm($q, t, {
     title: t('purchasing.delete'),
     message: t('purchasing.deleteConfirm'),
-    cancel: true,
-    persistent: true,
+    okLabel: t('app.actions.delete'),
+    danger: true,
   }).onOk(async () => {
     try {
       await purchasingStore.deletePurchaseOrder(po.id)

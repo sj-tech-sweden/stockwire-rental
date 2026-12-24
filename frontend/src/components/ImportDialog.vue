@@ -1,121 +1,115 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)">
-    <q-card style="width: 840px; max-width: 98vw" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">Import Data</div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-4">
-            <q-select
-              v-model="importEntityType"
-              :options="importEntityOptions"
-              label="Import to"
-              outlined
-              dense
-              emit-value
-              map-options
-              @update:model-value="onImportEntityChanged"
-            />
-          </div>
-          <div class="col-12 col-md-8">
-            <q-file
-              v-model="importFile"
-              label="JSON or CSV file"
-              outlined
-              dense
-              accept=".json,.csv,application/json,text/csv"
-              @update:model-value="parseImportFile"
-            />
-          </div>
-        </div>
-
-        <q-banner v-if="importDialogError" class="bg-negative text-white q-mb-sm rounded-borders" dense>
-          {{ importDialogError }}
-        </q-banner>
-
-        <div v-if="importRows.length" class="q-mb-sm text-caption text-grey-7">
-          Parsed {{ importRows.length }} records. Map Stockwire fields to source fields below.
-        </div>
-
-        <q-table
-          :rows="mappingRows"
-          :columns="mappingColumns"
-          row-key="targetField"
-          flat
-          bordered
+  <EcDialog :model-value="modelValue" persistent @update:model-value="$emit('update:modelValue', $event)" title="Import Data" size="xl">
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-12 col-md-4">
+        <q-select
+          v-model="importEntityType"
+          :options="importEntityOptions"
+          label="Import to"
+          outlined
           dense
-          class="q-mb-sm"
-        >
-          <template #body-cell-sourceKey="props">
-            <q-td :props="props">
-              <q-select
-                v-model="importMapping[props.row.targetField]"
-                :options="importSourceKeyOptions"
-                outlined
-                dense
-                clearable
-                emit-value
-                map-options
-              />
-            </q-td>
-          </template>
-          <template #body-cell-required="props">
-            <q-td :props="props">
-              <q-badge :label="props.row.required ? 'Required' : 'Optional'" :color="props.row.required ? 'negative' : 'grey'" />
-            </q-td>
-          </template>
-        </q-table>
+          emit-value
+          map-options
+          @update:model-value="onImportEntityChanged"
+        />
+      </div>
+      <div class="col-12 col-md-8">
+        <q-file
+          v-model="importFile"
+          label="JSON or CSV file"
+          outlined
+          dense
+          accept=".json,.csv,application/json,text/csv"
+          @update:model-value="parseImportFile"
+        />
+      </div>
+    </div>
 
-        <div class="q-mb-sm row items-center q-gutter-sm">
-          <div class="col-auto">
-            <q-btn size="sm" flat label="Load HireHop preset" @click="loadHirehopPreset" />
-          </div>
-          <div class="col-auto">
-            <q-toggle dense v-model="importUseServer" label="Use server import" />
-          </div>
-          <div class="col-auto">
-            <q-toggle dense v-model="updateExistingDevices" label="Update existing devices" />
-          </div>
-        </div>
+    <q-banner v-if="importDialogError" class="bg-negative text-white q-mb-sm rounded-borders" dense>
+      {{ importDialogError }}
+    </q-banner>
 
-        <div class="text-caption text-grey-7 q-mb-md">
-          HireHop imports require server import for serial numbers, barcodes, quantity expansion, and device metadata. This is enabled automatically when a HireHop file or preset is detected.
-        </div>
+    <div v-if="importRows.length" class="q-mb-sm text-caption text-grey-7">
+      Parsed {{ importRows.length }} records. Map Stockwire fields to source fields below.
+    </div>
 
-        <div v-if="importPreviewRows.length" class="q-mt-md">
-          <div class="text-subtitle2 q-mb-xs">Preview (first 10 transformed rows)</div>
-          <q-table
-            :rows="importPreviewRows"
-            :columns="importPreviewColumns"
-            row-key="_preview_id"
-            flat
-            bordered
+    <q-table
+      :rows="mappingRows"
+      :columns="mappingColumns"
+      row-key="targetField"
+      flat
+      bordered
+      dense
+      class="q-mb-sm"
+    >
+      <template #body-cell-sourceKey="props">
+        <q-td :props="props">
+          <q-select
+            v-model="importMapping[props.row.targetField]"
+            :options="importSourceKeyOptions"
+            outlined
             dense
-          >
-            <template #body-cell-_status="props">
-              <q-td :props="props">
-                <q-badge
-                  :label="props.row._error ? 'Invalid' : 'Valid'"
-                  :color="props.row._error ? 'negative' : 'positive'"
-                />
-                <div v-if="props.row._error" class="text-caption text-negative q-mt-xs">{{ props.row._error }}</div>
-              </q-td>
-            </template>
-          </q-table>
-        </div>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat label="Cancel" @click="$emit('update:modelValue', false)" />
-        <q-btn color="primary" unelevated label="Run Import" :loading="importing" @click="runJsonImport" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+            clearable
+            emit-value
+            map-options
+          />
+        </q-td>
+      </template>
+      <template #body-cell-required="props">
+        <q-td :props="props">
+          <q-badge :label="props.row.required ? 'Required' : 'Optional'" :color="props.row.required ? 'negative' : 'grey'" />
+        </q-td>
+      </template>
+    </q-table>
+
+    <div class="q-mb-sm row items-center q-gutter-sm">
+      <div class="col-auto">
+        <q-btn size="sm" flat label="Load HireHop preset" @click="loadHirehopPreset" />
+      </div>
+      <div class="col-auto">
+        <q-toggle dense v-model="importUseServer" label="Use server import" />
+      </div>
+      <div class="col-auto">
+        <q-toggle dense v-model="updateExistingDevices" label="Update existing devices" />
+      </div>
+    </div>
+
+    <div class="text-caption text-grey-7 q-mb-md">
+      HireHop imports require server import for serial numbers, barcodes, quantity expansion, and device metadata. This is enabled automatically when a HireHop file or preset is detected.
+    </div>
+
+    <div v-if="importPreviewRows.length" class="q-mt-md">
+      <div class="text-subtitle2 q-mb-xs">Preview (first 10 transformed rows)</div>
+      <q-table
+        :rows="importPreviewRows"
+        :columns="importPreviewColumns"
+        row-key="_preview_id"
+        flat
+        bordered
+        dense
+      >
+        <template #body-cell-_status="props">
+          <q-td :props="props">
+            <q-badge
+              :label="props.row._error ? 'Invalid' : 'Valid'"
+              :color="props.row._error ? 'negative' : 'positive'"
+            />
+            <div v-if="props.row._error" class="text-caption text-negative q-mt-xs">{{ props.row._error }}</div>
+          </q-td>
+        </template>
+      </q-table>
+    </div>
+    <template #actions>
+      <q-btn flat label="Cancel" @click="$emit('update:modelValue', false)" />
+      <q-btn color="primary" unelevated label="Run Import" :loading="importing" @click="runJsonImport" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
 import { collectImportSourceKeys, convertDimensionValueToCm, getImportValueBySourceKey, parseImportRows, resolveImportEntityType } from '../utils/import-data'

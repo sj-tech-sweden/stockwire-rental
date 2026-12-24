@@ -1,300 +1,289 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent style="width: 1000px; max-width: 95vw" @update:model-value="(v) => emit('update:modelValue', v)">
-    <q-card style="width: 1000px; max-width: 95vw">
-      <q-card-section class="row items-center">
-        <div class="text-h6 q-mr-auto">
-          {{ poId ? t('purchasing.addToPo') : t('purchasing.newPo') }}
-        </div>
-        <q-btn
-          flat
-          dense
-          icon="sync"
-          :label="t('purchasing.refreshFx')"
-          class="q-mr-sm"
-          :loading="fxRefreshing"
-          @click="refreshFx"
-        />
-        <q-btn
-          flat
-          dense
-          icon="edit"
-          :label="t('purchasing.editRates')"
-          class="q-mr-sm"
-          @click="fxDialog = true"
-        />
-        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="close" />
-      </q-card-section>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="(v) => emit('update:modelValue', v)"
+    :title="poId ? t('purchasing.addToPo') : t('purchasing.newPo')"
+    :close-label="t('app.actions.close')"
+    size="xl"
+  >
+    <template #title>
+      <q-btn
+        flat
+        dense
+        icon="sync"
+        :label="t('purchasing.refreshFx')"
+        class="q-mr-sm"
+        :loading="fxRefreshing"
+        @click="refreshFx"
+      />
+      <q-btn
+        flat
+        dense
+        icon="edit"
+        :label="t('purchasing.editRates')"
+        class="q-mr-sm"
+        @click="fxDialog = true"
+      />
+    </template>
+    <q-toggle
+      v-model="includeRestock"
+      :label="t('purchasing.includeRestock')"
+      class="q-mb-sm"
+    />
 
-      <q-card-section>
-        <q-toggle
-          v-model="includeRestock"
-          :label="t('purchasing.includeRestock')"
-          class="q-mb-sm"
-        />
-
-        <q-table
-          :rows="rows"
-          :columns="columns"
-          :row-key="(row) => row.__key"
-          hide-bottom
-          dense
-          :no-data-label="t('purchasing.noPos')"
-        >
-          <template #body-cell-name="props">
-            <q-td :props="props">
-              {{ props.row.product_name }}
-              <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
-                {{ t('purchasing.restock') }}
-              </q-chip>
-            </q-td>
-          </template>
-          <template #body-cell-supplier="props">
-            <q-td :props="props">
-              <q-select
-                v-if="supplierOptions(props.row).length"
-                v-model="props.row.chosen"
-                :options="supplierOptions(props.row)"
-                emit-value
-                map-options
-                dense
-                outlined
-                :label="t('purchasing.supplier')"
-                @update:model-value="(val) => onSupplierChange(props.row, val)"
-              />
-              <span v-else class="text-negative">{{ t('purchasing.noSupplierMatch') }}</span>
-            </q-td>
-          </template>
-          <template #body-cell-unit_cost="props">
-            <q-td :props="props">
-              <CalcInput live nullable :outlined="false"
-                v-if="props.row.is_restock"
-                v-model="props.row.unit_cost"
-                dense
-                borderless
-                :placeholder="t('purchasing.enterPrice')"
-              />
-              <template v-else>{{ chosenCost(props.row) }}</template>
-            </q-td>
-          </template>
-          <template #body-cell-actions="props">
-            <q-td :props="props" class="text-right">
-              <q-btn
-                flat
-                dense
-                icon="delete"
-                color="negative"
-                :title="t('purchasing.removeLine')"
-                @click="removeRow(props.row)"
-              />
-            </q-td>
-          </template>
-        </q-table>
-
-        <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('purchasing.manualItems') }}</div>
-        <q-table
-          :rows="manualItems"
-          :columns="manualColumns"
-          row-key="__id"
-          hide-bottom
-          dense
-        >
-          <template #body-cell-pick="props">
-            <q-td :props="props" class="text-right">
-              <q-btn
-                size="sm"
-                color="primary"
-                outline
-                icon="search"
-                :label="t('purchasing.pickCatalog')"
-                @click.stop="openCatalog(props.row)"
-              />
-            </q-td>
-          </template>
-          <template #body-cell-m_name="props">
-            <q-td :props="props"><q-input v-model="props.row.name" dense borderless /></q-td>
-          </template>
-          <template #body-cell-sku="props">
-            <q-td :props="props"><q-input v-model="props.row.sku" dense borderless /></q-td>
-          </template>
-          <template #body-cell-qty="props">
-            <q-td :props="props">
-              <CalcInput live integer :outlined="false" v-model="props.row.qty" dense borderless :min="1" />
-            </q-td>
-          </template>
-          <template #body-cell-m_cost="props">
-            <q-td :props="props">
-              <CalcInput live nullable :outlined="false" v-model="props.row.unit_cost" dense borderless />
-            </q-td>
-          </template>
-          <template #body-cell-currency="props">
-            <q-td :props="props">
-              <q-select
-                v-model="props.row.currency"
-                :options="currencyOptions"
-                emit-value
-                map-options
-                dense
-                borderless
-                use-input
-                input-debounce="0"
-                new-value-mode="uppercase"
-                :label="t('purchasing.currency')"
-              />
-            </q-td>
-          </template>
-          <template #body-cell-vendor_company_id="props">
-            <q-td :props="props">
-              <q-select
-                v-model="props.row.vendor_company_id"
-                :options="manualCompanyOptions"
-                emit-value
-                map-options
-                dense
-                borderless
-                :label="t('purchasing.vendorCompany')"
-              />
-            </q-td>
-          </template>
-          <template #body-cell-actions="props">
-            <q-td :props="props">
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeManual(props.rowIndex)" />
-            </q-td>
-          </template>
-        </q-table>
-        <q-btn flat icon="add" color="primary" :label="t('purchasing.addManualItem')" class="q-mt-sm" @click="addManual" />
-
-        <!-- Suggestion engine: scenario explorer + per-supplier totals -->
-        <div class="row items-center q-mt-md q-mb-xs">
-          <div class="text-subtitle2 q-mr-auto">{{ t('purchasing.options') }}</div>
+    <q-table
+      :rows="rows"
+      :columns="columns"
+      :row-key="(row) => row.__key"
+      hide-bottom
+      dense
+      :no-data-label="t('purchasing.noPos')"
+    >
+      <template #body-cell-name="props">
+        <q-td :props="props">
+          {{ props.row.product_name }}
+          <q-chip v-if="props.row.is_restock" color="orange" text-color="white" size="xs" dense>
+            {{ t('purchasing.restock') }}
+          </q-chip>
+        </q-td>
+      </template>
+      <template #body-cell-supplier="props">
+        <q-td :props="props">
           <q-select
-            v-model="freightPreset"
-            :options="freightPresetOptions"
+            v-if="supplierOptions(props.row).length"
+            v-model="props.row.chosen"
+            :options="supplierOptions(props.row)"
             emit-value
             map-options
             dense
             outlined
-            style="width: 220px"
-            :label="t('purchasing.freightAssumption')"
-            @update:model-value="applyFreightPreset"
+            :label="t('purchasing.supplier')"
+            @update:model-value="(val) => onSupplierChange(props.row, val)"
           />
+          <span v-else class="text-negative">{{ t('purchasing.noSupplierMatch') }}</span>
+        </q-td>
+      </template>
+      <template #body-cell-unit_cost="props">
+        <q-td :props="props">
+          <CalcInput live nullable :outlined="false"
+            v-if="props.row.is_restock"
+            v-model="props.row.unit_cost"
+            dense
+            borderless
+            :placeholder="t('purchasing.enterPrice')"
+          />
+          <template v-else>{{ chosenCost(props.row) }}</template>
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            dense
+            icon="delete"
+            color="negative"
+            :title="t('purchasing.removeLine')"
+            @click="removeRow(props.row)"
+          />
+        </q-td>
+      </template>
+    </q-table>
+
+    <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('purchasing.manualItems') }}</div>
+    <q-table
+      :rows="manualItems"
+      :columns="manualColumns"
+      row-key="__id"
+      hide-bottom
+      dense
+    >
+      <template #body-cell-pick="props">
+        <q-td :props="props" class="text-right">
+          <q-btn
+            size="sm"
+            color="primary"
+            outline
+            icon="search"
+            :label="t('purchasing.pickCatalog')"
+            @click.stop="openCatalog(props.row)"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-m_name="props">
+        <q-td :props="props"><q-input v-model="props.row.name" dense borderless /></q-td>
+      </template>
+      <template #body-cell-sku="props">
+        <q-td :props="props"><q-input v-model="props.row.sku" dense borderless /></q-td>
+      </template>
+      <template #body-cell-qty="props">
+        <q-td :props="props">
+          <CalcInput live integer :outlined="false" v-model="props.row.qty" dense borderless :min="1" />
+        </q-td>
+      </template>
+      <template #body-cell-m_cost="props">
+        <q-td :props="props">
+          <CalcInput live nullable :outlined="false" v-model="props.row.unit_cost" dense borderless />
+        </q-td>
+      </template>
+      <template #body-cell-currency="props">
+        <q-td :props="props">
+          <q-select
+            v-model="props.row.currency"
+            :options="currencyOptions"
+            emit-value
+            map-options
+            dense
+            borderless
+            use-input
+            input-debounce="0"
+            new-value-mode="uppercase"
+            :label="t('purchasing.currency')"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-vendor_company_id="props">
+        <q-td :props="props">
+          <q-select
+            v-model="props.row.vendor_company_id"
+            :options="manualCompanyOptions"
+            emit-value
+            map-options
+            dense
+            borderless
+            :label="t('purchasing.vendorCompany')"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props">
+          <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="removeManual(props.rowIndex)" />
+        </q-td>
+      </template>
+    </q-table>
+    <q-btn flat icon="add" color="primary" :label="t('purchasing.addManualItem')" class="q-mt-sm" @click="addManual" />
+
+    <!-- Suggestion engine: scenario explorer + per-supplier totals -->
+    <div class="row items-center q-mt-md q-mb-xs">
+      <div class="text-subtitle2 q-mr-auto">{{ t('purchasing.options') }}</div>
+      <q-select
+        v-model="freightPreset"
+        :options="freightPresetOptions"
+        emit-value
+        map-options
+        dense
+        outlined
+        style="width: 220px"
+        :label="t('purchasing.freightAssumption')"
+        @update:model-value="applyFreightPreset"
+      />
+    </div>
+    <q-list bordered separator dense>
+      <q-item
+        v-for="o in strategyOptions"
+        :key="o.id"
+        clickable
+        :active="o.cheapest"
+        active-class="bg-green-1"
+        @click="applyStrategy(o.sel)"
+      >
+        <q-item-section>
+          <div>
+            {{ o.label }}
+            <q-chip v-if="o.cheapest" color="positive" text-color="white" size="xs" dense>
+              {{ t('purchasing.suggestCheapest') }}
+            </q-chip>
+          </div>
+          <div class="text-caption">
+            {{ t('purchasing.suppliersCount') }}: {{ o.suppliers }} ·
+            {{ t('purchasing.grandTotal') }}:
+            {{ amountsText(o.grand) }}
+            <q-chip v-if="o.fxMissing" color="negative" text-color="white" size="xs" dense>
+              {{ t('purchasing.fxMissingShort') }}
+            </q-chip>
+          </div>
+        </q-item-section>
+        <q-item-section side>
+          <q-btn
+            flat
+            dense
+            icon="check"
+            color="primary"
+            :label="t('purchasing.applyOption')"
+            @click.stop="applyStrategy(o.sel)"
+          />
+        </q-item-section>
+      </q-item>
+    </q-list>
+
+    <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('purchasing.totals') }}</div>
+    <q-list bordered separator dense>
+      <q-item v-for="g in selectionTotals" :key="g.id">
+        <q-item-section>
+          <div>{{ g.name || t('purchasing.noSupplier') }}</div>
+          <div class="text-caption">
+            {{ t('purchasing.goods') }}:
+            {{ amountsText(g.goods) }}
+            <q-chip v-if="g.fxMissing" color="negative" text-color="white" size="xs" dense>
+              {{ t('purchasing.fxMissingShort') }}
+            </q-chip>
+          </div>
+        </q-item-section>
+        <q-item-section side top>
+          <CalcInput live nullable
+            v-model="freightOverrides[g.id]"
+            dense
+            outlined
+            style="width: 130px"
+            :label="t('purchasing.freight')"
+          />
+        </q-item-section>
+      </q-item>
+      <q-item v-if="!selectionTotals.length">
+        <q-item-section class="text-grey">{{ t('purchasing.noSupplierMatch') }}</q-item-section>
+      </q-item>
+    </q-list>
+
+    <div v-if="anyFxMissing" class="text-caption text-negative q-mb-xs">
+      {{ t('purchasing.fxMissingWarning') }}
+    </div>
+    <div class="row q-mt-xs q-gutter-sm">
+      <div class="col">
+        <div class="text-caption">{{ t('purchasing.goods') }}</div>
+        <div v-if="Object.keys(goodsByCurrency).length">
+          <div v-for="(amt, cur) in goodsByCurrency" :key="cur">{{ fmt(amt) }} {{ cur }}</div>
         </div>
-        <q-list bordered separator dense>
-          <q-item
-            v-for="o in strategyOptions"
-            :key="o.id"
-            clickable
-            :active="o.cheapest"
-            active-class="bg-green-1"
-            @click="applyStrategy(o.sel)"
-          >
-            <q-item-section>
-              <div>
-                {{ o.label }}
-                <q-chip v-if="o.cheapest" color="positive" text-color="white" size="xs" dense>
-                  {{ t('purchasing.suggestCheapest') }}
-                </q-chip>
-              </div>
-              <div class="text-caption">
-                {{ t('purchasing.suppliersCount') }}: {{ o.suppliers }} ·
-                {{ t('purchasing.grandTotal') }}:
-                {{ amountsText(o.grand) }}
-                <q-chip v-if="o.fxMissing" color="negative" text-color="white" size="xs" dense>
-                  {{ t('purchasing.fxMissingShort') }}
-                </q-chip>
-              </div>
-            </q-item-section>
-            <q-item-section side>
-              <q-btn
-                flat
-                dense
-                icon="check"
-                color="primary"
-                :label="t('purchasing.applyOption')"
-                @click.stop="applyStrategy(o.sel)"
-              />
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mt-md q-mb-xs">{{ t('purchasing.totals') }}</div>
-        <q-list bordered separator dense>
-          <q-item v-for="g in selectionTotals" :key="g.id">
-            <q-item-section>
-              <div>{{ g.name || t('purchasing.noSupplier') }}</div>
-              <div class="text-caption">
-                {{ t('purchasing.goods') }}:
-                {{ amountsText(g.goods) }}
-                <q-chip v-if="g.fxMissing" color="negative" text-color="white" size="xs" dense>
-                  {{ t('purchasing.fxMissingShort') }}
-                </q-chip>
-              </div>
-            </q-item-section>
-            <q-item-section side top>
-              <CalcInput live nullable
-                v-model="freightOverrides[g.id]"
-                dense
-                outlined
-                style="width: 130px"
-                :label="t('purchasing.freight')"
-              />
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!selectionTotals.length">
-            <q-item-section class="text-grey">{{ t('purchasing.noSupplierMatch') }}</q-item-section>
-          </q-item>
-        </q-list>
-
-        <div v-if="anyFxMissing" class="text-caption text-negative q-mb-xs">
-          {{ t('purchasing.fxMissingWarning') }}
+        <div v-else class="text-grey">—</div>
+      </div>
+      <div class="col">
+        <div class="text-caption">{{ t('purchasing.freight') }}</div>
+        <div>{{ fmt(freightTotal) }} {{ reportCurrency || '—' }}</div>
+      </div>
+      <div class="col">
+        <div class="text-caption">{{ t('purchasing.grandTotal') }}</div>
+        <div v-for="(amt, cur) in grandByCurrency" :key="'g-' + cur" class="text-weight-bold">
+          {{ fmt(amt) }} {{ cur }}
         </div>
-        <div class="row q-mt-xs q-gutter-sm">
-          <div class="col">
-            <div class="text-caption">{{ t('purchasing.goods') }}</div>
-            <div v-if="Object.keys(goodsByCurrency).length">
-              <div v-for="(amt, cur) in goodsByCurrency" :key="cur">{{ fmt(amt) }} {{ cur }}</div>
-            </div>
-            <div v-else class="text-grey">—</div>
-          </div>
-          <div class="col">
-            <div class="text-caption">{{ t('purchasing.freight') }}</div>
-            <div>{{ fmt(freightTotal) }} {{ reportCurrency || '—' }}</div>
-          </div>
-          <div class="col">
-            <div class="text-caption">{{ t('purchasing.grandTotal') }}</div>
-            <div v-for="(amt, cur) in grandByCurrency" :key="'g-' + cur" class="text-weight-bold">
-              {{ fmt(amt) }} {{ cur }}
-            </div>
-          </div>
-          <div class="col">
-            <div class="text-caption">{{ t('purchasing.suppliersCount') }}</div>
-            <div>{{ selectionTotals.length }}</div>
-          </div>
-        </div>
-      </q-card-section>
+      </div>
+      <div class="col">
+        <div class="text-caption">{{ t('purchasing.suppliersCount') }}</div>
+        <div>{{ selectionTotals.length }}</div>
+      </div>
+    </div>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="close" />
+      <q-btn
+        color="primary"
+        :label="poId ? t('purchasing.addToPo') : t('app.actions.save')"
+        :loading="submitting"
+        @click="submit"
+      />
+    </template>
+  </EcDialog>
 
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="close" />
-        <q-btn
-          color="primary"
-          :label="poId ? t('purchasing.addToPo') : t('app.actions.save')"
-          :loading="submitting"
-          @click="submit"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
-
-  <q-dialog v-model="fxDialog" style="width: 700px; max-width: 95vw">
-    <q-card style="width: 700px; max-width: 95vw">
-      <q-card-section class="row items-center">
-        <div class="text-h6 q-mr-auto">{{ t('purchasing.fxTitle') }}</div>
-        <q-btn flat round icon="close" :aria-label="t('app.actions.close')" @click="fxDialog = false" />
-      </q-card-section>
-      <q-card-section>
-        <FxRatesManager @saved="onFxSaved" />
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+  <EcDialog v-model="fxDialog" :title="t('purchasing.fxTitle')" :close-label="t('app.actions.close')" size="lg">
+    <FxRatesManager @saved="onFxSaved" />
+  </EcDialog>
 
   <CatalogPickerDialog
     v-model="showCatalogPicker"
@@ -308,6 +297,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { api } from '../boot/axios'
 import { usePurchasingStore } from '../stores/purchasing'
 import { fetchAllPages } from '../utils/fetch-all-pages'

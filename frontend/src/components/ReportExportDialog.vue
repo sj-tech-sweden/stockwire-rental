@@ -1,113 +1,108 @@
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="min-width: 420px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;" class="ec-card">
-      <q-card-section>
-        <div class="text-h6">{{ t('reports.exportReport') }}</div>
-        <div v-if="entityType === 'warehouse_report'" class="text-caption text-grey-7">
-          {{ t('warehouseReports.exportDescription', { from: params?.date_from || '–', to: params?.date_to || '–' }) }}
-        </div>
-        <div v-else class="text-caption text-grey-7">{{ t('reports.exportDescription', { type: entityType, id: entityId }) }}</div>
-      </q-card-section>
+  <EcDialog
+    :model-value="modelValue"
+    persistent
+    @update:model-value="emit('update:modelValue', $event)"
+    :title="t('reports.exportReport')"
+    :subtitle="entityType === 'warehouse_report' ? t('warehouseReports.exportDescription', { from: params?.date_from || '–', to: params?.date_to || '–' }) : t('reports.exportDescription', { type: entityType, id: entityId })"
+    size="lg"
+  >
+    <q-select
+      v-model="selectedTemplateId"
+      :options="templateOptions"
+      :label="t('reports.selectTemplate')"
+      outlined dense emit-value map-options
+      class="q-mb-sm"
+    >
+      <template #no-option>
+        <q-item>
+          <q-item-section class="text-grey">{{ t('reports.noTemplates') }}</q-item-section>
+        </q-item>
+      </template>
+    </q-select>
+    <q-select
+      v-model="outputFormat"
+      :options="formatOptions"
+      :label="t('reports.outputFormat')"
+      outlined dense emit-value map-options
+      class="q-mb-sm"
+    />
+    <q-select
+      v-model="selectedLanguage"
+      :options="templateLanguageOptions"
+      :label="t('app.language.label')"
+      outlined dense emit-value map-options
+      class="q-mb-sm"
+    />
+    <q-select
+      v-model="selectedLetterheadId"
+      :options="letterheadOptions"
+      :label="t('reports.letterhead')"
+      outlined dense emit-value map-options clearable
+      :disable="outputFormat !== 'pdf'"
+      :hint="outputFormat !== 'pdf' ? t('reports.letterheadPdfOnly') : undefined"
+      class="q-mb-xs"
+    >
+      <template #option="{ opt, itemProps }">
+        <q-item v-bind="itemProps">
+          <q-item-section>
+            <q-item-label>{{ opt.label }}</q-item-label>
+            <q-item-label v-if="opt.default" caption>{{ t('reports.default') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </template>
+    </q-select>
+    <div class="text-caption text-grey-7 q-mb-sm">
+      <template v-if="effectiveLetterhead">
+        <q-icon name="description" size="xs" class="q-mr-xs" />{{ t('reports.usingLetterhead', { name: effectiveLetterhead.name }) }}
+      </template>
+      <template v-else>
+        {{ t('reports.noLetterheadUsed') }}
+      </template>
+    </div>
 
-      <q-card-section class="q-pt-none" style="overflow-y: auto; flex: 1 1 auto;">
-        <q-select
-          v-model="selectedTemplateId"
-          :options="templateOptions"
-          :label="t('reports.selectTemplate')"
-          outlined dense emit-value map-options
-          class="q-mb-sm"
-        >
-          <template #no-option>
-            <q-item>
-              <q-item-section class="text-grey">{{ t('reports.noTemplates') }}</q-item-section>
-            </q-item>
-          </template>
-        </q-select>
-        <q-select
-          v-model="outputFormat"
-          :options="formatOptions"
-          :label="t('reports.outputFormat')"
-          outlined dense emit-value map-options
-          class="q-mb-sm"
-        />
-        <q-select
-          v-model="selectedLanguage"
-          :options="templateLanguageOptions"
-          :label="t('app.language.label')"
-          outlined dense emit-value map-options
-          class="q-mb-sm"
-        />
-        <q-select
-          v-model="selectedLetterheadId"
-          :options="letterheadOptions"
-          :label="t('reports.letterhead')"
-          outlined dense emit-value map-options clearable
-          :disable="outputFormat !== 'pdf'"
-          :hint="outputFormat !== 'pdf' ? t('reports.letterheadPdfOnly') : undefined"
-          class="q-mb-xs"
-        >
-          <template #option="{ opt, itemProps }">
-            <q-item v-bind="itemProps">
-              <q-item-section>
-                <q-item-label>{{ opt.label }}</q-item-label>
-                <q-item-label v-if="opt.default" caption>{{ t('reports.default') }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </template>
-        </q-select>
-        <div class="text-caption text-grey-7 q-mb-sm">
-          <template v-if="effectiveLetterhead">
-            <q-icon name="description" size="xs" class="q-mr-xs" />{{ t('reports.usingLetterhead', { name: effectiveLetterhead.name }) }}
-          </template>
-          <template v-else>
-            {{ t('reports.noLetterheadUsed') }}
-          </template>
+    <!-- Preview Section -->
+    <div v-if="previewData" class="preview-section q-pa-sm q-mb-sm">
+      <div class="text-caption text-grey-7 q-mb-xs">{{ t('reports.preview') }}</div>
+      <div class="preview-box">
+        <div v-for="(block, idx) in (previewData.body_json?.flowables || [])" :key="idx" class="q-py-xs">
+          <div v-if="block.type === 'heading'" :class="'text-h' + (block.level || 1)">{{ resolveText(block.text) }}</div>
+          <div v-else-if="block.type === 'paragraph'" class="text-body2">{{ resolveText(block.text) }}</div>
+          <q-separator v-else-if="block.type === 'line'" class="q-my-xs" />
+          <div v-else-if="block.type === 'spacer'" :style="{ height: (block.height_mm || 5) + 'mm' }"></div>
         </div>
+      </div>
+    </div>
 
-        <!-- Preview Section -->
-        <div v-if="previewData" class="preview-section q-pa-sm q-mb-sm">
-          <div class="text-caption text-grey-7 q-mb-xs">{{ t('reports.preview') }}</div>
-          <div class="preview-box">
-            <div v-for="(block, idx) in (previewData.body_json?.flowables || [])" :key="idx" class="q-py-xs">
-              <div v-if="block.type === 'heading'" :class="'text-h' + (block.level || 1)">{{ resolveText(block.text) }}</div>
-              <div v-else-if="block.type === 'paragraph'" class="text-body2">{{ resolveText(block.text) }}</div>
-              <q-separator v-else-if="block.type === 'line'" class="q-my-xs" />
-              <div v-else-if="block.type === 'spacer'" :style="{ height: (block.height_mm || 5) + 'mm' }"></div>
-            </div>
-          </div>
+    <!-- Generation Result -->
+    <div v-if="generated" class="bg-positive text-white q-pa-sm rounded-borders q-mb-sm">
+      <div class="row items-center justify-between">
+        <div>
+          <q-icon name="check_circle" class="q-mr-sm" />
+          {{ t('reports.generatedSuccessfully') }}
         </div>
-
-        <!-- Generation Result -->
-        <div v-if="generated" class="bg-positive text-white q-pa-sm rounded-borders q-mb-sm">
-          <div class="row items-center justify-between">
-            <div>
-              <q-icon name="check_circle" class="q-mr-sm" />
-              {{ t('reports.generatedSuccessfully') }}
-            </div>
-            <q-btn flat dense color="white" icon="download" :label="t('reports.download')" @click="downloadReport" />
-          </div>
-        </div>
-      </q-card-section>
-
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
-        <q-btn
-          v-if="!generated"
-          color="primary" unelevated
-          :label="t('reports.generate')"
-          :loading="generating"
-          :disable="!selectedTemplateId"
-          @click="doGenerate"
-        />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+        <q-btn flat dense color="white" icon="download" :label="t('reports.download')" @click="downloadReport" />
+      </div>
+    </div>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
+      <q-btn
+        v-if="!generated"
+        color="primary" unelevated
+        :label="t('reports.generate')"
+        :loading="generating"
+        :disable="!selectedTemplateId"
+        @click="doGenerate"
+      />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useReportsStore } from '../stores/reports'
 import { SUPPORTED_LOCALES } from '../i18n'
@@ -366,5 +361,5 @@ watch(outputFormat, () => {
 
 <style scoped>
 .preview-section { border: 1px solid #e0e0e0; border-radius: 4px; background: #fafafa; }
-.preview-box { padding: 8px; background: white; border: 1px solid #eee; }
+.preview-box { overflow-x: auto; padding: 8px; background: white; border: 1px solid #eee; }
 </style>

@@ -1,22 +1,18 @@
 <template>
-  <q-dialog v-model="deleteDialogOpen" persistent>
-    <q-card class="ec-card">
-      <q-card-section class="row items-center">
-        <q-icon name="warning" color="negative" size="md" class="q-mr-md" />
-        <span>{{ t('venues.deletePrompt', { name: venue?.name || '' }) }}</span>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="deleteDialogOpen = false" />
-        <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('venues.delete')" :loading="saving" @click="doDelete" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <EcDialog v-model="deleteDialogOpen" persistent :title="t('app.actions.delete')" size="sm">
+    {{ t('venues.deletePrompt', { name: venue?.name || '' }) }}
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="deleteDialogOpen = false" />
+      <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('venues.delete')" :loading="saving" @click="doDelete" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { Notify } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 import { useVenuesStore } from '../stores/venues'
 import { useAuthStore } from '../stores/auth'

@@ -1,61 +1,56 @@
 <template>
-  <q-dialog v-model="dialog" persistent>
-    <q-card style="width: 560px; max-width: 95vw" class="ec-card">
-      <q-card-section><div class="text-h6">{{ t('inventory.bulkEditZones') }}</div></q-card-section>
-      <q-card-section class="q-pt-none">
-        <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.updatingZonesCount', { count: selectedIds.length }) }}</div>
+  <EcDialog v-model="dialog" persistent :title="t('inventory.bulkEditZones')">
+    <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.updatingZonesCount', { count: selectedIds.length }) }}</div>
 
-        <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneType') }}</div>
-        <q-select v-model="form.zone_type" :options="zoneTypeOptions" :label="t('inventory.zoneType')" outlined dense clearable emit-value map-options class="q-mb-sm" />
+    <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneType') }}</div>
+    <q-select v-model="form.zone_type" :options="zoneTypeOptions" :label="t('inventory.zoneType')" outlined dense clearable emit-value map-options class="q-mb-sm" />
 
-        <div class="text-subtitle2 q-mb-xs">Dimensions (cm)</div>
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-4"><CalcInput live nullable v-model="form.map_width" label="Width" outlined dense clearable /></div>
-          <div class="col-4"><CalcInput live nullable v-model="form.map_depth" label="Depth" outlined dense clearable /></div>
-          <div class="col-4"><CalcInput live nullable v-model="form.map_height" label="Height" outlined dense clearable /></div>
+    <div class="text-subtitle2 q-mb-xs">Dimensions (cm)</div>
+    <div class="row q-col-gutter-sm q-mb-sm">
+      <div class="col-4"><CalcInput live nullable v-model="form.map_width" label="Width" outlined dense clearable /></div>
+      <div class="col-4"><CalcInput live nullable v-model="form.map_depth" label="Depth" outlined dense clearable /></div>
+      <div class="col-4"><CalcInput live nullable v-model="form.map_height" label="Height" outlined dense clearable /></div>
+    </div>
+
+    <q-expansion-item label="Quick presets" class="q-mb-sm" dense>
+      <div class="row q-col-gutter-xs q-pa-sm">
+        <q-btn
+          v-for="p in filteredPresets" :key="p.label"
+          flat dense no-caps size="sm" :label="t(p.label)"
+          @click="applyPreset(p.width, p.depth, p.height)"
+        />
+      </div>
+    </q-expansion-item>
+
+    <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneColor') }}</div>
+    <ColorField v-model="form.color" :label="t('inventory.zoneColor')" clearable class="q-mb-sm" />
+
+    <div class="text-subtitle2 q-mb-xs">Rotation (°)</div>
+    <div class="row q-col-gutter-sm q-mb-sm items-center">
+      <div class="col-4">
+        <CalcInput live nullable v-model="form.rotation" label="Rotation" outlined dense clearable :min="0" :max="360" />
+      </div>
+      <div class="col-auto">
+        <div class="row q-col-gutter-xs">
+          <q-btn flat dense no-caps size="sm" label="0°" @click="form.rotation = 0" :color="form.rotation === 0 ? 'primary' : undefined" />
+          <q-btn flat dense no-caps size="sm" label="90°" @click="form.rotation = 90" :color="form.rotation === 90 ? 'primary' : undefined" />
+          <q-btn flat dense no-caps size="sm" label="180°" @click="form.rotation = 180" :color="form.rotation === 180 ? 'primary' : undefined" />
+          <q-btn flat dense no-caps size="sm" label="270°" @click="form.rotation = 270" :color="form.rotation === 270 ? 'primary' : undefined" />
         </div>
+      </div>
+    </div>
 
-        <q-expansion-item label="Quick presets" class="q-mb-sm" dense>
-          <div class="row q-col-gutter-xs q-pa-sm">
-            <q-btn
-              v-for="p in filteredPresets" :key="p.label"
-              flat dense no-caps size="sm" :label="t(p.label)"
-              @click="applyPreset(p.width, p.depth, p.height)"
-            />
-          </div>
-        </q-expansion-item>
+    <div class="text-subtitle2 q-mb-xs">{{ t('inventory.parentZone') }}</div>
+    <q-select v-model="form.parent_id" :options="parentSearch.options.value" :label="t('inventory.parentZone')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="parentSearch.onFilter" class="q-mb-sm" />
 
-        <div class="text-subtitle2 q-mb-xs">{{ t('inventory.zoneColor') }}</div>
-        <ColorField v-model="form.color" :label="t('inventory.zoneColor')" clearable class="q-mb-sm" />
+    <q-toggle v-model="form.is_active" :label="t('inventory.active')" color="primary" class="q-mb-sm" />
 
-        <div class="text-subtitle2 q-mb-xs">Rotation (°)</div>
-        <div class="row q-col-gutter-sm q-mb-sm items-center">
-          <div class="col-4">
-            <CalcInput live nullable v-model="form.rotation" label="Rotation" outlined dense clearable :min="0" :max="360" />
-          </div>
-          <div class="col-auto">
-            <div class="row q-col-gutter-xs">
-              <q-btn flat dense no-caps size="sm" label="0°" @click="form.rotation = 0" :color="form.rotation === 0 ? 'primary' : undefined" />
-              <q-btn flat dense no-caps size="sm" label="90°" @click="form.rotation = 90" :color="form.rotation === 90 ? 'primary' : undefined" />
-              <q-btn flat dense no-caps size="sm" label="180°" @click="form.rotation = 180" :color="form.rotation === 180 ? 'primary' : undefined" />
-              <q-btn flat dense no-caps size="sm" label="270°" @click="form.rotation = 270" :color="form.rotation === 270 ? 'primary' : undefined" />
-            </div>
-          </div>
-        </div>
-
-        <div class="text-subtitle2 q-mb-xs">{{ t('inventory.parentZone') }}</div>
-        <q-select v-model="form.parent_id" :options="parentSearch.options.value" :label="t('inventory.parentZone')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="parentSearch.onFilter" class="q-mb-sm" />
-
-        <q-toggle v-model="form.is_active" :label="t('inventory.active')" color="primary" class="q-mb-sm" />
-
-        <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
-        <q-btn color="primary" unelevated :label="t('inventory.apply')" :loading="saving" @click="save" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <template #actions>
+      <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
+      <q-btn color="primary" unelevated :label="t('inventory.apply')" :loading="saving" @click="save" />
+    </template>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -63,6 +58,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { ZONE_PRESETS } from '../utils/zone-presets'
