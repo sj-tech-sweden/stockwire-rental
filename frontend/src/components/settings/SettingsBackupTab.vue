@@ -180,6 +180,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../../utils/display-locale'
 
 import { isOnline } from '../../services/offline/orbitSync'
 import { takeRestoreFailure } from '../../services/restore'
@@ -196,7 +197,7 @@ const POLL_MS = 3000
 
 const $q = useQuasar()
 const i18n = useI18n()
-const { t, te, locale } = i18n
+const { t, te } = i18n
 const authStore = useAuthStore()
 const store = useBackupsStore()
 
@@ -224,11 +225,11 @@ const frequencies = computed(() => ['daily', 'weekly'].map(value => ({ value, la
 const weekdays = computed(() => Array.from({ length: 7 }, (_, value) => ({
   value,
   // 1 January 2024 was a Monday.
-  label: new Date(2024, 0, 1 + value).toLocaleDateString(locale.value, { weekday: 'long' }),
+  label: new Date(2024, 0, 1 + value).toLocaleDateString(displayLocale(), { weekday: 'long' }),
 })))
 
 function formatDate(value) {
-  return new Date(value).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+  return new Date(value).toLocaleString(displayLocale(), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function formatSize(bytes) {
@@ -239,7 +240,7 @@ function formatSize(bytes) {
     size /= 1000
     unit += 1
   }
-  return `${size.toLocaleString(locale.value, { maximumFractionDigits: size < 10 ? 1 : 0 })} ${units[unit]}`
+  return `${size.toLocaleString(displayLocale(), { maximumFractionDigits: size < 10 ? 1 : 0 })} ${units[unit]}`
 }
 
 const placeName = place => t(`backup.places.${place}`)

@@ -312,7 +312,7 @@
         <div v-if="twentySyncStatus" class="row q-col-gutter-sm q-mb-sm">
           <div class="col-12 col-md-4">
             <div class="text-caption ec-text-muted">{{ t('settings.integrations.twenty.lastSync') }}</div>
-            <div>{{ twentySyncStatus.last_sync_at ? new Date(twentySyncStatus.last_sync_at).toLocaleString() : t('settings.integrations.twenty.never') }}</div>
+            <div>{{ twentySyncStatus.last_sync_at ? new Date(twentySyncStatus.last_sync_at).toLocaleString(displayLocale()) : t('settings.integrations.twenty.never') }}</div>
           </div>
           <div class="col-12 col-md-4">
             <div class="text-caption ec-text-muted">{{ t('settings.integrations.twenty.totalSynced') }}</div>
@@ -324,7 +324,7 @@
           </div>
           <div v-if="twentySyncStatus.next_sync_at" class="col-12">
             <div class="text-caption ec-text-muted">{{ t('settings.integrations.twenty.nextSync') }}</div>
-            <div>{{ new Date(twentySyncStatus.next_sync_at).toLocaleString() }}</div>
+            <div>{{ new Date(twentySyncStatus.next_sync_at).toLocaleString(displayLocale()) }}</div>
           </div>
         </div>
         <div class="row items-center q-gutter-sm q-mb-sm">
@@ -710,6 +710,7 @@ import {
 import { subscribeRealtime } from '../../services/realtime/client'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../../utils/display-locale'
 import { api } from '../../boot/axios'
 import { useInventoryStore } from '../../stores/inventory'
 import { useJobsStore } from '../../stores/jobs'
@@ -787,7 +788,7 @@ const twentyLogColumns = [
   { name: 'entity_type', label: t('settings.integrations.twenty.logEntity'), field: 'entity_type', align: 'left', sortable: true },
   { name: 'operation', label: t('settings.integrations.twenty.logOperation'), field: 'operation', align: 'left', sortable: true },
   { name: 'status', label: t('settings.integrations.twenty.logStatus'), field: 'status', align: 'left', sortable: true },
-  { name: 'created_at', label: t('settings.integrations.twenty.logDate'), field: 'created_at', align: 'left', sortable: true, format: v => v ? new Date(v).toLocaleString() : '' },
+  { name: 'created_at', label: t('settings.integrations.twenty.logDate'), field: 'created_at', align: 'left', sortable: true, format: v => v ? new Date(v).toLocaleString(displayLocale()) : '' },
 ]
 
 const integrationSyncIntervalOptions = [
@@ -1177,7 +1178,7 @@ function partnerLinkBadge(instance) {
 
 function formatLinkTime(value) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(displayLocale())
 }
 
 // "Both ways" is a shortcut for the two directional permissions below it.
@@ -1397,7 +1398,7 @@ function eventorySyncStamp(instance) {
   if (!ts) return 'never'
 
   const parsed = new Date(ts)
-  const dateText = Number.isNaN(parsed.getTime()) ? ts : parsed.toLocaleString()
+  const dateText = Number.isNaN(parsed.getTime()) ? ts : parsed.toLocaleString(displayLocale())
   const imported = Number(instance?.last_sync_imported || 0)
   const updated = Number(instance?.last_sync_updated || 0)
   const skipped = Number(instance?.last_sync_skipped || 0)

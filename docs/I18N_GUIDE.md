@@ -193,6 +193,16 @@ const label = t('app.actions.save')
 
 ---
 
+## Dates and numbers
+
+Pass `displayLocale()` from `frontend/src/utils/display-locale.js` to `toLocaleDateString`,
+`toLocaleTimeString` and `toLocaleString`. Without it the browser's language is used, so a Swedish
+app can show English dates.
+
+```js
+date.toLocaleDateString(displayLocale(), { weekday: 'short' })
+```
+
 ## Prefill Content
 
 Template content for predefined data:

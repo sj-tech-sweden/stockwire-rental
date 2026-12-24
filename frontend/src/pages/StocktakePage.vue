@@ -190,6 +190,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 
@@ -200,7 +201,7 @@ import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const $q = useQuasar()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -247,7 +248,7 @@ function filterProducts(value, update) {
 
 function formatDate(value) {
   if (!value) return ''
-  return new Date(value).toLocaleDateString(locale.value)
+  return new Date(value).toLocaleDateString(displayLocale())
 }
 
 function statusIcon(status) {

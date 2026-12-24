@@ -292,6 +292,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { copyToClipboard, useQuasar } from 'quasar'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
@@ -422,8 +423,7 @@ function formatDate(value) {
   const normalized = normalizeDate(value)
   if (!normalized) return '—'
   const [year, month, day] = normalized.split('-').map(Number)
-  const currentLocale = String(locale.value || 'en').toLowerCase().startsWith('sv') ? 'sv-SE' : 'en-US'
-  return new Date(year, month - 1, day).toLocaleDateString(currentLocale)
+  return new Date(year, month - 1, day).toLocaleDateString(displayLocale())
 }
 
 function formatMoney(value) {

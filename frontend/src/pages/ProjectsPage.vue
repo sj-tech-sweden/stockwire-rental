@@ -198,6 +198,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { useAuthStore } from '../stores/auth'
@@ -286,7 +287,7 @@ function statusLabel(status) {
 
 function formatDate(value) {
   if (!value) return '-'
-  return new Date(value).toLocaleDateString()
+  return new Date(value).toLocaleDateString(displayLocale())
 }
 
 function openCreate() {

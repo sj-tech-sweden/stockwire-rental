@@ -106,7 +106,7 @@
         </q-td>
       </template>
       <template #body-cell-created_at="props">
-        <q-td :props="props">{{ new Date(props.value).toLocaleDateString() }}</q-td>
+        <q-td :props="props">{{ new Date(props.value).toLocaleDateString(displayLocale()) }}</q-td>
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
@@ -121,7 +121,7 @@
                 <div class="text-subtitle2">{{ props.row.name }}</div>
                 <q-badge :label="props.row.is_admin ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')" :color="props.row.is_admin ? 'negative' : 'primary'" />
               </div>
-              <div class="text-caption ec-text-muted">Created: {{ new Date(props.row.created_at).toLocaleDateString() }}</div>
+              <div class="text-caption ec-text-muted">Created: {{ new Date(props.row.created_at).toLocaleDateString(displayLocale()) }}</div>
             </q-card-section>
             <q-card-actions align="right">
               <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteApiKey(props.row)" />
@@ -277,6 +277,7 @@
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../../utils/display-locale'
 import { useAuthStore } from '../../stores/auth'
 import { DEFAULT_AUTH_SSO_SETTINGS, useSettingsStore } from '../../stores/settings'
 import { useCompactGrid } from '../../composables/useCompactGrid'
@@ -310,7 +311,7 @@ const authColumns = [
 const apiKeyColumns = [
   { name: 'name', label: t('users.name'), field: 'name', sortable: true, align: 'left' },
   { name: 'is_admin', label: t('settings.auth.scope'), field: 'is_admin', sortable: true, align: 'left' },
-  { name: 'created_at', label: t('settings.auth.created'), field: 'created_at', sortable: true, align: 'left', format: v => new Date(v).toLocaleDateString() },
+  { name: 'created_at', label: t('settings.auth.created'), field: 'created_at', sortable: true, align: 'left', format: v => new Date(v).toLocaleDateString(displayLocale()) },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]
 

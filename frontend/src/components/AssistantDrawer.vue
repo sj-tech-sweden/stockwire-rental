@@ -73,6 +73,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { useAssistantStore } from '../stores/assistantStore'
 
 const { t } = useI18n()
@@ -97,7 +98,7 @@ function clearChat() {
 
 function formatTime(date) {
   if (!date) return ''
-  return new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(date).toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' })
 }
 
 function formatText(text) {

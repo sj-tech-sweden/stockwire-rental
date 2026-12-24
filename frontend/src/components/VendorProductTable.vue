@@ -340,6 +340,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
@@ -415,7 +416,7 @@ const formatDate = (value) => {
   if (!value) return ''
   const d = new Date(value)
   if (isNaN(d.getTime())) return value
-  return d.toLocaleDateString()
+  return d.toLocaleDateString(displayLocale())
 }
 
 const formatCountry = (code) => {
@@ -504,7 +505,7 @@ function memberReference(m) {
 const formatMoney = (value) => {
   const n = Number(value)
   if (!Number.isFinite(n)) return ''
-  return n.toLocaleString(locale.value || 'en')
+  return n.toLocaleString(displayLocale())
 }
 
 async function loadFacets() {

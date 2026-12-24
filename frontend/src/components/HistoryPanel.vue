@@ -48,6 +48,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 
 import { useAutoSaveStore } from '../stores/autoSave'
 
@@ -64,6 +65,6 @@ const history = computed(() => autoSaveStore.getSession(props.sessionKey)?.histo
 function formatDate(value) {
   if (!value) return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(displayLocale())
 }
 </script>

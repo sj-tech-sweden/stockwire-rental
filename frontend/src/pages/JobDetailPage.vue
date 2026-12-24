@@ -858,6 +858,7 @@ import JobCloseDialog from '../components/JobCloseDialog.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { JOB_STATUSES, useJobsStore } from '../stores/jobs'
@@ -913,7 +914,7 @@ import PurchaseOrderBuilderDialog from '../components/PurchaseOrderBuilderDialog
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const isPhone = computed(() => $q.screen.lt.md)
 
 const jobsStore = useJobsStore()
@@ -1445,8 +1446,7 @@ function formatDate(value) {
   const normalized = normalizeDate(value)
   if (!normalized) return '—'
   const [year, month, day] = normalized.split('-').map(Number)
-  const currentLocale = String(locale.value || 'en').toLowerCase().startsWith('sv') ? 'sv-SE' : 'en-US'
-  return new Date(year, month - 1, day).toLocaleDateString(currentLocale)
+  return new Date(year, month - 1, day).toLocaleDateString(displayLocale())
 }
 
 function formatMoney(value) {
