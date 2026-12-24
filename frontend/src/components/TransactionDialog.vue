@@ -80,13 +80,13 @@
               />
             </div>
             <div class="col-12 col-md-6">
-              <q-input v-model="form.transaction_date" type="datetime-local" outlined dense :label="t('finance.transactionDate')" />
+              <DateField v-model="form.transaction_date" time :label="t('finance.transactionDate')" />
             </div>
           </div>
 
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12 col-md-6">
-              <q-input v-model="form.due_date" type="datetime-local" outlined dense :label="t('finance.dueDate')" />
+              <DateField v-model="form.due_date" time :label="t('finance.dueDate')" />
             </div>
           </div>
         </q-form>
@@ -102,6 +102,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import DateField from './DateField.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'

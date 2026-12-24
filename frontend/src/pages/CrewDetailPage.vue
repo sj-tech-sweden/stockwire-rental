@@ -181,7 +181,7 @@
               </q-item>
             </template>
           </q-select>
-          <q-input v-model="newCertExpiry" :label="t('crew.expiryDate')" outlined dense type="date" class="q-mt-sm" />
+          <DateField v-model="newCertExpiry" :label="t('crew.expiryDate')" class="q-mt-sm" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('app.actions.cancel')" @click="cancelCert" />
@@ -222,6 +222,7 @@ import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import DateField from '../components/DateField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

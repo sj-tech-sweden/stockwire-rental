@@ -8,7 +8,7 @@
           <div class="col-12 col-md-6"><q-select v-model="form.maintenance_type" :options="maintenanceTypeOptions" :label="t('inventory.type')" outlined dense clearable emit-value map-options /></div>
           <div class="col-12 col-md-6"><q-select v-model="form.interval_mode" :options="maintenanceIntervalModeOptions" :label="t('inventory.intervalMode')" outlined dense clearable emit-value map-options /></div>
           <div class="col-12 col-md-6"><CalcInput live integer nullable v-model="form.interval_value" :min="1" :label="form.interval_mode === 'runtime' ? t('inventory.hoursInterval') : t('inventory.daysInterval')" outlined dense clearable /></div>
-          <div class="col-12 col-md-6"><q-input v-model="form.scheduled_date" type="date" :label="t('inventory.scheduledDate')" outlined dense clearable /></div>
+          <div class="col-12 col-md-6"><DateField v-model="form.scheduled_date" :label="t('inventory.scheduledDate')" clearable /></div>
           <div class="col-12"><q-input v-model="form.notes" type="textarea" autogrow :label="t('inventory.notes')" outlined dense clearable /></div>
         </div>
         <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
@@ -23,6 +23,7 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import DateField from './DateField.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'

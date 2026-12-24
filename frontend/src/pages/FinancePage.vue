@@ -260,8 +260,8 @@
           :label="t('finance.customerContains')"
           class="col-12 col-sm-6 col-md-3"
         />
-        <q-input v-model="filters.from_date" type="date" outlined dense :label="t('finance.from')" class="col-12 col-sm-6 col-md-3" />
-        <q-input v-model="filters.to_date" type="date" outlined dense :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
+        <DateField v-model="filters.from_date" :label="t('finance.from')" class="col-12 col-sm-6 col-md-3" />
+        <DateField v-model="filters.to_date" :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
         <q-checkbox v-model="filters.overdue_only" :label="t('finance.overdueOnly')" class="col-12 col-sm-6 col-md-2" />
         <div class="col-12 col-sm-6 col-md-4 row justify-end q-gutter-sm">
           <q-btn flat color="secondary" :label="t('finance.reset')" @click="resetFilters" />
@@ -417,6 +417,7 @@ import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import TransactionDialog from '../components/TransactionDialog.vue'
+import DateField from '../components/DateField.vue'
 import { useAuthStore } from '../stores/auth'
 import { useFinanceStore } from '../stores/finance'
 import { useJobsStore } from '../stores/jobs'

@@ -32,50 +32,36 @@
             class="q-mt-sm"
           />
 
-          <q-select
+          <EcSelect
             v-model="form.company_id"
             v-on="autoForm.discrete('company_id')"
             :options="companyOptions"
             :label="t('projects.customer')"
-            outlined
-            dense
+            :empty-label="t('customers.noCustomersFound')"
             clearable
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
             class="q-mt-sm"
-            @filter="filterCompanyOptions"
           />
 
           <CompanyCreateInline class="q-mt-sm" @created="onCompanyCreated" />
 
-          <q-select
+          <EcSelect
             v-model="form.venue_id"
             v-on="autoForm.discrete('venue_id')"
             :options="venueOptions"
             :label="t('projects.venue')"
-            outlined
-            dense
+            :empty-label="t('venues.noVenuesFound')"
             clearable
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
             class="q-mt-sm"
-            @filter="filterVenueOptions"
           />
 
           <VenueCreateInline class="q-mt-sm" @created="onVenueCreated" />
 
           <div class="row q-col-gutter-sm q-mt-sm">
             <div class="col-12 col-md-6">
-              <q-input v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('projects.startDate')" type="date" outlined dense />
+              <DateField v-model="form.start_date" v-on="autoForm.typed('start_date')" :label="t('projects.startDate')" />
             </div>
             <div class="col-12 col-md-6">
-              <q-input v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" type="date" outlined dense :error="datesReversed(form.start_date, form.end_date)" :error-message="t('inputErrors.datesReversed')" hide-bottom-space />
+              <DateField v-model="form.end_date" v-on="autoForm.typed('end_date')" :label="t('projects.endDate')" :error="datesReversed(form.start_date, form.end_date)" :error-message="t('inputErrors.datesReversed')" />
             </div>
           </div>
 
@@ -146,6 +132,8 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import DateField from './DateField.vue'
+import EcSelect from '@sj-tech-sweden/ui/vue/EcSelect.vue'
 import { datesReversed } from '../utils/api-errors'
 
 const props = defineProps({
@@ -258,23 +246,6 @@ const companyOptions = computed(() => {
 const venueOptions = computed(() => {
   return venuesStore.venues.map(v => ({ label: v.name, value: v.id }))
 })
-
-let customerFilterTimer = null
-let venueFilterTimer = null
-
-function filterCompanyOptions(input, update) {
-  clearTimeout(customerFilterTimer)
-  customerFilterTimer = setTimeout(() => {
-    update()
-  }, 150)
-}
-
-function filterVenueOptions(input, update) {
-  clearTimeout(venueFilterTimer)
-  venueFilterTimer = setTimeout(() => {
-    update()
-  }, 150)
-}
 
 function onCompanyCreated(company) {
   form.value.company_id = company.id

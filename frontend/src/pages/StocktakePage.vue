@@ -125,10 +125,10 @@
       <q-card class="ec-card q-pa-md q-mb-md">
         <div class="row q-col-gutter-sm items-center">
           <div class="col-6 col-sm-3">
-            <q-input v-model="dateFrom" type="date" outlined dense stack-label :label="t('stocktake.from')" />
+            <DateField v-model="dateFrom" stack-label :label="t('stocktake.from')" />
           </div>
           <div class="col-6 col-sm-3">
-            <q-input v-model="dateTo" type="date" outlined dense stack-label :label="t('stocktake.to')" />
+            <DateField v-model="dateTo" stack-label :label="t('stocktake.to')" />
           </div>
           <div class="col-auto">
             <q-btn unelevated color="primary" no-caps :label="t('stocktake.showReport')" :loading="loadingReport" @click="loadShrinkage" />
@@ -200,6 +200,7 @@ import { useStocktakeStore } from '../stores/stocktake'
 import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
+import DateField from '../components/DateField.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()

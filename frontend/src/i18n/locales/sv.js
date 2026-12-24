@@ -109,6 +109,8 @@ export default {
     cancel: 'Avbryt',
     pickColor: 'Välj en färg',
     invalidColor: 'Ange en färg som #FF6600',
+    pickDate: 'Välj ett datum',
+    invalidDate: 'Ange ett datum som 2027-01-31',
     save: 'Spara',
     saved: 'Sparat',
     saveFailed: 'Sparning misslyckades',
