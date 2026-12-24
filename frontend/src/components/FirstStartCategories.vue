@@ -2,9 +2,7 @@
   <q-card class="ec-card q-pa-md">
     <div class="ec-card-title q-mb-sm">{{ t('firstStart.categories.title') }}</div>
     <div class="text-body2 q-mb-md">{{ t('firstStart.categories.intro') }}</div>
-    <q-banner v-if="hasExisting" dense class="q-mb-md rounded-borders ec-card--inset">
-      {{ t('firstStart.categories.existing') }}
-    </q-banner>
+    <EcBanner v-if="hasExisting" tone="info" :text="t('firstStart.categories.existing')" class="q-mb-md" />
 
     <div class="row items-center q-gutter-sm q-mb-sm">
       <q-btn flat dense no-caps color="primary" :label="t('firstStart.categories.tickAll')" @click="tickAll" />
@@ -51,6 +49,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { translatePrefillCategorySegment } from '../i18n/prefillContent'
 import { useInventoryStore } from '../stores/inventory'

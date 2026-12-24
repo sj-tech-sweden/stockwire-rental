@@ -42,13 +42,16 @@
 
       <div v-if="lastLookupResult.device_details" class="row q-col-gutter-xs q-mb-sm">
         <div class="col-auto">
-          <q-badge :color="lastLookupResult.device_details.status === 'available' ? 'positive' : lastLookupResult.device_details.status === 'on_rent' ? 'info' : 'grey'" :label="lastLookupResult.device_details.status || '-'" />
+          <EcStatusChip
+            :label="lastLookupResult.device_details.status || '-'"
+            :tone="lastLookupResult.device_details.status === 'available' ? 'success' : lastLookupResult.device_details.status === 'on_rent' ? 'info' : 'neutral'"
+          />
         </div>
         <div class="col-auto">
-          <q-badge color="grey-7" :label="lastLookupResult.device_details.condition || '-'" />
+          <EcStatusChip :label="lastLookupResult.device_details.condition || '-'" />
         </div>
         <div v-if="lastLookupResult.device_details.location_zone_name" class="col-auto">
-          <q-badge color="primary" icon="place" :label="lastLookupResult.device_details.location_zone_name" />
+          <EcStatusChip icon="place" :label="lastLookupResult.device_details.location_zone_name" tone="info" />
         </div>
       </div>
 
@@ -101,6 +104,7 @@
 // Scan > lookup: what the scanned device is, where it is and its maintenance.
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useWarehouseLedsStore } from '../../stores/warehouseLeds'
 import { SCAN_PAGE_KEY } from './scanPageContext'
 

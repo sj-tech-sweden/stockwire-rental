@@ -12,12 +12,12 @@
       />
     </EcPageHeader>
 
-    <q-banner v-if="missingRates.length" class="bg-warning text-dark rounded-borders q-mb-md" data-testid="finance-missing-rates">
+    <EcBanner v-if="missingRates.length" data-testid="finance-missing-rates" tone="warning" class="q-mb-md">
       {{ t('finance.missingRates', { currencies: missingRates.join(', '), currency: totalsCurrency }) }}
       <template v-if="authStore.isAdmin" #action>
-        <q-btn flat no-caps color="dark" :label="t('purchasing.editRates')" :to="{ path: '/settings', query: { tab: 'fxRates' } }" />
+        <q-btn flat no-caps :label="t('purchasing.editRates')" :to="{ path: '/settings', query: { tab: 'fxRates' } }" />
       </template>
-    </q-banner>
+    </EcBanner>
     <div v-if="summary.rates_updated_at" class="text-caption ec-text-muted q-mb-sm" data-testid="finance-converted-note">
       {{ t('finance.convertedNote', { currency: totalsCurrency, date: formatDateTime(summary.rates_updated_at) }) }}
     </div>
@@ -172,7 +172,7 @@
           </template>
           <template #body-cell-status="props">
             <q-td :props="props">
-              <q-badge :color="props.value === 'completed' ? 'positive' : (props.value === 'cancelled' ? 'grey' : 'info')" :label="jobStatusLabel(props.value)" />
+              <EcStatusChip :label="jobStatusLabel(props.value)" :tone="props.value === 'completed' ? 'success' : (props.value === 'cancelled' ? 'neutral' : 'info')" />
             </q-td>
           </template>
       <template #body-cell-completion_percent="props">
@@ -190,7 +190,10 @@
               <div class="row q-col-gutter-sm">
                 <div class="col-6">
                   <div class="text-caption ec-text-muted">{{ t('finance.status') }}</div>
-                  <q-badge :color="props.row.status === 'completed' ? 'positive' : (props.row.status === 'cancelled' ? 'grey' : 'info')" :label="jobStatusLabel(props.row.status)" />
+                  <EcStatusChip
+                    :label="jobStatusLabel(props.row.status)"
+                    :tone="props.row.status === 'completed' ? 'success' : (props.row.status === 'cancelled' ? 'neutral' : 'info')"
+                  />
                 </div>
                 <div class="col-6">
                   <div class="text-caption ec-text-muted">{{ t('finance.reqLines') }}</div>
@@ -286,13 +289,13 @@
     >
       <template #body-cell-transaction_type="props">
         <q-td :props="props">
-          <q-badge color="primary" text-color="white" :label="typeLabel(props.value)" />
+          <EcStatusChip :label="typeLabel(props.value)" tone="info" />
         </q-td>
       </template>
 
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="statusColor(props.row)" :label="statusLabel(props.value, props.row.is_overdue)" />
+          <EcStatusChip :label="statusLabel(props.value, props.row.is_overdue)" :tone="statusTone(props.row)" />
         </q-td>
       </template>
 
@@ -353,8 +356,8 @@
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">#{{ props.row.id }}</div>
                 <div class="row q-gutter-xs">
-                  <q-badge color="primary" text-color="white" :label="typeLabel(props.row.transaction_type)" />
-                  <q-badge :color="statusColor(props.row)" :label="statusLabel(props.row.status, props.row.is_overdue)" />
+                  <EcStatusChip :label="typeLabel(props.row.transaction_type)" tone="info" />
+                  <EcStatusChip :label="statusLabel(props.row.status, props.row.is_overdue)" :tone="statusTone(props.row)" />
                 </div>
               </div>
               <div class="text-caption ec-text-muted">{{ props.row.customer_name || '-' }} · {{ props.row.job_code || '-' }}</div>
@@ -415,6 +418,8 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import TransactionDialog from '../components/TransactionDialog.vue'
 import DateField from '../components/DateField.vue'
@@ -545,14 +550,14 @@ function formatDateTime(value) {
   return dt.toLocaleString(displayLocale())
 }
 
-function statusColor(row) {
-  if (row.is_overdue) return 'negative'
-  if (row.status === 'completed') return 'positive'
+function statusTone(row) {
+  if (row.is_overdue) return 'danger'
+  if (row.status === 'completed') return 'success'
   if (row.status === 'pending') return 'warning'
-  if (row.status === 'failed') return 'negative'
-  if (row.status === 'cancelled') return 'grey'
+  if (row.status === 'failed') return 'danger'
+  if (row.status === 'cancelled') return 'neutral'
   if (row.status === 'refunded') return 'info'
-  return 'primary'
+  return 'info'
 }
 
 function statusLabel(value, isOverdue) {

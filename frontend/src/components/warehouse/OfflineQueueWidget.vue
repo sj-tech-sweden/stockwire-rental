@@ -1,7 +1,7 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.offlineQueue.title')" :count="null">
     <div class="row items-center q-mb-sm">
-      <q-badge :color="online ? 'positive' : 'warning'" :label="online ? t('home.online') : t('home.offline')" />
+      <EcStatusChip :label="online ? t('home.online') : t('home.offline')" :tone="online ? 'success' : 'warning'" />
     </div>
     <div class="ec-metric-value">{{ pendingCount }}</div>
     <div class="ec-metric-label">{{ t('home.pendingOperations') }}</div>
@@ -13,6 +13,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
 

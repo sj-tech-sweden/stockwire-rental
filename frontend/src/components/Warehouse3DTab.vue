@@ -8,10 +8,13 @@
         />
       </div>
       <div class="col">
-        <q-select
-          :model-value="selectedZoneId" :options="zoneSelectOptions" :label="t('inventory.warehouse3d.findLocation')"
-          outlined dense clearable use-input hide-selected fill-input emit-value map-options input-debounce="0"
-          data-test="zone-select" @filter="filterZones" @update:model-value="selectZone"
+        <SearchSelect
+          :model-value="selectedZoneId"
+          :options="zoneSelectOptions"
+          :label="t('inventory.warehouse3d.findLocation')"
+          clearable
+          data-test="zone-select"
+          @update:model-value="selectZone"
         />
       </div>
       <div v-if="!unsupported" class="col-auto">
@@ -38,9 +41,7 @@
     <div class="row q-col-gutter-md">
       <div class="col-12 col-md-8">
         <div class="warehouse-3d-tab__view ec-card" data-test="view-area">
-          <q-banner v-if="unsupported" class="bg-orange-1 text-orange-9" data-test="unsupported">
-            <q-icon name="info" class="q-mr-sm" />{{ t('inventory.warehouse3d.unsupportedTab') }}
-          </q-banner>
+          <EcBanner v-if="unsupported" data-test="unsupported" tone="warning" :text="t('inventory.warehouse3d.unsupportedTab')" />
           <Warehouse3DView
             v-else
             :zones="viewZones" :devices="viewDevices" :products="store.products"
@@ -52,19 +53,18 @@
       </div>
       <div class="col-12 col-md-4">
         <div class="warehouse-3d-tab__panel">
-        <q-banner v-if="editing && unackedForeign" dense rounded class="bg-orange-1 text-orange-10 q-mb-sm" data-test="conflict-banner">
-          <template #avatar><q-icon name="warning" color="orange" /></template>
+        <EcBanner v-if="editing && unackedForeign" data-test="conflict-banner" tone="warning" class="q-mb-sm">
           {{ t('inventory.warehouse3d.editor.conflictBanner', { count: foreign.length }, foreign.length) }}
           <template #action>
             <q-btn flat dense no-caps :label="t('inventory.warehouse3d.editor.conflictReview')" data-test="conflict-review" @click="openConflict(false)" />
           </template>
-        </q-banner>
+        </EcBanner>
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
           <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
           <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
-            <q-badge v-if="warningCount" color="orange" class="q-ml-xs">{{ warningCount }}</q-badge>
+            <EcStatusChip v-if="warningCount" :label="String(warningCount)" tone="warning" class="q-ml-xs" />
           </q-tab>
         </q-tabs>
         <div class="warehouse-3d-tab__side">
@@ -153,7 +153,7 @@
       <q-list dense>
         <q-item v-for="change in foreign.slice(0, 8)" :key="change.id" dense>
           <q-item-section>
-            <q-item-label>{{ change.name }}<q-badge v-if="change.mine" color="orange" class="q-ml-sm">{{ t('inventory.warehouse3d.editor.conflictMine') }}</q-badge></q-item-label>
+            <q-item-label>{{ change.name }}<EcStatusChip v-if="change.mine" :label="t('inventory.warehouse3d.editor.conflictMine')" tone="warning" class="q-ml-sm" /></q-item-label>
             <q-item-label caption>{{ t(`inventory.warehouse3d.editor.conflict_${change.kind}`) }}</q-item-label>
           </q-item-section>
         </q-item>
@@ -176,11 +176,7 @@
     </EcDialog>
 
     <EcDialog v-model="moveOpen" data-test="move-dialog" :title="t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length)">
-      <q-select
-        v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')"
-        outlined dense use-input hide-selected fill-input emit-value map-options input-debounce="0" autofocus
-        data-test="move-target" @filter="filterZones"
-      />
+      <SearchSelect v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')" autofocus data-test="move-target" />
       <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
       <template #actions>
         <q-btn flat no-caps :label="t('app.actions.cancel')" @click="moveOpen = false" />
@@ -195,6 +191,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
@@ -223,6 +221,7 @@ import {
   applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
 } from '../utils/device-editor'
 import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
+import SearchSelect from './SearchSelect.vue'
 
 const emit = defineEmits(['open-zone', 'open-product'])
 const { t } = useI18n()
@@ -237,7 +236,6 @@ const unsupported = ref(false)
 const siteId = ref(sitesStore.currentSiteId)
 const selectedZoneId = ref(null)
 const selectedDeviceIds = ref([])
-const zoneFilter = ref('')
 const moveOpen = ref(false)
 const moveTarget = ref(null)
 const moving = ref(false)
@@ -1026,23 +1024,14 @@ const findings = computed(() => {
 const warningCount = computed(() => findings.value.filter(f => f.severity === 'warning').length)
 
 const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
-const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.trim().toLowerCase()
-  return siteZones.value
-    .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id }))
-    .filter(o => !needle || o.label.toLowerCase().includes(needle))
-    .slice(0, 50)
-})
-// The selection can come from a click in the view, so it must be an option even past the first 50.
+const zoneOptions = computed(() => siteZones.value
+  .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id })))
+// The selection can come from a click in the view, so it must be an option even at another site.
 const zoneSelectOptions = computed(() => {
   const id = selectedZoneId.value
   if (id == null || zoneOptions.value.some(o => o.value === id)) return zoneOptions.value
   return [{ label: zonePath(viewZones.value, id).map(p => p.name).join(' / '), value: id }, ...zoneOptions.value]
 })
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value })
-}
-
 // The distances from what is being placed to what is nearby (shown in the view as lines).
 const measures = computed(() => {
   if (!showMeasures.value) return []

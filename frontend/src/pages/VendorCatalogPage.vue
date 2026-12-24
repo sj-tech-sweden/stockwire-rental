@@ -40,13 +40,7 @@
         </template>
         <template #body-cell-status="props">
           <q-td :props="props">
-            <q-badge
-              v-if="props.row.last_import_status"
-              :color="statusColor(props.row.last_import_status)"
-              class="text-uppercase"
-            >
-              {{ statusLabel(props.row) }}
-            </q-badge>
+            <EcStatusChip v-if="props.row.last_import_status" :label="statusLabel(props.row)" :tone="statusTone(props.row.last_import_status)" class="text-uppercase" />
           </q-td>
         </template>
         <template #body-cell-vendor="props">
@@ -64,7 +58,7 @@
           </q-td>
         </template>
         <template #no-data>
-          <div class="q-pa-md text-grey">{{ t('vendorCatalog.noSources') }}</div>
+          <EcEmptyState :text="t('vendorCatalog.noSources')" dense />
         </template>
       </q-table>
     </div>
@@ -232,7 +226,7 @@
         :rows-per-page-options="[10, 25, 50]"
       >
         <template #no-data>
-          <div class="q-pa-md text-grey">{{ t('vendorCatalog.previewEmpty') }}</div>
+          <EcEmptyState :text="t('vendorCatalog.previewEmpty')" dense />
         </template>
       </q-table>
       <template #actions>
@@ -249,6 +243,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar, Dialog } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
@@ -310,11 +306,11 @@ const pluginLabel = (id) => {
   return p ? p.label : id
 }
 
-function statusColor(status) {
-  if (status === 'completed') return 'positive'
-  if (status === 'failed') return 'negative'
+function statusTone(status) {
+  if (status === 'completed') return 'success'
+  if (status === 'failed') return 'danger'
   if (status === 'running') return 'warning'
-  return 'grey'
+  return 'neutral'
 }
 
 function statusLabel(row) {

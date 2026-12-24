@@ -22,17 +22,7 @@
      <div class="q-mb-md">
        <div class="text-subtitle2 q-mb-xs">{{ t('settings.llm.model') }}</div>
       <div v-if="llmModels.length" class="q-mb-xs">
-        <q-select
-          v-model="llmDraft.model"
-          :options="llmModels.map(m => ({ label: m.id, value: m.id }))"
-          :label="t('settings.llm.selectModel')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          fill-input
-        />
+        <SearchSelect v-model="llmDraft.model" :options="llmModels.map(m => ({ label: m.id, value: m.id }))" :label="t('settings.llm.selectModel')" />
         <div class="row q-gutter-sm q-mt-xs">
           <q-btn
             v-if="llmDraft.model"
@@ -44,9 +34,12 @@
             :loading="testingModel"
             @click="testModel"
           />
-          <q-banner v-if="modelTestResult" :color="modelTestResult.ok ? 'positive' : 'negative'" class="text-white col" dense>
-            {{ modelTestResult.ok ? modelTestResult.response : modelTestResult.error }}
-          </q-banner>
+          <EcBanner
+            v-if="modelTestResult"
+            :tone="modelTestResult.ok ? 'success' : 'danger'"
+            :text="modelTestResult.ok ? modelTestResult.response : modelTestResult.error"
+            class="col"
+          />
         </div>
       </div>
       <div v-else>
@@ -69,23 +62,11 @@
       <q-btn color="secondary" icon="list" :label="t('settings.llm.fetchModels')" unelevated :loading="llmFetchingModels" @click="fetchLlmModels" />
     </div>
 
-    <q-banner v-if="llmTestResult" :color="llmTestResult.ok ? 'positive' : 'negative'" class="text-white q-mb-md rounded-borders">
-      {{ llmTestResult.message }}
-    </q-banner>
+    <EcBanner v-if="llmTestResult" :tone="llmTestResult.ok ? 'success' : 'danger'" :text="llmTestResult.message" class="q-mb-md" />
 
     <div v-if="llmModels.length" class="q-mb-md">
       <div class="text-subtitle2 q-mb-sm">{{ t('settings.llm.availableModels') }} ({{ llmModels.length }})</div>
-      <q-select
-        v-model="llmDraft.model"
-        :options="llmModels.map(m => ({ label: m.id, value: m.id }))"
-        :label="t('settings.llm.model')"
-        outlined
-        dense
-        emit-value
-        map-options
-        use-input
-        fill-input
-      />
+      <SearchSelect v-model="llmDraft.model" :options="llmModels.map(m => ({ label: m.id, value: m.id }))" :label="t('settings.llm.model')" />
     </div>
 
     <div class="row justify-end">
@@ -99,8 +80,10 @@
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../../boot/axios'
 import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
+import SearchSelect from '../SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

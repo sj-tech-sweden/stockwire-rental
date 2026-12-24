@@ -109,9 +109,9 @@ describe('integration sync log', () => {
     )
     const el = await mountLog()
 
-    const badge = el.querySelector('tbody .q-badge')
+    const badge = el.querySelector('tbody .ec-chip')
     expect(badge.textContent).toContain('Pending')
-    expect(badge.className).not.toContain('bg-positive')
+    expect(badge.className).not.toContain('ec-chip--success')
   })
 
   it('keeps the newest answer when an older request finishes later', async () => {

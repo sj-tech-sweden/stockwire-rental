@@ -1,6 +1,6 @@
 <template>
   <div class="text-center">
-    <q-banner v-if="error" class="bg-negative text-white q-mb-sm rounded-borders" dense>{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-sm" />
     <div class="text-caption ec-text-muted">{{ t('backup.setup.text') }}</div>
     <BackupUploadButton @uploaded="open" />
     <q-list v-if="store.backups.length" bordered separator dense class="text-left rounded-borders q-mt-sm">
@@ -20,6 +20,7 @@
 // On a new server: start from a backup instead of an empty install.
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { takeRestoreFailure } from '../services/restore'

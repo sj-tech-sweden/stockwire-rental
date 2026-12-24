@@ -12,9 +12,7 @@
     </div>
 
     <div v-else-if="!isNewPerson && !currentPerson" class="q-gutter-md">
-      <q-banner class="bg-warning text-dark rounded-borders">
-        {{ t('persons.notFound') }}
-      </q-banner>
+      <EcBanner tone="warning" :text="t('persons.notFound')" />
       <q-btn color="primary" unelevated :label="t('persons.backToPersons')" @click="goBack" />
     </div>
 
@@ -102,19 +100,12 @@
                 />
               </div>
               <div class="col-12 col-md-4">
-                <q-select
+                <SearchSelect
                   v-model="form.company_id"
                   v-on="autoForm.discrete('company_id')"
                   :options="companyOptions"
                   :label="t('persons.company')"
-                  outlined
-                  dense
                   clearable
-                  emit-value
-                  map-options
-                  use-input
-                  input-debounce="300"
-                  @filter="filterCompanies"
                   :disable="!authStore.canEdit"
                 />
               </div>
@@ -163,8 +154,8 @@
             <div class="col">
               <div class="text-subtitle2">{{ t('persons.crewMember') }}</div>
               <div class="text-caption text-grey-7">
-                <q-badge v-if="personInfo.crew_member_is_active" color="positive" :label="t('crew.active')" class="q-mr-xs" />
-                <q-badge v-else color="grey" :label="t('crew.inactive')" class="q-mr-xs" />
+                <EcStatusChip v-if="personInfo.crew_member_is_active" :label="t('crew.active')" tone="success" class="q-mr-xs" />
+                <EcStatusChip v-else :label="t('crew.inactive')" class="q-mr-xs" />
                 <span v-if="personInfo.crew_member_hourly_rate">{{ formatMoney(personInfo.crew_member_hourly_rate) }}/h</span>
                 <span v-if="personInfo.crew_member_daily_rate"> · {{ formatMoney(personInfo.crew_member_daily_rate) }}/day</span>
               </div>
@@ -189,19 +180,8 @@
             <div class="text-subtitle2 q-mb-sm">{{ t('persons.crewMemberLink') }}</div>
             <div class="row q-col-gutter-sm items-end">
               <div class="col">
-                <q-select
-                  v-model="selectedCrewMemberId"
-                  :options="filteredCrewMemberOptions"
-                  :label="t('persons.linkExistingCrewMember')"
-                  outlined
-                  dense
-                  clearable
-                  emit-value
-                  map-options
-                  use-input
-                  input-debounce="300"
-                  @filter="filterCrewMembers"
-                />
+                <SearchSelect v-model="selectedCrewMemberId" :options="crewMemberOptions"
+                  @popup-show="crewStore.fetchMembers().catch(() => {})" :label="t('persons.linkExistingCrewMember')" clearable />
               </div>
               <div class="col-auto">
                 <q-btn color="primary" unelevated icon="link" :label="t('persons.linkCrewMember')" :loading="linkingCrewMember" :disable="!selectedCrewMemberId" @click="linkToExistingCrewMember" />
@@ -240,6 +220,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useCompaniesStore } from '../stores/companies'
@@ -256,6 +238,7 @@ import AutoSaveStatus from '../components/AutoSaveStatus.vue'
 import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -273,12 +256,13 @@ const saving = ref(false)
 const creatingCrewMember = ref(false)
 const linkingCrewMember = ref(false)
 const selectedCrewMemberId = ref(null)
-const crewMemberSearch = ref('')
-const filteredCrewMemberOptions = ref([])
+// Crew members that no person is linked to yet.
+const crewMemberOptions = computed(() => crewStore.members
+  .filter(m => !m.person_id)
+  .map(m => ({ label: m.name, caption: m.email || '', value: m.id })))
 const formRef = ref(null)
 const personInfo = ref(null)
 const deleteDialogOpen = ref(false)
-const companyFilter = ref('')
 
 const languageOptions = [
   { label: 'English', value: 'en' },
@@ -300,11 +284,6 @@ const personFullName = computed(() => {
 
 const companyOptions = computed(() => {
   const companies = companiesStore.companies || []
-  if (companyFilter.value) {
-    return companies
-      .filter(c => c.name.toLowerCase().includes(companyFilter.value.toLowerCase()))
-      .map(c => ({ label: c.name, value: c.id }))
-  }
   return companies.map(c => ({ label: c.name, value: c.id }))
 })
 
@@ -313,11 +292,6 @@ const selectedCompanyName = computed(() => {
   const company = companiesStore.companies.find(c => c.id === form.value.company_id)
   return company?.name || null
 })
-
-function filterCompanies(val, update) {
-  companyFilter.value = val
-  update()
-}
 
 function formatMoney(value) {
   const amount = Number(value || 0)
@@ -480,18 +454,6 @@ function confirmDelete() {
 function onPersonDeleted() {
   deleteDialogOpen.value = false
   router.push('/persons')
-}
-
-function filterCrewMembers(val, update) {
-  crewMemberSearch.value = val
-  update(() => {
-    const term = String(val || '').toLowerCase()
-    crewStore.fetchMembers().catch(() => {})
-    filteredCrewMemberOptions.value = crewStore.members
-      .filter(m => !m.person_id)
-      .filter(m => !term || m.name.toLowerCase().includes(term) || (m.email || '').toLowerCase().includes(term))
-      .map(m => ({ label: m.name, value: m.id }))
-  })
 }
 
 async function linkToExistingCrewMember() {

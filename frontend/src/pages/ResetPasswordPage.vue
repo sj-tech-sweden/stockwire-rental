@@ -35,13 +35,9 @@
         :rules="[v => v === newPassword || t('resetPassword.passwordMismatch')]"
       />
 
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
-        {{ error }}
-      </q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
-      <q-banner v-if="success" class="bg-positive text-white q-mb-md rounded-borders" dense>
-        {{ t('resetPassword.success') }}
-      </q-banner>
+      <EcBanner v-if="success" tone="success" :text="t('resetPassword.success')" class="q-mb-md" />
 
       <q-btn
         v-if="!success"
@@ -70,6 +66,7 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
 

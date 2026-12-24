@@ -14,7 +14,7 @@
     <q-inner-loading :showing="packing.loading && !packing.snapshot" />
 
     <q-card v-if="loadError" class="ec-card q-pa-md">
-      <div class="ec-empty-state__text">{{ loadError }}</div>
+      <EcEmptyState :text="loadError" dense />
       <q-btn class="q-mt-md" color="primary" unelevated :label="t('warehouse.packing.retry')" @click="start" />
     </q-card>
 
@@ -96,6 +96,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import FieldScanDialog from '../components/FieldScanDialog.vue'

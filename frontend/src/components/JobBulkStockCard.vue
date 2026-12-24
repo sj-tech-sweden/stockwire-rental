@@ -25,9 +25,9 @@
           </q-item-section>
           <q-item-section side>
             <div class="row q-gutter-xs">
-              <q-badge v-if="line.out_quantity" color="info" :label="t('bulkStock.stillOut', { count: line.out_quantity })" />
-              <q-badge v-if="line.consumed_quantity" color="grey-7" :label="t('bulkStock.used', { count: line.consumed_quantity })" />
-              <q-badge v-if="!line.out_quantity && !line.consumed_quantity" color="positive" :label="t('bulkStock.allBack')" />
+              <EcStatusChip v-if="line.out_quantity" :label="t('bulkStock.stillOut', { count: line.out_quantity })" tone="info" />
+              <EcStatusChip v-if="line.consumed_quantity" :label="t('bulkStock.used', { count: line.consumed_quantity })" />
+              <EcStatusChip v-if="!line.out_quantity && !line.consumed_quantity" :label="t('bulkStock.allBack')" tone="success" />
             </div>
           </q-item-section>
         </q-item>
@@ -77,6 +77,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'

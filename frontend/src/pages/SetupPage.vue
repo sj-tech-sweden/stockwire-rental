@@ -55,14 +55,10 @@
         :rules="[v => v === password || t('setup.passwordMismatch')]"
       />
 
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
-        {{ error }}
-      </q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
       <div v-if="alreadySetup">
-        <q-banner class="bg-info text-white q-mb-md rounded-borders" dense>
-          {{ t('setup.alreadySetup') }}
-        </q-banner>
+        <EcBanner tone="info" :text="t('setup.alreadySetup')" class="q-mb-md" />
         <q-btn :label="t('setup.goToLogin')" color="primary" class="full-width" @click="() => router.push('/login')" />
       </div>
       <div v-else>
@@ -85,6 +81,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import SetupFromBackup from '../components/SetupFromBackup.vue'
 import { useAuthStore } from '../stores/auth'

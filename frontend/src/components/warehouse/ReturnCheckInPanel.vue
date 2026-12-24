@@ -3,16 +3,14 @@
     <div class="row items-center q-mb-sm q-col-gutter-sm">
       <div class="col text-subtitle1">{{ t('returns.checkInTitle') }}</div>
       <div v-if="view" class="col-auto row q-gutter-xs">
-        <q-badge color="positive" :label="t('returns.returnedCount', { returned: view.returned_units, expected: view.expected_units })" />
-        <q-badge v-if="view.accounted_units" color="grey-7" :label="t('returns.accountedCount', { count: view.accounted_units })" />
-        <q-badge v-if="view.outstanding_units" color="warning" text-color="black" :label="t('returns.outstandingCount', { count: view.outstanding_units })" />
+        <EcStatusChip :label="t('returns.returnedCount', { returned: view.returned_units, expected: view.expected_units })" tone="success" />
+        <EcStatusChip v-if="view.accounted_units" :label="t('returns.accountedCount', { count: view.accounted_units })" />
+        <EcStatusChip v-if="view.outstanding_units" :label="t('returns.outstandingCount', { count: view.outstanding_units })" tone="warning" />
       </div>
     </div>
 
     <q-inner-loading :showing="loading && !view" />
-    <div v-if="view && !view.groups.length && !view.product_lines.length" class="ec-empty-state__text">
-      {{ t('returns.nothingWentOut') }}
-    </div>
+    <EcEmptyState v-if="view && !view.groups.length && !view.product_lines.length" :text="t('returns.nothingWentOut')" dense />
 
     <div v-for="group in view?.groups || []" :key="group.case_device_id ?? 'loose'" class="q-mb-md">
       <div class="return-check-in__group">{{ group.label || t('returns.looseItems') }}</div>
@@ -135,6 +133,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useChargeBackPrompt } from '../../composables/useChargeBackPrompt'
 import { subscribeRealtime } from '../../services/realtime/client'
@@ -142,6 +141,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useReturnsStore } from '../../stores/returns'
 import { formatMoney } from '../../utils/inventory-helpers'
 import { translateScanError } from '../../utils/scan-messages'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 const props = defineProps({
   jobId: { type: Number, required: true },

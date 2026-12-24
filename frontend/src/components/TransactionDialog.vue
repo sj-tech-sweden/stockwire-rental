@@ -46,20 +46,11 @@
           />
         </div>
         <div class="col-12 col-md-6">
-          <q-select
+          <SearchSelect
             v-model="form.currency"
             :options="currencyOptions"
-            emit-value
-            map-options
-            use-input
-            fill-input
-            hide-selected
-            input-debounce="0"
-            outlined
-            dense
             :label="t('finance.currency')"
-            :rules="[v => (v || '').length === 3 || t('finance.currencyThreeLetters')]"
-            @filter="filterCurrencySelectOptions"
+            :rules="[() => (form.currency || '').length === 3 || t('finance.currencyThreeLetters')]"
           />
         </div>
       </div>
@@ -110,10 +101,10 @@ import { useSettingsStore } from '../stores/settings'
 import {
   CURRENCY_OPTIONS,
   currencyOptionFor,
-  filterCurrencyOptions,
   normalizeCurrencyCode,
 } from '../constants/currencies'
 import { transactionNote } from '../utils/converted-amount'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -131,7 +122,6 @@ const settingsStore = useSettingsStore()
 const formRef = ref(null)
 const editing = ref(null)
 const saving = ref(false)
-const currencyOptions = ref([...CURRENCY_OPTIONS])
 
 const selectedCompanyCurrency = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
 
@@ -143,6 +133,12 @@ const form = reactive({
   currency: normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'),
   transaction_date: '',
   due_date: '',
+})
+
+// The common currencies, and the one this transaction has.
+const currencyOptions = computed(() => {
+  const own = currencyOptionFor(form.currency)
+  return CURRENCY_OPTIONS.some(item => item.value === own.value) ? CURRENCY_OPTIONS : [...CURRENCY_OPTIONS, own]
 })
 
 const statusOptions = computed(() => [
@@ -178,20 +174,6 @@ const currencyNote = computed(() => {
   return unchanged ? transactionNote(t, editing.value) : ''
 })
 
-function ensureCurrencyOption(value) {
-  const option = currencyOptionFor(value)
-  if (!currencyOptions.value.some(item => item.value === option.value)) {
-    currencyOptions.value = [...currencyOptions.value, option]
-  }
-}
-
-function filterCurrencySelectOptions(val, update) {
-  update(() => {
-    currencyOptions.value = filterCurrencyOptions(CURRENCY_OPTIONS, val)
-    ensureCurrencyOption(form.currency)
-  })
-}
-
 function toDateTimeLocal(value) {
   if (!value) return ''
   const dt = new Date(value)
@@ -220,7 +202,6 @@ function resetForm() {
   form.currency = selectedCompanyCurrency.value
   form.transaction_date = ''
   form.due_date = ''
-  ensureCurrencyOption(form.currency)
 }
 
 function openEdit(transaction) {
@@ -230,7 +211,6 @@ function openEdit(transaction) {
   form.status = transaction.status || 'pending'
   form.amount = Number(transaction.amount || 0)
   form.currency = normalizeCurrencyCode(transaction.currency || selectedCompanyCurrency.value, 'SEK')
-  ensureCurrencyOption(form.currency)
   form.transaction_date = toDateTimeLocal(transaction.transaction_date)
   form.due_date = toDateTimeLocal(transaction.due_date)
 }

@@ -6,7 +6,7 @@
         <div class="text-h5">{{ formatPercent(data.utilisation) }}</div>
         <div class="text-caption text-grey-7">{{ t('warehouse.widgets.utilisation.window', { days: 90 }) }}</div>
       </div>
-      <div v-if="!data.top?.length" class="ec-empty-state__text">{{ t('warehouse.widgets.utilisation.empty') }}</div>
+      <EcEmptyState v-if="!data.top?.length" :text="t('warehouse.widgets.utilisation.empty')" dense />
       <template v-else>
         <div class="text-caption text-weight-medium">{{ t('warehouse.widgets.utilisation.busiest') }}</div>
         <q-list dense>
@@ -32,6 +32,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { formatPercent } from '../../utils/warehouse-reports'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'

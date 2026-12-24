@@ -24,7 +24,7 @@
       <q-tab name="maintenance" icon="build" :label="t('warehouseReports.maintenance')" />
     </q-tabs>
 
-    <q-banner v-if="store.stale[report]" dense class="bg-warning text-black q-mb-sm rounded-borders">{{ t('warehouseReports.offline') }}</q-banner>
+    <EcBanner v-if="store.stale[report]" tone="warning" :text="t('warehouseReports.offline')" class="q-mb-sm" />
     <div class="text-caption text-grey-7 q-mb-sm">{{ t(`warehouseReports.hint.${report}`) }}</div>
 
     <template v-if="data">
@@ -69,6 +69,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import ReportExportDialog from './ReportExportDialog.vue'
 import DateField from './DateField.vue'

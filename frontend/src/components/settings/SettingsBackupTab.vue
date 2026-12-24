@@ -25,31 +25,25 @@
         <div class="col-auto"><BackupUploadButton :disable="!online" @uploaded="openRestore" /></div>
       </div>
 
-      <q-banner v-if="!online" class="bg-info text-white q-mb-sm rounded-borders" dense>{{ t('backup.offline') }}</q-banner>
-      <q-banner v-if="restoreFailure" class="bg-negative text-white q-mb-sm rounded-borders" dense>
-        {{ t('backup.restore.failed') }} {{ restoreFailure }}
-      </q-banner>
-      <q-banner v-if="overview?.paused" class="bg-warning text-dark q-mb-sm rounded-borders" dense data-test="paused">
+      <EcBanner v-if="!online" tone="info" :text="t('backup.offline')" class="q-mb-sm" />
+      <EcBanner v-if="restoreFailure" tone="danger" :text="`${t('backup.restore.failed')} ${restoreFailure}`" class="q-mb-sm" />
+      <EcBanner v-if="overview?.paused" data-test="paused" tone="warning" class="q-mb-sm">
         {{ t('backup.paused.text') }}
         <template #action>
           <q-btn flat no-caps :label="t('backup.paused.resume')" :disable="!online" @click="resume" />
         </template>
-      </q-banner>
-      <q-banner v-if="overview?.last_error" class="bg-negative text-white q-mb-sm rounded-borders" dense data-test="last-error">
+      </EcBanner>
+      <EcBanner v-if="overview?.last_error" data-test="last-error" tone="danger" class="q-mb-sm">
         {{ t('backup.lastFailed', { date: formatDate(overview.last_error.at) }) }}
         {{ backupErrorText(i18n, overview.last_error.code) }}
         <div v-if="overview.last_error.detail" class="text-caption">{{ overview.last_error.detail }}</div>
-      </q-banner>
-      <q-banner v-if="store.s3Error" class="bg-warning text-dark q-mb-sm rounded-borders" dense>
+      </EcBanner>
+      <EcBanner v-if="store.s3Error" tone="warning" class="q-mb-sm">
         {{ backupErrorText(i18n, store.s3Error.code) }}
         <div class="text-caption">{{ store.s3Error.detail }}</div>
-      </q-banner>
-      <q-banner v-if="store.settings && !store.settings.s3.enabled" class="bg-warning text-dark q-mb-sm rounded-borders" dense data-test="only-here">
-        {{ t('backup.onlyHere') }}
-      </q-banner>
-      <q-banner v-if="overview?.uploads_in_s3" class="bg-info text-white q-mb-sm rounded-borders" dense>
-        {{ t('backup.filesInS3') }}
-      </q-banner>
+      </EcBanner>
+      <EcBanner v-if="store.settings && !store.settings.s3.enabled" data-test="only-here" tone="warning" :text="t('backup.onlyHere')" class="q-mb-sm" />
+      <EcBanner v-if="overview?.uploads_in_s3" tone="info" :text="t('backup.filesInS3')" class="q-mb-sm" />
 
       <q-list bordered separator class="rounded-borders">
         <q-item v-if="!store.backups.length">
@@ -62,10 +56,10 @@
               {{ t(`backup.kinds.${backup.kind}`) }} · {{ backup.version }}
             </q-item-label>
             <q-item-label class="q-gutter-xs">
-              <q-badge v-for="copy in backup.copies" :key="copy.place" outline color="primary">
+              <EcStatusChip v-for="copy in backup.copies" :key="copy.place" tone="info">
                 <q-icon v-if="copy.encrypted" name="lock" size="12px" class="q-mr-xs" :aria-label="t('backup.encrypted')" />
                 {{ placeName(copy.place) }}, {{ formatSize(copy.size) }}
-              </q-badge>
+              </EcStatusChip>
             </q-item-label>
           </q-item-section>
           <q-item-section side>
@@ -180,6 +174,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 
 import { isOnline } from '../../services/offline/orbitSync'

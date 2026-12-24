@@ -1,5 +1,5 @@
 <template>
-  <q-banner v-if="rows.length" class="bg-warning text-dark" dense data-test="held-changes">
+  <EcBanner v-if="rows.length" data-test="held-changes" tone="warning">
     {{ t('settings.offlineQueue.heldText', { count: rows.length }) }}
     <template #action>
       <q-btn flat no-caps :label="t('settings.offlineQueue.reviewHeld')" data-test="review-held" @click="open = true" />
@@ -21,7 +21,7 @@
         <q-btn color="primary" unelevated :label="t('settings.offlineQueue.sendHeld')" :loading="sending" data-test="send-held" @click="send" />
       </template>
     </EcDialog>
-  </q-banner>
+  </EcBanner>
 </template>
 
 <script setup>
@@ -29,6 +29,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { flushQueue } from '../boot/orbit-sync'

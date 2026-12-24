@@ -51,21 +51,12 @@
       </template>
       <template #body-cell-languages="props">
         <q-td :props="props">
-          <q-chip
-            v-for="lang in templateLanguages(props.row)"
-            :key="lang"
-            dense
-            size="sm"
-            color="accent"
-            text-color="white"
-          >
-            {{ languageLabel(lang) }}
-          </q-chip>
+          <EcStatusChip v-for="lang in templateLanguages(props.row)" :key="lang" :label="languageLabel(lang)" />
         </q-td>
       </template>
       <template #body-cell-category="props">
         <q-td :props="props">
-          <q-badge :color="categoryColor(props.row.category)" :label="translateCategory(props.row.category)" />
+          <EcStatusChip :label="translateCategory(props.row.category)" />
         </q-td>
       </template>
       <template #body-cell-data_source_type="props">
@@ -140,6 +131,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useReportsStore } from '../stores/reports'
 import { SUPPORTED_LOCALES } from '../i18n'
 import ReportDesigner from './ReportDesigner.vue'
@@ -201,11 +193,6 @@ const columns = [
   { name: 'is_builtin', label: '', field: 'is_builtin', align: 'center' },
   { name: 'actions', label: '', field: 'actions', align: 'center' },
 ]
-
-function categoryColor(cat) {
-  const map = { warehouse: 'blue', asset: 'orange', logistics: 'green', custom: 'grey' }
-  return map[cat] || 'grey'
-}
 
 function translateCategory(cat) {
   return t('reports.categories.' + cat) || cat

@@ -10,9 +10,7 @@
       </div>
     </div>
 
-    <q-banner v-if="returns.followUpsSource === 'snapshot'" dense rounded class="bg-grey-3 q-mb-md">
-      {{ t('returns.offlineSnapshot') }}
-    </q-banner>
+    <EcBanner v-if="returns.followUpsSource === 'snapshot'" tone="info" :text="t('returns.offlineSnapshot')" class="q-mb-md" />
 
     <q-card v-if="authStore.canManageSettings" class="ec-card q-pa-md q-mb-md">
       <div class="row items-center q-col-gutter-sm">
@@ -74,10 +72,7 @@
           </q-item-section>
         </q-item>
       </q-list>
-      <div v-else class="ec-empty-state q-pa-lg">
-        <q-icon name="task_alt" size="32px" class="ec-empty-state__icon" />
-        <div class="ec-empty-state__title">{{ t('returns.noFollowUps') }}</div>
-      </div>
+      <EcEmptyState v-else icon="task_alt" :title="t('returns.noFollowUps')" />
     </q-card>
   </q-page>
 </template>
@@ -87,6 +82,8 @@ import CalcInput from '../components/CalcInput.vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { useChargeBackPrompt } from '../composables/useChargeBackPrompt'
 import { subscribeRealtime } from '../services/realtime/client'

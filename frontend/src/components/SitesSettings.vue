@@ -5,7 +5,7 @@
       <q-btn color="primary" icon="add" unelevated :label="t('sites.new')" data-test="site-new" @click="openCreate" />
     </div>
 
-    <q-banner v-if="error" dense class="bg-negative text-white rounded-borders q-mb-sm">{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-sm" />
 
     <q-table
       flat
@@ -20,8 +20,8 @@
       <template #body-cell-name="props">
         <q-td :props="props">
           {{ props.row.name }}
-          <q-badge v-if="props.row.is_default" color="primary" class="q-ml-xs" :label="t('sites.default')" />
-          <q-badge v-if="props.row.is_active === false" color="grey" class="q-ml-xs" :label="t('sites.inactive')" />
+          <EcStatusChip v-if="props.row.is_default" :label="t('sites.default')" tone="info" class="q-ml-xs" />
+          <EcStatusChip v-if="props.row.is_active === false" :label="t('sites.inactive')" class="q-ml-xs" />
         </q-td>
       </template>
       <template #body-cell-actions="props">
@@ -41,7 +41,7 @@
         </q-td>
       </template>
       <template #no-data>
-        <div class="text-grey-7 q-pa-md">{{ t('sites.empty') }}</div>
+        <EcEmptyState :text="t('sites.empty')" dense />
       </template>
     </q-table>
 
@@ -95,6 +95,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { useSitesStore } from '../stores/sites'
 

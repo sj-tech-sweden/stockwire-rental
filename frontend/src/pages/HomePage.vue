@@ -1,11 +1,8 @@
 <template>
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('warehouse.title')" :subtitle="t('warehouse.subtitle', { date: todayLabel })">
-      <q-badge
-        :color="onlineStatus ? 'positive' : 'warning'"
-        :label="onlineStatus ? t('warehouse.online') : t('warehouse.offlineCached')"
-      />
-      <q-badge v-if="pendingCount > 0" color="info" :label="t('warehouse.pendingSync', { count: pendingCount })" />
+      <EcStatusChip :label="onlineStatus ? t('warehouse.online') : t('warehouse.offlineCached')" :tone="onlineStatus ? 'success' : 'warning'" />
+      <EcStatusChip v-if="pendingCount > 0" :label="t('warehouse.pendingSync', { count: pendingCount })" tone="info" />
       <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.presets.button')" @click="openPresets" />
       <q-btn flat color="primary" icon="tune" :label="t('warehouse.customize')" @click="layoutOpen = true" />
       <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" unelevated :loading="store.loading" @click="refreshAll" />
@@ -133,6 +130,7 @@ import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import FirstStartCard from '../components/FirstStartCard.vue'
 import CaseAlertsWidget from '../components/warehouse/CaseAlertsWidget.vue'

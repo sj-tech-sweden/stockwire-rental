@@ -44,19 +44,11 @@
           </div>
           <div class="col">
             <div class="text-subtitle2 q-mb-xs">{{ t('inventory.productImage') }}</div>
-            <q-file
-              v-model="productImageFile"
-              accept="image/*"
-              outlined
-              dense
-              :label="t('inventory.uploadImage')"
-              @update:model-value="onProductImageSelected"
-            >
-              <template #prepend><q-icon name="image" /></template>
+            <FileField v-model="productImageFile" accept="image/*" icon="image" :clearable="false" :label="t('inventory.uploadImage')" @update:model-value="onProductImageSelected">
               <template #append>
                 <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
               </template>
-            </q-file>
+            </FileField>
           </div>
         </div>
       </q-expansion-item>
@@ -87,9 +79,11 @@
             />
           </div>
           <div class="col-12">
-            <q-banner v-if="isCurrentDraftSynced" dense class="bg-info text-white rounded-borders">
-              {{ t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(draft.external_reference) }) }}
-            </q-banner>
+            <EcBanner
+              v-if="isCurrentDraftSynced"
+              tone="info"
+              :text="t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(draft.external_reference) })"
+            />
             <div v-else class="text-caption text-grey-7">{{ t('inventory.manualRentalProductHint') }}</div>
           </div>
         </div>
@@ -146,9 +140,7 @@
         </div>
       </q-expansion-item>
 
-      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-        {{ dialogError }}
-      </q-banner>
+      <EcBanner v-if="dialogError" tone="danger" :text="dialogError" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -169,6 +161,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../boot/axios'
 import { useProductImage } from '../composables/useProductImage'
 import { useInventoryStore } from '../stores/inventory'
@@ -179,6 +172,7 @@ import { normalizeCurrencyCode } from '../constants/currencies'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import SupplierPickerInline from './SupplierPickerInline.vue'
 import DateField from './DateField.vue'
+import FileField from './FileField.vue'
 
 const props = defineProps({
   modelValue: Boolean,

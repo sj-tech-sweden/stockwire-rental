@@ -47,9 +47,7 @@
         </template>
       </q-input>
 
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>
-        {{ error }}
-      </q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
       <q-btn
         type="submit"
@@ -100,6 +98,7 @@ import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { resolveLoginLocale, setLocale, setUserLocalePreference } from '../i18n'

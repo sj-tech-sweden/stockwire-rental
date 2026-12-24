@@ -74,10 +74,10 @@
                 <div class="col-12 col-md">
                   <div class="text-subtitle2">{{ row.name }}</div>
                   <div class="text-caption text-grey-7">{{ row.sku }}</div>
-                  <q-badge
-                    class="q-mt-xs"
-                    :color="row.source === 'rental' ? 'primary' : 'secondary'"
+                  <EcStatusChip
                     :label="row.source === 'rental' ? t('quotes.rental') : t('quotes.purchase')"
+                    :tone="row.source === 'rental' ? 'info' : 'neutral'"
+                    class="q-mt-xs"
                   />
                   <CaseSuggestionChip :job-id="props.jobId" :product-id="row.product_id" />
                 </div>
@@ -119,10 +119,7 @@
             </q-card-section>
           </q-card>
         </div>
-        <div v-else class="ec-empty-state">
-          <q-icon name="receipt_long" size="32px" class="ec-empty-state__icon" />
-          <div class="ec-empty-state__title">{{ t('quotes.noItems') }}</div>
-        </div>
+        <EcEmptyState v-else icon="receipt_long" :title="t('quotes.noItems')" dense />
 
         <div class="text-subtitle2 q-mt-lg q-mb-sm">{{ t('quotes.crew') }}</div>
         <div v-if="crewLineRows.length" class="column q-gutter-sm">
@@ -218,9 +215,7 @@
             </q-card-section>
           </q-card>
         </div>
-        <div v-else class="ec-empty-state q-mt-sm">
-          <div class="ec-empty-state__title">{{ t('quotes.noCrew') }}</div>
-        </div>
+        <EcEmptyState v-else :title="t('quotes.noCrew')" dense class="q-mt-sm" />
 
         <q-separator class="q-my-md" />
 
@@ -244,19 +239,7 @@
     <EcDialog v-model="addDialogOpen" persistent :title="addMode === 'rental' ? t('quotes.addRentalItem') : t('quotes.addVendorItem')" size="sm">
       <div class="q-gutter-sm">
         <template v-if="addMode === 'rental'">
-          <q-select
-            v-model="addSelection"
-            :options="addOptions"
-            :label="t('quotes.selectProduct')"
-            outlined
-            dense
-            use-input
-            emit-value
-            map-options
-            :option-label="opt => opt.label"
-            :option-value="opt => opt.value"
-            @filter="filterAddOptions"
-          />
+          <SearchSelect v-model="addSelection" :options="addOptions" :label="t('quotes.selectProduct')" />
         </template>
         <template v-else>
           <q-btn
@@ -299,10 +282,12 @@ import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
 import { useQuotesStore } from '../stores/quotes'
 import { usePurchasingStore } from '../stores/purchasing'
-import { productClientRate, quoteMarkupFactor, requirementLine } from '../utils/job-pricing'
+import { quoteMarkupFactor, requirementLine } from '../utils/job-pricing'
 import VendorProductPicker from './VendorProductPicker.vue'
 import { Notify } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { autoSaveKey, useAutoSaveStore } from '../stores/autoSave'
 import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
@@ -310,6 +295,7 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import CaseSuggestionChip from '../components/CaseSuggestionChip.vue'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -502,7 +488,8 @@ const vatRate = computed(() => Number(quotesSettings.value.vat_rate) || 0)
 
 const isPhone = computed(() => window.innerWidth < 600)
 
-const addOptions = ref([])
+const addOptions = computed(() => (inventoryStore.products || [])
+  .map(p => ({ label: `${p.name}${p.sku ? ' (' + p.sku + ')' : ''}`, value: p.id })))
 
 const itemRows = computed(() => {
   const reqs = (jobsStore.requirements || []).filter(r => r.job_id === props.jobId)
@@ -656,14 +643,6 @@ function openAdd(mode) {
   addMode.value = mode
   addSelection.value = null
   addQty.value = 1
-  addOptions.value =
-    mode === 'rental'
-      ? (inventoryStore.products || []).map(p => ({
-          label: `${p.name}${p.sku ? ' (' + p.sku + ')' : ''}`,
-          value: p.id,
-          rentalPrice: productClientRate(p),
-        }))
-      : []
   addDialogOpen.value = true
 }
 
@@ -744,32 +723,6 @@ function updateCrewField(crewRow, field, value) {
 function onCrewBlur(crewRow, field) {
   const key = crewKeys.get(Number(crewRow.id))
   if (key) autoSaveStore.markBlur(key, field)
-}
-
-function filterAddOptions(val, update, abort) {
-  const needle = (val || '').toLowerCase()
-  const source =
-    addMode.value === 'rental'
-      ? (inventoryStore.products || [])
-      : Object.values(vendorProductMap.value || {})
-  const mapped = source.map(item =>
-    addMode.value === 'rental'
-      ? {
-          label: `${item.name}${item.sku ? ' (' + item.sku + ')' : ''}`,
-          value: item.id,
-          rentalPrice: productClientRate(item),
-        }
-      : {
-          label: `${item.name}${item.sku ? ' (' + item.sku + ')' : ''}`,
-          value: item.id,
-          cost: Number(item.unit_cost ?? 0),
-        },
-  )
-  update(() => {
-    addOptions.value = needle
-      ? mapped.filter(o => o.label.toLowerCase().includes(needle))
-      : mapped
-  })
 }
 
 async function generateQuote() {

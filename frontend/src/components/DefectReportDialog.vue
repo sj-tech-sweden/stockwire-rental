@@ -10,17 +10,11 @@
       :rules="[v => !!v?.trim() || t('scan.required')]"
       ref="defectTitleRef"
     />
-    <q-select
+    <SearchSelect
       v-if="needsDeviceSelect"
       v-model="selectedDeviceId"
       :label="t('maintenance.columnDevice')"
       :options="deviceOptions"
-      outlined
-      dense
-      emit-value
-      map-options
-      use-input
-      input-debounce="300"
       class="q-mb-sm"
       :rules="[v => !!v || t('scan.required')]"
     />
@@ -44,19 +38,7 @@
       map-options
       class="q-mb-sm"
     />
-    <q-file
-      v-model="defectFiles"
-      :label="t('scan.defectPhotosLabel')"
-      outlined
-      dense
-      multiple
-      accept="image/*"
-      clearable
-    >
-      <template #prepend>
-        <q-icon name="photo_camera" />
-      </template>
-    </q-file>
+    <FileField v-model="defectFiles" :label="t('scan.defectPhotosLabel')" multiple accept="image/*" icon="photo_camera" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" v-close-popup :disable="defectSaving" />
       <q-btn
@@ -77,6 +59,8 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
+import FileField from './FileField.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
 const inventoryStore = useInventoryStore()

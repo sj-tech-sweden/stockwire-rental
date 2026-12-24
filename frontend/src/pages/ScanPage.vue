@@ -44,9 +44,7 @@
               <q-icon v-if="packingLink && packingLink.sessionId === session.session_id" name="check" color="positive" />
             </q-item-section>
           </q-item>
-          <q-item v-if="!packing.activeSessions.length">
-            <q-item-section class="ec-empty-state__text">{{ t('scan.packingNoSession') }}</q-item-section>
-          </q-item>
+          <EcEmptyState v-if="!packing.activeSessions.length" :text="t('scan.packingNoSession')" dense />
         </q-list>
         <template #actions>
           <q-btn flat :label="t('scan.packingClose')" @click="packingPickerOpen = false" />
@@ -158,15 +156,13 @@
           </div>
         </div>
 
-        <q-banner v-if="scanAction === 'assign_component' && componentDestinationReady" class="ec-banner ec-banner--info q-mb-md rounded-borders">
+        <EcBanner v-if="scanAction === 'assign_component' && componentDestinationReady" tone="info" class="q-mb-md">
           {{ t('scan.componentDestinationReady', { device: componentDestinationLabel }) }}
           <q-btn flat dense no-caps class="q-ml-sm" :label="t('scan.changeDestination')" @click="clearComponentDestination" />
           <div class="text-caption q-mt-xs">{{ t('scan.step2ComponentHelp') }}</div>
-        </q-banner>
+        </EcBanner>
 
-        <q-banner v-if="scanAction === 'assign_component' && !componentDestinationReady" class="ec-banner ec-banner--warning q-mb-md rounded-borders" dense>
-          {{ t('scan.step1RequiredComponent') }}
-        </q-banner>
+        <EcBanner v-if="scanAction === 'assign_component' && !componentDestinationReady" tone="warning" :text="t('scan.step1RequiredComponent')" class="q-mb-md" />
 
         <div v-if="scanAction === 'move'" class="q-mb-md">
           <div class="step-row">
@@ -182,29 +178,37 @@
           </div>
         </div>
 
-        <q-banner v-if="scanAction === 'move' && moveDestinationReady" class="ec-banner ec-banner--info q-mb-md rounded-borders">
+        <EcBanner v-if="scanAction === 'move' && moveDestinationReady" tone="info" class="q-mb-md">
           {{ t('scan.destination') }}: {{ moveDestinationLabel }}
           <q-btn flat dense no-caps class="q-ml-sm" :label="t('scan.changeDestination')" @click="clearMoveDestination" />
           <div class="text-caption q-mt-xs">{{ t('scan.step2DestinationHelp') }}</div>
-        </q-banner>
+        </EcBanner>
 
-        <q-banner v-if="scanAction === 'move' && !moveDestinationReady" class="ec-banner ec-banner--warning q-mb-md rounded-borders" dense>
-          {{ t('scan.step1RequiredMove') }}
-        </q-banner>
+        <EcBanner v-if="scanAction === 'move' && !moveDestinationReady" tone="warning" :text="t('scan.step1RequiredMove')" class="q-mb-md" />
 
-        <q-banner v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out' || scanAction === 'job_in' || scanAction === 'rental_job_in') && activeJobCode" class="ec-banner ec-banner--success q-mb-md rounded-borders">
+        <EcBanner
+          v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out' || scanAction === 'job_in' || scanAction === 'rental_job_in') && activeJobCode"
+          tone="success"
+          class="q-mb-md"
+        >
           {{ t('scan.jobSelected') }}: {{ activeJobCode }}
           <span v-if="activeJobId"> (#{{ activeJobId }})</span>
           <q-btn flat dense no-caps class="q-ml-sm" :label="t('scan.change')" @click="clearActiveJob" />
-        </q-banner>
+        </EcBanner>
 
-        <q-banner v-if="scanAction === 'job_in' && globalCheckin" class="ec-banner ec-banner--info q-mb-md rounded-borders" dense>
-          {{ t('scan.step2ScanAndSubmit', { item: t('scan.device').toLowerCase(), submit: scanSubmitLabel }) }}
-        </q-banner>
+        <EcBanner
+          v-if="scanAction === 'job_in' && globalCheckin"
+          tone="info"
+          :text="t('scan.step2ScanAndSubmit', { item: t('scan.device').toLowerCase(), submit: scanSubmitLabel })"
+          class="q-mb-md"
+        />
 
-        <q-banner v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out' || scanAction === 'job_in' || scanAction === 'rental_job_in') && activeJobCode" class="ec-banner ec-banner--info q-mb-md rounded-borders" dense>
-          {{ t('scan.step2ScanAndSubmit', { item: scanAction === 'rental_job_out' ? t('scan.rental').toLowerCase() : t('scan.device').toLowerCase(), submit: scanSubmitLabel }) }}
-        </q-banner>
+        <EcBanner
+          v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out' || scanAction === 'job_in' || scanAction === 'rental_job_in') && activeJobCode"
+          tone="info"
+          :text="t('scan.step2ScanAndSubmit', { item: scanAction === 'rental_job_out' ? t('scan.rental').toLowerCase() : t('scan.device').toLowerCase(), submit: scanSubmitLabel })"
+          class="q-mb-md"
+        />
 
         <div class="row q-col-gutter-sm q-mb-sm items-end">
           <div class="col-12 col-md-4" v-if="scanAction === 'assign_component'">
@@ -220,33 +224,10 @@
             />
           </div>
           <div class="col-12 col-md-4" v-if="(scanAction === 'job_out' || scanAction === 'rental_job_out') && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="openJobSelectOptions"
-              data-tour="scan-job-select"
-              :label="t('scan.selectJob')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="openJobSelectOptions" data-tour="scan-job-select" :label="t('scan.selectJob')" clearable />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'job_in' && !globalCheckin && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="intakeJobSelectOptions"
-              :label="t('scan.selectJobWithCheckedOutDevices')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="intakeJobSelectOptions" :label="t('scan.selectJobWithCheckedOutDevices')" clearable />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'job_in'">
             <q-toggle
@@ -263,18 +244,7 @@
             />
           </div>
           <div class="col-12 col-md-4" v-if="scanAction === 'rental_job_in' && !activeJobCode">
-            <q-select
-              v-model="scanJobId"
-              :options="jobSelectOptions"
-              :label="t('scan.selectJob')"
-              outlined
-              dense
-              clearable
-              emit-value
-              map-options
-              use-input
-              input-debounce="300"
-            />
+            <SearchSelect v-model="scanJobId" :options="jobSelectOptions" :label="t('scan.selectJob')" clearable />
           </div>
         </div>
 
@@ -330,9 +300,7 @@
 
         <LocateDeviceMapDialog v-model="lookupMapOpen" :device-id="lookupMapDeviceId" :highlight-duration="30" />
 
-        <q-banner v-if="scanResultMessage" class="q-mt-md rounded-borders" :class="scanResultSuccess ? 'ec-banner ec-banner--success' : 'ec-banner ec-banner--danger'" dense>
-          {{ scanResultMessage }}
-        </q-banner>
+        <EcBanner v-if="scanResultMessage" :tone="scanResultSuccess ? 'success' : 'danger'" :text="scanResultMessage" class="q-mt-md" />
 
         <q-card v-if="scanAction === 'move'" flat bordered class="q-mt-md recent-moves-card">
           <q-card-section class="q-pb-sm">
@@ -363,11 +331,7 @@
                 <q-item-label caption>{{ item.message }}</q-item-label>
               </q-item-section>
             </q-item>
-            <q-item v-if="!recentMovedDevices.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('scan.noMovesYet') }}</div>
-              </q-item-section>
-            </q-item>
+            <EcEmptyState v-if="!recentMovedDevices.length" :text="t('scan.noMovesYet')" dense />
           </q-list>
         </q-card>
 
@@ -392,11 +356,7 @@
                 <q-item-label caption>{{ item.message }}</q-item-label>
               </q-item-section>
             </q-item>
-            <q-item v-if="!recentMovedDevices.length" class="q-pa-md">
-              <q-item-section class="ec-empty-state">
-                <div class="ec-empty-state__text">{{ t('scan.noMovesYet') }}</div>
-              </q-item-section>
-            </q-item>
+            <EcEmptyState v-if="!recentMovedDevices.length" :text="t('scan.noMovesYet')" dense />
           </q-list>
         </q-card>
       </q-card>
@@ -445,6 +405,8 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { useRoute, useRouter } from 'vue-router'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { usePackingStore } from '../stores/packing'
@@ -478,6 +440,7 @@ import ScanCheckinCard from '../components/scan/ScanCheckinCard.vue'
 import ScanRentalCard from '../components/scan/ScanRentalCard.vue'
 import ScanLookupCard from '../components/scan/ScanLookupCard.vue'
 import ScanMaintenanceActions from '../components/scan/ScanMaintenanceActions.vue'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const store = useInventoryStore()
 const jobsStore = useJobsStore()

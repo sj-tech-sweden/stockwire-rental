@@ -7,7 +7,7 @@
           ? t('warehouse.widgets.idleStock.summary', { months: data.months, value: formatMoney(data.value) })
           : t('warehouse.widgets.idleStock.summaryNoValue', { months: data.months }) }}
       </div>
-      <div v-if="!data.items?.length" class="ec-empty-state__text">{{ t('warehouse.widgets.idleStock.empty') }}</div>
+      <EcEmptyState v-if="!data.items?.length" :text="t('warehouse.widgets.idleStock.empty')" dense />
       <q-list v-else dense separator>
         <q-item v-for="row in data.items" :key="row.device_id" class="q-px-none">
           <q-item-section>
@@ -24,6 +24,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { formatMoney } from '../../utils/inventory-helpers'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'

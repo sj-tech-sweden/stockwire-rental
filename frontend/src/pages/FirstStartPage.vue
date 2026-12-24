@@ -4,15 +4,13 @@
       <div class="ec-page-title">{{ t('firstStart.title') }}</div>
       <div class="text-body2 ec-text-muted q-mb-md">{{ t('firstStart.intro') }}</div>
 
-      <q-banner v-if="!online" dense class="bg-warning text-black rounded-borders q-mb-md">
-        {{ t('firstStart.offline') }}
-      </q-banner>
-      <q-banner v-if="loadFailed" dense class="bg-negative text-white rounded-borders q-mb-md">
+      <EcBanner v-if="!online" tone="warning" :text="t('firstStart.offline')" class="q-mb-md" />
+      <EcBanner v-if="loadFailed" tone="danger" class="q-mb-md">
         {{ t('firstStart.loadFailed') }}
         <template #action>
           <q-btn flat :label="t('app.actions.refresh')" @click="start" />
         </template>
-      </q-banner>
+      </EcBanner>
 
       <template v-if="current">
         <!-- keep-alive: going back must not lose what was typed. -->
@@ -42,9 +40,7 @@
               <SettingsEmailTab :ref="setStepRef(step.key)" />
             </template>
             <UserInvitations v-else :ref="setStepRef(step.key)">
-              <q-banner v-if="ssoCreatesUsers" dense class="ec-card--inset rounded-borders q-mb-md">
-                {{ t('firstStart.ssoHint') }}
-              </q-banner>
+              <EcBanner v-if="ssoCreatesUsers" tone="info" :text="t('firstStart.ssoHint')" class="q-mb-md" />
             </UserInvitations>
           </q-step>
 
@@ -126,6 +122,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import FirstStartCategories from '../components/FirstStartCategories.vue'
 import UserInvitations from '../components/UserInvitations.vue'

@@ -55,7 +55,7 @@
 
       <template #body-cell-status="props">
         <q-td :props="props">
-          <q-badge :color="statusColor(props.value)" :label="statusLabel(props.value)" />
+          <EcStatusChip :label="statusLabel(props.value)" :tone="statusTone(props.value)" />
         </q-td>
       </template>
 
@@ -143,7 +143,7 @@
             <q-card-section class="q-pb-sm">
               <div class="text-subtitle2">{{ props.row.name }}</div>
               <div class="text-caption ec-text-muted">
-                <q-badge :color="statusColor(props.row.status)" :label="statusLabel(props.row.status)" class="q-mr-sm" />
+                <EcStatusChip :label="statusLabel(props.row.status)" :tone="statusTone(props.row.status)" class="q-mr-sm" />
                 {{ props.row.company_name || '-' }} · {{ props.row.venue_name || '-' }}
               </div>
             </q-card-section>
@@ -200,6 +200,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useCompaniesStore } from '../stores/companies'
@@ -275,9 +276,9 @@ const projectsWithCounts = computed(() => {
   }))
 })
 
-function statusColor(status) {
-  const map = { active: 'info', completed: 'positive', cancelled: 'negative' }
-  return map[status] || 'grey'
+function statusTone(status) {
+  const map = { active: 'info', completed: 'success', cancelled: 'danger' }
+  return map[status] || 'neutral'
 }
 
 function statusLabel(status) {

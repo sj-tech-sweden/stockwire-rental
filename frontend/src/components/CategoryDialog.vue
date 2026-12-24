@@ -22,7 +22,7 @@
           <ProductModelField v-if="modelExpanded" scope="category" :ref-id="category.id" />
         </div>
       </q-expansion-item>
-      <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
@@ -38,6 +38,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { translateCategory } from '../utils/translate-helpers'
 import { SUPPORTED_LOCALES } from '../i18n'

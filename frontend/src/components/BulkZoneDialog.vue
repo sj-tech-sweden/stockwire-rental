@@ -41,11 +41,11 @@
     </div>
 
     <div class="text-subtitle2 q-mb-xs">{{ t('inventory.parentZone') }}</div>
-    <q-select v-model="form.parent_id" :options="parentSearch.options.value" :label="t('inventory.parentZone')" outlined dense clearable emit-value map-options use-input input-debounce="0" @filter="parentSearch.onFilter" class="q-mb-sm" />
+    <SearchSelect v-model="form.parent_id" :options="parentOptions" :label="t('inventory.parentZone')" clearable class="q-mb-sm" />
 
     <q-toggle v-model="form.is_active" :label="t('inventory.active')" color="primary" class="q-mb-sm" />
 
-    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="dialog = false" />
       <q-btn color="primary" unelevated :label="t('inventory.apply')" :loading="saving" @click="save" />
@@ -59,10 +59,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../stores/inventory'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 import ColorField from './ColorField.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -133,7 +134,6 @@ const parentOptions = computed(() => {
   return flat
 })
 
-const parentSearch = useSearchableOptions(parentOptions)
 
 function applyPreset(w, d, h) {
   form.value.map_width = w

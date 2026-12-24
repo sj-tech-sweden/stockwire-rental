@@ -1,9 +1,5 @@
 <template>
-  <q-badge
-    :color="badgeColor"
-    :label="badgeLabel"
-    class="q-pa-xs cursor-pointer"
-  >
+  <EcStatusChip :label="badgeLabel" :tone="badgeTone" class="cursor-pointer">
     <q-tooltip v-if="warnings.length">
       <div class="text-caption" style="max-width: 300px">
         <div v-for="(w, i) in warnings" :key="i" class="q-py-xs">
@@ -12,12 +8,13 @@
         </div>
       </div>
     </q-tooltip>
-  </q-badge>
+  </EcStatusChip>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 const { t } = useI18n()
 
@@ -29,10 +26,10 @@ const props = defineProps({
 const hasErrors = computed(() => props.warnings.some(w => w.severity === 'error'))
 const hasWarnings = computed(() => props.warnings.some(w => w.severity === 'warning'))
 
-const badgeColor = computed(() => {
-  if (hasErrors.value) return 'negative'
+const badgeTone = computed(() => {
+  if (hasErrors.value) return 'danger'
   if (hasWarnings.value) return 'warning'
-  return 'positive'
+  return 'success'
 })
 
 const badgeLabel = computed(() => {

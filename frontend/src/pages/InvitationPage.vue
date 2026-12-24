@@ -6,7 +6,7 @@
     <div v-if="loading" class="text-center"><q-spinner size="32px" color="primary" /></div>
 
     <template v-else-if="!invitation">
-      <q-banner class="bg-negative text-white q-mb-md rounded-borders" dense>{{ error }}</q-banner>
+      <EcBanner tone="danger" :text="error" class="q-mb-md" />
       <q-btn v-if="canRetry" color="primary" class="full-width" unelevated :label="t('app.actions.refresh')" @click="load" />
       <q-btn v-else color="primary" class="full-width" unelevated :label="t('setup.goToLogin')" to="/login" />
     </template>
@@ -55,7 +55,7 @@
         maxlength="72"
         :rules="[v => v === password || t('setup.passwordMismatch')]"
       />
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md rounded-borders" dense>{{ error }}</q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
       <q-btn type="submit" color="primary" class="full-width" unelevated :label="t('invitations.accept')" :loading="saving" />
     </q-form>
   </EcAuthPage>
@@ -67,6 +67,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
 

@@ -27,7 +27,7 @@
       <q-card flat bordered v-if="po" class="q-pa-md q-mb-md">
         <div class="row items-center q-gutter-md">
           <div class="text-subtitle1">{{ po.po_number }}</div>
-          <q-chip color="grey-7" text-color="white" dense>{{ po.status }}</q-chip>
+          <EcStatusChip :label="po.status" />
           <div class="text-caption">{{ po.supplier_name }}</div>
         </div>
         <q-list separator class="q-mt-sm">
@@ -74,7 +74,7 @@
         </div>
       </q-card>
 
-      <q-banner v-if="error" class="bg-negative text-white q-mb-md" dense>{{ error }}</q-banner>
+      <EcBanner v-if="error" tone="danger" :text="error" class="q-mb-md" />
 
       <template v-if="lookup">
         <q-card flat bordered class="q-pa-md q-mb-md" v-if="lookup.product">
@@ -116,7 +116,7 @@
           </q-list>
         </q-card>
 
-        <q-banner v-else class="bg-grey-3 q-mb-md" dense>{{ t('receiving.noMatch') }}</q-banner>
+        <EcBanner v-else tone="info" :text="t('receiving.noMatch')" class="q-mb-md" />
       </template>
     </template>
 
@@ -146,30 +146,19 @@
 
         <!-- Bulk (counted) product: the units go on a shelf, no devices -->
         <template v-if="activeLine.bulk_stock">
-          <q-banner class="bg-info text-white q-mt-sm" dense>
-            {{ t('bulkStock.receiveBulkNote') }}
-          </q-banner>
-          <q-select
+          <EcBanner tone="info" :text="t('bulkStock.receiveBulkNote')" class="q-mt-sm" />
+          <SearchSelect
             v-model="bulkZoneId"
             :options="zoneOptions"
             :label="t('inventory.location')"
             class="q-mt-md"
-            outlined
-            dense
-            emit-value
-            map-options
-            use-input
-            input-debounce="0"
             :rules="[value => !!value || t('bulkStock.locationRequired')]"
-            @filter="filterZones"
           />
         </template>
 
         <!-- Sale article: no device created, optional serials -->
         <template v-else-if="!activeLine.creates_device">
-          <q-banner class="bg-info text-white q-mt-sm" dense>
-            {{ t('receiving.saleArticleNote') }}
-          </q-banner>
+          <EcBanner tone="info" :text="t('receiving.saleArticleNote')" class="q-mt-sm" />
           <div class="row q-gutter-sm items-end q-mt-md">
             <q-input
               v-model="serialInput"
@@ -250,9 +239,12 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -281,18 +273,11 @@ const deviceDraft = ref(emptyDevice())
 const submitting = ref(false)
 const receiveQtyInput = ref(0)
 const bulkZoneId = ref(null)
-const zoneFilter = ref('')
 
 const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.toLowerCase()
   return (store.zones || [])
-    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
     .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
 })
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = String(value || '') })
-}
 
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },

@@ -113,20 +113,15 @@
           </q-card-section>
           <q-card-section class="q-pt-none">
             <q-select v-model="entityType" :options="entityTypeOptions" :label="t('labels.entity')" outlined dense emit-value map-options class="q-mb-sm" />
-            <q-select
+            <SearchSelect
               v-model="selectedEntityIds"
               data-tour="labels-select"
               :options="entityOptions"
               :label="t('labels.selectOneOrMany')"
-              outlined
-              dense
-              use-input
-              input-debounce="0"
               clearable
               multiple
-              emit-value
-              map-options
-              @filter="filterEntityOptions"
+              remote
+              @search="value => { entitySearch = value }"
             />
             <div class="text-caption text-grey-7 q-mt-sm">{{ t('labels.selectedCount', { count: selectedRows.length }) }}</div>
           </q-card-section>
@@ -261,18 +256,11 @@
           <q-card-section v-if="selectedElement" class="q-pt-none">
             <q-select v-model="selectedElement.kind" :options="elementKindOptions" :label="t('labels.type')" dense outlined emit-value map-options class="q-mb-sm" />
             <q-input v-if="selectedElement.kind === 'text'" v-model="selectedElement.text" :label="t('labels.text')" dense outlined class="q-mb-sm" />
-            <q-select
+            <SearchSelect
               v-if="selectedElement.kind !== 'text' && selectedElement.kind !== 'logo'"
               v-model="selectedElement.source"
               :options="sourceOptions"
               :label="t('labels.dataField')"
-              dense
-              outlined
-              use-input
-              input-debounce="0"
-              emit-value
-              map-options
-              @filter="filterSourceOptions"
               class="q-mb-sm"
             />
             <div class="row q-col-gutter-sm">
@@ -346,6 +334,7 @@ import {
   barcodeSvg,
   qrDataUrl,
 } from '../utils/labelPrint'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const inventoryStore = useInventoryStore()
 const settingsStore = useSettingsStore()
@@ -361,8 +350,7 @@ const BROTHER_QL560_HINT = computed(() => t('labels.brotherHint'))
 const canvasRef = ref(null)
 const entityType = ref('device')
 const selectedEntityIds = ref([])
-const entityOptions = ref([])
-const sourceOptions = ref([])
+const entitySearch = ref('')
 const templateName = ref('')
 const selectedTemplateId = ref(null)
 const templateElements = ref([])
@@ -480,6 +468,16 @@ const selectedRows = computed(() => {
   return currentRows.value.filter(item => ids.has(Number(item.id)))
 })
 
+const sourceOptions = computed(() => [...entityFieldKeys.value, ...businessFieldKeys.value])
+// Searched here and not in the field, because a code finds a row whose name doesn't show it.
+const entityOptions = computed(() => {
+  const needle = entitySearch.value.toLowerCase()
+  return currentRows.value
+    .filter(row => !needle || [row.id, row.asset_tag, row.name, row.code, row.sku, row.barcode, row.qr_code, row.rfid]
+      .some(value => String(value || '').toLowerCase().includes(needle)))
+    .slice(0, 400)
+    .map(row => ({ label: row.asset_tag || row.name || row.code || row.sku || `#${row.id}`, value: row.id }))
+})
 const activePreviewRow = computed(() => selectedRows.value[0] || currentRows.value[0] || null)
 
 const entityFieldKeys = computed(() => {
@@ -1099,31 +1097,6 @@ function removeSelectedElement() {
   selectedElementId.value = templateElements.value[0]?.id || null
 }
 
-function filterEntityOptions(val, update) {
-  const needle = String(val || '').trim().toLowerCase()
-  update(() => {
-    entityOptions.value = currentRows.value
-      .filter((row) => {
-        const search = [row.id, row.asset_tag, row.name, row.code, row.sku, row.barcode, row.qr_code, row.rfid]
-          .map(v => String(v || '').toLowerCase())
-          .join(' | ')
-        return !needle || search.includes(needle)
-      })
-      .slice(0, 400)
-      .map((row) => ({ label: row.asset_tag || row.name || row.code || row.sku || `#${row.id}`, value: row.id }))
-  })
-}
-
-function filterSourceOptions(val, update) {
-  const needle = String(val || '').trim().toLowerCase()
-  const list = [...entityFieldKeys.value, ...businessFieldKeys.value]
-  update(() => {
-    sourceOptions.value = list
-      .filter(item => !needle || item.toLowerCase().includes(needle))
-      .map(item => ({ label: item, value: item }))
-  })
-}
-
 async function printLabels() {
   if (!selectedRows.value.length || !templateElements.value.length) return
   if (printerProfile.value === 'brother_ql560') {
@@ -1293,8 +1266,6 @@ function clearAutoPrintFlag() {
 
 watch(entityType, () => {
   selectedEntityIds.value = []
-  filterEntityOptions('', () => {})
-  filterSourceOptions('', () => {})
 })
 
 // Canvas sizing is applied explicitly (on preset change, wide toggle, "preset to
@@ -1311,8 +1282,6 @@ onMounted(async () => {
   resetTemplate()
   await applyIncomingSelectionFromQuery()
   await maybeAutoPrintFromQuery()
-  filterEntityOptions('', () => {})
-  filterSourceOptions('', () => {})
 })
 
 onBeforeUnmount(() => {

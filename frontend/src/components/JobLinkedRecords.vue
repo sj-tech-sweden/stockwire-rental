@@ -9,7 +9,7 @@
         <q-item-section>
           <q-item-label>
             {{ record.systemLabel }}<span v-if="record.instanceLabel"> · {{ record.instanceLabel }}</span>
-            <q-badge v-if="record.origin === 'app'" outline color="grey-7" class="q-ml-xs" :label="t('jobs.linkedRecords.fromApp')" />
+            <EcStatusChip v-if="record.origin === 'app'" :label="t('jobs.linkedRecords.fromApp')" class="q-ml-xs" />
           </q-item-label>
           <q-item-label caption class="ellipsis" :title="record.external_id">{{ record.external_id }}</q-item-label>
           <q-item-label v-if="record.lastSynced" caption>
@@ -54,6 +54,7 @@
 import { computed } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 
 import { useJobsStore } from '../stores/jobs'

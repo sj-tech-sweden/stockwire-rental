@@ -77,10 +77,7 @@
           :disable="!inst.id"
           @click="testInstance(inst)"
         />
-        <q-badge
-          :color="statusFor(inst).color"
-          :label="statusFor(inst).label"
-        />
+        <EcStatusChip :label="statusFor(inst).label" :tone="statusFor(inst).tone" />
         <span
           v-if="results[inst.id]"
           class="text-caption ec-text-muted"
@@ -141,6 +138,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue';
 import { api } from '../boot/axios';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -253,10 +251,10 @@ async function testInstance(inst) {
 
 function statusFor(inst) {
   const r = results.value[inst.id];
-  if (!r) return { color: 'grey-7', label: t('settings.integrations.stagewire.notTested') };
+  if (!r) return { tone: 'neutral', label: t('settings.integrations.stagewire.notTested') };
   return r.ok
-    ? { color: 'positive', label: t('settings.integrations.stagewire.connected') }
-    : { color: 'negative', label: t('settings.integrations.stagewire.notConnected') };
+    ? { tone: 'success', label: t('settings.integrations.stagewire.connected') }
+    : { tone: 'danger', label: t('settings.integrations.stagewire.notConnected') };
 }
 
 onMounted(() => {

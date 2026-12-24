@@ -2,13 +2,13 @@
   <div class="bulk-stock-panel">
     <div class="row q-col-gutter-sm items-center q-mb-sm">
       <div class="col-auto">
-        <q-badge color="positive" text-color="white" :label="t('bulkStock.onHandTotal', { count: stock?.on_hand ?? 0 })" />
+        <EcStatusChip :label="t('bulkStock.onHandTotal', { count: stock?.on_hand ?? 0 })" tone="success" />
       </div>
       <div class="col-auto">
-        <q-badge color="info" text-color="white" :label="t('bulkStock.outTotal', { count: stock?.out ?? 0 })" />
+        <EcStatusChip :label="t('bulkStock.outTotal', { count: stock?.out ?? 0 })" tone="info" />
       </div>
       <div v-if="stock?.consumable" class="col-auto">
-        <q-badge color="grey-7" :label="t('inventory.productTypeConsumable')" />
+        <EcStatusChip :label="t('inventory.productTypeConsumable')" />
       </div>
       <q-space />
       <div v-if="canEdit" class="col-auto row q-gutter-xs">
@@ -49,18 +49,7 @@
           emit-value
           map-options
         />
-        <q-select
-          v-model="form.zone_id"
-          :options="zoneOptions"
-          :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')"
-          outlined
-          dense
-          emit-value
-          map-options
-          use-input
-          input-debounce="0"
-          @filter="filterZones"
-        />
+        <SearchSelect v-model="form.zone_id" :options="zoneOptions" :label="action === 'move' ? t('bulkStock.moveTo') : t('inventory.location')" />
         <CalcInput live integer
           v-model="form.quantity"
           :min="action === 'count' ? 0 : 1"
@@ -84,11 +73,13 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { subscribeRealtime } from '../services/realtime/client'
 import { translateScanError } from '../utils/scan-messages'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   productId: { type: Number, required: true },
@@ -103,7 +94,6 @@ const stock = ref(null)
 const action = ref('receive')
 const actionOpen = ref(false)
 const saving = ref(false)
-const zoneFilter = ref('')
 const form = reactive({ zone_id: null, from_zone_id: null, quantity: null })
 let unsubscribe = null
 
@@ -128,9 +118,7 @@ const levelOptions = computed(() => (stock.value?.levels || []).map(level => ({
   value: level.zone_id,
 })))
 const zoneOptions = computed(() => {
-  const needle = zoneFilter.value.toLowerCase()
   return (store.zones || [])
-    .filter(zone => !needle || `${zone.name} ${zone.code || ''}`.toLowerCase().includes(needle))
     .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
 })
 const currentInZone = computed(() => (stock.value?.levels || []).find(level => level.zone_id === form.zone_id)?.on_hand ?? 0)
@@ -141,10 +129,6 @@ const canSave = computed(() => {
   if (action.value === 'move') return quantity >= 1 && !!form.from_zone_id && form.from_zone_id !== form.zone_id
   return quantity >= 1
 })
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = String(value || '') })
-}
 
 function openAction(kind) {
   action.value = kind

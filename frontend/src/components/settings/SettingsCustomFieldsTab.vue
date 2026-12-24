@@ -35,12 +35,12 @@
     >
       <template #body-cell-value_type="props">
         <q-td :props="props">
-          <q-badge color="primary" :label="props.value" />
+          <EcStatusChip :label="props.value" tone="info" />
         </q-td>
       </template>
       <template #body-cell-is_required="props">
         <q-td :props="props">
-          <q-badge :color="props.value ? 'negative' : 'grey-7'" :label="props.value ? t('settings.customFields.required') : t('settings.customFields.optional')" />
+          <EcStatusChip :label="props.value ? t('settings.customFields.required') : t('settings.customFields.optional')" :tone="props.value ? 'danger' : 'neutral'" />
         </q-td>
       </template>
       <template #body-cell-options="props">
@@ -58,7 +58,7 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ customFieldLabel(props.row.label) }}</div>
-                <q-badge color="primary" :label="props.row.value_type" />
+                <EcStatusChip :label="props.row.value_type" tone="info" />
               </div>
               <div class="text-caption ec-text-muted">{{ props.row.key }}</div>
             </q-card-section>
@@ -88,6 +88,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useCustomFieldsStore, CUSTOM_FIELD_ENTITY_TYPES } from '../../stores/customFields'
 import { useCompactGrid } from '../../composables/useCompactGrid'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../../i18n/prefillContent'

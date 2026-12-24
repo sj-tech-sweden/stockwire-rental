@@ -8,16 +8,14 @@
       <PresetManager />
     </q-card>
 
-    <div v-if="!store.displays.length && !store.loading" class="ec-empty-state q-pa-lg">
-      <div class="ec-empty-state__text">{{ t('warehouse.displays.empty') }}</div>
-    </div>
+    <EcEmptyState v-if="!store.displays.length && !store.loading" :text="t('warehouse.displays.empty')" />
 
     <div class="row q-col-gutter-md">
       <div v-for="display in store.displays" :key="display.id" class="col-12 col-md-6 col-lg-4">
         <q-card class="ec-card q-pa-md full-height">
           <div class="row items-center q-mb-sm">
             <div class="text-subtitle1 col">{{ display.name }}</div>
-            <q-badge :color="display.online ? 'positive' : 'grey'" :label="display.online ? t('warehouse.displays.online') : t('warehouse.displays.offline')" />
+            <EcStatusChip :label="display.online ? t('warehouse.displays.online') : t('warehouse.displays.offline')" :tone="display.online ? 'success' : 'neutral'" />
           </div>
           <div class="text-caption text-grey-7">
             {{ display.mode === 'packing' ? t('warehouse.displays.modePacking') : t('warehouse.displays.modeGeneral') }}
@@ -73,20 +71,7 @@
         <q-input v-model="editForm.name" outlined dense :label="t('warehouse.displays.name')" />
         <q-select v-model="editForm.presetId" outlined dense emit-value map-options clearable :options="presetOptions" :label="t('warehouse.displays.presetLabel')" />
         <q-select v-model="editForm.mode" outlined dense emit-value map-options :options="modeOptions" :label="t('warehouse.displays.mode')" />
-        <q-select
-          v-if="editForm.mode === 'packing'"
-          v-model="editForm.jobId"
-          outlined
-          dense
-          emit-value
-          map-options
-          clearable
-          use-input
-          input-debounce="0"
-          :options="jobOptions"
-          :label="t('warehouse.displays.job')"
-          @filter="filterJobs"
-        />
+        <SearchSelect v-if="editForm.mode === 'packing'" v-model="editForm.jobId" clearable :options="jobOptions" :label="t('warehouse.displays.job')" />
         <div class="row q-gutter-md">
           <q-toggle v-model="editForm.high_contrast" :label="t('warehouse.displays.highContrast')" />
           <q-toggle v-model="editForm.large_type" :label="t('warehouse.displays.largeType')" />
@@ -111,6 +96,8 @@ import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import PresetManager from '../components/warehouse/PresetManager.vue'
 import { subscribeRealtime } from '../services/realtime/client'
@@ -119,6 +106,7 @@ import { useDashboardPresetsStore } from '../stores/dashboardPresets'
 import { useDisplaysStore } from '../stores/displays'
 import { useJobsStore } from '../stores/jobs'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const REFRESH_MS = 15000
 
@@ -138,7 +126,6 @@ const linking = ref(false)
 const editOpen = ref(false)
 const editId = ref(null)
 const saving = ref(false)
-const jobFilter = ref('')
 const editForm = reactive({
   name: '',
   presetId: null,
@@ -159,14 +146,9 @@ const modeOptions = computed(() => [
 
 const presetOptions = computed(() => presetsStore.presets.map(preset => ({ label: preset.name, value: preset.id })))
 
-const jobOptions = computed(() => {
-  const query = jobFilter.value.trim().toLowerCase()
-  return (jobsStore.jobs || [])
-    .filter(job => !['cancelled', 'completed'].includes(job.status))
-    .filter(job => !query || String(job.job_code || '').toLowerCase().includes(query))
-    .slice(0, 50)
-    .map(job => ({ label: job.job_code, value: job.id }))
-})
+const jobOptions = computed(() => (jobsStore.jobs || [])
+  .filter(job => !['cancelled', 'completed'].includes(job.status))
+  .map(job => ({ label: job.job_code, value: job.id })))
 
 function jobCode(jobId) {
   return (jobsStore.jobs || []).find(job => job.id === jobId)?.job_code || `#${jobId}`
@@ -175,12 +157,6 @@ function jobCode(jobId) {
 function formatDateTime(value) {
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString(displayLocale())
-}
-
-function filterJobs(value, update) {
-  update(() => {
-    jobFilter.value = value || ''
-  })
 }
 
 function notifyError(error) {

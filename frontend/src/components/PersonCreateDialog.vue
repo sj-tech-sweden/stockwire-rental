@@ -25,24 +25,9 @@
       </div>
       <q-input v-model="form.email" :label="t('profile.email')" type="email" outlined dense class="q-mb-sm" />
       <q-input v-model="form.phone" :label="t('persons.phone')" outlined dense class="q-mb-sm" />
-      <q-select
-        v-model="form.company_id"
-        :options="companyOptions"
-        :label="t('persons.company')"
-        outlined
-        dense
-        clearable
-        emit-value
-        map-options
-        use-input
-        input-debounce="300"
-        @filter="filterCompanies"
-        class="q-mb-sm"
-      />
+      <SearchSelect v-model="form.company_id" :options="companyOptions" :label="t('persons.company')" clearable class="q-mb-sm" />
 
-      <q-banner v-if="dialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>
-        {{ dialogError }}
-      </q-banner>
+      <EcBanner v-if="dialogError" tone="danger" :text="dialogError" class="q-mt-sm" />
     </q-form>
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="emit('update:modelValue', false)" />
@@ -56,8 +41,10 @@ import { ref, watch, computed } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { usePersonsStore } from '../stores/persons'
 import { useCompaniesStore } from '../stores/companies'
+import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -77,7 +64,6 @@ const companiesStore = useCompaniesStore()
 const saving = ref(false)
 const dialogError = ref('')
 const formRef = ref(null)
-const companyFilter = ref('')
 
 const emptyForm = () => ({
   first_name: '',
@@ -91,18 +77,8 @@ const form = ref(emptyForm())
 
 const companyOptions = computed(() => {
   const companies = companiesStore.companies || []
-  if (companyFilter.value) {
-    return companies
-      .filter(c => c.name.toLowerCase().includes(companyFilter.value.toLowerCase()))
-      .map(c => ({ label: c.name, value: c.id }))
-  }
   return companies.map(c => ({ label: c.name, value: c.id }))
 })
-
-function filterCompanies(val, update) {
-  companyFilter.value = val
-  update()
-}
 
 async function savePerson() {
   const valid = await formRef.value?.validate()

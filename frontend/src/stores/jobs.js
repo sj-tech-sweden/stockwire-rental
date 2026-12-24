@@ -20,11 +20,11 @@ import { fetchAllPages } from '../utils/fetch-all-pages'
 import { mergeById } from '../utils/merge-by-id'
 
 export const JOB_STATUSES = [
-  { label: 'Draft',       value: 'draft',       color: 'grey' },
-  { label: 'Confirmed',   value: 'confirmed',   color: 'info' },
-  { label: 'In Progress', value: 'in_progress',  color: 'warning' },
-  { label: 'Completed',   value: 'completed',   color: 'positive' },
-  { label: 'Cancelled',   value: 'cancelled',   color: 'negative' },
+  { label: 'Draft',       value: 'draft',       tone: 'neutral' },
+  { label: 'Confirmed',   value: 'confirmed',   tone: 'info' },
+  { label: 'In Progress', value: 'in_progress',  tone: 'warning' },
+  { label: 'Completed',   value: 'completed',   tone: 'success' },
+  { label: 'Cancelled',   value: 'cancelled',   tone: 'danger' },
 ]
 
 export const useJobsStore = defineStore('jobs', () => {

@@ -1,6 +1,6 @@
 <template>
   <WarehouseWidgetCard :title="t('warehouse.widgets.lowAvailability.title')" :count="items.length">
-    <div v-if="!items.length" class="ec-empty-state__text">{{ t('home.noLowAvailability') }}</div>
+    <EcEmptyState v-if="!items.length" :text="t('home.noLowAvailability')" dense />
     <q-list v-else dense separator>
       <q-item v-for="item in items" :key="item.id" clickable class="q-px-none" @click="openProduct(item.id)">
         <q-item-section>
@@ -17,6 +17,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { dashboardProductRoute } from '../../utils/dashboard-links'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'

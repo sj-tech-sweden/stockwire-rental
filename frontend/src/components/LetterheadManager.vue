@@ -27,7 +27,7 @@
         </q-item-section>
         <q-item-section side>
           <div class="row q-gutter-xs items-center">
-            <q-badge v-if="lh.is_default" color="positive" :label="t('reports.default')" />
+            <EcStatusChip v-if="lh.is_default" :label="t('reports.default')" tone="success" />
             <q-btn v-if="!lh.is_default" flat dense icon="star" color="amber" :aria-label="t('reports.setAsDefault')" @click="setDefault(lh)" />
             <q-btn flat dense icon="tune" :aria-label="t('app.actions.adjust')" color="secondary" @click="openCalibrator(lh)" />
             <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(lh)" />
@@ -39,7 +39,7 @@
     <!-- Upload Dialog -->
     <EcDialog v-model="showUpload" persistent :title="t('reports.uploadLetterhead')" size="sm">
       <q-input v-model="uploadForm.name" :label="t('reports.letterheadName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('common.required')]" />
-      <q-file v-model="uploadFile" :label="t('reports.selectPdfFile')" outlined dense accept=".pdf" class="q-mb-sm" />
+      <FileField v-model="uploadFile" :label="t('reports.selectPdfFile')" accept=".pdf" class="q-mb-sm" />
       <q-toggle v-model="uploadForm.is_default" :label="t('reports.setAsDefault')" color="primary" />
       <div class="text-caption text-grey-7 q-mt-sm">{{ t('reports.marginHint') }}</div>
       <div class="row q-col-gutter-sm q-mt-xs">
@@ -89,9 +89,11 @@ import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useReportsStore } from '../stores/reports'
 import LetterheadCalibrator from './LetterheadCalibrator.vue'
 import { confirm } from '../utils/confirm'
+import FileField from './FileField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

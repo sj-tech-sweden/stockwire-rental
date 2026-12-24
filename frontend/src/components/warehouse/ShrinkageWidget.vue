@@ -9,7 +9,7 @@
       <div class="text-caption text-grey-7 q-mb-sm">
         {{ t('warehouse.widgets.shrinkage.lostFound', { lost: data.totals?.lost || 0, found: data.totals?.found || 0 }) }}
       </div>
-      <div v-if="!data.products?.length" class="ec-empty-state__text">{{ t('warehouse.widgets.shrinkage.empty') }}</div>
+      <EcEmptyState v-if="!data.products?.length" :text="t('warehouse.widgets.shrinkage.empty')" dense />
       <q-list v-else dense>
         <q-item v-for="row in data.products" :key="row.product_id" class="q-px-none">
           <q-item-section>{{ row.product_name || row.sku }}</q-item-section>
@@ -23,6 +23,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { formatMoney } from '../../utils/inventory-helpers'
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'

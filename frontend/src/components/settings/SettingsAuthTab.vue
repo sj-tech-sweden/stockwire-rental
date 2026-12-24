@@ -27,7 +27,7 @@
       </template>
       <template #body-cell-role="props">
         <q-td :props="props">
-          <q-badge :label="props.value" :color="roleColor(props.value)" />
+          <EcStatusChip :label="props.value" :tone="roleTone(props.value)" />
         </q-td>
       </template>
       <template #body-cell-is_active="props">
@@ -55,7 +55,7 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ props.row.full_name || props.row.email }}</div>
-                <q-badge :label="props.row.role" :color="roleColor(props.row.role)" />
+                <EcStatusChip :label="props.row.role" :tone="roleTone(props.row.role)" />
               </div>
               <div class="text-caption ec-text-muted">{{ props.row.email }}</div>
             </q-card-section>
@@ -102,7 +102,7 @@
     >
       <template #body-cell-is_admin="props">
         <q-td :props="props">
-          <q-badge :label="props.value ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')" :color="props.value ? 'negative' : 'primary'" />
+          <EcStatusChip :label="props.value ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')" :tone="props.value ? 'danger' : 'info'" />
         </q-td>
       </template>
       <template #body-cell-created_at="props">
@@ -119,7 +119,10 @@
             <q-card-section class="q-pb-sm">
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">{{ props.row.name }}</div>
-                <q-badge :label="props.row.is_admin ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')" :color="props.row.is_admin ? 'negative' : 'primary'" />
+                <EcStatusChip
+                  :label="props.row.is_admin ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')"
+                  :tone="props.row.is_admin ? 'danger' : 'info'"
+                />
               </div>
               <div class="text-caption ec-text-muted">Created: {{ new Date(props.row.created_at).toLocaleDateString(displayLocale()) }}</div>
             </q-card-section>
@@ -244,9 +247,7 @@
     </div>
     <q-btn flat dense icon="add" color="primary" :label="t('settings.sso.addSamlProvider')" data-tour="settings-sso-add-saml" class="q-mb-sm" @click="addSamlProvider" />
 
-    <q-banner v-if="authSsoValidationError" class="bg-warning text-dark rounded-borders q-mb-sm" dense>
-      {{ authSsoValidationError }}
-    </q-banner>
+    <EcBanner v-if="authSsoValidationError" tone="warning" :text="authSsoValidationError" class="q-mb-sm" />
 
     <q-btn
       color="positive"
@@ -277,6 +278,8 @@
 import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 import { useAuthStore } from '../../stores/auth'
 import { DEFAULT_AUTH_SSO_SETTINGS, useSettingsStore } from '../../stores/settings'
@@ -321,8 +324,8 @@ const deleteUserDialogOpen = ref(false)
 const deleteUserTarget = ref(null)
 const apiKeyDialogOpen = ref(false)
 
-function roleColor(role) {
-  return { admin: 'negative', manager: 'warning', viewer: 'primary' }[role] ?? 'grey'
+function roleTone(role) {
+  return { admin: 'danger', manager: 'warning', viewer: 'info' }[role] ?? 'neutral'
 }
 
 function openCreateUser() {

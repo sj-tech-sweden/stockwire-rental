@@ -5,21 +5,21 @@
         <q-item-section>
           <q-item-label>{{ member.name }}</q-item-label>
           <q-item-label v-if="member.skills?.length" caption>
-            <q-badge v-for="skill in member.skills.slice(0, 2)" :key="skill.id || skill" color="teal" class="q-mr-xs" :label="skill.name || skill" />
+            <EcStatusChip v-for="skill in member.skills.slice(0, 2)" :key="skill.id || skill" :label="skill.name || skill" class="q-mr-xs" />
             <span v-if="member.skills.length > 2" class="ec-text-muted">+{{ member.skills.length - 2 }}</span>
           </q-item-label>
         </q-item-section>
       </q-item>
     </q-list>
-    <div v-else class="ec-empty-state q-pa-md cursor-pointer" @click="openCrew">
-      <div class="ec-empty-state__text">{{ t('home.noActiveCrew') }}</div>
-    </div>
+    <EcEmptyState v-else @click="openCrew" :text="t('home.noActiveCrew')" dense class="cursor-pointer" />
   </WarehouseWidgetCard>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
 

@@ -16,40 +16,23 @@
     </q-tabs>
 
     <template v-if="tab === 'counts'">
-      <q-banner v-if="stocktake.source === 'snapshot'" dense rounded class="bg-grey-3 q-mb-md">
-        {{ t('stocktake.offlineSnapshot') }}
-      </q-banner>
+      <EcBanner v-if="stocktake.source === 'snapshot'" tone="info" :text="t('stocktake.offlineSnapshot')" class="q-mb-md" />
 
-      <q-banner v-if="canCount && stocktake.firstCountIds.length" rounded class="bg-amber-1 q-mb-md">
-        <template #avatar><q-icon name="playlist_add_check" color="warning" /></template>
+      <EcBanner v-if="canCount && stocktake.firstCountIds.length" tone="warning" class="q-mb-md">
         {{ t('stocktake.firstCountBanner', { count: stocktake.firstCountIds.length }, stocktake.firstCountIds.length) }}
         <template #action>
-          <q-btn unelevated color="primary" no-caps :label="t('stocktake.startFirstCount')" :loading="creating" @click="start({ first_count: true, name: t('stocktake.firstCountName') })" />
+          <q-btn unelevated no-caps :label="t('stocktake.startFirstCount')" :loading="creating" @click="start({ first_count: true, name: t('stocktake.firstCountName') })" />
         </template>
-      </q-banner>
+      </EcBanner>
 
       <q-card v-if="canCount" class="ec-card q-pa-md q-mb-md">
         <div class="text-subtitle2 q-mb-sm">{{ t('stocktake.newCount') }}</div>
         <div class="row q-col-gutter-sm items-start">
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="newZoneId"
-              :options="zoneOptions"
-              :label="t('stocktake.zone')"
-              :hint="t('stocktake.zoneHint')"
-              outlined dense emit-value map-options clearable use-input input-debounce="0"
-              @filter="filterZones"
-            />
+            <SearchSelect v-model="newZoneId" :options="zoneOptions" :label="t('stocktake.zone')" :hint="t('stocktake.zoneHint')" clearable />
           </div>
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="newProductIds"
-              :options="productOptions"
-              :label="t('stocktake.products')"
-              :hint="t('stocktake.productsHint')"
-              outlined dense emit-value map-options multiple use-chips clearable use-input input-debounce="0"
-              @filter="filterProducts"
-            />
+            <SearchSelect v-model="newProductIds" :options="productOptions" :label="t('stocktake.products')" :hint="t('stocktake.productsHint')" multiple clearable />
           </div>
           <div class="col-12 col-sm-2">
             <q-btn
@@ -101,7 +84,7 @@
         <q-list v-if="stocktake.sessions.length" separator>
           <q-item v-for="row in stocktake.sessions" :key="row.id" clickable :to="`/stocktake/${row.id}`">
             <q-item-section avatar>
-              <q-icon :name="statusIcon(row.status)" :color="statusColor(row.status)" />
+              <q-icon :name="statusIcon(row.status)" :color="statusTone(row.status)" />
             </q-item-section>
             <q-item-section>
               <q-item-label>{{ row.name }}</q-item-label>
@@ -114,10 +97,7 @@
             <q-item-section side><q-icon name="chevron_right" /></q-item-section>
           </q-item>
         </q-list>
-        <div v-else class="ec-empty-state q-pa-lg">
-          <q-icon name="fact_check" size="32px" class="ec-empty-state__icon" />
-          <div class="ec-empty-state__title">{{ t('stocktake.noCounts') }}</div>
-        </div>
+        <EcEmptyState v-else icon="fact_check" :title="t('stocktake.noCounts')" />
       </q-card>
     </template>
 
@@ -193,6 +173,8 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
@@ -201,6 +183,7 @@ import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
 import DateField from '../components/DateField.vue'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -216,36 +199,19 @@ const creating = ref(false)
 const loadingReport = ref(false)
 const newZoneId = ref(null)
 const newProductIds = ref([])
-const zoneFilter = ref('')
-const productFilter = ref('')
 const today = new Date()
 const dateTo = ref(today.toISOString().slice(0, 10))
 const dateFrom = ref(new Date(today.getFullYear() - 1, today.getMonth(), 1).toISOString().slice(0, 10))
 
 const zoneOptions = computed(() => {
   const zones = inventory.zones || []
-  const needle = zoneFilter.value.toLowerCase()
   return zones
     .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, zones) || zone.name }))
-    .filter(option => !needle || option.label.toLowerCase().includes(needle))
     .sort((a, b) => a.label.localeCompare(b.label))
 })
 
-const productOptions = computed(() => {
-  const needle = productFilter.value.toLowerCase()
-  return countableProducts(inventory.products)
-    .filter(product => !needle || `${product.name} ${product.sku}`.toLowerCase().includes(needle))
-    .slice(0, 200)
-    .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` }))
-})
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value || '' })
-}
-
-function filterProducts(value, update) {
-  update(() => { productFilter.value = value || '' })
-}
+const productOptions = computed(() => countableProducts(inventory.products)
+  .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` })))
 
 function formatDate(value) {
   if (!value) return ''
@@ -256,8 +222,8 @@ function statusIcon(status) {
   return { open: 'edit_note', review: 'rule', applied: 'task_alt', cancelled: 'block' }[status] || 'fact_check'
 }
 
-function statusColor(status) {
-  return { open: 'primary', review: 'warning', applied: 'positive', cancelled: 'grey-6' }[status] || 'grey-7'
+function statusTone(status) {
+  return { open: 'info', review: 'warning', applied: 'success', cancelled: 'neutral' }[status] || 'neutral'
 }
 
 function varianceTotal(row) {

@@ -24,34 +24,24 @@
         style="min-width: 180px; flex: 1 1 180px"
         @update:model-value="onFilterChange"
       />
-      <q-select
+      <SearchSelect
         v-model="filters.category"
         :options="categoryOptions"
+        remote
+        @search="searchCategory"
         :label="t('vendorCatalog.category')"
-        outlined
-        dense
-        emit-value
-        map-options
         clearable
-        use-input
-        input-debounce="200"
         style="min-width: 170px; flex: 1 1 170px"
-        @filter="filterCategory"
         @update:model-value="onFilterChange"
       />
-      <q-select
+      <SearchSelect
         v-model="filters.brand"
         :options="brandOptions"
+        remote
+        @search="searchBrand"
         :label="t('vendorCatalog.brand')"
-        outlined
-        dense
-        emit-value
-        map-options
         clearable
-        use-input
-        input-debounce="200"
         style="min-width: 170px; flex: 1 1 170px"
-        @filter="filterBrand"
         @update:model-value="onFilterChange"
       />
       <q-toggle v-model="filters.active_only" :label="t('vendorCatalog.active')" @update:model-value="onFilterChange" />
@@ -69,9 +59,7 @@
       <q-card v-for="cluster in clusters" :key="cluster.id" flat bordered>
         <q-card-section class="row items-center q-gutter-x-xs q-pb-xs">
           <div class="text-subtitle2">{{ cluster.name }}</div>
-          <q-chip size="sm" color="primary" text-color="white" dense>
-            {{ cluster.member_count }}
-          </q-chip>
+          <EcStatusChip :label="String(cluster.member_count)" tone="info" />
           <q-chip
             v-for="k in cluster.keys"
             :key="k"
@@ -256,7 +244,7 @@
       </template>
 
       <template #no-data>
-        <div class="q-pa-md text-grey">{{ t('vendorCatalog.noProducts') }}</div>
+        <EcEmptyState :text="t('vendorCatalog.noProducts')" dense />
       </template>
     </q-table>
 
@@ -310,7 +298,7 @@
               <span>{{ d.incoming_quantity }} {{ t('vendorCatalog.incoming').toLowerCase() }}</span>
             </div>
           </template>
-          <div v-else class="text-grey-7">{{ t('vendorCatalog.noProducts') }}</div>
+          <EcEmptyState v-else :text="t('vendorCatalog.noProducts')" dense />
         </div>
 
         <q-btn
@@ -334,11 +322,14 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
 import { columnsFor } from '../utils/finance-access'
+import SearchSelect from './SearchSelect.vue'
 
 const authStore = useAuthStore()
 
@@ -585,30 +576,22 @@ function onRequest(req) {
   loadData()
 }
 
-function filterCategory(val, update) {
-  if (val === '') {
-    update(() => {
-      categoryOptions.value = allCategories.value
-    })
+async function searchCategory(value) {
+  if (!value) {
+    categoryOptions.value = allCategories.value
     return
   }
-  update(async () => {
-    const { data } = await api.get('/api/v1/vendor-products/facets', { params: { q: val } })
-    categoryOptions.value = data.categories || []
-  })
+  const { data } = await api.get('/api/v1/vendor-products/facets', { params: { q: value } })
+  categoryOptions.value = data.categories || []
 }
 
-function filterBrand(val, update) {
-  if (val === '') {
-    update(() => {
-      brandOptions.value = allBrands.value
-    })
+async function searchBrand(value) {
+  if (!value) {
+    brandOptions.value = allBrands.value
     return
   }
-  update(async () => {
-    const { data } = await api.get('/api/v1/vendor-products/facets', { params: { q: val } })
-    brandOptions.value = data.brands || []
-  })
+  const { data } = await api.get('/api/v1/vendor-products/facets', { params: { q: value } })
+  brandOptions.value = data.brands || []
 }
 
 function openInfo(row) {

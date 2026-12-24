@@ -34,7 +34,7 @@
           </div>
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-md-3">
-              <q-badge color="primary" text-color="white" :label="`${t('jobs.status')}: ${activeWorkflowJob.status || '-'}`" />
+              <EcStatusChip :label="`${t('jobs.status')}: ${activeWorkflowJob.status || '-'}`" tone="info" />
             </div>
             <div class="col-12 col-md-3 text-caption">
               {{ t('jobs.customerLabel') }}: {{ activeWorkflowJob.company_name || t('jobs.unassigned') }}
@@ -92,8 +92,8 @@
                   <q-item-label v-for="(line, index) in item.lines" :key="index" caption>{{ line }}</q-item-label>
                 </q-item-section>
                 <q-item-section side>
-                  <q-badge v-if="item.done" color="positive" :label="t('warehouse.packing.done')" />
-                  <q-badge v-else-if="!item.available" color="grey-7" :label="item.statusLabel" class="q-mb-xs" />
+                  <EcStatusChip v-if="item.done" :label="t('warehouse.packing.done')" tone="success" />
+                  <EcStatusChip v-else-if="!item.available" :label="item.statusLabel" class="q-mb-xs" />
                   <q-btn
                     v-if="!item.done"
                     color="primary"
@@ -115,14 +115,14 @@
             <q-list bordered separator class="rounded-borders">
               <q-item v-for="row in pendingInspectionRequirements" :key="`insp-${row.product_id}`">
                 <q-item-section avatar>
-                  <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" />
+                  <EcStatusChip :label="t('jobs.inspection')" tone="warning" />
                 </q-item-section>
                 <q-item-section>
                   <q-item-label>{{ row.product_name }}</q-item-label>
                   <q-item-label caption>{{ t('scan.remainingCount', { count: row.remaining }) }}</q-item-label>
                 </q-item-section>
                 <q-item-section side>
-                  <q-badge :color="row.remaining > 0 ? 'amber-7' : 'green-8'" text-color="black" :label="`${row.quantity_picked}/${row.quantity_required}`" />
+                  <EcStatusChip :label="`${row.quantity_picked}/${row.quantity_required}`" :tone="row.remaining > 0 ? 'warning' : 'success'" />
                 </q-item-section>
               </q-item>
             </q-list>
@@ -148,8 +148,8 @@
                     <div class="row items-center">
                       <div class="col text-subtitle2">{{ props.row.product_name }}</div>
                       <div class="col-auto">
-                        <q-badge v-if="props.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-mr-xs" />
-                        <q-badge v-else color="warning" text-color="white" :label="t('jobs.inspection')" class="q-mr-xs" />
+                        <EcStatusChip v-if="props.row.is_scannable" label="Scan" tone="success" class="q-mr-xs" />
+                        <EcStatusChip v-else :label="t('jobs.inspection')" tone="warning" class="q-mr-xs" />
                         <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openWorkflowProductLocationMap(props.row)">
                           <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
                         </q-btn>
@@ -170,19 +170,19 @@
                   <q-card-section class="q-pt-none">
                     <div class="row q-col-gutter-xs">
                       <div class="col-6">
-                        <q-badge color="grey-8" text-color="white" :label="t('scan.requiredCount', { count: props.row.quantity_required })" />
+                        <EcStatusChip :label="t('scan.requiredCount', { count: props.row.quantity_required })" />
                       </div>
                       <div class="col-6">
-                        <q-badge color="blue-8" text-color="white" :label="t(workflowIntakeMode ? 'scan.checkedInCount' : 'scan.pickedCount', { count: props.row.quantity_picked })" />
+                        <EcStatusChip :label="t(workflowIntakeMode ? 'scan.checkedInCount' : 'scan.pickedCount', { count: props.row.quantity_picked })" tone="info" />
                       </div>
                       <div class="col-6">
-                        <q-badge color="info" text-color="white" :label="t('scan.checkedOutCount', { count: props.row.checked_out })" />
+                        <EcStatusChip :label="t('scan.checkedOutCount', { count: props.row.checked_out })" tone="info" />
                       </div>
                       <div class="col-6">
-                        <q-badge :color="props.row.remaining > 0 ? 'amber-7' : 'green-8'" text-color="black" :label="t('scan.remainingCount', { count: props.row.remaining })" />
+                        <EcStatusChip :label="t('scan.remainingCount', { count: props.row.remaining })" :tone="props.row.remaining > 0 ? 'warning' : 'success'" />
                       </div>
                       <div class="col-12">
-                        <q-badge :color="props.row.available > 0 ? 'primary' : 'grey-7'" text-color="white" :label="t('scan.availableInStoreCount', { count: props.row.available })" />
+                        <EcStatusChip :label="t('scan.availableInStoreCount', { count: props.row.available })" :tone="props.row.available > 0 ? 'info' : 'neutral'" />
                         <CaseSuggestionChip :job-id="activeJobId || 0" :product-id="props.row.product_id" />
                       </div>
                       <div class="col-12">
@@ -195,7 +195,7 @@
                         <q-separator class="q-my-xs" />
                         <div class="text-caption text-grey-6 q-mb-xs">{{ t('scan.includes') }}</div>
                         <div v-for="child in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`" class="row items-center q-gutter-xs q-mb-xs">
-                          <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" />
+                          <EcStatusChip :label="t('jobs.inspection')" tone="warning" />
                           <span class="text-caption">{{ child.name }}</span>
                           <span class="text-caption text-grey-6">×{{ child.quantity }}</span>
                         </div>
@@ -239,7 +239,7 @@
                 <div v-if="productInspectionChildrenByParent.get(props.row.product_id)?.length" class="text-caption text-grey-6 q-mt-xs">
                   <span>{{ t('scan.includes') }}: </span>
                   <span v-for="(child, idx) in productInspectionChildrenByParent.get(props.row.product_id)" :key="`child-${child.product_id}`">
-                    <q-badge color="warning" text-color="white" :label="t('jobs.inspection')" class="q-mr-xs" style="font-size:9px" />
+                    <EcStatusChip :label="t('jobs.inspection')" tone="warning" class="q-mr-xs" />
                     {{ child.name }} ({{ child.quantity }})<span v-if="idx < productInspectionChildrenByParent.get(props.row.product_id).length - 1">, </span>
                   </span>
                 </div>
@@ -273,21 +273,17 @@
             </template>
             <template #body-cell-checked_out="props">
               <q-td :props="props">
-                <q-badge :color="props.value > 0 ? 'info' : 'grey-7'" :label="String(props.value)" />
+                <EcStatusChip :label="String(props.value)" :tone="props.value > 0 ? 'info' : 'neutral'" />
               </q-td>
             </template>
             <template #body-cell-remaining="props">
               <q-td :props="props">
-                <q-badge
-                  :color="props.value > 0 ? 'amber-7' : 'green-8'"
-                  text-color="black"
-                  :label="String(props.value)"
-                />
+                <EcStatusChip :label="String(props.value)" :tone="props.value > 0 ? 'warning' : 'success'" />
               </q-td>
             </template>
             <template #body-cell-available="props">
               <q-td :props="props">
-                <q-badge :color="props.value > 0 ? 'primary' : 'grey-7'" :label="String(props.value)" />
+                <EcStatusChip :label="String(props.value)" :tone="props.value > 0 ? 'info' : 'neutral'" />
               </q-td>
             </template>
             <template #body-cell-add_device="props">
@@ -333,7 +329,7 @@
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side>
-                  <q-badge color="positive" text-color="white" :label="t(workflowDoneBadgeKey)" />
+                  <EcStatusChip :label="t(workflowDoneBadgeKey)" tone="success" />
                 </q-item-section>
               </q-item>
             </q-list>
@@ -347,6 +343,7 @@ import { deviceLocationEntry } from '../../utils/scan-locations'
 import { computed, inject, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import { useJobsStore } from '../../stores/jobs'
 import { usePackingStore } from '../../stores/packing'

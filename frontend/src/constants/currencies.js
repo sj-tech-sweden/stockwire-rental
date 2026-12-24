@@ -54,13 +54,3 @@ export function currencyOptionFor(code) {
   if (known) return known
   return { value: normalized, label: normalized }
 }
-
-export function filterCurrencyOptions(options, needle) {
-  const term = String(needle || '').trim().toLowerCase()
-  if (!term) return [...options]
-  return options.filter(option => {
-    const label = String(option?.label || '').toLowerCase()
-    const value = String(option?.value || '').toLowerCase()
-    return label.includes(term) || value.includes(term)
-  })
-}

@@ -22,15 +22,15 @@ import { useProductModelsStore } from './productModels'
 // backend/app/domain/inventory/device_status.py, which also holds the changes
 // allowed between them.
 export const DEVICE_STATUSES = [
-  { label: 'Available', value: 'available', color: 'positive', labelKey: 'inventory.deviceStatusAvailable' },
-  { label: 'Reserved', value: 'reserved', color: 'warning', labelKey: 'inventory.deviceStatusReserved' },
-  { label: 'In Use', value: 'in_use', color: 'info', labelKey: 'inventory.deviceStatusInUse', scanOnly: true },
-  { label: 'In transit', value: 'in_transit', color: 'purple', labelKey: 'inventory.deviceStatusInTransit', scanOnly: true },
-  { label: 'Maintenance', value: 'maintenance', color: 'negative', labelKey: 'inventory.deviceStatusMaintenance' },
-  { label: 'Quarantine', value: 'quarantine', color: 'orange', labelKey: 'inventory.deviceStatusQuarantine' },
-  { label: 'Missing', value: 'missing', color: 'deep-orange', labelKey: 'inventory.deviceStatusMissing' },
-  { label: 'Retired', value: 'retired', color: 'grey', labelKey: 'inventory.deviceStatusRetired' },
-  { label: 'Sold', value: 'sold', color: 'blue-grey', labelKey: 'inventory.deviceStatusSold' },
+  { label: 'Available', value: 'available', tone: 'success', labelKey: 'inventory.deviceStatusAvailable' },
+  { label: 'Reserved', value: 'reserved', tone: 'warning', labelKey: 'inventory.deviceStatusReserved' },
+  { label: 'In Use', value: 'in_use', tone: 'info', labelKey: 'inventory.deviceStatusInUse', scanOnly: true },
+  { label: 'In transit', value: 'in_transit', tone: 'info', labelKey: 'inventory.deviceStatusInTransit', scanOnly: true },
+  { label: 'Maintenance', value: 'maintenance', tone: 'danger', labelKey: 'inventory.deviceStatusMaintenance' },
+  { label: 'Quarantine', value: 'quarantine', tone: 'warning', labelKey: 'inventory.deviceStatusQuarantine' },
+  { label: 'Missing', value: 'missing', tone: 'danger', labelKey: 'inventory.deviceStatusMissing' },
+  { label: 'Retired', value: 'retired', tone: 'neutral', labelKey: 'inventory.deviceStatusRetired' },
+  { label: 'Sold', value: 'sold', tone: 'neutral', labelKey: 'inventory.deviceStatusSold' },
 ]
 
 // Statuses a person can pick by hand. In use is set only by scanning a device

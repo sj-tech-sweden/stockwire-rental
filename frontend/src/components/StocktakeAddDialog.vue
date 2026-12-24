@@ -14,7 +14,7 @@
               <q-item-label>{{ row.name }}</q-item-label>
               <q-item-label caption>{{ [row.sku, row.brand].filter(Boolean).join(' · ') }}</q-item-label>
             </q-item-section>
-            <q-item-section v-if="row.tracking_mode === 'bulk'" side><q-badge outline color="grey-7" :label="t('stocktake.bulkBadge')" /></q-item-section>
+            <q-item-section v-if="row.tracking_mode === 'bulk'" side><EcStatusChip :label="t('stocktake.bulkBadge')" /></q-item-section>
           </q-item>
         </template>
       </ProductPicker>
@@ -84,6 +84,7 @@ import CalcInput from './CalcInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { buildZonePath } from '../utils/inventory-helpers'
 import ProductPicker from './ProductPicker.vue'

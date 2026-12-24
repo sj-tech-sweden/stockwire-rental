@@ -24,13 +24,7 @@
       <q-card class="ec-card q-pa-md q-mb-md">
         <div class="row q-col-gutter-sm items-center">
           <div class="col-12 col-sm-5">
-            <q-select
-              v-model="zoneId"
-              :options="zoneOptions"
-              :label="t('stocktake.countingIn')"
-              outlined dense emit-value map-options use-input input-debounce="0"
-              @filter="filterZones"
-            />
+            <SearchSelect v-model="zoneId" :options="zoneOptions" :label="t('stocktake.countingIn')" />
           </div>
           <div class="col">
             <q-input
@@ -51,12 +45,12 @@
           <q-toggle v-model="includeSub" dense :label="t('stocktake.includeSubZones', { count: activeIds.length - 1 }, activeIds.length - 1)" data-test="include-sub" />
         </div>
         <div class="row items-center q-mt-sm q-gutter-sm">
-          <q-badge color="primary" :label="t('stocktake.devicesCounted', { counted: countedExpected, expected: expectedTotal })" />
-          <q-badge v-if="pendingCodes.length" color="warning" text-color="black" :label="t('stocktake.queuedCodes', { count: pendingCodes.length }, pendingCodes.length)" />
+          <EcStatusChip :label="t('stocktake.devicesCounted', { counted: countedExpected, expected: expectedTotal })" tone="info" />
+          <EcStatusChip v-if="pendingCodes.length" :label="t('stocktake.queuedCodes', { count: pendingCodes.length }, pendingCodes.length)" tone="warning" />
         </div>
       </q-card>
 
-      <q-banner v-if="!zoneId" dense rounded class="bg-grey-2 q-mb-md">{{ t('stocktake.pickZoneFirst') }}</q-banner>
+      <EcBanner v-if="!zoneId" tone="info" :text="t('stocktake.pickZoneFirst')" class="q-mb-md" />
 
       <template v-else>
         <q-card class="ec-card q-mb-md">
@@ -134,17 +128,15 @@
 
     <!-- Review and result -->
     <template v-else-if="view">
-      <q-banner v-if="view.status === 'review'" rounded class="bg-amber-1 q-mb-md">
-        {{ t('stocktake.reviewHint') }}
-      </q-banner>
-      <q-banner v-if="view.status === 'applied'" rounded class="bg-green-1 q-mb-md">
-        {{ t('stocktake.appliedSummary', { applied: outcomeCount('applied'), skipped: outcomeCount('skipped') }) }}
-      </q-banner>
+      <EcBanner v-if="view.status === 'review'" tone="warning" :text="t('stocktake.reviewHint')" class="q-mb-md" />
+      <EcBanner
+        v-if="view.status === 'applied'"
+        tone="success"
+        :text="t('stocktake.appliedSummary', { applied: outcomeCount('applied'), skipped: outcomeCount('skipped') })"
+        class="q-mb-md"
+      />
 
-      <div v-if="!reviewGroups.length" class="ec-empty-state q-pa-lg">
-        <q-icon name="task_alt" size="32px" class="ec-empty-state__icon" />
-        <div class="ec-empty-state__title">{{ t('stocktake.noDifferences') }}</div>
-      </div>
+      <EcEmptyState v-if="!reviewGroups.length" icon="task_alt" :title="t('stocktake.noDifferences')" />
 
       <q-card v-for="group in reviewGroups" :key="group.variance" class="ec-card q-mb-md">
         <q-card-section class="q-pb-none">
@@ -161,7 +153,7 @@
               <q-item-label caption>{{ lineDetail(line) }}</q-item-label>
             </q-item-section>
             <q-item-section v-if="line.outcome" side>
-              <q-badge :color="line.outcome === 'applied' ? 'positive' : 'grey-7'" :label="t(`stocktake.outcome.${line.outcome}`)" />
+              <EcStatusChip :label="t(`stocktake.outcome.${line.outcome}`)" :tone="line.outcome === 'applied' ? 'success' : 'neutral'" />
             </q-item-section>
           </q-item>
         </q-list>
@@ -195,6 +187,9 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import StocktakeAddDialog from '../components/StocktakeAddDialog.vue'
@@ -206,6 +201,7 @@ import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
 import { confirm } from '../utils/confirm'
+import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -225,7 +221,6 @@ const typed = ref('')
 const captureOpen = ref(false)
 const scanInput = ref(null)
 const zoneId = ref(null)
-const zoneFilter = ref('')
 const addOpen = ref(false)
 const INCLUDE_SUB_KEY = 'stocktakeIncludeSubZones'
 const includeSub = ref(localStorage.getItem(INCLUDE_SUB_KEY) !== 'false')
@@ -242,10 +237,8 @@ const countZones = computed(() => {
 
 const zoneOptions = computed(() => {
   const all = inventory.zones?.length ? inventory.zones : countZones.value
-  const needle = zoneFilter.value.toLowerCase()
   return countZones.value
     .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, all) || zone.name }))
-    .filter(option => !needle || option.label.toLowerCase().includes(needle))
 })
 
 const activeIds = computed(() => activeZoneIds(countZones.value, zoneId.value, includeSub.value))
@@ -255,10 +248,6 @@ watch(includeSub, value => localStorage.setItem(INCLUDE_SUB_KEY, String(value)))
 function zoneName(zid) {
   const zone = countZones.value.find(row => row.id === zid) || (inventory.zones || []).find(row => row.id === zid)
   return zone?.name || '-'
-}
-
-function filterZones(value, update) {
-  update(() => { zoneFilter.value = value || '' })
 }
 
 const deviceLines = computed(() => new Map(

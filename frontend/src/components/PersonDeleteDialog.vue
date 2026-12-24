@@ -1,9 +1,7 @@
 <template>
   <EcDialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)" :title="t('app.actions.delete')" size="sm">
     {{ t('persons.deletePrompt', { name: personFullName }) }}
-    <q-banner v-if="deleteError" class="q-mt-sm bg-warning text-dark rounded-borders">
-      {{ deleteError }}
-    </q-banner>
+    <EcBanner v-if="deleteError" tone="warning" :text="deleteError" class="q-mt-sm" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="onCancel" />
       <q-btn v-if="authStore.canEdit" color="negative" unelevated :label="t('persons.delete')" :loading="saving" @click="doDelete" />
@@ -16,6 +14,7 @@ import { computed, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'
 

@@ -31,20 +31,12 @@
           <q-select v-model="productForm.product_type" v-on="autoForm.discrete('product_type')" :options="productTypeOptions" :label="t('inventory.type')" outlined dense emit-value map-options />
         </div>
         <div class="col-12 col-md-8">
-          <q-select
+          <SearchSelect
             v-model="productForm.category_id"
             v-on="autoForm.discrete('category_id')"
             :options="categorySelectOptions"
             :label="t('inventory.category')"
-            outlined
-            dense
             clearable
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
-            @filter="filterCategoryOptions"
           />
         </div>
         <div class="col-12 col-md-4">
@@ -65,22 +57,14 @@
           <q-input v-model="productForm.supplier_name" v-on="autoForm.typed('supplier_name')" :label="t('customers.supplier')" outlined dense />
         </div>
         <div class="col-12 col-md-4">
-          <q-select
-            v-model="productForm.owner_crew_id" v-on="autoForm.discrete('owner_crew_id')"
+          <SearchSelect
+            v-model="productForm.owner_crew_id"
+            v-on="autoForm.discrete('owner_crew_id')"
             :label="t('inventory.owner')"
-            :options="ownerCrewSearch.options.value" use-input input-debounce="0" @filter="ownerCrewSearch.onFilter"
-            outlined dense clearable emit-value map-options
+            :options="ownerCrewOptions"
+            clearable
             :hint="t('inventory.ownerHint')"
-          >
-            <template #option="{ itemProps, opt }">
-              <q-item v-bind="itemProps">
-                <q-item-section>
-                  <q-item-label>{{ opt.label }}</q-item-label>
-                  <q-item-label v-if="opt.company" caption>{{ opt.company }}</q-item-label>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
+          />
         </div>
         <div class="col-12" v-if="productDeviceOwnershipSummary">
           <div class="text-caption text-grey-7">
@@ -112,19 +96,11 @@
         </div>
         <div class="col">
           <div class="text-subtitle2 q-mb-xs">{{ t('inventory.productImage') }}</div>
-          <q-file
-            v-model="productImageFile"
-            accept="image/*"
-            outlined
-            dense
-            :label="t('inventory.uploadImage')"
-            @update:model-value="onProductImageSelected"
-          >
-            <template #prepend><q-icon name="image" /></template>
+          <FileField v-model="productImageFile" accept="image/*" icon="image" :clearable="false" :label="t('inventory.uploadImage')" @update:model-value="onProductImageSelected">
             <template #append>
               <q-btn v-if="productImageFile || productImageUrl" flat dense round icon="close" :aria-label="t('app.actions.remove')" size="sm" @click.stop="clearProductImage" />
             </template>
-          </q-file>
+          </FileField>
         </div>
       </div>
 
@@ -132,37 +108,15 @@
       <div class="text-subtitle2 q-mb-sm">{{ t('inventory.brandAndManufacturer') }}</div>
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-md-4">
-          <q-select
-            v-model="productForm.brand"
-            :options="brandSelectOptions"
-            :label="t('inventory.brand')"
-            outlined
-            dense
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
-            @filter="filterBrandOptions"
-            @new-value="onNewBrandValue"
-            @update:model-value="onBrandChanged"
-          />
+          <SearchSelect v-model="productForm.brand" :options="brandSelectOptions" :label="t('inventory.brand')" @update:model-value="onBrandChanged" allow-new />
         </div>
         <div class="col-12 col-md-4">
-          <q-select
+          <SearchSelect
             v-model="productForm.manufacturer"
             :options="manufacturerSelectOptions"
             :label="t('inventory.manufacturer')"
-            outlined
-            dense
-            use-input
-            fill-input
-            input-debounce="0"
-            emit-value
-            map-options
-            @filter="filterManufacturerOptions"
-            @new-value="onNewManufacturerValue"
             @update:model-value="onManufacturerChanged"
+            allow-new
           />
         </div>
         <div class="col-12 col-md-4"><q-input v-model="productForm.brand_url" type="url" :label="t('inventory.brandLink')" outlined dense /></div>
@@ -348,19 +302,7 @@
             <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.accessoriesHelp') }}</div>
             <div class="row q-col-gutter-sm items-end q-mb-sm">
               <div class="col-12 col-md-7">
-                <q-select
-                  v-model="newAccessoryProductId"
-                  :options="filteredAccessoryProductOptions"
-                  :label="t('inventory.accessoryProduct')"
-                  outlined
-                  dense
-                  emit-value
-                  map-options
-                  use-input
-                  fill-input
-                  input-debounce="0"
-                  @filter="filterAccessoryProductOptions"
-                />
+                <SearchSelect v-model="newAccessoryProductId" :options="accessoryProductOptions" :label="t('inventory.accessoryProduct')" />
               </div>
               <div class="col-auto">
                 <q-btn flat dense icon="add_circle" color="primary" :aria-label="t('inventory.newAccessory')" @click="enterAssociationMode('accessory')" />
@@ -410,19 +352,7 @@
             <div class="text-caption text-grey-7 q-mb-sm">{{ t('inventory.componentsHelp') }}</div>
             <div class="row q-col-gutter-sm items-end q-mb-sm">
               <div class="col-12 col-md-9">
-                <q-select
-                  v-model="newComponentProductId"
-                  :options="filteredComponentProductOptions"
-                  :label="t('inventory.componentProduct')"
-                  outlined
-                  dense
-                  emit-value
-                  map-options
-                  use-input
-                  fill-input
-                  input-debounce="0"
-                  @filter="filterComponentProductOptions"
-                />
+                <SearchSelect v-model="newComponentProductId" :options="componentProductOptions" :label="t('inventory.componentProduct')" />
               </div>
               <div class="col-auto">
                 <q-btn flat dense icon="add_circle" color="primary" :aria-label="t('inventory.newComponent')" @click="enterAssociationMode('component')" />
@@ -465,19 +395,19 @@
           </div>
           <div class="row q-col-gutter-sm q-mb-sm" v-if="productEditing">
             <div class="col-auto">
-              <q-badge color="primary" text-color="white" :label="`${t('inventory.totalDevices')}: ${productLinkedDevices.length}`" />
+              <EcStatusChip :label="`${t('inventory.totalDevices')}: ${productLinkedDevices.length}`" tone="info" />
             </div>
             <div class="col-auto">
-              <q-badge color="positive" text-color="white" :label="`${t('inventory.availableDevices')}: ${productLinkedAvailability.available}`" />
+              <EcStatusChip :label="`${t('inventory.availableDevices')}: ${productLinkedAvailability.available}`" tone="success" />
             </div>
             <div class="col-auto">
-              <q-badge color="warning" text-color="black" :label="`${t('inventory.reservedDevices')}: ${productLinkedAvailability.reserved}`" />
+              <EcStatusChip :label="`${t('inventory.reservedDevices')}: ${productLinkedAvailability.reserved}`" tone="warning" />
             </div>
             <div class="col-auto">
-              <q-badge color="info" text-color="white" :label="`${t('inventory.inUseDevices')}: ${productLinkedAvailability.in_use}`" />
+              <EcStatusChip :label="`${t('inventory.inUseDevices')}: ${productLinkedAvailability.in_use}`" tone="info" />
             </div>
             <div class="col-auto">
-              <q-badge color="negative" text-color="white" :label="`${t('inventory.maintenanceDevices')}: ${productLinkedAvailability.maintenance}`" />
+              <EcStatusChip :label="`${t('inventory.maintenanceDevices')}: ${productLinkedAvailability.maintenance}`" tone="danger" />
             </div>
           </div>
 
@@ -650,18 +580,12 @@
                     class="row items-start q-col-gutter-sm q-mb-xs"
                   >
                     <div class="col-12 col-md-4">
-                      <q-select
+                      <SearchSelect
                         :model-value="connector.connector"
-                        :options="STAGEWIRE_CONNECTOR_OPTIONS.map(value => ({ label: value, value }))"
+                        :options="STAGEWIRE_CONNECTOR_OPTIONS"
                         :label="t('inventory.specConnectorKind')"
-                        use-input
-                        fill-input
-                        new-value-mode="add-unique"
-                        emit-value
-                        map-options
-                        outlined
-                        dense
                         @update:model-value="value => updateConnectorGroupHandler(connectorIndex, 'connector', value)"
+                        allow-new
                       />
                     </div>
                     <div class="col-6 col-md-2">
@@ -951,18 +875,12 @@
                       <div class="col-12">
                         <div class="row items-start q-col-gutter-sm">
                           <div class="col-6 col-md-3">
-                            <q-select
+                            <SearchSelect
                               :model-value="port.protocol"
-                              :options="MIXER_EXPANSION_PROTOCOLS.map(value => ({ label: value, value }))"
+                              :options="MIXER_EXPANSION_PROTOCOLS"
                               :label="t('inventory.specMixerPortProtocol')"
-                              use-input
-                              fill-input
-                              new-value-mode="add-unique"
-                              emit-value
-                              map-options
-                              outlined
-                              dense
                               @update:model-value="val => (productForm.specs = updateMixerExpansionPort(productForm.specs, portIndex, 'protocol', val))"
+                              allow-new
                             />
                           </div>
                           <div class="col-6 col-md-2">
@@ -1051,18 +969,12 @@
                       <div class="col-12">
                         <div class="row items-start q-col-gutter-sm">
                           <div class="col-6 col-md-4">
-                            <q-select
+                            <SearchSelect
                               :model-value="port.protocol"
-                              :options="STAGEWIRE_STAGEBOX_PROTOCOLS.map(value => ({ label: value, value }))"
+                              :options="STAGEWIRE_STAGEBOX_PROTOCOLS"
                               :label="t('inventory.specStageboxPortProtocol')"
-                              use-input
-                              fill-input
-                              new-value-mode="add-unique"
-                              emit-value
-                              map-options
-                              outlined
-                              dense
                               @update:model-value="val => (productForm.specs = updateStageboxDigitalPort(productForm.specs, portIndex, 'protocol', val))"
+                              allow-new
                             />
                           </div>
                           <div class="col-6 col-md-3">
@@ -1194,7 +1106,7 @@
             </div>
           </div>
         </q-expansion-item>
-      <q-banner v-if="productDialogError" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ productDialogError }}</q-banner>
+      <EcBanner v-if="productDialogError" tone="danger" :text="productDialogError" class="q-mt-sm" />
     </q-form>
     <EntityAttachmentsPanel
       entity-type="product"
@@ -1261,13 +1173,14 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useCompaniesStore } from '../stores/companies'
 import { useCrewStore } from '../stores/crew'
 import { useSettingsStore } from '../stores/settings'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { usePurchasingStore } from '../stores/purchasing'
-import { useSearchableOptions } from '../composables/useSearchableOptions'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { translateCategory } from '../utils/translate-helpers'
@@ -1340,6 +1253,8 @@ import DateField from './DateField.vue'
 import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { confirm } from '../utils/confirm'
+import FileField from './FileField.vue'
+import SearchSelect from './SearchSelect.vue'
 
 const authStore = useAuthStore()
 const modulesStore = useModulesStore()
@@ -1371,10 +1286,9 @@ const ownerCrewOptions = computed(() =>
   (crewStore.members || []).map(m => ({
     label: m.name || `#${m.id}`,
     value: m.id,
-    company: m.company_name || null,
+    caption: m.company_name || '',
   }))
 )
-const ownerCrewSearch = useSearchableOptions(ownerCrewOptions)
 
 // Devices owned through this product (effective owner resolved by the backend).
 const productDeviceOwnershipSummary = computed(() => {
@@ -1768,22 +1682,18 @@ const componentProductOptions = computed(() => {
   })
 })
 
-const filteredAccessoryProductOptions = ref([])
-const filteredComponentProductOptions = ref([])
 
-const allBrandOptions = computed(() =>
+const brandSelectOptions = computed(() =>
   [...settingsStore.brandOptions].sort((a, b) => a.localeCompare(b)).map(value => ({ label: value, value }))
 )
-const allManufacturerOptions = computed(() =>
+const manufacturerSelectOptions = computed(() =>
   [...settingsStore.manufacturerOptions].sort((a, b) => a.localeCompare(b)).map(value => ({ label: value, value }))
 )
-const brandSelectOptions = ref([])
-const manufacturerSelectOptions = ref([])
 const brandManufacturerMap = computed(() => settingsStore.brandManufacturerMap || {})
 const brandLinks = computed(() => settingsStore.brandLinks || {})
 const manufacturerLinks = computed(() => settingsStore.manufacturerLinks || {})
 
-const allCategorySelectOptions = computed(() => {
+const categorySelectOptions = computed(() => {
   const flat = []
   const walk = (nodes, prefix = '') => {
     for (const node of nodes || []) {
@@ -1797,85 +1707,6 @@ const allCategorySelectOptions = computed(() => {
   return flat
 })
 
-const categorySelectOptions = ref([])
-
-watch(allCategorySelectOptions, (options) => {
-  categorySelectOptions.value = options
-}, { immediate: true })
-
-watch(allBrandOptions, (options) => {
-  brandSelectOptions.value = options
-}, { immediate: true })
-
-watch(allManufacturerOptions, (options) => {
-  manufacturerSelectOptions.value = options
-}, { immediate: true })
-
-function filterCategoryOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      categorySelectOptions.value = allCategorySelectOptions.value
-      return
-    }
-    categorySelectOptions.value = allCategorySelectOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
-
-watch(accessoryProductOptions, (options) => {
-  filteredAccessoryProductOptions.value = options
-}, { immediate: true })
-
-watch(componentProductOptions, (options) => {
-  filteredComponentProductOptions.value = options
-}, { immediate: true })
-
-function filterAccessoryProductOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      filteredAccessoryProductOptions.value = accessoryProductOptions.value
-      return
-    }
-    filteredAccessoryProductOptions.value = accessoryProductOptions.value.filter(
-      option => option.label.toLowerCase().includes(needle)
-    )
-  })
-}
-
-function filterComponentProductOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      filteredComponentProductOptions.value = componentProductOptions.value
-      return
-    }
-    filteredComponentProductOptions.value = componentProductOptions.value.filter(
-      option => option.label.toLowerCase().includes(needle)
-    )
-  })
-}
-function filterBrandOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      brandSelectOptions.value = allBrandOptions.value
-      return
-    }
-    brandSelectOptions.value = allBrandOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
-
-function filterManufacturerOptions(val, update) {
-  update(() => {
-    const needle = val.trim().toLowerCase()
-    if (!needle) {
-      manufacturerSelectOptions.value = allManufacturerOptions.value
-      return
-    }
-    manufacturerSelectOptions.value = allManufacturerOptions.value.filter(option => option.label.toLowerCase().includes(needle))
-  })
-}
 
 const zoneById = computed(() => {
   const map = new Map()
@@ -2377,6 +2208,7 @@ async function persistInlineProductDefaults() {
 
 function onBrandChanged(value) {
   const brand = String(value || '').trim()
+  addBrandToStore(brand)
   productForm.value.brand = brand
   productForm.value.brand_url = brand ? (brandLinks.value[brand] || '') : ''
   if (brand && brandManufacturerMap.value[brand]) {
@@ -2387,6 +2219,7 @@ function onBrandChanged(value) {
 
 function onManufacturerChanged(value) {
   const manufacturer = String(value || '').trim()
+  addManufacturerToStore(manufacturer)
   productForm.value.manufacturer = manufacturer
   productForm.value.manufacturer_url = manufacturer ? (manufacturerLinks.value[manufacturer] || '') : ''
 }
@@ -2401,20 +2234,6 @@ function addManufacturerToStore(value) {
   if (!value || settingsStore.manufacturerOptions.includes(value)) return
   settingsStore.manufacturerOptions.push(value)
   settingsStore.manufacturerOptions.sort((a, b) => a.localeCompare(b))
-}
-
-function onNewBrandValue(value, done) {
-  const normalized = String(value || '').trim()
-  addBrandToStore(normalized)
-  done(normalized, 'add-unique')
-  onBrandChanged(normalized)
-}
-
-function onNewManufacturerValue(value, done) {
-  const normalized = String(value || '').trim()
-  addManufacturerToStore(normalized)
-  done(normalized, 'add-unique')
-  onManufacturerChanged(normalized)
 }
 
 async function saveProduct() {

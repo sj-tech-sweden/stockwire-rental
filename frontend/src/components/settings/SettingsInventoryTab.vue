@@ -258,14 +258,10 @@
       </template>
     </q-table>
 
-    <q-banner
-      v-if="productDefaultsValidationErrors.length"
-      class="bg-warning text-dark rounded-borders q-mb-sm"
-      dense
-    >
+    <EcBanner v-if="productDefaultsValidationErrors.length" tone="warning" class="q-mb-sm">
       <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.fixProductDefaultsBeforeSaving') }}</div>
       <div v-for="error in productDefaultsValidationErrors" :key="error" class="text-caption">• {{ error }}</div>
-    </q-banner>
+    </EcBanner>
 
     <q-btn
       color="positive"
@@ -298,18 +294,14 @@
       :error="categoryPrefillValidationErrors.length > 0"
       :error-message="categoryPrefillValidationErrors[0] || ''"
     />
-    <q-banner
-      v-if="categoryPrefillValidationErrors.length"
-      class="bg-warning text-dark rounded-borders q-mb-sm"
-      dense
-    >
+    <EcBanner v-if="categoryPrefillValidationErrors.length" tone="warning" class="q-mb-sm">
       <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.categoryPrefillIssues') }}</div>
       <div v-for="error in categoryPrefillValidationErrors" :key="error" class="text-caption">• {{ error }}</div>
-    </q-banner>
-    <q-banner class="bg-grey-2 text-dark rounded-borders q-mb-sm" dense>
+    </EcBanner>
+    <div class="ec-card--inset q-pa-sm q-mb-sm">
       <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.categoryPrefillLocalizedPreview') }}</div>
       <div v-for="line in localizedCategoryPrefillPreviewLines" :key="line" class="text-caption">• {{ line }}</div>
-    </q-banner>
+    </div>
     <div class="row q-gutter-sm q-mb-md">
       <q-btn color="secondary" :label="t('settings.inventory.resetCategoryDefaults')" @click="resetCategoryPrefillToDefaults" />
       <q-btn
@@ -330,6 +322,7 @@ import CategoryModelsCard from './CategoryModelsCard.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import {
   DEFAULT_BRAND_LINKS,

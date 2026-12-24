@@ -6,7 +6,7 @@
       <q-item v-for="item in recentRentalAuditRows" :key="item.id">
         <q-item-section>
           <q-item-label>
-            <q-badge class="q-mr-xs" :color="rentalActionColor(item.action)" text-color="white" :label="rentalActionLabel(item.action)" />
+            <EcStatusChip :label="rentalActionLabel(item.action)" :tone="rentalActionTone(item.action)" class="q-mr-xs" />
             {{ item.product_name || item.scan_code || t('scan.rental') }}
             <span v-if="item.job_code"> · {{ item.job_code }}</span>
           </q-item-label>
@@ -16,11 +16,7 @@
           <q-item-label caption>{{ formatScanTime(item.created_at) }}</q-item-label>
         </q-item-section>
       </q-item>
-      <q-item v-if="!recentRentalAuditRows.length" class="q-pa-md">
-        <q-item-section class="ec-empty-state">
-          <div class="ec-empty-state__text">{{ t('scan.noRentalScansYet') }}</div>
-        </q-item-section>
-      </q-item>
+      <EcEmptyState v-if="!recentRentalAuditRows.length" :text="t('scan.noRentalScansYet')" dense />
     </q-list>
   </q-card>
 </template>
@@ -29,6 +25,8 @@
 // Scan > rental actions: the latest rental scans.
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import { SCAN_PAGE_KEY } from './scanPageContext'
 
@@ -61,12 +59,12 @@ function rentalActionLabel(action) {
   return key || t('scan.rental')
 }
 
-function rentalActionColor(action) {
+function rentalActionTone(action) {
   const key = String(action || '').toLowerCase()
-  if (key === 'rental_receive') return 'positive'
-  if (key === 'rental_job_out') return 'primary'
-  if (key === 'rental_job_in') return 'teal'
-  if (key === 'rental_return_supplier') return 'orange-8'
-  return 'grey-7'
+  if (key === 'rental_receive') return 'success'
+  if (key === 'rental_job_out') return 'info'
+  if (key === 'rental_job_in') return 'neutral'
+  if (key === 'rental_return_supplier') return 'warning'
+  return 'neutral'
 }
 </script>

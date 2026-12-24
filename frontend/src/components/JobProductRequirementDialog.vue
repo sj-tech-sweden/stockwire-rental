@@ -8,7 +8,7 @@
     :close-label="t('app.actions.close')"
     size="xl"
   >
-    <q-banner class="bg-blue-1 text-primary rounded-borders q-mb-md">
+    <div class="ec-card--inset q-pa-md q-mb-md">
       <div class="text-subtitle2 q-mb-sm">{{ t('jobs.addedRequirements') }}</div>
       <div v-if="addedRequirementProducts.length" class="column q-gutter-sm">
         <q-card
@@ -16,14 +16,14 @@
           :key="`added-${item.product.id}`"
           flat
           bordered
-          class="bg-white"
+          class="ec-card"
         >
           <q-card-section class="q-pb-xs">
             <div class="text-subtitle2">
               {{ item.product.sku }} · {{ item.product.name }}
               <template v-if="!siteId">
-                <q-badge v-if="item.row.is_scannable" color="positive" text-color="white" label="Scan" class="q-ml-xs" />
-                <q-badge v-else color="warning" text-color="white" label="Check" class="q-ml-xs" />
+                <EcStatusChip v-if="item.row.is_scannable" label="Scan" tone="success" class="q-ml-xs" />
+                <EcStatusChip v-else label="Check" tone="warning" class="q-ml-xs" />
               </template>
             </div>
             <div v-if="item.parentProduct" class="text-caption text-primary q-mb-xs">
@@ -37,17 +37,17 @@
           <q-card-section class="q-pt-none">
             <div class="row q-col-gutter-sm items-end">
               <div v-if="siteId" class="col-12 col-md-auto">
-                <q-badge color="positive" text-color="white" :label="siteStockLabel(item.product)" />
+                <EcStatusChip :label="siteStockLabel(item.product)" tone="success" />
               </div>
               <template v-else>
                 <div class="col-12 col-md-auto">
-                  <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
+                  <EcStatusChip :label="`${t('jobs.total')}: ${productTotalCount(item.product)}`" />
                 </div>
                 <div class="col-12 col-md-auto">
-                  <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" />
+                  <EcStatusChip :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(item.product)}`" tone="info" />
                 </div>
                 <div class="col-12 col-md-auto">
-                  <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" />
+                  <EcStatusChip :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(item.product)}`" tone="info" />
                 </div>
               </template>
               <div class="col-12 col-md-2">
@@ -76,7 +76,7 @@
         </q-card>
       </div>
       <div v-else class="text-caption text-grey-7">{{ t('jobs.noRequirements') }}</div>
-    </q-banner>
+    </div>
 
     <ProductPicker :products="requirementSourceProducts" :empty-label="t('jobs.noRequirements')">
       <template #help>
@@ -94,25 +94,25 @@
             <div class="text-subtitle2">{{ product.sku }} · {{ product.name }}</div>
             <div class="text-caption text-grey-7">
               {{ product.brand || t('jobs.noBrand') }} · {{ product.manufacturer || t('jobs.noManufacturer') }} · {{ product.product_type || t('jobs.typeEquipment') }}
-              <q-badge v-if="!siteId && productAccessoryScanCount(product)" color="positive" text-color="white" :label="`${productAccessoryScanCount(product)} scan`" class="q-ml-xs" />
-              <q-badge v-if="!siteId && productInspectionCount(product)" color="warning" text-color="white" :label="`${productInspectionCount(product)} check`" class="q-ml-xs" />
+              <EcStatusChip v-if="!siteId && productAccessoryScanCount(product)" :label="`${productAccessoryScanCount(product)} scan`" tone="success" class="q-ml-xs" />
+              <EcStatusChip v-if="!siteId && productInspectionCount(product)" :label="`${productInspectionCount(product)} check`" tone="warning" class="q-ml-xs" />
             </div>
           </q-card-section>
 
           <q-card-section class="q-pt-none">
             <div class="row q-col-gutter-sm items-end">
               <div v-if="siteId" class="col-12 col-md-9">
-                <q-badge color="positive" text-color="white" :label="siteStockLabel(product)" />
+                <EcStatusChip :label="siteStockLabel(product)" tone="success" />
               </div>
               <template v-else>
                 <div class="col-6 col-md-3">
-                  <q-badge color="grey-8" text-color="white" :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
+                  <EcStatusChip :label="`${t('jobs.total')}: ${productTotalCount(product)}`" />
                 </div>
                 <div class="col-6 col-md-3">
-                  <q-badge color="info" text-color="white" :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" />
+                  <EcStatusChip :label="`${t('jobs.availableConfirmed')}: ${productAvailableConfirmedOnly(product)}`" tone="info" />
                 </div>
                 <div class="col-6 col-md-3">
-                  <q-badge color="primary" text-color="white" :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" />
+                  <EcStatusChip :label="`${t('jobs.availableWithDrafts')}: ${productAvailableIncludingDrafts(product)}`" tone="info" />
                 </div>
               </template>
               <div class="col-6 col-md-auto">
@@ -185,6 +185,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'

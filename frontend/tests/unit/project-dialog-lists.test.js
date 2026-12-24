@@ -38,8 +38,7 @@ it('the customer and venue lists of a project show what matches the typed text',
     input.focus()
     input.value = typed
     input.dispatchEvent(new Event('input'))
-    await settle()
-    expect([...document.querySelectorAll('[role="option"]')].map(one => one.textContent.trim())).toEqual([found])
+    await vi.waitFor(() => expect([...document.querySelectorAll('[role="option"]')].map(one => one.textContent.trim())).toEqual([found]))
     document.querySelector('[role="option"]').click()
     await settle()
     expect(input.value || input.closest('.q-field').textContent).toContain(found)

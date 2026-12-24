@@ -29,7 +29,7 @@
         <q-select v-model="form.location_zone_id" :options="locationSelectOptions" label="Location" outlined dense emit-value map-options clearable />
       </div>
     </div>
-    <q-banner v-if="error" class="bg-negative text-white q-mt-sm rounded-borders" dense>{{ error }}</q-banner>
+    <EcBanner v-if="error" tone="danger" :text="error" class="q-mt-sm" />
     <template #actions>
       <q-btn flat :label="t('app.actions.cancel')" @click="$emit('update:modelValue', false)" />
       <q-btn color="primary" unelevated :label="t('users.create')" :loading="saving" @click="run" />
@@ -43,6 +43,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { MANUAL_DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({

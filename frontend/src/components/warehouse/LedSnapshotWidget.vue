@@ -11,15 +11,14 @@
         </q-item-section>
       </q-item>
     </q-list>
-    <div v-else class="ec-empty-state q-pa-md cursor-pointer" @click="openLeds">
-      <div class="ec-empty-state__text">{{ t('home.noActiveHighlights') }}</div>
-    </div>
+    <EcEmptyState v-else @click="openLeds" :text="t('home.noActiveHighlights')" dense class="cursor-pointer" />
   </WarehouseWidgetCard>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 
 import WarehouseWidgetCard from './WarehouseWidgetCard.vue'
 

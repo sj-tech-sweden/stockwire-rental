@@ -14,20 +14,11 @@
         />
       </div>
       <div class="col-12 col-md-8">
-        <q-file
-          v-model="importFile"
-          label="JSON or CSV file"
-          outlined
-          dense
-          accept=".json,.csv,application/json,text/csv"
-          @update:model-value="parseImportFile"
-        />
+        <FileField v-model="importFile" label="JSON or CSV file" accept=".json,.csv,application/json,text/csv" @update:model-value="parseImportFile" />
       </div>
     </div>
 
-    <q-banner v-if="importDialogError" class="bg-negative text-white q-mb-sm rounded-borders" dense>
-      {{ importDialogError }}
-    </q-banner>
+    <EcBanner v-if="importDialogError" tone="danger" :text="importDialogError" class="q-mb-sm" />
 
     <div v-if="importRows.length" class="q-mb-sm text-caption text-grey-7">
       Parsed {{ importRows.length }} records. Map Stockwire fields to source fields below.
@@ -57,7 +48,7 @@
       </template>
       <template #body-cell-required="props">
         <q-td :props="props">
-          <q-badge :label="props.row.required ? 'Required' : 'Optional'" :color="props.row.required ? 'negative' : 'grey'" />
+          <EcStatusChip :label="props.row.required ? 'Required' : 'Optional'" :tone="props.row.required ? 'danger' : 'neutral'" />
         </q-td>
       </template>
     </q-table>
@@ -90,10 +81,7 @@
       >
         <template #body-cell-_status="props">
           <q-td :props="props">
-            <q-badge
-              :label="props.row._error ? 'Invalid' : 'Valid'"
-              :color="props.row._error ? 'negative' : 'positive'"
-            />
+            <EcStatusChip :label="props.row._error ? 'Invalid' : 'Valid'" :tone="props.row._error ? 'danger' : 'success'" />
             <div v-if="props.row._error" class="text-caption text-negative q-mt-xs">{{ props.row._error }}</div>
           </q-td>
         </template>
@@ -110,9 +98,12 @@
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { api } from '../boot/axios'
 import { collectImportSourceKeys, convertDimensionValueToCm, getImportValueBySourceKey, parseImportRows, resolveImportEntityType } from '../utils/import-data'
+import FileField from './FileField.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },

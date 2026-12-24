@@ -100,7 +100,7 @@
 
         <template #body-cell-is_default="props">
           <q-td :props="props" auto-width>
-            <q-badge v-if="props.row.is_default" color="grey" :label="t('crew.default')" />
+            <EcStatusChip v-if="props.row.is_default" :label="t('crew.default')" />
           </q-td>
         </template>
 
@@ -112,7 +112,7 @@
                 <div class="text-caption ec-text-muted">{{ props.row.description || '-' }}</div>
               </q-card-section>
               <q-card-section class="q-pt-none q-pb-sm">
-                <q-badge v-if="props.row.is_default" color="grey" :label="t('crew.default')" />
+                <EcStatusChip v-if="props.row.is_default" :label="t('crew.default')" />
               </q-card-section>
               <q-card-actions v-if="authStore.canEdit" align="right">
                 <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditRole(props.row)" />
@@ -241,15 +241,15 @@
 
         <template #body-cell-source="props">
           <q-td :props="props" auto-width>
-            <q-badge v-if="props.row.user_id" color="blue" :label="t('crew.internal')" />
-            <q-badge v-else-if="props.row.supplier_id" color="orange" :label="t('crew.external')" />
-            <q-badge v-else color="grey" :label="t('crew.standalone')" />
+            <EcStatusChip v-if="props.row.user_id" :label="t('crew.internal')" tone="info" />
+            <EcStatusChip v-else-if="props.row.supplier_id" :label="t('crew.external')" />
+            <EcStatusChip v-else :label="t('crew.standalone')" />
           </q-td>
         </template>
 
         <template #body-cell-skills="props">
           <q-td :props="props">
-            <q-badge v-for="skill in (props.row.skills || []).slice(0, 3)" :key="skill.id || skill" color="teal" class="q-mr-xs" :label="skill.name || skill" />
+            <EcStatusChip v-for="skill in (props.row.skills || []).slice(0, 3)" :key="skill.id || skill" :label="skill.name || skill" class="q-mr-xs" />
             <span v-if="(props.row.skills || []).length > 3" class="text-caption ec-text-muted">+{{ props.row.skills.length - 3 }}</span>
           </q-td>
         </template>
@@ -269,15 +269,15 @@
                   <q-icon :name="props.row.is_active ? 'check_circle' : 'cancel'" :color="props.row.is_active ? 'positive' : 'negative'" />
                 </div>
                 <div class="q-mt-xs">
-                  <q-badge v-if="props.row.user_id" color="blue" :label="t('crew.internal')" />
-                  <q-badge v-else-if="props.row.supplier_id" color="orange" :label="t('crew.external')" />
-                  <q-badge v-else color="grey" :label="t('crew.standalone')" />
+                  <EcStatusChip v-if="props.row.user_id" :label="t('crew.internal')" tone="info" />
+                  <EcStatusChip v-else-if="props.row.supplier_id" :label="t('crew.external')" />
+                  <EcStatusChip v-else :label="t('crew.standalone')" />
                 </div>
               </q-card-section>
               <q-card-section class="q-pt-none q-pb-sm">
                 <div class="text-caption ec-text-muted">{{ t('crew.skills') }}</div>
                 <div>
-                  <q-badge v-for="skill in (props.row.skills || []).slice(0, 5)" :key="skill.id || skill" color="teal" class="q-mr-xs q-mb-xs" :label="skill.name || skill" />
+                  <EcStatusChip v-for="skill in (props.row.skills || []).slice(0, 5)" :key="skill.id || skill" :label="skill.name || skill" class="q-mr-xs q-mb-xs" />
                   <span v-if="(props.row.skills || []).length > 5" class="text-caption ec-text-muted">+{{ props.row.skills.length - 5 }}</span>
                   <span v-if="!(props.row.skills || []).length" class="text-caption ec-text-muted">-</span>
                 </div>
@@ -360,6 +360,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

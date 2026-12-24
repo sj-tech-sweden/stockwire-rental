@@ -62,7 +62,7 @@
       </div>
 
       <div v-if="selectedDefects.length" class="row items-center q-gutter-sm q-mb-sm">
-        <q-badge color="primary" :label="t('maintenance.selectedCount', { count: selectedDefects.length })" />
+        <EcStatusChip :label="t('maintenance.selectedCount', { count: selectedDefects.length })" tone="info" />
         <q-btn color="negative" icon="delete" :label="t('maintenance.bulkDelete')" unelevated @click="runBulkDeleteDefects" />
         <q-btn flat :label="t('maintenance.clear')" @click="selectedDefects = []" />
       </div>
@@ -218,7 +218,7 @@
       </div>
 
       <div v-if="selectedMaintenance.length" class="row items-center q-gutter-sm q-mb-sm">
-        <q-badge color="primary" :label="t('maintenance.selectedCount', { count: selectedMaintenance.length })" />
+        <EcStatusChip :label="t('maintenance.selectedCount', { count: selectedMaintenance.length })" tone="info" />
         <q-btn color="secondary" icon="edit" :label="t('maintenance.bulkEdit')" unelevated @click="bulkMaintenanceDialogOpen = true" />
         <q-btn color="negative" icon="delete" :label="t('maintenance.bulkDelete')" unelevated @click="runBulkDeleteMaintenance" />
         <q-btn flat :label="t('maintenance.clear')" @click="selectedMaintenance = []" />
@@ -240,11 +240,11 @@
       >
         <template #body-cell-source="props">
           <q-td :props="props">
-            <q-badge :label="maintenanceSourceLabel(props.row)" :color="maintenanceSourceColor(props.row)" />
+            <EcStatusChip :label="maintenanceSourceLabel(props.row)" :tone="maintenanceSourceTone(props.row)" />
           </q-td>
         </template>
         <template #body-cell-status="props">
-          <q-td :props="props"><q-badge :label="props.value" :color="maintenanceStatusColor(props.value)" /></q-td>
+          <q-td :props="props"><EcStatusChip :label="props.value" :tone="maintenanceStatusTone(props.value)" /></q-td>
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" auto-width>
@@ -260,11 +260,11 @@
               <q-card-section class="q-pb-sm">
                 <div class="text-subtitle2">{{ props.row.asset_tag || t('maintenance.noAssetTag') }}</div>
                 <div class="text-caption text-grey-7">{{ props.row.product_name || t('maintenance.unknown') }} · {{ props.row.maintenance_type }}</div>
-                <div class="q-mt-xs"><q-badge :label="maintenanceSourceLabel(props.row)" :color="maintenanceSourceColor(props.row)" /></div>
+                <div class="q-mt-xs"><EcStatusChip :label="maintenanceSourceLabel(props.row)" :tone="maintenanceSourceTone(props.row)" /></div>
               </q-card-section>
               <q-card-section class="q-pt-none q-pb-sm">
                 <div class="row q-col-gutter-xs items-center">
-                  <div class="col-12"><q-badge :color="maintenanceStatusColor(props.row.status)" :label="props.row.status" /></div>
+                  <div class="col-12"><EcStatusChip :label="props.row.status" :tone="maintenanceStatusTone(props.row.status)" /></div>
                   <div class="col-12 text-caption">{{ t('maintenance.scheduled') }}: {{ props.row.scheduled_date || '-' }}</div>
                   <div class="col-12 text-caption" v-if="props.row.completed_date">{{ t('maintenance.completed') }}: {{ props.row.completed_date }}</div>
                   <div class="col-12 text-caption" v-if="props.row.notes">{{ props.row.notes }}</div>
@@ -307,7 +307,7 @@
       </div>
 
       <div v-if="selectedSchedules.length" class="row items-center q-gutter-sm q-mb-sm">
-        <q-badge color="primary" :label="t('maintenance.selectedCount', { count: selectedSchedules.length })" />
+        <EcStatusChip :label="t('maintenance.selectedCount', { count: selectedSchedules.length })" tone="info" />
         <q-btn color="secondary" icon="edit" :label="t('maintenance.bulkEdit')" unelevated @click="bulkScheduleDialogOpen = true" />
         <q-btn color="negative" icon="delete" :label="t('maintenance.bulkDelete')" unelevated @click="runBulkDeleteSchedules" />
         <q-btn flat :label="t('maintenance.clear')" @click="selectedSchedules = []" />
@@ -406,6 +406,7 @@ import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
+import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -613,17 +614,17 @@ const filteredMaintenance = computed(() => {
   )
 })
 
-function maintenanceStatusColor(status) {
-  if (status === 'completed') return 'positive'
+function maintenanceStatusTone(status) {
+  if (status === 'completed') return 'success'
   if (status === 'in_progress') return 'warning'
-  if (status === 'canceled') return 'grey'
+  if (status === 'canceled') return 'neutral'
   return 'info'
 }
 function maintenanceSourceLabel(row) {
   return Number(row?.schedule_id || 0) ? `Schedule #${row.schedule_id}` : 'Manual'
 }
-function maintenanceSourceColor(row) {
-  return Number(row?.schedule_id || 0) ? 'secondary' : 'grey-7'
+function maintenanceSourceTone(row) {
+  return Number(row?.schedule_id || 0) ? 'neutral' : 'neutral'
 }
 
 function openCreateMaintenance(mode = 'schedule', preferredDeviceId = null) {
