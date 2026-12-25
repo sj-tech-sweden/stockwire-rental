@@ -17,6 +17,7 @@ from app.db.models import (
     Zone,
 )
 from app.domain.auth.security import hash_password
+from app.domain.inventory.category_models import give_default_model
 
 DEMO_ADMIN_EMAIL = "admin@stockwire.app"
 DEMO_ADMIN_PASSWORD = "stockwire-demo"
@@ -32,6 +33,7 @@ def _ensure_category(db, name: str, parent_id: int | None = None) -> InventoryCa
         category = InventoryCategory(name=name, parent_id=parent_id)
         db.add(category)
         db.flush()
+        give_default_model(db, category)
     return category
 
 

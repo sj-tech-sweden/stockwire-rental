@@ -350,6 +350,44 @@ function followSpot(w, d, h) {
   ]
 }
 
+// A soft panel: one even surface of light in a flat housing.
+function panelLight(w, d, h) {
+  const wide = w * 0.88
+  const tall = h * 0.86
+  return [
+    box(0, -d * 0.06, tall / 2, wide, d * 0.72, tall, CABINET),
+    box(0, d * 0.31, tall / 2, wide * 0.94, d * 0.04, tall * 0.9, '#fff3cf', 'screen'),
+    ...[-1, 1].map(side => box(side * wide * 0.485, d * 0.36, tall / 2, wide * 0.02, d * 0.14, tall * 0.96, DARK)),
+    ...[0.02, 0.98].map(z => box(0, d * 0.36, tall * z, wide * 0.98, d * 0.14, tall * 0.03, DARK)),
+    ...[-0.24, 0, 0.24].map(x => box(x * wide, -d * 0.44, tall / 2, wide * 0.12, d * 0.06, tall * 0.7, '#4a4d52')), // cooling
+    ...yoke(w, d, h, tall / 2),
+  ]
+}
+
+function laser(w, d, h) {
+  const wide = w * 0.88
+  const tall = h * 0.8
+  return [
+    box(0, -d * 0.02, tall / 2, wide, d * 0.92, tall, CABINET),
+    box(0, d * 0.445, tall / 2, wide * 0.96, d * 0.02, tall * 0.9, '#3a3d42', 'metal'),
+    box(0, d * 0.46, tall * 0.56, wide * 0.3, d * 0.02, tall * 0.4, DARK),
+    box(0, d * 0.475, tall * 0.56, wide * 0.24, d * 0.02, tall * 0.3, '#5fe08a', 'screen'),
+    box(-wide * 0.33, d * 0.46, tall * 0.3, wide * 0.16, d * 0.01, tall * 0.2, '#e0b020'), // warning label
+    ...[-0.32, -0.22, -0.12, -0.02, 0.08].map(at => box(0, at * d, tall * 1.005, wide * 0.7, d * 0.04, tall * 0.02, DARK)),
+    ...yoke(w, d, h, tall / 2),
+  ]
+}
+
+function lampBulb(w, d, h) {
+  const { part, round } = lengthwise(w, d, h)
+  return [
+    part(0, 0.04, 0.2, 0.3, DARK),
+    ...[0.04, 0.1, 0.16, 0.22].flatMap(at => [part(at, at + 0.04, 0.46, 0.46, METAL, 'metal'), part(at + 0.04, at + 0.06, 0.42, 0.42, METAL, 'metal')]),
+    part(0.28, 0.56, 0.46, 0.86, WARM, 'screen'),
+    round(0.38, 1, WARM, 'screen'),
+  ]
+}
+
 // Rows of small mirrors around a dark ball, under the motor it hangs from.
 function mirrorBall(w, d, h) {
   const size = Math.min(w, d, h * 0.86)
@@ -388,6 +426,60 @@ function hazer(w, d, h) {
     bar([-w * 0.25, -d * 0.12, body], [-w * 0.25, -d * 0.12, body + h * 0.04], Math.min(w, d) * 0.09, '#d9822b'), // fluid cap
     ...[-1, 1].map(side => box(side * w * 0.46, 0, (body + h) / 2, w * 0.04, d * 0.1, h - body, METAL, 'metal')),
     box(0, 0, h * 0.98, w * 0.96, d * 0.1, h * 0.04, DARK),
+  ]
+}
+
+function confettiCannon(w, d, h) {
+  const { part } = lengthwise(w, d, h)
+  return [
+    part(0, 0.16, 1, 1, DARK), // the part to twist
+    part(0.16, 0.2, 0.86, 0.86, METAL, 'metal'),
+    part(0.2, 0.96, 0.9, 0.9, '#b8327a'),
+    ...[[0.3, '#e0b020'], [0.42, TOUCH], [0.54, '#58b36b'], [0.66, '#e0b020'], [0.78, TOUCH]].map(([at, color]) => part(at, at + 0.05, 0.93, 0.93, color)),
+    part(0.96, 1, 1, 1, '#d5d9de'),
+  ]
+}
+
+function fan(w, d, h) {
+  const foot = h * 0.05
+  const r = Math.min(w, h - foot) / 2
+  const z = h - r
+  const wire = Math.min(r * 0.03, d * 0.05)
+  const blade = Math.min(r * 0.17, d * 0.22)
+  const turn = angle => [Math.cos(angle), Math.sin(angle)]
+  const out = [
+    ...[-0.38, 0.38].flatMap(y => arc(1, [0, y * d, z], [r - wire, r - wire], wire, METAL, { finish: 'metal' })),
+    ...arc(1, [0, d * 0.38, z], [r * 0.55, r * 0.55], wire * 0.6, METAL, { finish: 'metal' }),
+    bar([0, -d * 0.4, z], [0, d * 0.2, z], r * 0.18, DARK),
+    ...[-1, 1].map(side => box(side * r * 0.6, 0, foot / 2, r * 0.12, d, foot, DARK)),
+    ...[-1, 1].map(side => box(side * r * 0.6, 0, (foot + z - r * 0.72) / 2, r * 0.08, d * 0.14, Math.max(z - r * 0.72 - foot, foot * 0.5) + foot, DARK)),
+  ]
+  for (let i = 0; i < 5; i += 1) {
+    const [x, up] = turn((i * 2 * Math.PI) / 5 + 0.3)
+    out.push(bar([x * r * 0.12, 0, z + up * r * 0.12], [x * r * 0.84, 0, z + up * r * 0.84], blade * 0.4, TOUCH, 'plain', blade))
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const [x, up] = turn((i * Math.PI) / 6)
+    out.push(bar([0, d * 0.4, z], [x * (r - wire), d * 0.38, z + up * (r - wire)], wire * 0.6, METAL, 'metal'))
+  }
+  for (let i = 0; i < 4; i += 1) {
+    const [x, up] = turn((i * Math.PI) / 2 + Math.PI / 4)
+    out.push(bar([x * (r - wire), -d * 0.38, z + up * (r - wire)], [x * (r - wire), d * 0.38, z + up * (r - wire)], wire, METAL, 'metal'))
+  }
+  return out
+}
+
+function fluidCan(w, d, h) {
+  const body = h * 0.8
+  const white = '#dfe3e8'
+  return [
+    box(0, 0, body / 2, w, d * 0.96, body, white),
+    wedge(0, w * 0.94, [[-d * 0.47, body], [d * 0.47, body], [d * 0.3, h * 0.88], [-d * 0.3, h * 0.88]], white),
+    box(0, d * 0.487, body * 0.48, w * 0.76, d * 0.02, body * 0.56, TOUCH),
+    box(0, d * 0.493, body * 0.6, w * 0.6, d * 0.012, body * 0.1, '#ffffff'),
+    bar([w * 0.3, 0, h * 0.86], [w * 0.3, 0, h], Math.min(w * 0.13, d * 0.3), '#c23b34'),
+    ...[-0.4, 0.04].map(x => box(x * w, 0, h * 0.92, w * 0.08, d * 0.24, h * 0.1, white)),
+    box(-w * 0.18, 0, h * 0.97, w * 0.52, d * 0.24, h * 0.05, white),
   ]
 }
 
@@ -519,24 +611,154 @@ function djController(w, d, h) {
   return out
 }
 
-// Along its longest side, on its floor: from the cable end to the grille.
-function microphone(w, d, h) {
+// Something round that lies on its floor along its longest side, or stands when that is its height.
+// `part` is a piece of it from one share of the length to another, with radii as shares of its own.
+function lengthwise(w, d, h) {
   const size = [w, d, h]
   const along = size.indexOf(Math.max(...size))
   const length = size[along]
   const r = Math.min(...size.filter((_, axis) => axis !== along)) / 2
-  const at = t => [0, 0, r].map((v, axis) => (axis === along ? (axis === 2 ? t * length : (t - 0.5) * length) : v))
+  const at = t => (along === 2 ? [0, 0, t * length] : [0, 1].map(axis => (axis === along ? (t - 0.5) * length : 0)).concat(r))
   const part = (from, to, size1, size2, color, finish) => bar(at(from), at(to), r * size1, color, finish, r * size2)
+  const round = (from, to, color, finish) => ball(...at((from + to) / 2), ...[0, 1, 2].map(axis => (axis === along ? (to - from) * length : 2 * r)), color, finish)
+  return { length, r, part, round }
+}
+
+// From the cable end to the grille.
+function microphone(w, d, h) {
+  const { length, r, part, round } = lengthwise(w, d, h)
   const head = Math.min(2 * r, length * 0.4) / length
-  const middle = at(1 - head / 2)
-  const across = [0, 1, 2].map(axis => (axis === along ? head * length : 2 * r))
   return [
     part(0, 0.03, 0.42, 0.42, METAL, 'metal'),
     part(0.03, 1 - head * 0.72, 0.5, 0.72, '#2b2d31'),
     part(0.46, 0.52, 0.68, 0.7, '#6a6e74', 'metal'),
     part(1 - head * 0.72, 1 - head * 0.62, 0.74, 0.86, DARK),
     part(1 - head * 0.6, 1 - head * 0.4, 1, 1, METAL, 'metal'),
-    ball(...middle, ...across, '#a4a9af', 'grille'),
+    round(1 - head, 1, '#a4a9af', 'grille'),
+  ]
+}
+
+// A half rack receiver with its two antennas up.
+function wirelessReceiver(w, d, h) {
+  const r = Math.min(w, d, h) * 0.02
+  return [
+    ...rackUnit(w, d, h * 0.45),
+    ...[-1, 1].map(side => bar([side * w * 0.4, -d * 0.46, h * 0.3], [side * w * 0.46, -d * 0.46, h * 0.98], r, DARK)),
+  ]
+}
+
+function audioInterface(w, d, h) {
+  const foot = h * 0.06
+  const body = h - foot
+  const z = foot + body * 0.5
+  const r = Math.min(w * 0.08, body * 0.3)
+  const knob = (x, size, color) => bar([x * w, d * 0.44, z], [x * w, d / 2, z], r * size, color, color === METAL ? 'metal' : 'plain')
+  return [
+    box(0, -d * 0.04, z, w, d * 0.92, body, '#a33a33', 'metal'),
+    box(0, d * 0.43, z, w * 0.97, d * 0.03, body * 0.92, DARK),
+    ...[-1, 1].flatMap(sx => [-1, 1].map(sy => box(sx * w * 0.4, sy * d * 0.36, foot / 2, w * 0.06, d * 0.06, foot, DARK))),
+    ...[-0.38, -0.12].map(x => bar([x * w, d * 0.44, z], [x * w, d * 0.47, z], r * 1.2, METAL, 'metal')),
+    ...[-0.38, -0.12].map(x => bar([x * w, d * 0.46, z], [x * w, d * 0.48, z], r * 0.8, '#26282c')),
+    ...[-0.25, 0.01].map(x => knob(x, 0.45, METAL)),
+    knob(0.2, 1.1, METAL),
+    knob(0.4, 0.5, '#6a6e74'),
+  ]
+}
+
+function headphones(w, d, h) {
+  const r = Math.min(w, h) * 0.035
+  const thick = Math.min(d, h * 0.42)
+  return [
+    ...arc(1, [0, 0, h * 0.4], [w * 0.4, h * 0.6 - r], r, '#2b2d31', { from: 0, to: 180, pieces: 12 }),
+    ...arc(1, [0, 0, h * 0.4], [w * 0.36, h * 0.55 - r], r * 0.9, '#4a4d52', { from: 35, to: 145, pieces: 8 }),
+    ...[-1, 1].flatMap(side => [
+      box(side * w * 0.42, 0, h * 0.36, w * 0.03, thick * 0.2, h * 0.2, METAL, 'metal'),
+      ball(side * w * 0.38, 0, h * 0.25, w * 0.22, thick, h * 0.48, '#34373c'),
+      ball(side * w * 0.3, 0, h * 0.25, w * 0.14, thick * 0.9, h * 0.42, DARK),
+    ]),
+  ]
+}
+
+function keyboard(w, d, h) {
+  const deck = h * 0.7
+  const white = clamp(Math.round(w / 2.4), 14, 52)
+  const step = (w * 0.94) / white
+  const out = [
+    box(0, 0, deck / 2, w, d, deck, CABINET),
+    box(0, -d * 0.26, (deck + h * 0.96) / 2, w, d * 0.46, h * 0.96 - deck, '#34373c'),
+    box(0, d * 0.22, deck + h * 0.05, w * 0.94, d * 0.46, h * 0.1, '#e9edf2'),
+    box(0, -d * 0.3, h * 0.97, w * 0.16, d * 0.2, h * 0.02, TOUCH, 'screen'),
+    ...[-0.4, -0.34, -0.28, -0.22, 0.16, 0.22, 0.28].map(x => bar([x * w, -d * 0.3, h * 0.95], [x * w, -d * 0.3, h], Math.min(w * 0.012, d * 0.06), METAL, 'metal')),
+  ]
+  for (let i = 1; i < white; i += 1) {
+    const x = -w * 0.47 + step * i
+    out.push(box(x, d * 0.22, deck + h * 0.101, step * 0.08, d * 0.46, h * 0.006, '#6a6e74'))
+    if (![0, 3].includes(i % 7)) out.push(box(x, d * 0.13, deck + h * 0.15, step * 0.55, d * 0.28, h * 0.12, DARK))
+  }
+  return out
+}
+
+function guitarAmp(w, d, h) {
+  const top = h * 0.95
+  const skin = clamp(d / 30, 0.2, 1.5)
+  const corner = Math.min(w, d, h) * 0.09
+  const knobs = [-0.36, -0.26, -0.16, -0.06, 0.04, 0.14, 0.24]
+  return [
+    box(0, -skin, top / 2, w * 0.99, d - 2 * skin, top * 0.99, CABINET),
+    box(0, d / 2 - 1.5 * skin, top * 0.4, w * 0.9, skin, top * 0.7, '#6f6a5c', 'grille'),
+    box(0, d / 2 - 1.5 * skin, top * 0.86, w * 0.9, skin, top * 0.14, '#c9b27a', 'metal'),
+    ...knobs.map(x => bar([x * w, d / 2 - skin, top * 0.86], [x * w, d / 2, top * 0.86], Math.min(w * 0.03, top * 0.045), DARK)),
+    box(w * 0.36, d / 2 - 0.7 * skin, top * 0.86, w * 0.03, skin * 0.8, top * 0.05, '#e0564a', 'screen'),
+    ...[-1, 1].flatMap(sx => [-1, 1].flatMap(sy => [corner / 2, top - corner / 2].map(z => ball(sx * (w - corner) / 2, sy * (d - corner) / 2, z, corner, corner, corner, METAL, 'metal')))),
+    ...[-1, 1].map(side => box(side * w * 0.15, 0, (top + h) / 2, w * 0.03, d * 0.1, h - top, METAL, 'metal')),
+    box(0, 0, h * 0.99, w * 0.33, d * 0.1, h * 0.02, DARK),
+  ]
+}
+
+// Seen from the audience: the bass drum in front, and the stool behind it.
+function drumKit(w, d, h) {
+  const size = Math.min(w, d)
+  const tube = Math.min(size, h) * 0.008
+  const drum = (x, y, z0, z1, r) => [
+    bar([x * w, y * d, z0 * h], [x * w, y * d, z1 * h], r * size, '#a33a33'),
+    ...[z0, z1].map(z => bar([x * w, y * d, (z - 0.012) * h], [x * w, y * d, (z + 0.012) * h], r * size * 1.04, METAL, 'metal')),
+    bar([x * w, y * d, (z1 + 0.012) * h], [x * w, y * d, (z1 + 0.018) * h], r * size * 0.97, '#e9edf2'),
+  ]
+  const cymbal = (x, y, z, r) => [
+    bar([x * w, y * d, 0], [x * w, y * d, (z + 0.03) * h], tube, METAL, 'metal'),
+    bar([x * w, y * d, z * h], [x * w, y * d, (z + 0.02) * h], r * size, '#c9a23a', 'metal', r * size * 0.2),
+    ...[90, 210, 330].map(angle => bar([x * w + Math.cos(angle * Math.PI / 180) * size * 0.08, y * d + Math.sin(angle * Math.PI / 180) * size * 0.08, tube], [x * w, y * d, h * 0.14], tube, METAL, 'metal')),
+  ]
+  const kick = Math.min(w * 0.17, h * 0.24)
+  const across = (from, to, r, color, finish) => bar([0, from * d, kick], [0, to * d, kick], r * kick, color, finish)
+  return [
+    across(-0.02, 0.4, 0.95, '#a33a33'),
+    ...[-0.02, 0.4].map(y => across(y - 0.015, y + 0.015, 1, METAL, 'metal')),
+    across(0.415, 0.42, 0.93, '#e9edf2'),
+    across(0.42, 0.425, 0.3, DARK),
+    ...[-0.12, 0.12].flatMap(x => drum(x, 0.08, 0.55, 0.7, 0.1)),
+    bar([0, d * 0.08, 2 * kick * 0.95], [0, d * 0.08, h * 0.62], tube * 2, METAL, 'metal'),
+    bar([-w * 0.12, d * 0.08, h * 0.6], [w * 0.12, d * 0.08, h * 0.6], tube * 1.5, METAL, 'metal'),
+    ...drum(0.3, -0.16, 0.16, 0.46, 0.13),
+    ...[60, 180, 300].map(angle => [w * 0.3 + Math.cos(angle * Math.PI / 180) * size * 0.13, -d * 0.16 + Math.sin(angle * Math.PI / 180) * size * 0.13]).map(([x, y]) => bar([x, y, 0], [x, y, h * 0.3], tube, METAL, 'metal')),
+    ...drum(-0.26, -0.18, 0.4, 0.5, 0.11),
+    bar([-w * 0.26, -d * 0.18, 0], [-w * 0.26, -d * 0.18, h * 0.4], tube * 2, METAL, 'metal'),
+    ...cymbal(-0.34, 0.12, 0.9, 0.14), ...cymbal(0.34, 0.12, 0.95, 0.15), ...cymbal(-0.38, -0.3, 0.62, 0.11),
+    bar([0, -d * 0.38, 0], [0, -d * 0.38, h * 0.36], tube * 2.5, METAL, 'metal'),
+    bar([0, -d * 0.38, h * 0.36], [0, -d * 0.38, h * 0.42], size * 0.1, DARK),
+  ]
+}
+
+function twoWayRadio(w, d, h) {
+  const body = h * 0.62
+  const r = Math.min(w * 0.12, d * 0.3)
+  return [
+    box(0, 0, body / 2, w * 0.92, d * 0.86, body, '#2b2d31'),
+    box(0, d * 0.44, body * 0.3, w * 0.7, d * 0.03, body * 0.42, '#4a4d52', 'grille'),
+    box(0, d * 0.44, body * 0.72, w * 0.62, d * 0.03, body * 0.22, TOUCH, 'screen'),
+    box(-w * 0.48, 0, body * 0.66, w * 0.04, d * 0.4, body * 0.26, '#d9822b'), // push to talk
+    bar([-w * 0.28, 0, body], [-w * 0.28, 0, h], r, DARK, 'plain', r * 0.7),
+    bar([w * 0.24, 0, body], [w * 0.24, 0, body + h * 0.06], r, '#6a6e74'),
   ]
 }
 
@@ -632,6 +854,46 @@ function projector(w, d, h) {
     bar([x, d * 0.49, z], [x, d * 0.5, z], r * 0.8, LENS, 'screen'),
     ...[0.28, 0.42, 0.56, 0.7].map(at => box(-w * 0.25, d * 0.402, foot + body * at, w * 0.36, d * 0.01, body * 0.06, '#6a6e74')),
     box(-w * 0.2, -d * 0.25, foot + body + h * 0.01, w * 0.3, d * 0.16, h * 0.02, '#3a3d42'),
+  ]
+}
+
+// A sloping panel with rows of lit keys and a T-bar.
+function videoSwitcher(w, d, h) {
+  const face = [[d * 0.5, h * 0.3], [-d * 0.44, h * 0.7]]
+  const lay = slope(...face)
+  const thin = Math.min(d, h) * 0.03
+  const lower = ([y, z]) => [y, z - thin * 2]
+  const out = [
+    wedge(0, w * 0.96, [[-d * 0.5, 0], [d * 0.5, 0], lower(face[0]), lower(face[1])], CABINET),
+    lay(0, w * 0.96, 0.03, 0.96, thin * 1.5, thin, '#34373c'),
+    ...[-1, 1].map(side => wedge(side * w * 0.49, w * 0.02, [[-d * 0.5, 0], [d * 0.5, 0], ...face], '#4a4d52')),
+    lay(-w * 0.14, w * 0.6, 0.8, 0.94, thin, thin, '#31506e', 'screen'),
+    lay(w * 0.36, w * 0.03, 0.16, 0.74, thin, thin, DARK),
+    bar([w * 0.36, 0, h * 0.44], [w * 0.36, 0, h * 0.94], Math.min(w * 0.01, h * 0.05), METAL, 'metal'),
+    bar([w * 0.29, 0, h * 0.95], [w * 0.43, 0, h * 0.95], Math.min(d, h) * 0.05, DARK),
+  ]
+  const keys = clamp(Math.round((w * 0.66) / 3), 6, 16)
+  const step = (w * 0.66) / keys
+  for (const [from, lit, color] of [[0.1, 1, '#58b36b'], [0.32, 3, '#e0564a'], [0.54, 5, TOUCH]]) {
+    for (let i = 0; i < keys; i += 1) out.push(lay(-w * 0.44 + step * (i + 0.5), step * 0.76, from, from + 0.16, thin * 0.2, thin * 1.4, i === lit ? color : '#8b9097', i === lit ? 'screen' : 'plain'))
+  }
+  return out
+}
+
+// A small metal box with sockets: a video converter, a DI box or an adapter.
+function converter(w, d, h) {
+  const r = Math.min(w * 0.14, h * 0.28)
+  const z = h * 0.52
+  const socket = (x, side) => [
+    bar([x * w, side * d * 0.4, z], [x * w, side * d * 0.485, z], r, METAL, 'metal'),
+    bar([x * w, side * d * 0.48, z], [x * w, side * d * 0.5, z], r * 0.6, DARK),
+  ]
+  return [
+    box(0, 0, h * 0.5, w * 0.94, d * 0.8, h * 0.94, '#3f6fb0', 'metal'),
+    ...[-1, 1].map(side => box(side * w * 0.47, 0, h * 0.5, w * 0.06, d * 0.88, h, DARK)),
+    ...socket(-0.24, 1), ...socket(0.1, 1), ...socket(-0.2, -1), ...socket(0.2, -1),
+    box(w * 0.32, d * 0.405, z, w * 0.06, d * 0.02, h * 0.12, '#58b36b', 'screen'),
+    box(0, 0, h * 0.975, w * 0.6, d * 0.4, h * 0.02, '#d5d9de'),
   ]
 }
 
@@ -757,17 +1019,133 @@ function chainHoist(w, d, h) {
   ]
 }
 
-// A ring of short bars. `flat` is the axis it lies across; reach is its radius along the two others.
-function ring(flat, middle, reach, r, color, pieces = 18) {
+// Around a tube: two half rings with the bolt that closes them and the one that holds the lamp.
+function pipeClamp(w, d, h) {
+  const r = Math.min(w, h) * 0.06
+  const wide = Math.min(d * 0.5 - r, r * 2)
+  const thick = Math.min(d, w * 0.3)
+  const z = h * 0.64
+  return [
+    ...[-1, 0, 1].flatMap(y => arc(1, [0, y * Math.max(wide, d * 0.05), z], [w * 0.32, h * 0.29], Math.min(r, d * 0.3), METAL, { finish: 'metal' })),
+    box(w * 0.42, 0, z, w * 0.12, thick * 0.9, h * 0.16, METAL, 'metal'),
+    box(-w * 0.42, 0, z, w * 0.12, thick * 0.9, h * 0.16, METAL, 'metal'),
+    bar([w * 0.42, 0, h * 0.42], [w * 0.42, 0, h * 0.82], Math.min(w * 0.03, thick * 0.3), DARK),
+    box(w * 0.42, 0, h * 0.84, w * 0.14, thick * 0.3, h * 0.08, DARK),
+    box(0, 0, h * 0.26, w * 0.3, thick, h * 0.12, METAL, 'metal'),
+    bar([0, 0, 0], [0, 0, h * 0.24], Math.min(w * 0.05, thick * 0.4), '#8b9097', 'metal'),
+    bar([0, 0, h * 0.05], [0, 0, h * 0.11], Math.min(w * 0.11, d * 0.5), DARK),
+  ]
+}
+
+function shackle(w, d, h) {
+  const r = Math.min(w * 0.08, d * 0.35, h * 0.08)
+  const pin = h * 0.02 + Math.min(d * 0.5, h * 0.14, w * 0.14)
+  const eye = pin - h * 0.02
+  const legs = w * 0.3
+  const middle = h * 0.58
+  return [
+    ...arc(1, [0, 0, middle], [w * 0.4, h * 0.42 - r], r, METAL, { from: -35, to: 215, pieces: 14, finish: 'metal' }),
+    ...[-1, 1].flatMap(side => [
+      bar([side * w * 0.4 * Math.cos(35 * Math.PI / 180), 0, middle - (h * 0.42 - r) * Math.sin(35 * Math.PI / 180)], [side * legs, 0, pin], r, METAL, 'metal'),
+      bar([side * (legs - w * 0.05), 0, pin], [side * (legs + w * 0.05), 0, pin], eye, METAL, 'metal'),
+    ]),
+    bar([-w * 0.42, 0, pin], [w * 0.42, 0, pin], eye * 0.55, '#d9822b'),
+    bar([w * 0.42, 0, pin], [w * 0.5, 0, pin], eye * 0.9, '#d9822b'),
+  ]
+}
+
+// A leg for a deck, with its foot, or any loose tube.
+function stageLeg(w, d, h) {
+  const { part } = lengthwise(w, d, h)
+  return [
+    part(0, 0.03, 1, 1, DARK),
+    part(0.03, 0.97, 0.8, 0.8, METAL, 'metal'),
+    ...[0.2, 0.8].map(at => part(at, at + 0.03, 0.92, 0.92, '#8b9097', 'metal')),
+    part(0.97, 1, 0.7, 0.7, DARK),
+  ]
+}
+
+function drape(w, d, h) {
+  const pipe = Math.min(w, d, h) * 0.05
+  const folds = clamp(Math.round(w / 12), 6, 26)
+  const step = (w * 0.92) / folds
+  const r = Math.min(step * 0.62, d * 0.22)
+  const cloth = '#7a2633'
+  const out = [
+    ...[-1, 1].flatMap(side => [
+      box(side * w * 0.45, 0, h * 0.01, w * 0.1, d, h * 0.02, DARK),
+      bar([side * (w / 2 - pipe), 0, h * 0.02], [side * (w / 2 - pipe), 0, h], pipe, METAL, 'metal'),
+    ]),
+    bar([-w / 2 + pipe, 0, h - 2 * pipe], [w / 2 - pipe, 0, h - 2 * pipe], pipe, METAL, 'metal'),
+    box(0, 0, h * 0.5, w * 0.92, d * 0.06, h * 0.92, cloth),
+  ]
+  for (let i = 0; i < folds; i += 1) out.push(bar([-w * 0.46 + step * (i + 0.5), 0, h * 0.03], [-w * 0.46 + step * (i + 0.5), 0, h * 0.95], r, i % 2 ? cloth : '#672030', 'plain', r * 0.8))
+  return out
+}
+
+function table(w, d, h) {
+  const top = Math.min(h * 0.08, 4)
+  const r = Math.min(w, d) * 0.02
+  const x = w * 0.42
+  const y = d * 0.4
+  return [
+    box(0, 0, h - top / 2, w, d, top, '#b99c74', 'laminate'),
+    box(0, 0, h - top * 1.2, w * 0.94, d * 0.9, top * 0.4, '#4a4d52'),
+    ...[-1, 1].flatMap(sx => [
+      ...[-1, 1].map(sy => bar([sx * x, sy * y, 0], [sx * x, sy * y, h - top], r, METAL, 'metal')),
+      bar([sx * x, -y, h * 0.2], [sx * x, y, h * 0.2], r * 0.8, METAL, 'metal'),
+      bar([sx * x, 0, h * 0.2], [sx * w * 0.16, 0, h - top * 1.2], r * 0.7, METAL, 'metal'),
+    ]),
+  ]
+}
+
+// It faces the front, so its back is behind.
+function chair(w, d, h) {
+  const r = Math.min(w, d) * 0.03
+  const seat = h * 0.52
+  const x = w * 0.5 - r
+  const y = d * 0.5 - r
+  return [
+    box(0, d * 0.03, seat, w * 0.9, d * 0.9, h * 0.06, '#34506e'),
+    box(0, -d * 0.44, h * 0.8, w * 0.86, d * 0.06, h * 0.34, '#34506e'),
+    ...[-1, 1].flatMap(side => [
+      bar([side * x, -y, 0], [side * x, -y, h], r, METAL, 'metal'),
+      bar([side * x, y, 0], [side * x, y, seat], r, METAL, 'metal'),
+      bar([side * x, -y, seat - h * 0.04], [side * x, y, seat - h * 0.04], r, METAL, 'metal'),
+    ]),
+    bar([-x, -y, h * 0.2], [x, -y, h * 0.2], r * 0.7, METAL, 'metal'),
+    bar([-x, y, h * 0.2], [x, y, h * 0.2], r * 0.7, METAL, 'metal'),
+  ]
+}
+
+function ladder(w, d, h) {
+  const r = Math.min(w, d, h) * 0.035
+  const rail = (side, front, t) => [side * (w * 0.5 - r - t * w * 0.08), front * (d * 0.5 - r - t * (d * 0.44 - r)), r + t * (h * 0.95 - 2 * r)]
+  const steps = clamp(Math.round(h / 28), 3, 10)
+  const out = [box(0, 0, h * 0.97, w * 0.84, Math.min(d, w) * 0.24, h * 0.06, '#c23b34')]
+  for (const front of [1, -1]) {
+    for (const side of [-1, 1]) out.push(bar(rail(side, front, 0), rail(side, front, 1), r, METAL, 'metal'))
+    for (let i = 1; i < steps; i += front > 0 ? 1 : 2) {
+      const [left, right] = [-1, 1].map(side => rail(side, front, i / steps))
+      if (front > 0) out.push(box(0, left[1], left[2], right[0] - left[0], Math.min(d * 0.1, r * 4), r, '#8b9097', 'metal'))
+      else out.push(bar(left, right, r * 0.7, METAL, 'metal'))
+    }
+  }
+  return out
+}
+
+// Short bars along a circle or a part of it. `flat` is the axis it lies across, reach its radius
+// along the two others, and from and to are in degrees.
+function arc(flat, middle, reach, r, color, { from = 0, to = 360, pieces = 18, finish = 'plain' } = {}) {
   const [a, b] = [0, 1, 2].filter(axis => axis !== flat)
   const at = (i) => {
-    const angle = (2 * Math.PI * i) / pieces
+    const angle = ((from + ((to - from) * i) / pieces) * Math.PI) / 180
     const p = [...middle]
     p[a] += Math.cos(angle) * reach[0]
     p[b] += Math.sin(angle) * reach[1]
     return p
   }
-  return Array.from({ length: pieces }, (_, i) => bar(at(i), at(i + 1), r, color))
+  return Array.from({ length: pieces }, (_, i) => bar(at(i), at(i + 1), r, color, finish))
 }
 
 // A coiled cable, lying across its thinnest side and tied together in two places.
@@ -784,7 +1162,7 @@ function cableCoil(w, d, h) {
     middle[flat] += -size[flat] / 2 + r + step * layer
     // Each turn lies a little differently, as they do.
     for (const inward of [layer % 2 ? 0.7 : 0, 2.3 + layer * 0.3]) {
-      out.push(...ring(flat, middle, [size[a] / 2 - r * (1 + inward), size[b] / 2 - r * (1 + inward)], r, inward > 1 ? '#26282c' : '#33363b'))
+      out.push(...arc(flat, middle, [size[a] / 2 - r * (1 + inward), size[b] / 2 - r * (1 + inward)], r, inward > 1 ? '#26282c' : '#33363b'))
     }
   }
   for (const side of [-1, 1]) {
@@ -820,6 +1198,112 @@ function cableReel(w, d, h) {
     ]),
     bar([-w * 0.45, 0, h - tube], [w * 0.45, 0, h - tube], tube, METAL, 'metal'),
     bar([-w * 0.16, 0, h - tube * 1.1], [w * 0.16, 0, h - tube * 1.1], tube * 1.1, DARK),
+  ]
+}
+
+// An engine in a tube frame, with its tank on top and the sockets in front.
+function generator(w, d, h) {
+  const r = Math.min(w, d, h) * 0.03
+  const x = w * 0.5 - r
+  const y = d * 0.5 - r
+  const low = h * 0.08
+  const out = [
+    box(-w * 0.1, -d * 0.04, h * 0.36, w * 0.62, d * 0.62, h * 0.46, '#34373c'),
+    ...[-0.34, -0.26, -0.18, -0.1].map(at => box(at * w, d * 0.275, h * 0.36, w * 0.03, d * 0.03, h * 0.36, '#6a6e74', 'metal')),
+    bar([w * 0.22, 0, h * 0.34], [w * 0.42, 0, h * 0.34], Math.min(d * 0.26, h * 0.2), '#8b9097', 'metal'),
+    box(0, 0, h * 0.78, w * 0.84, d * 0.78, h * 0.24, '#c23b34'),
+    bar([-w * 0.2, 0, h * 0.9], [-w * 0.2, 0, h * 0.94], Math.min(w, d) * 0.08, DARK), // fuel cap
+    box(w * 0.14, d * 0.36, h * 0.44, w * 0.42, d * 0.1, h * 0.34, '#d5d9de'),
+    ...[0.04, 0.16, 0.28].map(at => bar([at * w, d * 0.4, h * 0.38], [at * w, d * 0.44, h * 0.38], Math.min(w * 0.045, h * 0.07), '#2f6fb5')),
+    box(w * 0.14, d * 0.415, h * 0.54, w * 0.2, d * 0.02, h * 0.08, TOUCH, 'screen'),
+  ]
+  for (const sy of [-1, 1]) {
+    for (const z of [low, h - r]) out.push(bar([-x, sy * y, z], [x, sy * y, z], r, DARK))
+    for (const sx of [-1, 1]) out.push(bar([sx * x, sy * y, 0], [sx * x, sy * y, h - r], r, DARK))
+  }
+  for (const sx of [-1, 1]) for (const z of [low, h - r]) out.push(bar([sx * x, -y, z], [sx * x, y, z], r, DARK))
+  return out
+}
+
+function battery(w, d, h) {
+  const { part } = lengthwise(w, d, h)
+  return [
+    part(0, 0.03, 0.9, 0.9, METAL, 'metal'),
+    part(0.03, 0.66, 1, 1, '#2b2d31'),
+    part(0.66, 0.93, 1, 1, '#c07a3a', 'metal'),
+    part(0.93, 0.95, 0.9, 0.9, METAL, 'metal'),
+    part(0.95, 1, 0.35, 0.35, METAL, 'metal'),
+  ]
+}
+
+function toolbox(w, d, h) {
+  const body = h * 0.8
+  const red = '#c23b34'
+  return [
+    box(0, 0, body * 0.35, w, d * 0.94, body * 0.7, red),
+    box(0, 0, body * 0.7, w * 0.99, d * 0.92, body * 0.04, DARK),
+    wedge(0, w, [[-d * 0.47, body * 0.72], [d * 0.47, body * 0.72], [d * 0.36, body], [-d * 0.36, body]], red),
+    ...[-0.3, 0.3].flatMap(x => [
+      box(x * w, d * 0.48, body * 0.66, w * 0.08, d * 0.04, body * 0.2, METAL, 'metal'),
+      box(x * w * 0.7, 0, (body + h) / 2, w * 0.04, d * 0.1, h - body, METAL, 'metal'),
+    ]),
+    bar([-w * 0.25, 0, h * 0.955], [w * 0.25, 0, h * 0.955], Math.min(d * 0.1, h * 0.045), DARK),
+  ]
+}
+
+// A roll of tape lies on its side, across its thinnest direction.
+function tapeRoll(w, d, h) {
+  const { disc } = flatRound(w, d, h)
+  return [disc(0.02, 0.98, 1, '#34373c'), disc(0.01, 0.99, 0.66, '#c9a26a'), disc(0, 1, 0.58, DARK)]
+}
+
+function flatRound(w, d, h) {
+  const size = [w, d, h]
+  const flat = size.lastIndexOf(Math.min(...size))
+  const r = Math.min(...size.filter((_, axis) => axis !== flat)) / 2
+  const at = t => [0, 0, h / 2].map((v, axis) => (axis === flat ? v + (t - 0.5) * size[flat] : v))
+  return { r, disc: (from, to, share, color, finish, end = share) => bar(at(from), at(to), r * share, color, finish, r * end) }
+}
+
+// Dance floor, carpet, foil or colour filter on a tube.
+function roll(w, d, h) {
+  const { part } = lengthwise(w, d, h)
+  return [
+    part(0.01, 0.99, 0.95, 0.95, '#4a4e55'),
+    part(0, 1, 0.32, 0.32, '#c9a26a'),
+    ...[0.2, 0.77].map(at => part(at, at + 0.03, 1, 1, '#d9822b')),
+  ]
+}
+
+// Two rows of network ports in a rack panel.
+function networkSwitch(w, d, h) {
+  const face = clamp(d / 40, 0.2, 1)
+  const front = d / 2 - face
+  const out = [
+    box(0, -face, h / 2, w * 0.91, d - 2 * face, h * 0.96, '#3a3d42', 'metal'),
+    box(0, front - face * 0.5, h / 2, w, face, h, '#26282c'),
+    box(-w * 0.4, front + face * 0.1, h * 0.5, w * 0.05, face * 0.4, h * 0.4, TOUCH, 'screen'),
+  ]
+  const ports = clamp(Math.round((w * 0.74) / 1.9), 6, 24)
+  const step = (w * 0.74) / ports
+  for (let i = 0; i < ports; i += 1) {
+    const x = -w * 0.34 + step * (i + 0.5)
+    for (const z of [0.28, 0.66]) {
+      out.push(box(x, front + face * 0.2, h * z, step * 0.8, face * 0.6, h * 0.28, '#8b9097', 'metal'), box(x, front + face * 0.5, h * z, step * 0.56, face * 0.3, h * 0.18, DARK))
+      if ((i * 3 + (z > 0.5 ? 1 : 0)) % 4) out.push(box(x, front + face * 0.4, h * (z + 0.17), step * 0.3, face * 0.4, h * 0.04, '#58b36b', 'screen'))
+    }
+  }
+  return out
+}
+
+function accessPoint(w, d, h) {
+  const { disc } = flatRound(w, d, h)
+  return [
+    disc(0, 0.25, 0.8, '#8b9097'),
+    disc(0.25, 0.7, 1, '#e9edf2'),
+    disc(0.7, 0.92, 1, '#e9edf2', 'plain', 0.86),
+    disc(0.92, 0.96, 0.5, TOUCH, 'screen'),
+    disc(0.96, 1, 0.42, '#e9edf2'),
   ]
 }
 
@@ -897,15 +1381,23 @@ const GROUPS = {
   cases: { flight_case: flightCase, rack_case: rackCase, rack_unit: rackUnit },
   sound: {
     speaker, subwoofer, line_array: lineArray, stage_monitor: stageMonitor, mixer, dj_controller: djController,
-    stage_box: stageBox, microphone, mic_stand: micStand,
+    stage_box: stageBox, microphone, mic_stand: micStand, wireless_receiver: wirelessReceiver, audio_interface: audioInterface,
+    headphones, two_way_radio: twoWayRadio, keyboard, guitar_amp: guitarAmp, drum_kit: drumKit,
   },
   lighting: {
     lighting_desk: lightingDesk, moving_head: movingHead, moving_wash: movingWash, par_light: parLight, profile_spot: profileSpot,
-    fresnel, led_bar: ledBar, blinder, strobe, follow_spot: followSpot, mirror_ball: mirrorBall, hazer,
+    fresnel, panel_light: panelLight, led_bar: ledBar, blinder, strobe, follow_spot: followSpot, laser, mirror_ball: mirrorBall,
+    lamp_bulb: lampBulb,
   },
-  video: { screen, led_panel: ledPanel, projector, camera, laptop },
-  stage: { truss, chain_hoist: chainHoist, stage_deck: stageDeck, barrier, tripod },
-  power: { power_distro: powerDistro, cable_reel: cableReel, cable_coil: cableCoil, cable_ramp: cableRamp },
+  effects: { hazer, confetti_cannon: confettiCannon, fan, fluid_can: fluidCan },
+  video: { screen, led_panel: ledPanel, projector, camera, video_switcher: videoSwitcher, converter, laptop },
+  stage: {
+    truss, chain_hoist: chainHoist, clamp: pipeClamp, shackle, stage_deck: stageDeck, stage_leg: stageLeg, drape, barrier, tripod,
+    table, chair,
+  },
+  power: { power_distro: powerDistro, generator, battery, cable_reel: cableReel, cable_coil: cableCoil, cable_ramp: cableRamp },
+  network: { network_switch: networkSwitch, access_point: accessPoint },
+  tools: { toolbox, ladder, tape_roll: tapeRoll, roll },
 }
 
 export const PLAIN_BOX = 'box' // chosen on purpose: a box, even when the category or type has a model
@@ -926,6 +1418,13 @@ const TYPICAL_CM = {
   strobe: [45, 18, 28], follow_spot: [90, 120, 150], mirror_ball: [50, 50, 58], hazer: [35, 55, 32],
   led_panel: [50, 8, 50], projector: [50, 45, 20], camera: [24, 50, 32], laptop: [35, 27, 23],
   chain_hoist: [50, 26, 70], stage_deck: [200, 100, 40], barrier: [200, 60, 110],
+  wireless_receiver: [22, 18, 14], audio_interface: [21, 16, 5], headphones: [18, 9, 20], two_way_radio: [6, 4, 20],
+  keyboard: [125, 35, 12], guitar_amp: [60, 28, 50], drum_kit: [170, 150, 120],
+  panel_light: [70, 16, 48], laser: [38, 34, 26], lamp_bulb: [6, 6, 11],
+  confetti_cannon: [5, 5, 40], fan: [55, 24, 60], fluid_can: [28, 16, 32], video_switcher: [55, 32, 16], converter: [10, 12, 4],
+  clamp: [12, 5, 14], shackle: [10, 3.5, 12], stage_leg: [5, 5, 60], drape: [300, 45, 300], table: [180, 75, 74], chair: [48, 50, 85],
+  generator: [70, 50, 52], battery: [1.5, 1.5, 5], network_switch: [48, 25, 4.5], access_point: [20, 20, 4],
+  toolbox: [45, 22, 24], ladder: [50, 100, 160], tape_roll: [11, 11, 5], roll: [150, 22, 22],
   power_distro: [45, 30, 45], cable_reel: [34, 30, 42], cable_coil: [36, 36, 8], cable_ramp: [90, 50, 7],
 }
 export function typicalSize(key) {

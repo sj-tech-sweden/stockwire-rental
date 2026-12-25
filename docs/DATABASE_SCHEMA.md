@@ -253,7 +253,8 @@ Stockwire Rental uses PostgreSQL with SQLAlchemy 2.x ORM and Alembic for migrati
 | `created_at` | TIMESTAMP | Creation time |
 
 #### `product_models`
-The 3D model a product, category or product type is drawn with in the 3D warehouse view.
+The 3D model a product, category or product type is drawn with in the 3D warehouse view. The suggested categories start with one
+(`backend/app/domain/inventory/category_models.py`).
 
 | Column | Type | Description |
 |--------|------|-------------|
