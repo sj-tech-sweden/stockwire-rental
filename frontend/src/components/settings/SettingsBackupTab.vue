@@ -132,14 +132,10 @@
               <q-input v-model="draft.s3.access_key_id" :label="t('backup.s3.accessKey')" autocomplete="off" outlined dense />
             </div>
             <div class="col-12 col-md-6">
-              <q-input
+              <PasswordField
                 v-model="draft.s3.secret_access_key"
-                type="password"
                 :label="t('backup.s3.secretKey')"
                 :placeholder="store.settings.s3.has_secret_access_key ? t('settings.secretSaved') : ''"
-                autocomplete="new-password"
-                outlined
-                dense
               />
             </div>
           </div>
@@ -188,6 +184,8 @@ import BackupRestoreDialog from '../BackupRestoreDialog.vue'
 import BackupUploadButton from '../BackupUploadButton.vue'
 import CalcInput from '../CalcInput.vue'
 import { confirm } from '../../utils/confirm'
+import PasswordField from '../PasswordField.vue'
+import { ask } from '../../utils/ask'
 
 const FIRST_SHOWN = 10
 const POLL_MS = 3000
@@ -382,12 +380,13 @@ async function showKeys(password) {
 
 function askForKeys() {
   if ((authStore.me?.auth_source || 'local') !== 'local') return void showKeys('')
-  $q.dialog({
+  ask($q, t, {
     title: t('backup.key.show'),
     message: t('backup.key.password'),
-    prompt: { model: '', type: 'password' },
-    ok: { label: t('backup.key.show'), unelevated: true },
-    cancel: { label: t('app.actions.cancel'), flat: true },
+    label: t('login.password'),
+    okLabel: t('backup.key.show'),
+    type: 'password',
+    field: { autocomplete: 'current-password' },
   }).onOk(showKeys)
 }
 

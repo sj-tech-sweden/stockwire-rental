@@ -1,37 +1,21 @@
 <template>
   <EcAuthPage :title="companyName" :subtitle="t('resetPassword.subtitle')">
     <q-form @submit.prevent="submit">
-      <q-input
+      <PasswordField
         v-model="newPassword"
         :label="t('resetPassword.newPassword')"
-        :type="showPw ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-sm"
-        autocomplete="new-password"
         :rules="[
           v => !!v || t('login.required'),
           v => v.length >= 8 || t('resetPassword.minLength'),
           v => v.length <= 72 || t('resetPassword.maxLength'),
         ]"
-      >
-        <template #append>
-          <q-icon
-            :name="showPw ? 'visibility_off' : 'visibility'"
-            class="cursor-pointer"
-            @click="showPw = !showPw"
-          />
-        </template>
-      </q-input>
+      />
 
-      <q-input
+      <PasswordField
         v-model="confirmPassword"
         :label="t('resetPassword.confirmPassword')"
-        :type="'password'"
-        outlined
-        dense
         class="q-mb-md"
-        autocomplete="new-password"
         :rules="[v => v === newPassword || t('resetPassword.passwordMismatch')]"
       />
 
@@ -69,6 +53,7 @@ import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
+import PasswordField from '../components/PasswordField.vue'
 
 const authStore = useAuthStore()
 const route = useRoute()
@@ -76,7 +61,6 @@ const { t } = useI18n()
 
 const newPassword = ref('')
 const confirmPassword = ref('')
-const showPw = ref(false)
 const loading = ref(false)
 const error = ref('')
 const success = ref(false)

@@ -15,21 +15,14 @@
       :disable="mode === 'invite' && !!code"
     />
     <template v-if="mode === 'invite'">
-      <q-input
+      <CopyField
         v-if="code"
-        :model-value="code"
+        :value="code"
         type="textarea"
         autogrow
-        readonly
-        outlined
-        dense
         :label="t('settings.integrations.stockwire.pairing.code')"
         :hint="t('settings.integrations.stockwire.pairing.codeHint', { expires: expiresLabel })"
-      >
-        <template #append>
-          <q-btn flat dense round icon="content_copy" :aria-label="t('app.actions.copy')" @click="copyCode" />
-        </template>
-      </q-input>
+      />
     </template>
     <template v-else>
       <q-input
@@ -74,13 +67,14 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { copyToClipboard, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
 import { isOnline } from '../services/offline/orbitSync'
 import { getApiBaseUrl } from '../utils/runtime-config'
+import CopyField from './CopyField.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -130,15 +124,6 @@ async function createInvite() {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.integrations.stockwire.pairing.inviteFailed') })
   } finally {
     busy.value = false
-  }
-}
-
-async function copyCode() {
-  try {
-    await copyToClipboard(code.value)
-    $q.notify({ type: 'positive', message: t('settings.integrations.stockwire.pairing.codeCopied') })
-  } catch {
-    $q.notify({ type: 'negative', message: t('settings.auth.apiKeyCopyFailed') })
   }
 }
 

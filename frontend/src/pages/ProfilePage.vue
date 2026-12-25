@@ -31,24 +31,12 @@
             />
           </div>
           <div class="col-12 col-md-6">
-            <q-input
+            <PasswordField
               v-model="form.password"
-              :type="showPassword ? 'text' : 'password'"
               :label="t('profile.newPassword')"
-              outlined
-              dense
-              autocomplete="new-password"
               :disable="isSsoManaged || saving"
               :rules="[v => !v || v.length >= 8 || t('resetPassword.minLength')]"
-            >
-              <template #append>
-                <q-icon
-                  :name="showPassword ? 'visibility_off' : 'visibility'"
-                  class="cursor-pointer"
-                  @click="showPassword = !showPassword"
-                />
-              </template>
-            </q-input>
+            />
           </div>
           <div class="col-12 col-md-6">
             <q-select
@@ -124,14 +112,7 @@
         <div class="text-subtitle1 q-mb-sm">{{ t('profile.crewCalendar') }}</div>
         <div class="text-caption ec-text-muted q-mb-sm">{{ t('profile.crewCalendarDescription') }}</div>
         <div class="row items-center q-gutter-sm">
-          <q-input
-            :model-value="crewCalendarUrl"
-            outlined
-            dense
-            readonly
-            class="col"
-          />
-          <q-btn flat dense icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyCrewCalendarUrl" />
+          <CopyField :value="crewCalendarUrl" class="col" />
           <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openCrewCalendarUrl" />
         </div>
       </template>
@@ -248,7 +229,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
-import { copyToClipboard, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
@@ -262,6 +243,8 @@ import { resolveAppLocale, setLocale, setUserLocalePreference } from '../i18n'
 import MySkills from '../components/MySkills.vue'
 import MyCertifications from '../components/MyCertifications.vue'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import PasswordField from '../components/PasswordField.vue'
+import CopyField from '../components/CopyField.vue'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
@@ -270,7 +253,6 @@ const { t } = useI18n()
 const compactGrid = useCompactGrid(1024)
 
 const saving = ref(false)
-const showPassword = ref(false)
 const userLocale = ref('en')
 const form = ref({
   full_name: '',
@@ -349,15 +331,6 @@ async function resetMyPref(row) {
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('profile.myPrefUpdateFailed') })
   }
-}
-
-function copyCrewCalendarUrl() {
-  if (!crewCalendarUrl.value) return
-  copyToClipboard(crewCalendarUrl.value).then(() => {
-    $q.notify({ type: 'positive', message: t('crew.calendarFeedCopied') })
-  }).catch(() => {
-    $q.notify({ type: 'negative', message: t('crew.calendarFeedCopyFailed') })
-  })
 }
 
 function openCrewCalendarUrl() {

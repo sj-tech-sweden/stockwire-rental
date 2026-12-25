@@ -11,15 +11,11 @@
       <div class="ec-card-title q-mb-sm">{{ t('settings.email.resendTitle') }}</div>
      <div class="row q-col-gutter-sm q-mb-md">
        <div class="col-12">
-         <q-input
+         <PasswordField
            v-model="smtpDraft.resend_api_key"
            :label="t('settings.email.resendApiKey')"
            :placeholder="settingsStore.smtpSettings.has_resend_api_key && !smtpDraft.resend_api_key ? t('settings.secretSaved') : ''"
-           type="password"
-           outlined
-           dense
            :disable="settingsStore.smtpSettings.env_managed"
-           autocomplete="new-password"
          />
        </div>
       </div>
@@ -73,15 +69,11 @@
          />
        </div>
        <div class="col-12 col-md-4">
-         <q-input
+         <PasswordField
            v-model="smtpDraft.password"
            :label="t('settings.email.password')"
            :placeholder="settingsStore.smtpSettings.has_password && !smtpDraft.password ? t('settings.secretSaved') : ''"
-           type="password"
-           outlined
-           dense
            :disable="settingsStore.smtpSettings.env_managed"
-           autocomplete="new-password"
          />
        </div>
        <div class="col-12 col-md-4">
@@ -147,6 +139,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { DEFAULT_SMTP_SETTINGS, useSettingsStore } from '../../stores/settings'
+import PasswordField from '../PasswordField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

@@ -63,23 +63,22 @@
     </EcDialog>
 
     <!-- Calibrator Dialog -->
-    <q-dialog v-model="showCalibrator" persistent :maximized="$q.screen.lt.md">
-      <q-card class="ec-card" style="width: 95vw; max-width: 95vw; height: 90vh; max-height: 90vh; display: flex; flex-direction: column">
-        <q-card-section class="q-py-sm q-px-md" style="flex-shrink: 0">
-          <div class="row items-center justify-between">
-            <div class="text-subtitle1">{{ t('reports.marginCalibrator') }} — {{ calibratorLetterhead?.name }}</div>
-            <q-btn flat dense round icon="close" :aria-label="t('app.actions.close')" @click="showCalibrator = false" />
-          </div>
-        </q-card-section>
-        <q-card-section class="q-pt-none col" style="flex: 1; min-height: 0; overflow: hidden">
-          <LetterheadCalibrator
-            v-if="calibratorLetterhead"
-            :letterhead="calibratorLetterhead"
-            @save="saveMargins"
-          />
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <EcDialog
+      v-model="showCalibrator"
+      persistent
+      :maximized="$q.screen.lt.md"
+      size="full"
+      fill
+      :title="t('reports.marginCalibrator')"
+      :subtitle="calibratorLetterhead?.name"
+      :close-label="t('app.actions.close')"
+    >
+      <LetterheadCalibrator
+        v-if="calibratorLetterhead"
+        :letterhead="calibratorLetterhead"
+        @save="saveMargins"
+      />
+    </EcDialog>
   </div>
 </template>
 

@@ -8,11 +8,7 @@
         <q-input v-model="llmDraft.base_url" :label="t('settings.llm.baseUrl')" outlined dense :placeholder="t('settings.llm.baseUrlPlaceholder')" />
       </div>
       <div class="col-12 col-md-6">
-        <q-input v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" outlined dense :type="showLlmApiKey ? 'text' : 'password'" :placeholder="llmDraft.has_api_key && !llmDraft.api_key ? t('settings.secretSaved') : ''">
-          <template #append>
-            <q-btn flat dense round :icon="showLlmApiKey ? 'visibility_off' : 'visibility'" :aria-label="t('app.actions.showOrHide')" @click="showLlmApiKey = !showLlmApiKey" />
-          </template>
-        </q-input>
+        <PasswordField v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" :placeholder="llmDraft.has_api_key && !llmDraft.api_key ? t('settings.secretSaved') : ''" />
        </div>
      </div>
    </q-card>
@@ -84,6 +80,7 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../../boot/axios'
 import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
 import SearchSelect from '../SearchSelect.vue'
+import PasswordField from '../PasswordField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -98,7 +95,6 @@ const DEFAULT_LLM_SETTINGS = {
 
 const llmDraft = ref({ ...DEFAULT_LLM_SETTINGS })
 const llmSaving = ref(false)
-const showLlmApiKey = ref(false)
 const llmTesting = ref(false)
 const llmFetchingModels = ref(false)
 const llmTestResult = ref(null)

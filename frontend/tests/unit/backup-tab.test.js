@@ -90,7 +90,7 @@ describe('backup settings', () => {
     await mount(SettingsBackupTab)
     find('encrypt-server').click()
     await flush()
-    expect(find('backup-key').textContent).toBe('AAAAA-BBBBB')
+    expect(find('backup-key').value).toBe('AAAAA-BBBBB')
     expect(find('use-key').disabled || find('use-key').classList.contains('disabled')).toBe(true)
     find('use-key').click()
     await flush()
@@ -150,7 +150,7 @@ describe('restoring', () => {
     find('restore-key').closest('form').dispatchEvent(new Event('submit', { cancelable: true }))
     await flush()
     expect(api.post).toHaveBeenLastCalledWith(`${URL_}/files/${NAME}/inspect`, { key: 'AAAAA' }, expect.anything())
-    expect(find('environment').textContent).toBe('A=1\nB=2')
+    expect(find('environment').value).toBe('A=1\nB=2')
     // On a new server there is no data to lose.
     expect(find('restore-confirm')).toBeNull()
   })

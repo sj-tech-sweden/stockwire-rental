@@ -22,36 +22,17 @@
         dense
         class="q-mb-md"
       />
-      <q-input
+      <PasswordField
         v-model="password"
         :label="t('login.password')"
-        :type="showPassword ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-sm"
-        autocomplete="new-password"
         maxlength="72"
         :rules="[v => (v || '').length >= 8 || t('setup.minLength')]"
-      >
-        <template #append>
-          <q-btn
-            flat
-            dense
-            round
-            :icon="showPassword ? 'visibility_off' : 'visibility'"
-            :aria-label="t('invitations.showPassword')"
-            @click="showPassword = !showPassword"
-          />
-        </template>
-      </q-input>
-      <q-input
+      />
+      <PasswordField
         v-model="confirm"
         :label="t('setup.confirmPassword')"
-        :type="showPassword ? 'text' : 'password'"
-        outlined
-        dense
         class="q-mb-md"
-        autocomplete="new-password"
         maxlength="72"
         :rules="[v => v === password || t('setup.passwordMismatch')]"
       />
@@ -70,6 +51,7 @@ import EcAuthPage from '@sj-tech-sweden/ui/vue/EcAuthPage.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import { useAuthStore } from '../stores/auth'
+import PasswordField from '../components/PasswordField.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -82,7 +64,6 @@ const loading = ref(true)
 const canRetry = ref(false)
 const password = ref('')
 const confirm = ref('')
-const showPassword = ref(false)
 const saving = ref(false)
 const error = ref('')
 

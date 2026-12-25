@@ -207,7 +207,7 @@
         <div class="col-12 col-md-6"><q-input v-model="provider.issuer" :label="t('settings.sso.issuer')" outlined dense /></div>
         <div class="col-12 col-md-6"><q-input v-model="provider.scopes" :label="t('settings.sso.scopes')" outlined dense /></div>
         <div class="col-12 col-md-6"><q-input v-model="provider.client_id" :label="t('settings.sso.clientId')" outlined dense /></div>
-        <div class="col-12 col-md-6"><q-input v-model="provider.client_secret" :label="t('settings.sso.clientSecret')" outlined dense type="password" /></div>
+        <div class="col-12 col-md-6"><PasswordField v-model="provider.client_secret" :label="t('settings.sso.clientSecret')" /></div>
         <div class="col-12 col-md-4"><q-input v-model="provider.authorization_endpoint" :label="t('settings.sso.authorizationEndpoint')" outlined dense /></div>
         <div class="col-12 col-md-4"><q-input v-model="provider.token_endpoint" :label="t('settings.sso.tokenEndpoint')" outlined dense /></div>
         <div class="col-12 col-md-4"><q-input v-model="provider.jwks_uri" :label="t('settings.sso.jwksUri')" outlined dense /></div>
@@ -288,6 +288,7 @@ import SettingsUserDialog from '../SettingsUserDialog.vue'
 import SettingsDeleteUserDialog from '../SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../ApiKeyDialog.vue'
 import UserInvitations from '../UserInvitations.vue'
+import PasswordField from '../PasswordField.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()

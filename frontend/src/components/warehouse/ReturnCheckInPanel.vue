@@ -142,6 +142,7 @@ import { useReturnsStore } from '../../stores/returns'
 import { formatMoney } from '../../utils/inventory-helpers'
 import { translateScanError } from '../../utils/scan-messages'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import { ask } from '../../utils/ask'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -226,30 +227,25 @@ async function apply(payload) {
 }
 
 function markDeviceMissing(line) {
-  $q.dialog({
+  ask($q, t, {
     title: t('returns.markMissing'),
     message: t('returns.missingConfirm', { device: `${line.product_name} ${line.label}` }),
-    prompt: { model: '', type: 'text', label: t('returns.notes'), outlined: true, dense: true },
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('returns.markMissing'), color: 'negative' },
-    persistent: true,
+    label: t('returns.notes'),
+    okLabel: t('returns.markMissing'),
+    optional: true,
+    danger: true,
   }).onOk(notes => apply({ kind: 'missing', device_id: line.device_id, notes: notes || null }))
 }
 
 function productException(line, kind) {
-  $q.dialog({
+  ask($q, t, {
     title: t(`returns.quantityTitle.${kind}`, { product: line.product_name }),
-    prompt: {
-      model: String(line.outstanding_quantity),
-      type: 'number',
-      label: t('returns.quantity'),
-      outlined: true,
-      dense: true,
-      isValid: value => Number(value) >= 1 && Number(value) <= line.outstanding_quantity,
-    },
-    cancel: t('app.actions.cancel'),
-    persistent: true,
-  }).onOk(value => apply({ kind, product_id: line.product_id, quantity: Number(value) }))
+    label: t('returns.quantity'),
+    okLabel: t('app.actions.save'),
+    type: 'number',
+    initial: line.outstanding_quantity,
+    field: { min: 1, max: line.outstanding_quantity, integer: true },
+  }).onOk(quantity => apply({ kind, product_id: line.product_id, quantity }))
 }
 
 function openDamaged(line) {

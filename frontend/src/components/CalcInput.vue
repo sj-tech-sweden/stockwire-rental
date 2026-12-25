@@ -10,6 +10,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcNumberField from '@sj-tech-sweden/ui/vue/EcNumberField.vue'
+import { numberLabels } from '../utils/field-labels'
 
 // The number field of the app: the shared field from @sj-tech-sweden/ui with the texts of this app. Use it
 // wherever a plain number input would do: <CalcInput v-model="qty" integer :label="…" />. It also takes a sum
@@ -20,9 +21,5 @@ defineProps({
 })
 const { t } = useI18n()
 
-const labels = computed(() => ({
-  help: t('common.calculatorHint'),
-  invalid: t('common.notANumber'),
-  range: ({ min, max }) => t('common.numberBetween', { min: min === -Infinity ? '−∞' : min, max: max === Infinity ? '∞' : max }),
-}))
+const labels = computed(() => numberLabels(t))
 </script>

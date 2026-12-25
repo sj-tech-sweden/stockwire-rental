@@ -8,12 +8,9 @@
     <q-form ref="formRef" @submit.prevent="save">
       <q-input v-model="form.full_name" :label="t('settings.auth.fullName')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
       <q-input v-model="form.email" :label="t('settings.auth.email')" type="email" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-      <q-input
+      <PasswordField
         v-model="form.password"
         :label="userEditing ? t('settings.auth.newPasswordOptional') : t('settings.auth.password')"
-        type="password"
-        outlined
-        dense
         class="q-mb-sm"
         :rules="[
           v => !!v || !!userEditing || t('login.required'),
@@ -47,6 +44,7 @@ import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useAuthStore } from '../stores/auth'
+import PasswordField from './PasswordField.vue'
 
 const props = defineProps({
   modelValue: Boolean,

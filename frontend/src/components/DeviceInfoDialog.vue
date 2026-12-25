@@ -1,560 +1,544 @@
 <template>
-  <q-dialog :model-value="modelValue" :maximized="effectiveIsPhone" @update:model-value="emit('update:modelValue', $event)">
-    <q-card :key="device?.id" :style="effectiveIsPhone ? 'width: 100vw; max-width: 100vw; height: 100vh' : 'min-width: 860px; max-width: 96vw'" class="ec-card">
-      <q-card-section class="row items-start no-wrap">
-        <q-img
-          v-if="productImageUrl"
-          :src="productImageUrl"
-          style="width: 80px; height: 80px; border-radius: 8px"
-          fit="cover"
-          class="q-mr-md"
-        >
-          <template #error>
-            <div class="absolute-full flex flex-center bg-grey-3">
-              <q-icon name="broken_image" color="grey-6" size="20px" />
-            </div>
-          </template>
-        </q-img>
-        <q-avatar v-else color="grey-3" text-color="grey-6" size="80px" class="q-mr-md">
-          <q-icon name="devices_other" size="36px" />
-        </q-avatar>
-        <div>
-          <div class="text-h6">{{ t('inventory.infoDialogs.deviceTitle', { assetTag: device?.asset_tag || '-' }) }}</div>
-          <div class="text-caption text-grey-7">
-            {{ device ? (store.products.find(item => item.id === device.product_id)?.name || t('inventory.productWithId', { id: device.product_id })) : '-' }}
+  <EcDialog
+    :model-value="modelValue"
+    :maximized="effectiveIsPhone"
+    size="xl"
+    :title="t('inventory.infoDialogs.deviceTitle', { assetTag: device?.asset_tag || '-' })"
+    :subtitle="device ? (store.products.find(item => item.id === device.product_id)?.name || t('inventory.productWithId', { id: device.product_id })) : '-'"
+    :close-label="t('app.actions.close')"
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <template #before>
+      <q-img
+        v-if="productImageUrl"
+        :src="productImageUrl"
+        style="width: 80px; height: 80px; border-radius: 8px"
+        fit="cover"
+      >
+        <template #error>
+          <div class="absolute-full flex flex-center bg-grey-3">
+            <q-icon name="broken_image" color="grey-6" size="20px" />
           </div>
-        </div>
-        <q-space />
+        </template>
+      </q-img>
+      <q-avatar v-else color="grey-3" text-color="grey-6" size="80px">
+        <q-icon name="devices_other" size="36px" />
+      </q-avatar>
+    </template>
+    <div :key="device?.id">
+      <div class="row items-center q-gutter-sm q-mb-md">
+        <EcStatusChip :label="t('inventory.status') + ': ' + (device?.status || '-')" />
+        <EcStatusChip :label="t('inventory.condition') + ': ' + (device?.condition || '-')" />
+        <EcStatusChip
+          :label="device?.current_job_code ? t('inventory.infoDialogs.currentJob') + ': ' + device.current_job_code : t('inventory.infoDialogs.currentJob') + ': ' + t('inventory.infoDialogs.none')"
+          :tone="device?.current_job_code ? 'info' : 'neutral'"
+        />
         <q-btn
-          v-if="effectiveIsPhone"
+          v-if="device?.current_job_id"
           flat
-          round
           dense
-          icon="close"
-          :aria-label="t('app.actions.close')"
+          :round="effectiveIsPhone"
+          color="primary"
+          icon="edit"
+          :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
+          :aria-label="effectiveIsPhone ? t('app.actions.editJob') : void 0"
+          @click="openJobFromLink(device.current_job_id)"
+        />
+        <q-btn
+          v-if="device?.current_job_id"
+          flat
+          dense
+          no-caps
+          color="primary"
+          icon="assignment_return"
+          :label="t('scan.deviceIn')"
+          :to="scanInLink"
           @click="emit('update:modelValue', false)"
         />
-      </q-card-section>
+      </div>
 
-      <q-card-section class="q-pt-none" :style="effectiveIsPhone ? 'max-height: calc(100vh - 140px); overflow: auto;' : ''">
-        <div class="row items-center q-gutter-sm q-mb-md">
-          <EcStatusChip :label="t('inventory.status') + ': ' + (device?.status || '-')" />
-          <EcStatusChip :label="t('inventory.condition') + ': ' + (device?.condition || '-')" />
-          <EcStatusChip
-            :label="device?.current_job_code ? t('inventory.infoDialogs.currentJob') + ': ' + device.current_job_code : t('inventory.infoDialogs.currentJob') + ': ' + t('inventory.infoDialogs.none')"
-            :tone="device?.current_job_code ? 'info' : 'neutral'"
-          />
-          <q-btn
-            v-if="device?.current_job_id"
-            flat
-            dense
-            :round="effectiveIsPhone"
-            color="primary"
-            icon="edit"
-            :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
-            :aria-label="effectiveIsPhone ? t('app.actions.editJob') : void 0"
-            @click="openJobFromLink(device.current_job_id)"
-          />
-          <q-btn
-            v-if="device?.current_job_id"
-            flat
-            dense
-            no-caps
-            color="primary"
-            icon="assignment_return"
-            :label="t('scan.deviceIn')"
-            :to="scanInLink"
-            @click="emit('update:modelValue', false)"
-          />
-        </div>
+      <div class="row q-gutter-xs q-mb-md">
+        <q-btn flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id, 'task')" />
+        <q-btn flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id, 'schedule')" />
+        <q-btn
+          color="warning"
+          icon="warning"
+          :label="t('inventory.infoDialogs.reportDefect')"
+          @click="emit('report-defect', device?.id)"
+        />
+        <q-btn
+          v-if="device?.status === 'quarantine'"
+          unelevated
+          color="positive"
+          icon="verified"
+          :label="t('returns.releaseQuarantine')"
+          @click="releaseQuarantine"
+        />
+      </div>
 
-        <div class="row q-gutter-xs q-mb-md">
-          <q-btn flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id, 'task')" />
-          <q-btn flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id, 'schedule')" />
-          <q-btn
-            color="warning"
-            icon="warning"
-            :label="t('inventory.infoDialogs.reportDefect')"
-            @click="emit('report-defect', device?.id)"
-          />
-          <q-btn
-            v-if="device?.status === 'quarantine'"
-            unelevated
-            color="positive"
-            icon="verified"
-            :label="t('returns.releaseQuarantine')"
-            @click="releaseQuarantine"
-          />
-        </div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item>
+          <q-item-section>
+            <q-item-label>{{ t('inventory.infoDialogs.serialNumber') }}: {{ device?.serial_number || '-' }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.barcode') }}: {{ device?.barcode || '-' }} · {{ t('inventory.infoDialogs.qrCode') }}: {{ device?.qr_code || '-' }} · {{ t('inventory.infoDialogs.rfid') }}: {{ device?.rfid || '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.usageHours') }}: {{ device?.usage_hours || '-' }} · {{ t('inventory.infoDialogs.prePrep') }}: {{ device?.pre_prep || '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.location') }}: {{ deviceLocationPath || device?.location || '-' }}
+              <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
+                <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
+              </q-btn>
+              <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
+                <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
+              </q-btn>
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.purchase') }}:
+              {{ !authStore.canSeeFinances || device?.purchase_price == null ? '-' : formatMoney(device.purchase_price) }}
+              <template v-if="authStore.canSeeFinances && device?.purchase_price_original_currency">
+                ({{ purchasePriceNote(t, device) }})
+              </template>
+              <template v-if="device?.purchased_from">
+                {{ t('inventory.infoDialogs.from') }} {{ device.purchased_from }}
+              </template>
+              <template v-if="device?.purchase_date">
+                {{ t('inventory.infoDialogs.at') }} {{ device.purchase_date }}
+              </template>
+              · {{ t('inventory.infoDialogs.warrantyUntil') }}: {{ device?.warranty_until || '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.retirement') }}: {{ device?.retirement_date || '-' }} · {{ t('inventory.infoDialogs.reason') }}: {{ device?.retirement_reason || '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.sold') }}: {{ !authStore.canSeeFinances || device?.sold_price == null ? '-' : formatMoney(device?.sold_price) }}
+              <template v-if="device?.sold_date">
+                {{ t('inventory.infoDialogs.at') }} {{ device.sold_date }}
+              </template>
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.financeUpTo') }}: {{ device?.finance_upto || '-' }} · {{ t('inventory.infoDialogs.financeCompany') }}: {{ device?.finance_company || '-' }} · {{ t('inventory.infoDialogs.ref') }}: {{ device?.finance_ref || '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.notes') }}: {{ device?.notes || '-' }}
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <q-btn
+              flat
+              dense
+              :round="effectiveIsPhone"
+              color="primary"
+              icon="edit"
+              :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
+              :aria-label="effectiveIsPhone ? t('inventory.editDevice') : void 0"
+              @click="emit('edit-device', device?.id)"
+            />
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item>
-            <q-item-section>
-              <q-item-label>{{ t('inventory.infoDialogs.serialNumber') }}: {{ device?.serial_number || '-' }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.barcode') }}: {{ device?.barcode || '-' }} · {{ t('inventory.infoDialogs.qrCode') }}: {{ device?.qr_code || '-' }} · {{ t('inventory.infoDialogs.rfid') }}: {{ device?.rfid || '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.usageHours') }}: {{ device?.usage_hours || '-' }} · {{ t('inventory.infoDialogs.prePrep') }}: {{ device?.pre_prep || '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.location') }}: {{ deviceLocationPath || device?.location || '-' }}
-                <q-btn v-if="effectiveLocationZoneId" flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" class="q-ml-xs" @click="locateDeviceMapOpen = true">
-                  <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
-                </q-btn>
-                <q-btn v-if="effectiveLocationZoneId && warehouseLedsStore.deviceHasLed(device)" flat dense round color="orange" icon="lightbulb" :aria-label="t('warehouseLeds.actions.locate')" size="sm" class="q-ml-xs" @click="locateDeviceWithLed">
-                  <q-tooltip>{{ t('warehouseLeds.actions.locate') }}</q-tooltip>
-                </q-btn>
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.purchase') }}:
-                {{ !authStore.canSeeFinances || device?.purchase_price == null ? '-' : formatMoney(device.purchase_price) }}
-                <template v-if="authStore.canSeeFinances && device?.purchase_price_original_currency">
-                  ({{ purchasePriceNote(t, device) }})
-                </template>
-                <template v-if="device?.purchased_from">
-                  {{ t('inventory.infoDialogs.from') }} {{ device.purchased_from }}
-                </template>
-                <template v-if="device?.purchase_date">
-                  {{ t('inventory.infoDialogs.at') }} {{ device.purchase_date }}
-                </template>
-                · {{ t('inventory.infoDialogs.warrantyUntil') }}: {{ device?.warranty_until || '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.retirement') }}: {{ device?.retirement_date || '-' }} · {{ t('inventory.infoDialogs.reason') }}: {{ device?.retirement_reason || '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.sold') }}: {{ !authStore.canSeeFinances || device?.sold_price == null ? '-' : formatMoney(device?.sold_price) }}
-                <template v-if="device?.sold_date">
-                  {{ t('inventory.infoDialogs.at') }} {{ device.sold_date }}
-                </template>
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.financeUpTo') }}: {{ device?.finance_upto || '-' }} · {{ t('inventory.infoDialogs.financeCompany') }}: {{ device?.finance_company || '-' }} · {{ t('inventory.infoDialogs.ref') }}: {{ device?.finance_ref || '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.notes') }}: {{ device?.notes || '-' }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side>
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.parentProduct') }}</div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item>
+          <q-item-section>
+            <q-item-label>{{ deviceInfoProduct?.sku || '-' }} · {{ deviceInfoProduct?.name || '-' }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.type') }}: {{ translateProductType(deviceInfoProduct?.product_type, t) }} · {{ t('inventory.category') }}: {{ translateCategory(deviceInfoProduct?.category, t) }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.brand') }}: {{ deviceInfoProduct?.brand || '-' }} · {{ t('inventory.infoDialogs.manufacturer') }}: {{ deviceInfoProduct?.manufacturer || '-' }}
+            </q-item-label>
+            <q-item-label v-if="authStore.canSeeFinances" caption>
+              {{ t('inventory.infoDialogs.dailyRate') }}: {{ formatMoney(deviceInfoProduct?.daily_rate) }}
+            </q-item-label>
+            <q-item-label caption v-if="deviceInfoProduct?.suppliers?.length">
+              {{ t('inventory.infoDialogs.supplier') }}: {{ deviceInfoProduct.suppliers.map(s => supplierNameById(s.supplier_id)).join(', ') }}
+            </q-item-label>
+            <q-item-label caption v-else>
+              {{ t('inventory.infoDialogs.supplier') }}: {{ deviceInfoProduct?.supplier_name || '-' }}
+            </q-item-label>
+            <q-item-label v-if="authStore.canSeeFinances" caption>
+              {{ t('inventory.infoDialogs.replacementCost') }}: {{ formatMoney(deviceInfoProduct?.replace_cost) }}
+            </q-item-label>
+            <q-item-label caption v-if="deviceInfoProduct?.is_rental_product">
+              {{ t('inventory.infoDialogs.rentalSource') }}: {{ deviceInfoProduct?.external_source || '-' }} · {{ t('inventory.infoDialogs.externalRef') }}: {{ deviceInfoProduct?.external_reference || '-' }}
+            </q-item-label>
+            <q-item-label caption v-if="deviceInfoProduct?.is_rental_product">
+              {{ t('inventory.infoDialogs.eventoryAvailable') }}: {{ Number(deviceInfoProduct?.eventory_available_qty || 0) }} · {{ t('inventory.infoDialogs.isRental') }}: {{ deviceInfoProduct?.is_rental_product ? t('inventory.infoDialogs.yes') : t('inventory.infoDialogs.no') }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.weight') }}: {{ deviceInfoProduct?.weight_kg ?? '-' }} kg · {{ t('inventory.infoDialogs.size') }}: {{ deviceInfoProduct?.height_cm ?? '-' }}x{{ deviceInfoProduct?.width_cm ?? '-' }}x{{ deviceInfoProduct?.depth_cm ?? '-' }} cm
+            </q-item-label>
+            <q-item-label caption v-if="deviceInfoProduct?.product_type === 'consumable' && (deviceInfoProduct?.min_stock_level != null || deviceInfoProduct?.min_order_qty != null)">
+              Min stock: {{ deviceInfoProduct?.min_stock_level ?? '-' }} · Min order: {{ deviceInfoProduct?.min_order_qty ?? '-' }}
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.power') }}: {{ deviceInfoProduct?.power_consumption_watts ?? '-' }} W · {{ t('inventory.infoDialogs.maintenanceInterval') }}: {{ deviceInfoProduct?.maintenance_interval_days ?? '-' }} days
+            </q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.devicesTotal') }}: {{ Number(deviceInfoProduct?.total_devices || 0) }} · {{ t('inventory.infoDialogs.inStore') }}: {{ Number(deviceInfoProduct?.in_store_devices || 0) }} · {{ t('inventory.infoDialogs.onSite') }}: {{ Number(deviceInfoProduct?.on_site_devices || 0) }} · {{ t('inventory.infoDialogs.damaged') }}: {{ Number(deviceInfoProduct?.damaged_devices || 0) }}
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <q-btn
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              :label="t('inventory.infoDialogs.editProduct')"
+              @click="emit('edit-product', deviceInfoProduct?.id)"
+            />
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="deviceInfoProduct?.accessories?.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.productAccessories') }}</div>
+      <q-list v-if="deviceInfoProduct?.accessories?.length" bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoProduct.accessories" :key="`acc-${row.accessory_product_id}`">
+          <q-item-section>
+            <q-item-label>{{ productNameById(row.accessory_product_id) }}</q-item-label>
+            <q-item-label caption>{{ row.required ? t('inventory.infoDialogs.required') : t('inventory.infoDialogs.optional') }} · {{ t('inventory.infoDialogs.qty') }} {{ row.quantity }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="deviceInfoProduct?.components?.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.productComponents') }}</div>
+      <q-list v-if="deviceInfoProduct?.components?.length" bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoProduct.components" :key="`cmp-${row.component_product_id}`">
+          <q-item-section>
+            <q-item-label>{{ productNameById(row.component_product_id) }}</q-item-label>
+            <q-item-label caption>{{ t('inventory.infoDialogs.qty') }} {{ row.quantity }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.devicesAtSameLocation') }}</div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoLocationDevices" :key="row.id">
+          <q-item-section>
+            <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
+              <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
+            </div>
+          </q-item-section>
+        </q-item>
+        <q-item v-if="!deviceInfoLocationDevices.length">
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noDevicesAtLocation') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="device?.case_device_id" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.case') }}</div>
+      <q-list v-if="device?.case_device_id" bordered separator class="rounded-borders q-mb-md">
+        <q-item>
+          <q-item-section>
+            <q-item-label>{{ device.case_asset_tag || t('inventory.infoDialogs.deviceId', { id: device.case_device_id }) }}</q-item-label>
+            <q-item-label caption v-if="caseDevice">
+              {{ productNameById(caseDevice.product_id) }}
+              <span v-if="caseDevice.location_zone_id"> · {{ caseDeviceLocationPath }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
+              <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', device.case_device_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', device.case_device_id)" />
+            </div>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="deviceInfoIsCase" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.devicesInsideThisCase') }}</div>
+      <q-list v-if="deviceInfoIsCase" bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoContainedDevices" :key="row.id">
+          <q-item-section>
+            <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
+              <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
+            </div>
+          </q-item-section>
+        </q-item>
+        <q-item v-if="!deviceInfoContainedDevices.length">
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noDevicesInsideCase') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="deviceInfoSameCaseDevices.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.otherDevicesInCase') }}</div>
+      <q-list v-if="deviceInfoSameCaseDevices.length" bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoSameCaseDevices" :key="row.id">
+          <q-item-section>
+            <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
+              <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
+            </div>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div v-if="deviceInfoComponentDevices.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.componentDevices') }}</div>
+      <q-list v-if="deviceInfoComponentDevices.length" bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoComponentDevices" :key="row.id">
+          <q-item-section>
+            <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
+              <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')"  @click="emit('view-device', row.id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
+            </div>
+          </q-item-section>
+        </q-item>
+      </q-list>
+
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.maintenanceOverview') }}</div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item v-if="deviceInfoNextMaintenance">
+          <q-item-section>
+            <q-item-label>{{ t('inventory.infoDialogs.nextScheduledTask') }} · {{ deviceInfoNextMaintenance.maintenance_type || '-' }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.status') }}: {{ deviceInfoNextMaintenance.status || '-' }} · {{ maintenanceTimingLabel(deviceInfoNextMaintenance) }}
+            </q-item-label>
+            <q-item-label caption v-if="deviceInfoNextMaintenance.notes">{{ deviceInfoNextMaintenance.notes }}</q-item-label>
+          </q-item-section>
+          <q-item-section side top>
+            <div class="row no-wrap items-center q-gutter-xs">
               <q-btn
+                v-if="deviceInfoNextMaintenance.status !== 'completed'"
                 flat
                 dense
-                :round="effectiveIsPhone"
-                color="primary"
-                icon="edit"
-                :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
-                :aria-label="effectiveIsPhone ? t('inventory.editDevice') : void 0"
-                @click="emit('edit-device', device?.id)"
+                color="positive"
+                icon="task_alt" :aria-label="t('inventory.complete')"
+                @click="emit('complete-maintenance', deviceInfoNextMaintenance)"
               />
-            </q-item-section>
-          </q-item>
-        </q-list>
+              <q-btn flat dense color="primary" icon="edit" :aria-label="t('app.actions.edit')" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
+            </div>
+          </q-item-section>
+        </q-item>
+        <q-item v-else>
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noUpcomingMaintenance') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.parentProduct') }}</div>
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item>
-            <q-item-section>
-              <q-item-label>{{ deviceInfoProduct?.sku || '-' }} · {{ deviceInfoProduct?.name || '-' }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.type') }}: {{ translateProductType(deviceInfoProduct?.product_type, t) }} · {{ t('inventory.category') }}: {{ translateCategory(deviceInfoProduct?.category, t) }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.brand') }}: {{ deviceInfoProduct?.brand || '-' }} · {{ t('inventory.infoDialogs.manufacturer') }}: {{ deviceInfoProduct?.manufacturer || '-' }}
-              </q-item-label>
-              <q-item-label v-if="authStore.canSeeFinances" caption>
-                {{ t('inventory.infoDialogs.dailyRate') }}: {{ formatMoney(deviceInfoProduct?.daily_rate) }}
-              </q-item-label>
-              <q-item-label caption v-if="deviceInfoProduct?.suppliers?.length">
-                {{ t('inventory.infoDialogs.supplier') }}: {{ deviceInfoProduct.suppliers.map(s => supplierNameById(s.supplier_id)).join(', ') }}
-              </q-item-label>
-              <q-item-label caption v-else>
-                {{ t('inventory.infoDialogs.supplier') }}: {{ deviceInfoProduct?.supplier_name || '-' }}
-              </q-item-label>
-              <q-item-label v-if="authStore.canSeeFinances" caption>
-                {{ t('inventory.infoDialogs.replacementCost') }}: {{ formatMoney(deviceInfoProduct?.replace_cost) }}
-              </q-item-label>
-              <q-item-label caption v-if="deviceInfoProduct?.is_rental_product">
-                {{ t('inventory.infoDialogs.rentalSource') }}: {{ deviceInfoProduct?.external_source || '-' }} · {{ t('inventory.infoDialogs.externalRef') }}: {{ deviceInfoProduct?.external_reference || '-' }}
-              </q-item-label>
-              <q-item-label caption v-if="deviceInfoProduct?.is_rental_product">
-                {{ t('inventory.infoDialogs.eventoryAvailable') }}: {{ Number(deviceInfoProduct?.eventory_available_qty || 0) }} · {{ t('inventory.infoDialogs.isRental') }}: {{ deviceInfoProduct?.is_rental_product ? t('inventory.infoDialogs.yes') : t('inventory.infoDialogs.no') }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.weight') }}: {{ deviceInfoProduct?.weight_kg ?? '-' }} kg · {{ t('inventory.infoDialogs.size') }}: {{ deviceInfoProduct?.height_cm ?? '-' }}x{{ deviceInfoProduct?.width_cm ?? '-' }}x{{ deviceInfoProduct?.depth_cm ?? '-' }} cm
-              </q-item-label>
-              <q-item-label caption v-if="deviceInfoProduct?.product_type === 'consumable' && (deviceInfoProduct?.min_stock_level != null || deviceInfoProduct?.min_order_qty != null)">
-                Min stock: {{ deviceInfoProduct?.min_stock_level ?? '-' }} · Min order: {{ deviceInfoProduct?.min_order_qty ?? '-' }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.power') }}: {{ deviceInfoProduct?.power_consumption_watts ?? '-' }} W · {{ t('inventory.infoDialogs.maintenanceInterval') }}: {{ deviceInfoProduct?.maintenance_interval_days ?? '-' }} days
-              </q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.devicesTotal') }}: {{ Number(deviceInfoProduct?.total_devices || 0) }} · {{ t('inventory.infoDialogs.inStore') }}: {{ Number(deviceInfoProduct?.in_store_devices || 0) }} · {{ t('inventory.infoDialogs.onSite') }}: {{ Number(deviceInfoProduct?.on_site_devices || 0) }} · {{ t('inventory.infoDialogs.damaged') }}: {{ Number(deviceInfoProduct?.damaged_devices || 0) }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <q-btn
-                flat
-                dense
-                color="primary"
-                icon="edit"
-                :label="t('inventory.infoDialogs.editProduct')"
-                @click="emit('edit-product', deviceInfoProduct?.id)"
-              />
-            </q-item-section>
-          </q-item>
-        </q-list>
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.previousMaintenanceTasks') }}</div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceInfoPreviousMaintenance" :key="`maint-prev-${row.id}`">
+          <q-item-section>
+            <q-item-label>{{ row.maintenance_type || '-' }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.status') }}: {{ row.status || '-' }} · {{ maintenanceTimingLabel(row) }}
+            </q-item-label>
+            <q-item-label caption v-if="row.notes">{{ row.notes }}</q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <EcStatusChip :label="row.status || '-'" :tone="maintenanceStatusTone(row.status)" />
+          </q-item-section>
+        </q-item>
+        <q-item v-if="!deviceInfoPreviousMaintenance.length">
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noPreviousMaintenance') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <div v-if="deviceInfoProduct?.accessories?.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.productAccessories') }}</div>
-        <q-list v-if="deviceInfoProduct?.accessories?.length" bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoProduct.accessories" :key="`acc-${row.accessory_product_id}`">
-            <q-item-section>
-              <q-item-label>{{ productNameById(row.accessory_product_id) }}</q-item-label>
-              <q-item-label caption>{{ row.required ? t('inventory.infoDialogs.required') : t('inventory.infoDialogs.optional') }} · {{ t('inventory.infoDialogs.qty') }} {{ row.quantity }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.jobsHistory') }}</div>
+      <q-list bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="row in deviceJobHistory" :key="`${row.job_id}-${row.last_event_at}`">
+          <q-item-section>
+            <q-item-label>{{ row.job_code || t('inventory.infoDialogs.jobWithId', { jobId: row.job_id }) }}</q-item-label>
+            <q-item-label caption>
+              {{ t('inventory.infoDialogs.firstOut') }}: {{ formatDateTime(row.first_out_at) || '-' }} · {{ t('inventory.infoDialogs.lastIn') }}: {{ formatDateTime(row.last_in_at) || '-' }} · {{ t('inventory.infoDialogs.lastEvent') }}: {{ formatDateTime(row.last_event_at) || '-' }}
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <q-btn
+              flat
+              dense
+              :round="effectiveIsPhone"
+              color="primary"
+              icon="edit"
+              :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
+              :aria-label="effectiveIsPhone ? t('app.actions.editJob') : void 0"
+              @click="openJobFromLink(row.job_id)"
+            />
+          </q-item-section>
+        </q-item>
+        <q-item v-if="!deviceJobHistory.length">
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noJobHistory') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <div v-if="deviceInfoProduct?.components?.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.productComponents') }}</div>
-        <q-list v-if="deviceInfoProduct?.components?.length" bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoProduct.components" :key="`cmp-${row.component_product_id}`">
-            <q-item-section>
-              <q-item-label>{{ productNameById(row.component_product_id) }}</q-item-label>
-              <q-item-label caption>{{ t('inventory.infoDialogs.qty') }} {{ row.quantity }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
+      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.auditTimeline') }}</div>
+      <q-list bordered separator class="rounded-borders">
+        <q-item v-for="row in deviceInfoAudits" :key="row.id">
+          <q-item-section>
+            <q-item-label>{{ row.action }} · {{ translateScanMessage(t, row) }}</q-item-label>
+            <q-item-label caption>
+              {{ formatDateTime(row.created_at) || '-' }}
+              <span v-if="row.job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.job_code }}</span>
+              <span v-if="row.scan_code"> · {{ t('inventory.infoDialogs.scan') }} {{ row.scan_code }}</span>
+            </q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <EcStatusChip :label="row.success ? t('inventory.infoDialogs.ok') : t('inventory.infoDialogs.failed')" :tone="row.success ? 'success' : 'danger'" />
+          </q-item-section>
+        </q-item>
+        <q-item v-if="!deviceInfoAudits.length">
+          <q-item-section>
+            <q-item-label caption>{{ t('inventory.infoDialogs.noAuditEntries') }}</q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.devicesAtSameLocation') }}</div>
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoLocationDevices" :key="row.id">
-            <q-item-section>
-              <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
-                <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
-              </div>
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!deviceInfoLocationDevices.length">
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noDevicesAtLocation') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div v-if="device?.case_device_id" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.case') }}</div>
-        <q-list v-if="device?.case_device_id" bordered separator class="rounded-borders q-mb-md">
-          <q-item>
-            <q-item-section>
-              <q-item-label>{{ device.case_asset_tag || t('inventory.infoDialogs.deviceId', { id: device.case_device_id }) }}</q-item-label>
-              <q-item-label caption v-if="caseDevice">
-                {{ productNameById(caseDevice.product_id) }}
-                <span v-if="caseDevice.location_zone_id"> · {{ caseDeviceLocationPath }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', device.case_device_id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', device.case_device_id)" />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div v-if="deviceInfoIsCase" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.devicesInsideThisCase') }}</div>
-        <q-list v-if="deviceInfoIsCase" bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoContainedDevices" :key="row.id">
-            <q-item-section>
-              <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
-                <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
-              </div>
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!deviceInfoContainedDevices.length">
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noDevicesInsideCase') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div v-if="deviceInfoSameCaseDevices.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.otherDevicesInCase') }}</div>
-        <q-list v-if="deviceInfoSameCaseDevices.length" bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoSameCaseDevices" :key="row.id">
-            <q-item-section>
-              <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
-                <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div v-if="deviceInfoComponentDevices.length" class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.componentDevices') }}</div>
-        <q-list v-if="deviceInfoComponentDevices.length" bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoComponentDevices" :key="row.id">
-            <q-item-section>
-              <q-item-label>{{ row.asset_tag }} · {{ productNameById(row.product_id) }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.deviceStatusCondition', { status: row.status, condition: row.condition || t('inventory.infoDialogs.notAvailable') }) }}
-                <span v-if="row.current_job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.current_job_code }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')"  @click="emit('view-device', row.id)" />
-                <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.maintenanceOverview') }}</div>
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item v-if="deviceInfoNextMaintenance">
-            <q-item-section>
-              <q-item-label>{{ t('inventory.infoDialogs.nextScheduledTask') }} · {{ deviceInfoNextMaintenance.maintenance_type || '-' }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.status') }}: {{ deviceInfoNextMaintenance.status || '-' }} · {{ maintenanceTimingLabel(deviceInfoNextMaintenance) }}
-              </q-item-label>
-              <q-item-label caption v-if="deviceInfoNextMaintenance.notes">{{ deviceInfoNextMaintenance.notes }}</q-item-label>
-            </q-item-section>
-            <q-item-section side top>
-              <div class="row no-wrap items-center q-gutter-xs">
-                <q-btn
-                  v-if="deviceInfoNextMaintenance.status !== 'completed'"
-                  flat
-                  dense
-                  color="positive"
-                  icon="task_alt" :aria-label="t('inventory.complete')"
-                  @click="emit('complete-maintenance', deviceInfoNextMaintenance)"
-                />
-                <q-btn flat dense color="primary" icon="edit" :aria-label="t('app.actions.edit')" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
-              </div>
-            </q-item-section>
-          </q-item>
-          <q-item v-else>
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noUpcomingMaintenance') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.previousMaintenanceTasks') }}</div>
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceInfoPreviousMaintenance" :key="`maint-prev-${row.id}`">
-            <q-item-section>
-              <q-item-label>{{ row.maintenance_type || '-' }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.status') }}: {{ row.status || '-' }} · {{ maintenanceTimingLabel(row) }}
-              </q-item-label>
-              <q-item-label caption v-if="row.notes">{{ row.notes }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <EcStatusChip :label="row.status || '-'" :tone="maintenanceStatusTone(row.status)" />
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!deviceInfoPreviousMaintenance.length">
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noPreviousMaintenance') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.jobsHistory') }}</div>
-        <q-list bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="row in deviceJobHistory" :key="`${row.job_id}-${row.last_event_at}`">
-            <q-item-section>
-              <q-item-label>{{ row.job_code || t('inventory.infoDialogs.jobWithId', { jobId: row.job_id }) }}</q-item-label>
-              <q-item-label caption>
-                {{ t('inventory.infoDialogs.firstOut') }}: {{ formatDateTime(row.first_out_at) || '-' }} · {{ t('inventory.infoDialogs.lastIn') }}: {{ formatDateTime(row.last_in_at) || '-' }} · {{ t('inventory.infoDialogs.lastEvent') }}: {{ formatDateTime(row.last_event_at) || '-' }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <q-btn
-                flat
-                dense
-                :round="effectiveIsPhone"
-                color="primary"
-                icon="edit"
-                :label="effectiveIsPhone ? void 0 : t('app.actions.edit')"
-                :aria-label="effectiveIsPhone ? t('app.actions.editJob') : void 0"
-                @click="openJobFromLink(row.job_id)"
-              />
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!deviceJobHistory.length">
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noJobHistory') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.auditTimeline') }}</div>
-        <q-list bordered separator class="rounded-borders">
-          <q-item v-for="row in deviceInfoAudits" :key="row.id">
-            <q-item-section>
-              <q-item-label>{{ row.action }} · {{ translateScanMessage(t, row) }}</q-item-label>
-              <q-item-label caption>
-                {{ formatDateTime(row.created_at) || '-' }}
-                <span v-if="row.job_code"> · {{ t('inventory.infoDialogs.job') }} {{ row.job_code }}</span>
-                <span v-if="row.scan_code"> · {{ t('inventory.infoDialogs.scan') }} {{ row.scan_code }}</span>
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <EcStatusChip :label="row.success ? t('inventory.infoDialogs.ok') : t('inventory.infoDialogs.failed')" :tone="row.success ? 'success' : 'danger'" />
-            </q-item-section>
-          </q-item>
-          <q-item v-if="!deviceInfoAudits.length">
-            <q-item-section>
-              <q-item-label caption>{{ t('inventory.infoDialogs.noAuditEntries') }}</q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-
-        <div class="text-subtitle2 q-mb-sm q-mt-lg">{{ t('defects.title') }}</div>
-        <div v-if="!deviceInfoDefects.length" class="text-caption text-grey-6 q-mb-sm">{{ t('defects.noDefectsForDevice') }}</div>
-        <q-list v-else bordered separator class="rounded-borders q-mb-md">
-          <q-item v-for="defect in deviceInfoDefects" :key="defect.id">
-            <q-item-section>
-              <q-input
-                :model-value="defect.title"
+      <div class="text-subtitle2 q-mb-sm q-mt-lg">{{ t('defects.title') }}</div>
+      <div v-if="!deviceInfoDefects.length" class="text-caption text-grey-6 q-mb-sm">{{ t('defects.noDefectsForDevice') }}</div>
+      <q-list v-else bordered separator class="rounded-borders q-mb-md">
+        <q-item v-for="defect in deviceInfoDefects" :key="defect.id">
+          <q-item-section>
+            <q-input
+              :model-value="defect.title"
+              dense
+              outlined
+              class="text-weight-medium"
+              @update:model-value="(v) => updateDefectField(defect, 'title', v)"
+            />
+            <q-input
+              :model-value="defect.description"
+              dense
+              outlined
+              type="textarea"
+              autogrow
+              :placeholder="t('defects.noDescription')"
+              class="q-mt-xs"
+              @update:model-value="(v) => updateDefectField(defect, 'description', v || null)"
+            />
+            <div class="row q-gutter-sm q-mt-xs items-center">
+              <q-select
+                :model-value="defect.status"
+                :options="defectStatusOptions"
                 dense
                 outlined
-                class="text-weight-medium"
-                @update:model-value="(v) => updateDefectField(defect, 'title', v)"
+                emit-value
+                map-options
+                size="sm"
+                style="min-width: 130px"
+                @update:model-value="(v) => updateDefectStatus(defect, v)"
               />
+              <q-select
+                :model-value="defect.severity"
+                :options="defectSeverityOptions"
+                dense
+                outlined
+                emit-value
+                map-options
+                size="sm"
+                style="min-width: 110px"
+                @update:model-value="(v) => updateDefectSeverity(defect, v)"
+              />
+              <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(defect)" />
+            </div>
+            <div v-if="defect.comments?.length" class="q-mt-sm">
+              <div v-for="comment in defect.comments" :key="comment.id" class="text-caption q-py-xs">
+                <div class="comment-bubble">
+                  {{ comment.comment }}
+                  <div v-if="comment.created_at" class="text-grey-5 text-right" style="font-size: 0.7rem;">{{ comment.created_at }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="q-mt-xs">
               <q-input
-                :model-value="defect.description"
+                v-model="defect.newComment"
                 dense
                 outlined
                 type="textarea"
                 autogrow
-                :placeholder="t('defects.noDescription')"
-                class="q-mt-xs"
-                @update:model-value="(v) => updateDefectField(defect, 'description', v || null)"
+                :placeholder="t('defects.addComment')"
+                class="col-grow"
               />
-              <div class="row q-gutter-sm q-mt-xs items-center">
-                <q-select
-                  :model-value="defect.status"
-                  :options="defectStatusOptions"
-                  dense
-                  outlined
-                  emit-value
-                  map-options
-                  size="sm"
-                  style="min-width: 130px"
-                  @update:model-value="(v) => updateDefectStatus(defect, v)"
-                />
-                <q-select
-                  :model-value="defect.severity"
-                  :options="defectSeverityOptions"
-                  dense
-                  outlined
-                  emit-value
-                  map-options
-                  size="sm"
-                  style="min-width: 110px"
-                  @update:model-value="(v) => updateDefectSeverity(defect, v)"
-                />
-                <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(defect)" />
-              </div>
-              <div v-if="defect.comments?.length" class="q-mt-sm">
-                <div v-for="comment in defect.comments" :key="comment.id" class="text-caption q-py-xs">
-                  <div class="comment-bubble">
-                    {{ comment.comment }}
-                    <div v-if="comment.created_at" class="text-grey-5 text-right" style="font-size: 0.7rem;">{{ comment.created_at }}</div>
-                  </div>
-                </div>
-              </div>
-              <div class="q-mt-xs">
-                <q-input
-                  v-model="defect.newComment"
-                  dense
-                  outlined
-                  type="textarea"
-                  autogrow
-                  :placeholder="t('defects.addComment')"
-                  class="col-grow"
-                />
-                <q-btn
-                  dense
-                  flat
-                  icon="send" :aria-label="t('app.actions.send')"
-                  color="primary"
-                  :loading="defect.savingComment"
-                  :disable="!defect.newComment?.trim()"
-                  @click="addDefectComment(defect)"
-                  class="q-mt-xs"
-                />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
+              <q-btn
+                dense
+                flat
+                icon="send" :aria-label="t('app.actions.send')"
+                color="primary"
+                :loading="defect.savingComment"
+                :disable="!defect.newComment?.trim()"
+                @click="addDefectComment(defect)"
+                class="q-mt-xs"
+              />
+            </div>
+          </q-item-section>
+        </q-item>
+      </q-list>
 
-        <EntityAttachmentsPanel
-          entity-type="device"
-          :entity-id="device?.id || null"
-          :title="t('inventory.infoDialogs.deviceDocuments')"
-          default-category="device-document"
-          :read-only="true"
-        />
-      </q-card-section>
-
-      <q-card-actions :align="effectiveIsPhone ? 'stretch' : 'right'" :class="effectiveIsPhone ? 'q-pa-md bg-grey-2' : ''">
-        <q-btn
-          color="negative"
-          outline
-          icon="delete"
-          :label="t('app.actions.delete')"
-          :class="effectiveIsPhone ? 'full-width q-mb-sm' : ''"
-          @click="confirmDeleteDevice"
-        />
-        <q-space />
-        <q-btn
-          color="primary"
-          icon="picture_as_pdf"
-          :label="t('reports.generate')"
-          :class="effectiveIsPhone ? 'full-width' : ''"
-          @click="openReportExport('device', device?.id)"
-        />
-        <q-btn flat :class="effectiveIsPhone ? 'full-width' : ''" :label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-actions>
-
-      <ReportExportDialog
-        v-if="reportExportId !== null"
-        v-model="reportExportOpen"
-        :entity-type="reportExportType"
-        :entity-id="reportExportId"
+      <EntityAttachmentsPanel
+        entity-type="device"
+        :entity-id="device?.id || null"
+        :title="t('inventory.infoDialogs.deviceDocuments')"
+        default-category="device-document"
+        :read-only="true"
       />
-    </q-card>
-  </q-dialog>
+    </div>
+    <template #actions>
+      <q-btn
+        color="negative"
+        outline
+        icon="delete"
+        :label="t('app.actions.delete')"
+        @click="confirmDeleteDevice"
+      />
+      <q-space />
+      <q-btn
+        color="primary"
+        icon="picture_as_pdf"
+        :label="t('reports.generate')"
+        @click="openReportExport('device', device?.id)"
+      />
+    </template>
+  </EcDialog>
+
+  <ReportExportDialog
+    v-if="reportExportId !== null"
+    v-model="reportExportOpen"
+    :entity-type="reportExportType"
+    :entity-id="reportExportId"
+  />
 
   <LocateDeviceMapDialog
     v-model="locateDeviceMapOpen"
@@ -586,6 +570,8 @@ import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
 import { useAuthStore } from '../stores/auth'
 import { confirm } from '../utils/confirm'
+import { ask } from '../utils/ask'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const authStore = useAuthStore()
 
@@ -603,16 +589,12 @@ const returnsStore = useReturnsStore()
 function releaseQuarantine() {
   const deviceId = props.device?.id
   if (!deviceId) return
-  $q.dialog({
+  ask($q, t, {
     title: t('returns.releaseQuarantine'),
     message: t('returns.releaseQuarantineMessage'),
-    options: {
-      type: 'radio',
-      model: 'inspection',
-      items: ['inspection', 'pat_test', 'cleaning', 'calibration'].map(value => ({ value, label: t(`returns.checkType.${value}`) })),
-    },
-    cancel: t('app.actions.cancel'),
-    ok: { label: t('returns.releaseQuarantine'), color: 'positive' },
+    okLabel: t('returns.releaseQuarantine'),
+    options: ['inspection', 'pat_test', 'cleaning', 'calibration'].map(value => ({ value, label: t(`returns.checkType.${value}`) })),
+    initial: 'inspection',
   }).onOk(async (checkType) => {
     try {
       const result = await returnsStore.releaseQuarantine(deviceId, { check_type: checkType })

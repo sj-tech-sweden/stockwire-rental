@@ -1,77 +1,72 @@
 <template>
-  <q-dialog
+  <EcDialog
     :model-value="modelValue"
-    @update:model-value="(v) => emit('update:modelValue', v)"
     persistent
+    size="full"
+    :title="title || t('purchasing.pickCatalog')"
+    :close-label="t('app.actions.close')"
+    @update:model-value="(v) => emit('update:modelValue', v)"
   >
-    <q-card style="width: 1400px; max-width: 98vw; min-height: 600px" class="ec-card">
-      <q-card-section class="row items-center">
-        <div class="text-h6">{{ title || t('purchasing.pickCatalog') }}</div>
-        <q-space />
-        <q-btn flat round dense icon="close" :aria-label="t('app.actions.close')" @click="emit('update:modelValue', false)" />
-      </q-card-section>
+    <div class="picker">
+      <q-tabs v-model="tab" dense class="text-primary" align="left">
+        <q-tab name="products" :label="t('purchasing.products')" />
+        <q-tab name="vendor" :label="t('vendorCatalog.title')" />
+      </q-tabs>
+      <q-separator />
 
-      <q-card-section class="q-pt-none">
-        <q-tabs v-model="tab" dense class="text-primary" align="left">
-          <q-tab name="products" :label="t('purchasing.products')" />
-          <q-tab name="vendor" :label="t('vendorCatalog.title')" />
-        </q-tabs>
-        <q-separator />
-
-        <!-- Products tab: same search/filter UX as adding products to a job -->
-        <div v-show="tab === 'products'" class="q-mt-sm">
-          <div class="row q-gutter-sm q-mb-sm items-end wrap">
-            <q-input
-              v-model="search"
-              :label="t('jobs.searchProducts')"
-              outlined
-              dense
-              clearable
-              style="min-width: 220px; flex: 1 1 220px"
-            >
-              <template #prepend><q-icon name="search" /></template>
-            </q-input>
-            <SearchSelect v-model="brandFilter" :options="brandOptions" :label="t('vendorCatalog.brand')" clearable style="min-width: 160px; flex: 1 1 160px" />
-            <SearchSelect
-              v-model="manufacturerFilter"
-              :options="manufacturerOptions"
-              :label="t('purchasing.manufacturer')"
-              clearable
-              style="min-width: 160px; flex: 1 1 160px"
-            />
-            <SearchSelect v-model="categoryFilter" :options="categoryOptions" :label="t('vendorCatalog.category')" clearable style="min-width: 160px; flex: 1 1 160px" />
-            <q-toggle v-model="excludeRental" :label="t('purchasing.excludeRental')" />
-          </div>
-
-          <q-table
-            :rows="filteredProducts"
-            :columns="productColumns"
-            row-key="id"
-            :loading="loadingProducts"
-            flat
-            bordered
+      <!-- Products tab: same search/filter UX as adding products to a job -->
+      <div v-show="tab === 'products'" class="q-mt-sm">
+        <div class="row q-gutter-sm q-mb-sm items-end wrap">
+          <q-input
+            v-model="search"
+            :label="t('jobs.searchProducts')"
+            outlined
             dense
-            :rows-per-page-options="[25, 50, 100]"
-            @row-click="(_e, row) => pickProduct(row)"
-            class="catalog-picker__table cursor-pointer"
+            clearable
+            style="min-width: 220px; flex: 1 1 220px"
           >
-            <template #no-data>
-              <EcEmptyState :text="t('inventory.noProducts')" dense />
-            </template>
-          </q-table>
+            <template #prepend><q-icon name="search" /></template>
+          </q-input>
+          <SearchSelect v-model="brandFilter" :options="brandOptions" :label="t('vendorCatalog.brand')" clearable style="min-width: 160px; flex: 1 1 160px" />
+          <SearchSelect
+            v-model="manufacturerFilter"
+            :options="manufacturerOptions"
+            :label="t('purchasing.manufacturer')"
+            clearable
+            style="min-width: 160px; flex: 1 1 160px"
+          />
+          <SearchSelect v-model="categoryFilter" :options="categoryOptions" :label="t('vendorCatalog.category')" clearable style="min-width: 160px; flex: 1 1 160px" />
+          <q-toggle v-model="excludeRental" :label="t('purchasing.excludeRental')" />
         </div>
 
-        <!-- Vendor catalog tab: reuse the existing searchable/filterable table -->
-        <div v-show="tab === 'vendor'" class="q-mt-sm">
-          <VendorProductTable
-            :vendor-id="vendorId"
-            selectable
-            @select="(vp) => emit('select', { type: 'vendor', data: vp })"
-          />
-        </div>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+        <q-table
+          :rows="filteredProducts"
+          :columns="productColumns"
+          row-key="id"
+          :loading="loadingProducts"
+          flat
+          bordered
+          dense
+          :rows-per-page-options="[25, 50, 100]"
+          @row-click="(_e, row) => pickProduct(row)"
+          class="catalog-picker__table cursor-pointer"
+        >
+          <template #no-data>
+            <EcEmptyState :text="t('inventory.noProducts')" dense />
+          </template>
+        </q-table>
+      </div>
+
+      <!-- Vendor catalog tab: reuse the existing searchable/filterable table -->
+      <div v-show="tab === 'vendor'" class="q-mt-sm">
+        <VendorProductTable
+          :vendor-id="vendorId"
+          selectable
+          @select="(vp) => emit('select', { type: 'vendor', data: vp })"
+        />
+      </div>
+    </div>
+  </EcDialog>
 </template>
 
 <script setup>
@@ -81,6 +76,7 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
 import VendorProductTable from './VendorProductTable.vue'
 import SearchSelect from './SearchSelect.vue'
+import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -167,6 +163,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Keeps its height while the rows change. */
+.picker {
+  min-height: 540px;
+}
 .catalog-picker__table {
   max-width: 100%;
 }

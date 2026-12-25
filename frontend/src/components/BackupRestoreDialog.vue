@@ -24,23 +24,17 @@
 
       <template v-if="content.environment.length">
         <EcBanner tone="warning" :text="t('backup.restore.environment')" class="q-mb-sm" />
-        <div class="row items-start no-wrap q-pa-sm q-mb-md environment">
-          <pre class="col q-ma-none" data-test="environment">{{ content.environment.join('\n') }}</pre>
-          <q-btn flat round dense icon="content_copy" color="primary" :aria-label="t('app.actions.copy')" @click="copyEnvironment" />
-        </div>
+        <CopyField :value="content.environment.join('\n')" type="textarea" autogrow class="q-mb-md" data-test="environment" />
       </template>
 
       <q-form id="restore-form" @submit.prevent="start">
         <template v-if="!setup">
           <div class="text-body2 text-weight-medium q-mb-sm">{{ t('backup.restore.warning') }}</div>
-          <q-input
+          <PasswordField
             v-if="hasPassword"
             v-model="password"
-            type="password"
             :label="t('backup.restore.password')"
             autocomplete="current-password"
-            outlined
-            dense
             class="q-mb-sm"
             data-test="restore-password"
           />
@@ -77,7 +71,6 @@
 <script setup>
 // Shows what a backup holds and restores it. Also used on a new server, before there are any users.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { copyToClipboard, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
@@ -87,6 +80,8 @@ import { checkRestore, fetchRestoreStatus, rememberRestore } from '../services/r
 import { useAuthStore } from '../stores/auth'
 import { useBackupsStore } from '../stores/backups'
 import { backupErrorText, errorCode, requestErrorText, stepLabel } from '../utils/backup-text'
+import PasswordField from './PasswordField.vue'
+import CopyField from './CopyField.vue'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -95,7 +90,6 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 
-const $q = useQuasar()
 const i18n = useI18n()
 const { t, te } = i18n
 const authStore = useAuthStore()
@@ -199,15 +193,6 @@ async function finished() {
   if (props.setup) window.location.assign('/login?reason=restored')
 }
 
-async function copyEnvironment() {
-  try {
-    await copyToClipboard(content.value.environment.join('\n'))
-    $q.notify({ type: 'positive', message: t('backup.restore.environmentCopied') })
-  } catch {
-    $q.notify({ type: 'negative', message: t('backup.key.copyFailed') })
-  }
-}
-
 watch(() => props.modelValue, (open) => {
   clearTimeout(timer)
   if (!open) return
@@ -222,14 +207,3 @@ watch(() => props.modelValue, (open) => {
 
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
-
-<style scoped>
-.environment {
-  border: 1px solid var(--ec-border, rgba(128, 128, 128, 0.4));
-  border-radius: 6px;
-}
-.environment pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>

@@ -202,6 +202,7 @@ import { translateScanError } from '../utils/scan-messages'
 import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
 import { confirm } from '../utils/confirm'
 import SearchSelect from '../components/SearchSelect.vue'
+import { ask } from '../utils/ask'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -402,15 +403,16 @@ async function saveQuantity(row) {
 
 function askQuantity(product) {
   const zone = countZoneForProduct(view.value?.expected_stock, product.product_id, activeIds.value, zoneId.value)
-  $q.dialog({
+  ask($q, t, {
     title: t('stocktake.howManyHere', { product: product.product_name }),
-    prompt: { model: '', type: 'number', outlined: true, dense: true, isValid: value => value !== '' && Number(value) >= 0 },
-    cancel: t('app.actions.cancel'),
-    persistent: true,
-  }).onOk(async (value) => {
+    label: t('returns.quantity'),
+    okLabel: t('app.actions.save'),
+    type: 'number',
+    field: { min: 0, integer: true },
+  }).onOk(async (count) => {
     try {
-      const result = await stocktake.countQuantity(id.value, product.product_id, zone, Number(value))
-      notifyResult(result, t('stocktake.quantitySaved', { product: product.product_name, count: Number(value) }))
+      const result = await stocktake.countQuantity(id.value, product.product_id, zone, count)
+      notifyResult(result, t('stocktake.quantitySaved', { product: product.product_name, count }))
     } catch (error) {
       notifyError(error)
     }

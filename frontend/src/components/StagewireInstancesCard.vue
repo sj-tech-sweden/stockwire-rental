@@ -54,14 +54,11 @@
           />
         </div>
         <div class="col-12 col-md-6">
-          <q-input
+          <PasswordField
             v-model="inst.api_key"
-            type="password"
             :label="t('settings.integrations.stagewire.apiKey')"
             :placeholder="inst.has_api_key && !inst.api_key ? t('settings.integrations.stagewire.apiKeySaved') : ''"
             :hint="t('settings.integrations.stagewire.apiKeyHint')"
-            outlined
-            dense
           />
         </div>
       </div>
@@ -140,6 +137,7 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue';
 import { api } from '../boot/axios';
+import PasswordField from './PasswordField.vue'
 
 const { t } = useI18n({ useScope: 'global' });
 
