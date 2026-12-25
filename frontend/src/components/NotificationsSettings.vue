@@ -76,7 +76,7 @@
           <q-btn
             flat
             dense
-            color="secondary"
+            color="primary"
             icon="download"
             :label="t('settings.notifications.loadDefaults')"
             :loading="seedingDefaults"

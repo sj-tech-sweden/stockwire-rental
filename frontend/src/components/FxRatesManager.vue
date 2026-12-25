@@ -18,7 +18,8 @@
         @click="save"
       />
       <q-btn
-        color="secondary"
+        outline
+        color="primary"
         :label="t('purchasing.refreshFx')"
         :loading="refreshing"
         @click="refresh"

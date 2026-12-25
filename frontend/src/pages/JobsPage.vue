@@ -161,7 +161,7 @@
               dense
               round
               icon="open_in_new"
-              color="secondary"
+              color="primary"
               size="sm"
               :href="jobVenueMapLink(props.row)"
               target="_blank"

@@ -36,11 +36,11 @@
       <q-toggle :model-value="plan.locked" dense :label="t('inventory.warehouse3d.plan.lock')" :disable="!canEdit" data-test="plan-lock" @update:model-value="v => change({ locked: v })" />
       <div class="q-mt-xs">
         <q-btn
-          dense unelevated no-caps :color="calibrating ? 'orange' : 'secondary'" :icon="calibrating ? 'close' : 'straighten'" :disable="locked"
+          dense no-caps :outline="!calibrating" :unelevated="calibrating" :color="calibrating ? 'orange' : 'primary'" :icon="calibrating ? 'close' : 'straighten'" :disable="locked"
           :label="calibrating ? t('inventory.warehouse3d.plan.cancelScale') : t('inventory.warehouse3d.plan.setScale')" data-test="plan-scale" @click="emit(calibrating ? 'cancel-scale' : 'scale')"
         />
         <q-btn
-          dense unelevated no-caps class="q-ml-xs" :color="moving ? 'orange' : 'secondary'" :icon="moving ? 'close' : 'open_with'" :disable="locked"
+          dense no-caps class="q-ml-xs" :outline="!moving" :unelevated="moving" :color="moving ? 'orange' : 'primary'" :icon="moving ? 'close' : 'open_with'" :disable="locked"
           :label="moving ? t('inventory.warehouse3d.plan.cancelScale') : t('inventory.warehouse3d.plan.move')" data-test="plan-move" @click="emit(moving ? 'cancel-move' : 'move')"
         />
         <div v-if="moving" class="text-caption q-mt-xs" data-test="plan-move-hint">{{ t('inventory.warehouse3d.plan.moveHint') }}</div>

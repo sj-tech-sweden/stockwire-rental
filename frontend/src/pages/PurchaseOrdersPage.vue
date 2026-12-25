@@ -183,7 +183,7 @@
         <q-btn
           v-if="authStore.canEdit"
           flat
-          color="secondary"
+          color="primary"
           icon="playlist_add"
           :label="t('purchasing.addLine')"
           data-tour="po-add-line"

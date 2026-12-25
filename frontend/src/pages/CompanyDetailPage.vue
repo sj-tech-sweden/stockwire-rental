@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="isNewCompany ? t('companies.newCompany') : (currentCompany?.name || t('companies.title'))" :back-label="t('companies.backToCompanies')" @back="goBack">
       <q-btn v-if="!isNewCompany && authStore.canEdit" color="negative" outline icon="delete" :label="t('companies.delete')" @click="confirmDelete" />
-      <q-btn v-if="currentCompany && authStore.canEdit" color="secondary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
+      <q-btn v-if="currentCompany && authStore.canEdit" color="primary" outline icon="list_alt" :label="t('companies.customFields')" @click="customFieldsDialogOpen = true" />
       <q-btn v-if="authStore.canEdit" color="primary" unelevated :label="isNewCompany ? t('companies.create') : t('app.actions.save')" :loading="saving" @click="isNewCompany ? createCompany() : saveChanges()" />
       <AutoSaveStatus v-if="!isNewCompany" :session-key="autoForm.key.value" />
       <UndoRedoBar v-if="!isNewCompany" :session-key="autoForm.key.value" @undo="requestUndo" @redo="requestRedo" @history="autoHistoryOpen = true" />

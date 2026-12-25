@@ -9,7 +9,7 @@
     <q-form ref="formRef" @submit.prevent="saveVenue">
       <q-btn
         v-if="venue && store.stagewireUrls[venue.id]"
-        color="secondary"
+        color="primary"
         outline
         icon="open_in_new"
         class="q-mb-sm"

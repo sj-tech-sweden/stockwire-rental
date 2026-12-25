@@ -29,7 +29,7 @@
           <div class="row q-gutter-xs items-center">
             <EcStatusChip v-if="lh.is_default" :label="t('reports.default')" tone="success" />
             <q-btn v-if="!lh.is_default" flat dense icon="star" color="amber" :aria-label="t('reports.setAsDefault')" @click="setDefault(lh)" />
-            <q-btn flat dense icon="tune" :aria-label="t('app.actions.adjust')" color="secondary" @click="openCalibrator(lh)" />
+            <q-btn flat dense icon="tune" :aria-label="t('app.actions.adjust')" color="primary" @click="openCalibrator(lh)" />
             <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(lh)" />
           </div>
         </q-item-section>

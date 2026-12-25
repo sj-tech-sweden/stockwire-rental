@@ -18,7 +18,7 @@
       </div>
       <div class="col-12 col-md-6 row items-center q-gutter-sm">
         <q-btn color="primary" icon="add" :label="t('users.create')" unelevated @click="addLocationType" />
-        <q-btn color="secondary" :label="t('settings.inventory.resetDefaults')" @click="resetLocationTypesToDefaults" />
+        <q-btn outline color="primary" :label="t('settings.inventory.resetDefaults')" @click="resetLocationTypesToDefaults" />
         <q-btn color="positive" :label="t('app.actions.save')" unelevated @click="saveLocationTypes" />
       </div>
     </div>
@@ -272,7 +272,8 @@
     />
     <q-btn
       class="q-ml-sm"
-      color="secondary"
+      outline
+      color="primary"
       :label="t('settings.inventory.resetProductDefaults')"
       @click="resetProductDefaultsToDefaults"
     />

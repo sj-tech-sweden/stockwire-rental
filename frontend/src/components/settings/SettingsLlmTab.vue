@@ -24,7 +24,7 @@
             v-if="llmDraft.model"
             flat
             dense
-            color="secondary"
+            color="primary"
             icon="play_arrow"
             :label="t('settings.llm.testModel')"
             :loading="testingModel"
@@ -54,8 +54,8 @@
     </div>
 
     <div class="row q-gutter-sm q-mb-md">
-      <q-btn color="secondary" icon="wifi_tethering" :label="t('settings.llm.testConnection')" unelevated :loading="llmTesting" @click="testLlmConnection" />
-      <q-btn color="secondary" icon="list" :label="t('settings.llm.fetchModels')" unelevated :loading="llmFetchingModels" @click="fetchLlmModels" />
+      <q-btn color="primary" icon="wifi_tethering" :label="t('settings.llm.testConnection')" outline :loading="llmTesting" @click="testLlmConnection" />
+      <q-btn color="primary" icon="list" :label="t('settings.llm.fetchModels')" outline :loading="llmFetchingModels" @click="fetchLlmModels" />
     </div>
 
     <EcBanner v-if="llmTestResult" :tone="llmTestResult.ok ? 'success' : 'danger'" :text="llmTestResult.message" class="q-mb-md" />

@@ -161,7 +161,7 @@
 
         <div v-if="form.plugin_id === 'thomann_scraper'" class="q-mt-sm">
           <q-btn
-            color="secondary"
+            color="primary"
             icon="category"
             :label="t('vendorCatalog.browseCategories')"
             outline

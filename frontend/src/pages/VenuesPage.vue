@@ -87,7 +87,7 @@
             round
             dense
             icon="open_in_new"
-            color="secondary"
+            color="primary"
             class="q-mr-xs"
             :href="venueMapLink(props.row)"
             target="_blank"

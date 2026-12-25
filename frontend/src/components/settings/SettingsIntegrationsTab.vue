@@ -9,7 +9,7 @@
    <q-card class="ec-card q-pa-md q-mt-md">
      <div class="row items-center justify-between q-mb-sm">
        <div class="ec-card-title">{{ t('settings.integrations.eventoryInstances') }}</div>
-       <q-btn color="secondary" icon="add" :label="t('settings.integrations.addInstance')" dense unelevated @click="addEventoryInstance" />
+       <q-btn color="primary" icon="add" :label="t('settings.integrations.addInstance')" dense outline @click="addEventoryInstance" />
      </div>
      <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.integrations.eventoryInstancesHint') }}</div>
 
@@ -88,10 +88,10 @@
       </div>
       <div class="row items-center q-gutter-sm">
         <q-btn
-          color="secondary"
+          color="primary"
           icon="wifi_tethering"
           :label="t('settings.integrations.testConnection')"
-          unelevated
+          outline
           :loading="isIntegrationTesting('eventory', instance.id)"
           @click="testIntegration('eventory', instance, instance.id)"
         />
@@ -104,7 +104,8 @@
           @click="previewEventoryProducts(instance.id)"
         />
         <q-btn
-          color="accent"
+          outline
+          color="primary"
           icon="sync"
           :label="t('settings.integrations.syncNow')"
           unelevated
@@ -183,10 +184,10 @@
       </div>
       <div v-if="integrationsDraft.productionplanner.enabled" class="row items-center q-gutter-sm">
         <q-btn
-          color="secondary"
+          color="primary"
           icon="wifi_tethering"
           :label="t('settings.integrations.productionplanner.connectionTest')"
-          unelevated
+          outline
           :loading="isIntegrationTesting('productionplanner', 'productionplanner')"
           @click="testIntegration('productionplanner', integrationsDraft.productionplanner, 'productionplanner')"
         />
@@ -253,7 +254,7 @@
             :hint="twentyDraft.has_webhook_secret && !twentyDraft.webhook_secret ? t('settings.integrations.twenty.webhookSecretSavedHint') : t('settings.integrations.twenty.webhookSecretHint')"
           >
             <template #append>
-              <q-btn flat dense icon="autorenew" size="sm" color="secondary" @click="generateWebhookSecret" :title="t('settings.integrations.twenty.generateSecret')" />
+              <q-btn flat dense icon="autorenew" size="sm" color="primary" @click="generateWebhookSecret" :title="t('settings.integrations.twenty.generateSecret')" />
             </template>
           </PasswordField>
         </div>
@@ -272,10 +273,10 @@
       </div>
       <div v-if="twentyDraft.enabled" class="row items-center q-gutter-sm q-mb-sm">
         <q-btn
-          color="secondary"
+          color="primary"
           icon="wifi_tethering"
           :label="t('settings.integrations.twenty.testConnection')"
-          unelevated
+          outline
           :loading="twentyTesting"
           @click="testTwentyConnection"
         />
@@ -310,7 +311,8 @@
         </div>
         <div class="row items-center q-gutter-sm q-mb-sm">
           <q-btn
-            color="accent"
+            outline
+            color="primary"
             icon="sync"
             :label="t('settings.integrations.twenty.syncNow')"
             unelevated
@@ -320,10 +322,10 @@
           />
           <q-btn
             v-if="twentyDraft.enabled"
-            color="secondary"
+            color="primary"
             icon="schema"
             :label="t('settings.integrations.twenty.runSchemaSetup')"
-            unelevated
+            outline
             :loading="twentySchemaProvisioning"
             :disable="twentySchemaJob?.status === 'running' || twentySchemaJob?.status === 'pending'"
             @click="provisionTwentySchema"
@@ -334,7 +336,7 @@
           <q-linear-progress
             :value="twentySchemaJob.total ? twentySchemaJob.processed / twentySchemaJob.total : 0"
             :indeterminate="!twentySchemaJob.total"
-            color="secondary"
+            color="primary"
             class="q-mt-xs"
           />
           <div class="text-caption ec-text-muted q-mt-xs">
@@ -349,7 +351,8 @@
         <div v-if="twentySyncJob && ['pending', 'running'].includes(twentySyncJob.status)" class="q-mb-sm">
           <q-linear-progress
             :value="twentySyncJob.total ? twentySyncJob.processed / twentySyncJob.total : 0"
-            color="accent"
+            outline
+            color="primary"
             class="q-mt-xs"
             :indeterminate="!twentySyncJob.total"
           />
@@ -392,7 +395,7 @@
        <div class="row q-gutter-xs">
          <q-btn color="primary" icon="person_add" :label="t('settings.integrations.stockwire.pairing.inviteButton')" dense unelevated no-caps @click="openPairing('invite')" />
          <q-btn color="primary" outline icon="link" :label="t('settings.integrations.stockwire.pairing.connectButton')" dense no-caps @click="openPairing('connect')" />
-         <q-btn color="secondary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense unelevated @click="addStockwireInstance" />
+         <q-btn color="primary" icon="add" :label="t('settings.integrations.stockwire.addInstance')" dense outline @click="addStockwireInstance" />
        </div>
      </div>
      <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.integrations.stockwire.description') }}</div>
@@ -532,17 +535,17 @@
           dense
           no-caps
           icon="add"
-          color="secondary"
+          color="primary"
           :label="t('settings.integrations.stockwire.addProductMapping')"
           @click="addStockwireProductMapping(instance)"
         />
       </div>
       <div class="row items-center q-gutter-sm q-mb-sm">
         <q-btn
-          color="secondary"
+          color="primary"
           icon="wifi_tethering"
           :label="t('settings.integrations.stockwire.testConnection')"
-          unelevated
+          outline
           :loading="isStockwireTesting(instance.id)"
           @click="testStockwireConnection(instance, instance.id)"
         />
@@ -557,7 +560,8 @@
       </div>
       <div class="row items-center q-gutter-sm q-mb-sm">
         <q-btn
-          color="accent"
+          outline
+          color="primary"
           icon="sync"
           unelevated
           :label="t('settings.integrations.stockwire.catalogSync.button')"

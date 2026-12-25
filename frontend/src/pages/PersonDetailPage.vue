@@ -193,7 +193,7 @@
                 <div class="text-caption text-grey-7">{{ t('persons.orCreateNew') }}</div>
               </div>
               <div class="col-auto">
-                <q-btn color="secondary" outline icon="group_add" :label="t('persons.createCrewMember')" @click="createCrewMemberFromPerson" :loading="creatingCrewMember" />
+                <q-btn color="primary" outline icon="group_add" :label="t('persons.createCrewMember')" @click="createCrewMemberFromPerson" :loading="creatingCrewMember" />
               </div>
             </div>
           </q-card-section>

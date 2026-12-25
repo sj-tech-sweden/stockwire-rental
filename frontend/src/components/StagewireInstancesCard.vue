@@ -3,11 +3,11 @@
     <div class="row items-center justify-between q-mb-sm">
       <div class="ec-card-title">{{ t('settings.integrations.stagewire.title') }}</div>
       <q-btn
-        color="secondary"
+        color="primary"
         icon="add"
         :label="t('settings.integrations.stagewire.addInstance')"
         dense
-        unelevated
+        outline
         @click="addInstance"
       />
     </div>
@@ -65,10 +65,10 @@
 
       <div class="row items-center q-gutter-sm q-mt-sm">
         <q-btn
-          color="secondary"
+          color="primary"
           icon="wifi_tethering"
           :label="t('settings.integrations.stagewire.test')"
-          unelevated
+          outline
           dense
           :loading="testing[inst.id]"
           :disable="!inst.id"

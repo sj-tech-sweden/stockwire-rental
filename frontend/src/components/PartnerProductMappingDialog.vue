@@ -53,9 +53,9 @@
             <div class="col-auto">
               <q-btn
                 dense
-                unelevated
+                outline
                 no-caps
-                color="secondary"
+                color="primary"
                 icon="link"
                 :label="t('settings.integrations.stockwire.mapping.link')"
                 @click="link(suggestion.local_product_id, candidate.remote_product_sku)"

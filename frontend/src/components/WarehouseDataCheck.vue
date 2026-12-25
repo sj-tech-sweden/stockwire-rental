@@ -10,7 +10,7 @@
     <div class="text-caption text-grey-6 q-mb-xs">{{ t('inventory.warehouse3d.check.sizesHint') }}</div>
     <div v-for="bar in bars" :key="bar.bucket" class="row items-center no-wrap q-mb-xs" data-test="size-bar">
       <div class="text-caption" style="width: 64px">{{ bar.bucket }} cm</div>
-      <div class="col"><q-linear-progress :value="bar.ratio" color="secondary" size="10px" rounded /></div>
+      <div class="col"><q-linear-progress :value="bar.ratio" color="primary" size="10px" rounded /></div>
       <div class="text-caption q-pl-sm" style="width: 32px; text-align: right">{{ bar.count }}</div>
     </div>
 

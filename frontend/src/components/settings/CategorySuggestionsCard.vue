@@ -35,7 +35,7 @@
 
     <div class="row q-gutter-sm">
       <q-btn color="positive" unelevated :label="t('settings.inventory.saveCategoryPrefill')" :disable="problems.length > 0" :loading="saving" @click="save" />
-      <q-btn color="secondary" unelevated :label="t('settings.inventory.resetCategoryDefaults')" @click="reset" />
+      <q-btn color="primary" outline :label="t('settings.inventory.resetCategoryDefaults')" @click="reset" />
       <q-btn
         flat color="primary" :label="asText ? t('settings.inventory.editAsList') : t('settings.inventory.editAsText')"
         :disable="asText && problems.length > 0 && !!lines.length" @click="asText = !asText"

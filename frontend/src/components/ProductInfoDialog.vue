@@ -165,7 +165,7 @@
               flat
               dense
               :round="isPhone"
-              :color="infoActionColor"
+              color="primary"
               icon="info"
               :label="isPhone ? void 0 : 'Info'"
               :aria-label="isPhone ? 'Open device info' : void 0"
@@ -185,7 +185,7 @@
               flat
               dense
               :round="isPhone"
-              color="secondary"
+              color="primary"
               icon="picture_as_pdf"
               :label="isPhone ? void 0 : t('reports.generate')"
               :aria-label="isPhone ? t('reports.generate') : void 0"
@@ -479,7 +479,6 @@ watch(() => props.modelValue, async (open) => {
 })
 
 const isPhone = computed(() => $q.screen.lt.md)
-const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-4' : 'secondary'))
 
 function zonePathById(id) {
   return buildZonePath(id, store.zones)

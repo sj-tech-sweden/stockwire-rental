@@ -28,7 +28,7 @@
       </div>
       <div class="q-mt-sm">
         <q-btn
-          dense unelevated no-caps color="secondary" icon="upload_file" :label="t('inventory.models.upload')"
+          dense outline no-caps color="primary" icon="upload_file" :label="t('inventory.models.upload')"
           :disable="!canEdit || busy" data-test="model-upload" @click="input.click()"
         />
         <input ref="input" type="file" accept=".glb,model/gltf-binary" class="hidden" data-test="model-file" @change="onFile">

@@ -128,7 +128,7 @@
               />
               <q-btn
                 v-if="authStore.canEdit"
-                flat dense icon="upload" :aria-label="t('app.actions.upload')" size="xs" color="secondary"
+                flat dense icon="upload" :aria-label="t('app.actions.upload')" size="xs" color="primary"
                 @click="uploadCertDocument(cert)"
               />
               <q-btn v-if="authStore.canEdit" flat dense icon="close" :aria-label="t('app.actions.remove')" size="xs" @click="removeCertification(cert)" />
@@ -167,7 +167,7 @@
           <div class="text-subtitle1 q-mb-sm">{{ t('crew.calendarFeed') }}</div>
           <div class="row items-center q-gutter-sm">
             <CopyField :value="feedUrl" class="col" />
-            <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openFeedUrl" />
+            <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click="openFeedUrl" />
           </div>
         </q-card-section>
       </q-card>

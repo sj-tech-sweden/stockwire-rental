@@ -42,7 +42,7 @@
               flat dense icon="download" :aria-label="t('reports.download')" size="sm" color="primary"
               @click="downloadDocument(cert)"
             />
-            <q-btn flat dense icon="upload" :aria-label="t('app.actions.upload')" size="sm" color="secondary" @click="uploadDocument(cert)" />
+            <q-btn flat dense icon="upload" :aria-label="t('app.actions.upload')" size="sm" color="primary" @click="uploadDocument(cert)" />
             <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" size="sm" color="negative" @click="removeCert(cert)" />
           </div>
         </div>
