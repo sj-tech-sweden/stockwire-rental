@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('maintenance.title')">
-      <q-btn color="primary" icon="refresh" :label="t('maintenance.refresh')" unelevated @click="refresh" :loading="loading" />
+      <q-btn color="primary" icon="refresh" :label="t('maintenance.refresh')" outline @click="refresh" :loading="loading" />
     </EcPageHeader>
 
     <q-tabs v-model="tab" inline-label align="left" class="q-mb-md">
@@ -23,22 +23,19 @@
         </q-input>
         <q-btn class="q-ml-sm" color="negative" icon="report_problem" :label="t('maintenance.createDefect')" unelevated @click="openDefectForDevice(null)" />
       </div>
-      <div class="row q-col-gutter-sm q-mb-sm">
-        <div class="col-12 col-md-3">
-          <q-select v-model="defectStatusFilter" :options="defectStatusFilterOptions" :label="t('maintenance.filterStatus')" outlined dense emit-value map-options clearable />
+      <EcFilters :label="t('app.general.filters')" :active="activeDefectFilters">
+        <div class="row q-col-gutter-sm">
+          <div class="col-12 col-md-3">
+            <q-select v-model="defectStatusFilter" :options="defectStatusFilterOptions" :label="t('maintenance.filterStatus')" outlined dense emit-value map-options clearable />
+          </div>
+          <div class="col-12 col-md-3">
+            <q-select v-model="defectSeverityFilter" :options="defectSeverityFilterOptions" :label="t('maintenance.filterSeverity')" outlined dense emit-value map-options clearable />
+          </div>
+          <div class="col-12 col-md-3">
+            <q-input v-model="defectAssetFilter" dense outlined clearable :label="t('maintenance.filterAssetTag')" />
+          </div>
         </div>
-        <div class="col-12 col-md-3">
-          <q-select v-model="defectSeverityFilter" :options="defectSeverityFilterOptions" :label="t('maintenance.filterSeverity')" outlined dense emit-value map-options clearable />
-        </div>
-        <div class="col-12 col-md-3">
-          <q-input v-model="defectAssetFilter" dense outlined clearable :label="t('maintenance.filterAssetTag')" />
-        </div>
-        <div class="col-12 col-md-3">
-          <q-input v-model="defectSearch" dense outlined clearable :placeholder="t('maintenance.searchDefects')">
-            <template #prepend><q-icon name="search" /></template>
-          </q-input>
-        </div>
-      </div>
+      </EcFilters>
 
       <div class="row q-col-gutter-sm q-mb-md">
         <div class="col-6 col-sm-4 col-md-3">
@@ -408,6 +405,7 @@ import DeviceDialog from '../components/DeviceDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 import { confirm } from '../utils/confirm'
+import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import DataTable from '../components/DataTable.vue'
@@ -456,6 +454,7 @@ const defectSearch = ref('')
 const defectStatusFilter = ref(null)
 const defectSeverityFilter = ref(null)
 const defectAssetFilter = ref('')
+const activeDefectFilters = computed(() => [defectStatusFilter.value, defectSeverityFilter.value, defectAssetFilter.value].filter(Boolean).length)
 const selectedDefects = ref([])
 const expandedDefectId = ref(null)
 const expandedDefectComments = ref([])

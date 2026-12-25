@@ -1074,7 +1074,7 @@ defineExpose({ fitToView })
 
 .warehouse-map-viewport {
   width: 100%; flex: 1; min-height: 0; overflow: hidden;
-  border: 1px solid var(--q-separator-color, #ccc);
+  border: 1px solid var(--ec-border);
   border-radius: 8px; background: var(--q-dark-page, #1a1a2e);
   cursor: grab; position: relative;
 }
@@ -1090,7 +1090,7 @@ defineExpose({ fitToView })
   position: absolute; left: 50%; top: 50%;
   transform: translate(-50%, -50%);
   width: 40px; height: 3px; border-radius: 2px;
-  background: var(--q-separator-color, #ccc);
+  background: var(--ec-border);
 }
 .map-resize-handle:hover::after {
   background: var(--q-warning, #f59e0b);
@@ -1121,7 +1121,7 @@ defineExpose({ fitToView })
 .zone-context-menu {
   position: fixed; z-index: 9999;
   background: var(--q-dark, #1a1a2e);
-  border: 1px solid var(--q-separator-color, #555);
+  border: 1px solid var(--ec-border);
   border-radius: 6px; padding: 4px 0;
   box-shadow: 0 4px 12px rgba(0,0,0,0.5);
   min-width: 180px;

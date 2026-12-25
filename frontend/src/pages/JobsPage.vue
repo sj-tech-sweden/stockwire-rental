@@ -17,74 +17,75 @@
 
     <EcBanner v-if="showCachedOfflineBanner" tone="warning" :text="t('jobs.cachedOfflineBanner')" class="q-mb-md" />
 
-    <div class="row q-col-gutter-sm q-mb-md items-end">
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-select
-          v-model="selectedStatuses"
-          :options="statusOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          use-chips
-          multiple
-          :label="t('jobs.filterByStatus')"
-          clearable
-        />
+    <q-input v-model="search" dense outlined clearable class="jobs-search q-mb-sm" :placeholder="t('jobs.searchJobs')">
+      <template #prepend>
+        <q-icon name="search" />
+      </template>
+    </q-input>
+
+    <EcFilters :label="t('app.general.filters')" :active="activeFilterCount">
+      <div class="row q-col-gutter-sm items-end">
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-select
+            v-model="selectedStatuses"
+            :options="statusOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            use-chips
+            multiple
+            :label="t('jobs.filterByStatus')"
+            clearable
+          />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-select
+            v-model="filterCompanyId"
+            :options="companyFilterOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('jobs.filterByCompany')"
+          />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+          <q-select
+            v-model="filterVenueId"
+            :options="venueOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('jobs.filterByVenue')"
+          />
+        </div>
+        <div v-if="modulesStore.isOn('projects')" class="col-12 col-sm-6 col-md-3">
+          <q-select
+            v-model="filterProjectIdLocal"
+            :options="projectOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('jobs.filterByProject')"
+          />
+        </div>
+        <div class="col-6 col-sm-3">
+          <DateField v-model="filterStartDateFrom" clearable :label="t('jobs.startDateFrom')" />
+        </div>
+        <div class="col-6 col-sm-3">
+          <DateField v-model="filterStartDateTo" clearable :label="t('jobs.startDateTo')" />
+        </div>
+        <div v-if="hasActiveFilters" class="col-auto">
+          <q-btn flat dense color="negative" icon="filter_alt_off" :label="t('jobs.clearFilters')" @click="clearAllFilters" />
+        </div>
       </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-select
-          v-model="filterCompanyId"
-          :options="companyFilterOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('jobs.filterByCompany')"
-        />
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-select
-          v-model="filterVenueId"
-          :options="venueOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('jobs.filterByVenue')"
-        />
-      </div>
-      <div v-if="modulesStore.isOn('projects')" class="col-12 col-sm-6 col-md-3">
-        <q-select
-          v-model="filterProjectIdLocal"
-          :options="projectOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('jobs.filterByProject')"
-        />
-      </div>
-      <div class="col-6 col-sm-3">
-        <DateField v-model="filterStartDateFrom" clearable :label="t('jobs.startDateFrom')" />
-      </div>
-      <div class="col-6 col-sm-3">
-        <DateField v-model="filterStartDateTo" clearable :label="t('jobs.startDateTo')" />
-      </div>
-      <div class="col-12 col-sm-6 col-md-3">
-        <q-input v-model="search" dense outlined clearable :placeholder="t('jobs.searchJobs')">
-          <template #prepend>
-            <q-icon name="search" />
-          </template>
-        </q-input>
-      </div>
-      <div v-if="hasActiveFilters" class="col-auto">
-        <q-btn flat dense color="negative" icon="filter_alt_off" :label="t('jobs.clearFilters')" @click="clearAllFilters" />
-      </div>
-    </div>
+    </EcFilters>
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-6 col-sm-4 col-md-2">
@@ -287,6 +288,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { copyToClipboard, useQuasar } from 'quasar'
+import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
@@ -523,6 +525,16 @@ const hasActiveFilters = computed(() =>
   filterStartDateTo.value !== '' ||
   search.value.trim() !== ''
 )
+
+// The search stands outside the filters, so it isn't counted here.
+const activeFilterCount = computed(() => [
+  selectedStatuses.value?.length,
+  filterCompanyId.value !== null,
+  filterVenueId.value !== null,
+  projectFilter.value !== null,
+  filterStartDateFrom.value,
+  filterStartDateTo.value,
+].filter(Boolean).length)
 
 const noDataLabel = computed(() => {
   if (jobsStore.jobs.length === 0) return t('jobs.noJobs')

@@ -1,6 +1,6 @@
 # Brand and UI System (Quasar)
 
-Last reviewed: 2026-05-22
+Last reviewed: 2026-12-25
 
 ## Brand direction
 
@@ -11,10 +11,9 @@ Observed identity cues:
 - Technical, clean, industrial tone
 - Curved cable motif as a signature element
 
-Reference profile values used in this system:
-
-- Typography families: `Myriad Pro` and `Raleway SemiBold`
-- Profile primary blue token: `#4F80FF`
+Colours, fonts, spacing and shared components are not listed here. They live in
+[sj-tech-sweden/ui](https://github.com/sj-tech-sweden/ui), which is the only source for them. Its README has the
+values and the components.
 
 ## Design principles
 
@@ -28,35 +27,6 @@ Reference profile values used in this system:
 - Expanded i18n coverage in key inventory and settings workflows.
 - Better parity between synced/manual rental product affordances in inventory UI.
 - Baseline settings for integrations, storage, and auth-management workflows.
-
-## Quasar token proposal
-
-Use these as CSS vars and map to Quasar brand config.
-
-- Brand primary: #3F873F
-- Brand primary-600: #2D9148
-- Brand success: #3F873F
-- Brand warning: #F7B84B
-- Brand danger: #E65656
-- Surface-900: #0C1114
-- Surface-800: #11181D
-- Surface-700: #182228
-- Text-primary: #E9F1EE
-- Text-secondary: #A8BAB1
-- Border-subtle: #243138
-
-## Typography
-
-Integrated profile pair:
-
-- Headings/UI emphasis: Raleway SemiBold (600)
-- Body/data dense text: Myriad Pro (400)
-- Numeric/scan IDs: Myriad Pro (400)
-
-If the profile is revised, replace in one place:
-
-- Quasar boot typography config
-- global CSS font variables
 
 ## Component style guidance
 

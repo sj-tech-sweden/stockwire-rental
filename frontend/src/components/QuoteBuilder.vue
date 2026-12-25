@@ -22,6 +22,7 @@
           unelevated
           icon="description"
           :label="isPhone ? undefined : t('quotes.generate')"
+          :aria-label="t('quotes.generate')"
           :loading="generating"
           @click="generateQuote"
         />
@@ -45,6 +46,7 @@
             color="primary"
             icon="inventory_2"
             :label="isPhone ? undefined : t('quotes.addRentalItem')"
+            :aria-label="t('quotes.addRentalItem')"
             @click="openAdd('rental')"
           />
           <q-btn
@@ -55,6 +57,7 @@
             color="primary"
             icon="shopping_cart"
             :label="isPhone ? undefined : t('quotes.addVendorItem')"
+            :aria-label="t('quotes.addVendorItem')"
             @click="openAdd('vendor')"
           />
         </div>

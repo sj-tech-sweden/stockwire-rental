@@ -1,30 +1,28 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
-      <div class="text-h6 q-mr-auto row items-center q-gutter-sm">
-        {{ t('purchasing.title') }}
-        <template v-if="selectedPo?.id">
-          <AutoSaveStatus :session-key="poAutoForm.key.value" />
-          <UndoRedoBar :session-key="poAutoForm.key.value" @undo="requestPoUndo" @redo="requestPoRedo" @history="poHistoryOpen = true" />
-        </template>
-      </div>
+  <q-page class="q-pa-md ec-page">
+    <EcPageHeader :title="t('purchasing.title')">
+      <template v-if="selectedPo?.id">
+        <AutoSaveStatus :session-key="poAutoForm.key.value" />
+        <UndoRedoBar :session-key="poAutoForm.key.value" @undo="requestPoUndo" @redo="requestPoRedo" @history="poHistoryOpen = true" />
+      </template>
       <q-btn
         v-if="authStore.canEdit"
         color="primary"
+        outline
         icon="add"
         :label="t('purchasing.createCombined')"
-        class="q-mr-sm"
         @click="openCombined"
       />
       <q-btn
         v-if="authStore.canEdit"
         color="primary"
+        unelevated
         icon="post_add"
         :label="t('purchasing.newPo')"
         data-tour="po-new"
         @click="openNewPo"
       />
-    </div>
+    </EcPageHeader>
 
     <DataTable
       name="purchase-orders"
@@ -228,6 +226,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
+import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import DataTable from '../components/DataTable.vue'
 
 const { t, locale } = useI18n()

@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('activity.title')">
-      <q-btn color="primary" icon="refresh" :label="t('home.refresh')" unelevated @click="refresh" :loading="store.loading" />
+      <q-btn color="primary" icon="refresh" :label="t('home.refresh')" outline @click="refresh" :loading="store.loading" />
     </EcPageHeader>
 
     <div class="row q-col-gutter-md q-mb-md">

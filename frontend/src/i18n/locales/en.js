@@ -92,6 +92,7 @@ export default {
     general: {
       active: 'Active',
       inactive: 'Inactive',
+      filters: 'Filters',
     },
   },
   common: {
@@ -6236,7 +6237,7 @@ export default {
             body: [
               'The overview shows pending, overdue, and completed amounts, plus the projected value of active jobs and the value of your warehouse stock.',
               'All totals are in the default currency from the company settings. A transaction in another currency is converted with the latest FX rate when you add it, and then stays the same when the rates change. The original amount and the rate are shown next to it. If the rate is missing, the page says which one, and the transaction is left out of the totals until the rate has been added.',
-              'Filter transactions by customer, date range, status, or overdue only to chase what is owed.',
+              'Filter transactions by customer, date range, status, or overdue only to chase what is owed. On a phone, tap Filters to show the fields.',
             ],
           },
           {

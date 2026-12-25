@@ -5,7 +5,7 @@
       <EcStatusChip v-if="pendingCount > 0" :label="t('warehouse.pendingSync', { count: pendingCount })" tone="info" />
       <q-btn flat color="primary" icon="dashboard_customize" :label="t('warehouse.presets.button')" @click="openPresets" />
       <q-btn flat color="primary" icon="tune" :label="t('warehouse.customize')" @click="layoutOpen = true" />
-      <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" unelevated :loading="store.loading" @click="refreshAll" />
+      <q-btn color="primary" icon="refresh" :label="t('warehouse.refresh')" outline :loading="store.loading" @click="refreshAll" />
     </EcPageHeader>
 
     <FirstStartCard />

@@ -1,7 +1,7 @@
 <template>
   <div class="report-designer">
     <!-- Header Bar -->
-    <div class="row items-center justify-between q-mb-sm">
+    <div class="row items-center justify-between q-gutter-y-sm q-mb-sm">
       <div class="row items-center q-gutter-sm">
         <q-btn-toggle
           v-model="editorMode"
@@ -30,13 +30,13 @@
 
     <!-- Template Meta -->
     <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-6">
+      <div class="col-12 col-sm-6">
         <q-input v-model="form.name" :label="t('reports.templateName')" outlined dense />
       </div>
-      <div class="col-3">
+      <div class="col-6 col-sm-3">
         <q-select v-model="form.data_source_type" :options="dataSourceOptions" emit-value map-options outlined dense />
       </div>
-      <div class="col-3">
+      <div class="col-6 col-sm-3">
         <q-select v-model="form.letterhead_id" :options="letterheadOptions" emit-value map-options clearable outlined dense :disable="!form.use_letterhead" />
       </div>
     </div>
@@ -57,7 +57,7 @@
     <div class="editor-area">
       <!-- Visual Mode -->
       <div v-if="editorMode === 'visual'" class="visual-editor">
-        <div class="row no-wrap" style="height: 500px">
+        <div class="visual-columns">
           <!-- Block Palette -->
           <div class="block-palette q-pa-sm">
             <div class="text-caption text-grey-7 q-mb-sm">{{ t('reports.blocks') }}</div>
@@ -65,9 +65,10 @@
               v-for="block in blockTypes"
               :key="block.type"
               flat dense no-caps
+              align="left"
               :icon="block.icon"
               :label="block.label"
-              class="full-width q-mb-xs text-left"
+              class="q-mb-xs"
               @click="addBlock(block.type)"
             />
           </div>
@@ -843,35 +844,36 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.report-designer { border: 1px solid var(--q-separator-color, #e0e0e0); border-radius: 4px; padding: 12px; }
-.editor-area { border: 1px solid var(--q-separator-color, #e0e0e0); border-radius: 4px; overflow: hidden; }
-.visual-editor { min-height: 500px; }
-.block-palette { width: 140px; border-right: 1px solid var(--q-separator-color, #e0e0e0); overflow-y: auto; }
+.report-designer { border: 1px solid var(--ec-border); border-radius: 4px; padding: 12px; }
+.editor-area { border: 1px solid var(--ec-border); border-radius: 4px; overflow: hidden; }
+.visual-columns { display: flex; height: 500px; }
+.block-palette { width: 140px; border-right: 1px solid var(--ec-border); overflow-y: auto; }
+.block-palette .q-btn { width: 100%; }
 .block-canvas { flex: 1; overflow-y: auto; }
-.block-properties { width: 220px; border-left: 1px solid var(--q-separator-color, #e0e0e0); overflow-y: auto; }
+.block-properties { width: 220px; border-left: 1px solid var(--ec-border); overflow-y: auto; }
 .block-item {
-  border: 1px solid var(--q-separator-color, #ccc);
+  border: 1px solid var(--ec-border);
   border-radius: 6px;
   cursor: pointer;
   transition: border-color 0.15s, background-color 0.15s;
   margin-bottom: 6px;
   padding: 8px 10px;
 }
-.block-item:hover { border-color: var(--q-primary, #1976D2); }
-.block-item.selected { border-color: var(--q-primary, #1976D2); background: var(--q-primary-subtle, rgba(25, 118, 210, 0.12)); }
+.block-item:hover { border-color: var(--q-primary); }
+.block-item.selected { border-color: var(--q-primary); background: var(--ec-tint-success); }
 .block-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.7; }
 .empty-canvas { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; opacity: 0.5; }
 .category-select { width: 180px; }
 .code-editor { min-height: 500px; }
-.variable-grid { border: 1px solid var(--q-separator-color, #e0e0e0); border-radius: 4px; max-height: 200px; overflow-y: auto; }
-.variable-item { border-bottom: 1px solid var(--q-separator-color, #f0f0f0); padding: 4px 8px; }
+.variable-grid { border: 1px solid var(--ec-border); border-radius: 4px; max-height: 200px; overflow-y: auto; }
+.variable-item { border-bottom: 1px solid var(--ec-border); padding: 4px 8px; }
 .variable-item:last-child { border-bottom: none; }
-.variable-item:hover { background: var(--q-primary-subtle, rgba(25, 118, 210, 0.08)); }
+.variable-item:hover { background: var(--ec-tint-success); }
 .variable-item code { font-size: 11px; padding: 1px 4px; border-radius: 3px; }
 .preview-frame {
-  border: 1px solid var(--q-separator-color, #e0e0e0);
+  border: 1px solid var(--ec-border);
   border-radius: 4px;
-  background: #f5f5f5;
+  background: var(--ec-border-subtle);
   height: 500px;
   overflow: auto;
   display: flex;
@@ -901,16 +903,16 @@ onUnmounted(() => {
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 .column-blocks {
-  border: 1px dashed var(--q-separator-color, #ccc);
+  border: 1px dashed var(--ec-border);
   border-radius: 4px;
   padding: 6px;
   min-height: 48px;
   margin-bottom: 8px;
 }
 .nested-block {
-  background: var(--q-primary-subtle, rgba(25, 118, 210, 0.06));
+  background: var(--ec-tint-success);
   border-radius: 4px;
-  border: 1px solid var(--q-separator-color, #e0e0e0);
+  border: 1px solid var(--ec-border);
 }
 .block-item {
   transition: opacity 0.15s, border-color 0.15s, background-color 0.15s;
@@ -926,8 +928,19 @@ onUnmounted(() => {
 }
 .drop-indicator {
   height: 3px;
-  background: var(--q-primary, #1976D2);
+  background: var(--q-primary);
   border-radius: 2px;
   margin: 4px 0;
+}
+
+/* On a phone the blocks, the page and the properties stand under each other. */
+@media (max-width: 599px) {
+  .visual-columns { flex-direction: column; height: auto; }
+  .block-palette, .block-properties { width: auto; border: 0; }
+  .block-palette { border-bottom: 1px solid var(--ec-border); }
+  .block-palette .q-btn { width: 50%; }
+  .block-properties { border-top: 1px solid var(--ec-border); }
+  .block-canvas { flex: none; min-height: 200px; }
+  .visual-columns > .q-separator { display: none; }
 }
 </style>
