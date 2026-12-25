@@ -30,8 +30,8 @@
         >
           <template #default-header="{ node }">
             <div
-              class="category-row row items-center no-wrap full-width"
-              :class="drop.id === node.id && drop.place ? `category-row--${drop.place}` : ''"
+              class="category-row tree-drop row items-center no-wrap full-width"
+              :class="dropClass(node)"
               :draggable="canDrag ? 'true' : 'false'"
               :data-test="`category-${node.id}`"
               @dragstart="event => startDrag(event, node)"
@@ -86,9 +86,10 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import CategoryDialog from './CategoryDialog.vue'
 import CategorySuggestionsDialog from './CategorySuggestionsDialog.vue'
 import DeleteCategoryDialog from './DeleteCategoryDialog.vue'
+import { useTreeDrag } from '../composables/useTreeDrag'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
-import { dropMove, searchTree, stepMove } from '../utils/categories'
+import { searchTree, stepMove } from '../utils/categories'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { translateCategory } from '../utils/translate-helpers'
 
@@ -179,48 +180,10 @@ async function move(id, payload) {
   }
 }
 
-// Dragging: the top and bottom of a row mean before and after it, the middle means inside it.
-const draggingId = ref(null)
-const drop = ref({ id: null, place: null })
-
-function startDrag(event, node) {
-  if (!canDrag.value) return
-  draggingId.value = node.id
-  event.dataTransfer?.setData('text/plain', node.label) // Firefox needs some data to start
-}
-
-function endDrag() {
-  draggingId.value = null
-  drop.value = { id: null, place: null }
-}
-
-function leave(node) {
-  if (drop.value.id === node.id) drop.value = { id: null, place: null }
-}
-
-function dragOver(event, node) {
-  if (draggingId.value === null) return
-  const box = event.currentTarget.getBoundingClientRect()
-  const at = (event.clientY - box.top) / box.height
-  const place = at < 0.3 ? 'before' : at > 0.7 ? 'after' : 'inside'
-  const allowed = dropMove(store.categories, draggingId.value, node.id, place)
-  drop.value = { id: node.id, place: allowed ? place : null }
-  if (allowed) event.preventDefault()
-}
-
-async function dropOn(node) {
-  const id = draggingId.value
-  const { place } = drop.value
-  endDrag()
-  const payload = id !== null && place ? dropMove(store.categories, id, node.id, place) : null
-  if (payload) await move(id, payload)
-}
+const { startDrag, endDrag, leave, dragOver, dropOn, dropClass } = useTreeDrag({ items: () => store.categories, canDrag: () => canDrag.value, move })
 </script>
 
 <style scoped>
-.category-row { min-height: 36px; border-block: 2px solid transparent; }
+.category-row { min-height: 36px; }
 .category-row__name { min-width: 0; overflow-wrap: anywhere; }
-.category-row--before { border-top-color: var(--q-primary); }
-.category-row--after { border-bottom-color: var(--q-primary); }
-.category-row--inside { outline: 2px solid var(--q-primary); outline-offset: -2px; border-radius: 4px; }
 </style>

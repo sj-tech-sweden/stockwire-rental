@@ -3045,6 +3045,8 @@ export default {
     newLocation: 'New location',
     storageTree: 'Storage Tree',
     dropLocationToRoot: 'Drop location here to move it to root level.',
+    locationDragHint: 'Drag a location onto another to put it inside, or between two to change the order.',
+    locationMoveFailed: 'The location could not be moved',
     noLocationsYet: 'No locations yet',
     editCategory: 'Edit category',
     parentCategory: 'Parent category',
