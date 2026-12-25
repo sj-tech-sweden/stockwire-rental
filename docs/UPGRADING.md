@@ -59,6 +59,13 @@ put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.e
 
 ## Notes per version
 
+### From 0.49.0 or earlier
+
+The suggested categories, such as Audio > Speakers, now have a 3D model for the warehouse view. The
+upgrade gives one to the suggested categories you have. A category keeps the model you chose for it or
+for a category above it. If you chose a model for a product type other than cases, nothing is added.
+To go back for a category, choose **Plain box** or **Not chosen here** in **Settings → Inventory**.
+
 ### From 0.48.0 or earlier
 
 If the API has its own address (`API_BASE_URL`), update the backend before the frontend. The new

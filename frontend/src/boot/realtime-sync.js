@@ -372,6 +372,8 @@ export default ({ store }) => {
     // no branch of its own yet: it falls back to the full reload below.
     if (entity === 'site') return { lists: ['sites', 'zones'], availability: true }
     if (entity === 'product_model') return { lists: ['models'] }
+    // New suggested categories come with a 3D model.
+    if (entity === 'category' && action === 'prefill') return { lists: ['categories', 'models'] }
     if (entity === 'category' && single) return { lists: ['categories'] }
     return false
   }
