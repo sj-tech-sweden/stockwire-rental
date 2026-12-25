@@ -38,7 +38,8 @@ def test_the_names_per_language_come_with_the_categories(client, make):
     tree = client.get(f"{URL}/tree").json()
     assert tree[0]["translations"] == {}
     assert tree[0]["children"][0]["translations"] == {"sv": "PA"}
-    assert client.put(f"{URL}/{speakers}", json={"is_active": False}).json()["translations"] == {"sv": "PA"}
+    response = client.put(f"{URL}/{speakers}", json={"is_active": False})
+    assert response.json()["translations"] == {"sv": "PA"}
 
 
 def test_a_rename_reaches_the_products(client, make, db_session):
@@ -47,7 +48,8 @@ def test_a_rename_reaches_the_products(client, make, db_session):
     synced = add_product(db_session, speakers, "Name from a partner")
     elsewhere = add_product(db_session, make("Speakers old"), "Speakers")
 
-    assert client.put(f"{URL}/{speakers}", json={"name": "PA"}).status_code == 200
+    response = client.put(f"{URL}/{speakers}", json={"name": "PA"})
+    assert response.status_code == 200
     db_session.expire_all()
     assert [product.category, synced.category, elsewhere.category] == ["PA", "Name from a partner", "Speakers"]
 
@@ -67,7 +69,8 @@ def test_a_category_can_be_deleted_with_the_ones_in_it(client, make, db_session)
     xlr = make("XLR", cables)
     video = make("Video")
 
-    assert client.delete(f"{URL}/{audio}").status_code == 409
+    response = client.delete(f"{URL}/{audio}")
+    assert response.status_code == 409
     product = add_product(db_session, xlr, "XLR")
     refused = client.delete(f"{URL}/{audio}", params={"include_children": True})
     assert refused.status_code == 409
@@ -75,7 +78,8 @@ def test_a_category_can_be_deleted_with_the_ones_in_it(client, make, db_session)
 
     db_session.delete(product)
     db_session.commit()
-    assert client.delete(f"{URL}/{audio}", params={"include_children": True}).status_code == 204
+    response = client.delete(f"{URL}/{audio}", params={"include_children": True})
+    assert response.status_code == 204
     assert [row["id"] for row in client.get(URL).json()] == [video]
 
 
@@ -91,8 +95,10 @@ def test_a_rename_reaches_the_case_rules_and_tells_everyone(client, make, db_ses
     ])
     db_session.commit()
 
-    assert client.put(f"{URL}/{speakers}", json={"name": "PA"}).status_code == 200
-    assert client.put(f"{URL}/{cables}", json={"name": "Leads"}).status_code == 200
+    response = client.put(f"{URL}/{speakers}", json={"name": "PA"})
+    assert response.status_code == 200
+    response = client.put(f"{URL}/{cables}", json={"name": "Leads"})
+    assert response.status_code == 200
     db_session.expire_all()
     rules = get_case_rules(db_session)
     # Another category is still called Cables, so that rule stays too.
