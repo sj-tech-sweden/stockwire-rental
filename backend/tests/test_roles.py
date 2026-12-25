@@ -187,7 +187,9 @@ def test_warehouse_role_scans_but_does_not_manage(as_role, gear):
     scan = {"scan_code": "R-A1", "action": "lookup"}
     result = as_role("warehouse", "POST", "/inventory/scan/process", json=scan)
     assert result.status_code == 200, result.text
-    assert "222" not in result.text and "555" not in result.text
+    # The time of day can hold the same digits, so leave it out
+    text = re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+", "", result.text)
+    assert "222" not in text and "555" not in text
     assert as_role("viewer", "POST", "/inventory/scan/process", json=scan).status_code == 403
     assert (
         as_role("warehouse", "POST", f"/warehouse/packing/jobs/{job.id}/session").status_code == 200
