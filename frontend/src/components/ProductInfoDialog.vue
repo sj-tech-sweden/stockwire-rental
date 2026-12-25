@@ -37,7 +37,7 @@
         <q-item-section>
           <q-item-label>Type: {{ translateProductType(product?.product_type, t) }}</q-item-label>
           <q-item-label caption>
-            {{ t('inventory.infoDialogs.categoryBrandManufacturer', { category: translateCategory(product?.category, t), brand: product?.brand || '-', manufacturer: product?.manufacturer || '-' }) }}
+            {{ t('inventory.infoDialogs.categoryBrandManufacturer', { category: productCategoryName(product, store.categoryById, t) || '-', brand: product?.brand || '-', manufacturer: product?.manufacturer || '-' }) }}
           </q-item-label>
           <q-item-label caption>
             {{
@@ -314,7 +314,7 @@ import { useCompaniesStore } from '../stores/companies'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { buildZonePath, getEffectiveZoneId, formatMoney } from '../utils/inventory-helpers'
-import { translateProductType, translateCategory } from '../utils/translate-helpers'
+import { productCategoryName, translateProductType } from '../utils/translate-helpers'
 import { productSpecDisplayGroups } from '../utils/productSpecs'
 import { useProductImage } from '../composables/useProductImage'
 import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'

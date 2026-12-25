@@ -166,7 +166,7 @@
           </template>
           <template #body-cell-category="props">
             <q-td :props="props">
-              <div class="inventory-cell-ellipsis" :title="translatePrefillCategoryLine(props.row.category, t)">{{ translatePrefillCategoryLine(props.row.category, t) || '—' }}</div>
+              <div class="inventory-cell-ellipsis" :title="props.value">{{ props.value || '—' }}</div>
             </q-td>
           </template>
           <template #body-cell-product_type="props">
@@ -665,41 +665,7 @@
       </q-tab-panel>
 
       <q-tab-panel name="categories" class="q-pa-none">
-        <div class="row items-center q-mb-sm">
-          <q-btn v-if="authStore.canEdit" color="primary" icon="add" :label="t('inventory.newCategory')" unelevated @click="openCreateCategory" />
-          <q-btn v-if="authStore.canEdit" class="q-ml-sm" color="secondary" icon="playlist_add" :label="t('settings.inventory.resetCategoryDefaults')" @click="prefillCategories" />
-        </div>
-
-        <q-card class="ec-card q-pa-md">
-          <div class="text-subtitle1 q-mb-sm">{{ t('inventory.categoryTree') }}</div>
-          <div class="q-pa-sm q-mb-sm bg-grey-2 text-dark rounded-borders text-caption" @dragover.prevent @drop="onCategoryDropToRoot">
-            {{ t('inventory.dropCategoryToRoot') }}
-          </div>
-          <q-tree :nodes="categoryTreeNodes" node-key="id" label-key="label" children-key="children" default-expand-all :no-nodes-label="t('inventory.noCategoriesYet')">
-            <template #default-header="prop">
-              <div
-                class="row items-center no-wrap full-width"
-                :draggable="authStore.canEdit ? 'true' : 'false'"
-                @dragstart="onCategoryDragStart(prop.node)"
-                @dragend="onCategoryDragEnd"
-                @dragover.prevent
-                @drop="onCategoryDropOnRow(prop.node)"
-              >
-                <q-icon name="drag_indicator" size="16px" class="q-mr-xs text-grey-6" />
-                <div class="col ellipsis">{{ prop.node.label }}</div>
-                <EcStatusChip
-                  :label="prop.node.is_active ? t('settings.auth.active') : t('settings.auth.inactive')"
-                  :tone="prop.node.is_active ? 'success' : 'neutral'"
-                  class="q-mr-xs"
-                />
-                <template v-if="authStore.canEdit">
-                <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click.stop="openEditCategory(prop.node)" />
-                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click.stop="confirmDeleteCategory(prop.node)" />
-                </template>
-              </div>
-            </template>
-          </q-tree>
-        </q-card>
+        <InventoryCategoriesTab @show-products="showCategoryProducts" />
       </q-tab-panel>
 
       <q-tab-panel name="locations" class="q-pa-none">
@@ -883,13 +849,11 @@
       @deleted="onDeviceDialogDeleted"
     />
 
-    <CategoryDialog v-model="categoryDialogOpen" :category="categoryEditing" @saved="categoryDialogOpen = false" />
 
     <ZoneDialog v-model="zoneDialogOpen" :zone="zoneDialogTarget" @saved="zoneDialogOpen = false" />
 
     <BulkCreateDialog v-model="bulkCreateDialogOpen" :parent-zone="bulkCreateParent" @saved="bulkCreateDialogOpen = false" />
 
-    <DeleteCategoryDialog v-model="deleteCategoryDialogOpen" :category="deleteCategoryTarget" @deleted="deleteCategoryDialogOpen = false" />
 
     <QuickCreateDialog
       v-model="quickCreateDialogOpen"
@@ -1079,7 +1043,8 @@ import {
   findMostUsedProductByUsageDays,
   isRentalProduct
 } from '../utils/inventory-overview'
-import { translateProductType, translateCategory, translatePrefillCategoryLine } from '../utils/translate-helpers'
+import { categoryOptions, withDescendants } from '../utils/categories'
+import { productCategoryName, translateProductType, translateCategory, translatePrefillCategoryLine } from '../utils/translate-helpers'
 import { api } from '../boot/axios'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
 import ReportExportDialog from '../components/ReportExportDialog.vue'
@@ -1088,8 +1053,7 @@ import RentalProductInfoDialog from '../components/RentalProductInfoDialog.vue'
 import ProductAvailabilityDialog from '../components/ProductAvailabilityDialog.vue'
 import BulkProductDialog from '../components/BulkProductDialog.vue'
 import BulkDeviceDialog from '../components/BulkDeviceDialog.vue'
-import CategoryDialog from '../components/CategoryDialog.vue'
-import DeleteCategoryDialog from '../components/DeleteCategoryDialog.vue'
+import InventoryCategoriesTab from '../components/InventoryCategoriesTab.vue'
 import ZoneDialog from '../components/ZoneDialog.vue'
 import MoveToSiteButton from '../components/MoveToSiteButton.vue'
 import ShortageSiteHints from '../components/ShortageSiteHints.vue'
@@ -1222,6 +1186,8 @@ const conditionOptions = [
   { label: t('inventory.conditionDamaged'), value: 'damaged' },
 ]
 
+const categoryLabel = product => productCategoryName(product, store.categoryById, t)
+
 const productColumns = columnsFor([
   { name: 'sku', label: t('inventory.columnSku'), field: 'sku', sortable: true, align: 'left' },
   { name: 'name', label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
@@ -1230,7 +1196,7 @@ const productColumns = columnsFor([
   { name: 'owner', label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
   { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', min: 160, sortable: false, align: 'left' },
   { name: 'product_type', label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
-  { name: 'category', label: t('inventory.columnCategory'), field: 'category', sortable: true, align: 'left' },
+  { name: 'category', label: t('inventory.columnCategory'), field: categoryLabel, sortable: true, align: 'left' },
   { name: 'in_store_devices', label: t('inventory.columnInStore'), field: row => productCounts(row).inStore, sortable: true, align: 'left' },
   { name: 'on_site_devices', label: t('inventory.columnOnSite'), field: row => productCounts(row).onSite, sortable: true, align: 'left' },
   { name: 'damaged_devices', label: t('inventory.columnDamaged'), field: 'damaged_devices', sortable: true, align: 'left' },
@@ -1302,7 +1268,7 @@ const filteredProducts = computed(() => {
     if (productManufacturerFilter.value && String(product.manufacturer || '') !== String(productManufacturerFilter.value)) return false
     if (productOwnerFilter.value != null && (product.owner?.id ?? null) !== productOwnerFilter.value) return false
     if (!needle) return true
-    return [product.sku, product.name, product.brand, product.manufacturer, product.category]
+    return [product.sku, product.name, product.brand, product.manufacturer, product.category, categoryLabel(product)]
       .filter(Boolean)
       .some(value => String(value).toLowerCase().includes(needle))
   })
@@ -1421,41 +1387,18 @@ function openEditRentalProduct(product) {
   rentalProductDialogOpen.value = true
 }
 
- const productCategoryOptions = computed(() => {
-  const flat = []
-  const walk = (nodes, prefix = '') => {
-    for (const node of nodes || []) {
-      const translatedName = translateCategory(node.name, t)
-      const label = prefix ? `${prefix} / ${translatedName}` : translatedName
-      flat.push({ label, value: node.id })
-      walk(node.children || [], label)
-    }
-  }
-  walk(store.categoryTree)
-  return flat
-})
+const productCategoryOptions = computed(() => categoryOptions(store.categoryTree, t))
 
-function collectCategoryIds(node) {
-  const ids = [node.id]
-  for (const child of node.children || []) {
-    ids.push(...collectCategoryIds(child))
-  }
-  return ids
+const selectedCategoryDescendantIds = computed(() => (
+  productCategoryFilter.value ? withDescendants(store.categories, productCategoryFilter.value) : null
+))
+
+function showCategoryProducts(id) {
+  productSearch.value = ''
+  productTypeFilter.value = productBrandFilter.value = productManufacturerFilter.value = productOwnerFilter.value = null
+  productCategoryFilter.value = id
+  tab.value = 'products'
 }
-
-const selectedCategoryDescendantIds = computed(() => {
-  if (!productCategoryFilter.value) return null
-  const findNode = (nodes) => {
-    for (const node of nodes || []) {
-      if (node.id === productCategoryFilter.value) return node
-      const found = findNode(node.children || [])
-      if (found) return found
-    }
-    return null
-  }
-  const node = findNode(store.categoryTree)
-  return node ? new Set(collectCategoryIds(node)) : new Set([productCategoryFilter.value])
-})
 
 const productBrandOptions = computed(() => {
   const values = [...new Set(store.products.map(item => String(item.brand || '').trim()).filter(Boolean))]
@@ -1776,7 +1719,6 @@ function treeToNodes(nodes, prefix = '') {
   return output
 }
 
-const categoryTreeNodes = computed(() => treeToNodes(store.categoryTree))
 const locationTreeNodes = computed(() => treeToNodes(store.zoneTree))
 
 const locationSelectOptions = computed(() => {
@@ -2079,15 +2021,6 @@ async function requestSubrental(shortage, partner) {
     })
   } finally {
     subrentalSendingKey.value = ''
-  }
-}
-
-async function prefillCategories() {
-  try {
-    await store.prefillCategories()
-    $q.notify({ type: 'positive', message: t('settings.inventory.categoryPrefillUpdated') })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.customFields.prefillFailed') })
   }
 }
 
@@ -2537,19 +2470,6 @@ async function runBulkDeleteDevices() {
   })
 }
 
-const categoryDialogOpen = ref(false)
-const categoryEditing = ref(null)
-
-function openCreateCategory() {
-  categoryEditing.value = null
-  categoryDialogOpen.value = true
-}
-
-function openEditCategory(category) {
-  categoryEditing.value = category
-  categoryDialogOpen.value = true
-}
-
 function openCreateLocation() {
   zoneDialogTarget.value = null
   zoneDialogOpen.value = true
@@ -2908,9 +2828,6 @@ function openBulkCreateSubzones(node) {
   bulkCreateDialogOpen.value = true
 }
 
-const deleteCategoryDialogOpen = ref(false)
-const deleteCategoryTarget = ref(null)
-const draggingCategoryId = ref(null)
 const draggingLocationId = ref(null)
 
 const quickCreateDialogOpen = ref(false)
@@ -2949,49 +2866,6 @@ function onImportDone() {
 
 function onBulkDeleteLocationsDone() {
   selectedLocationIds.value = []
-}
-
-function confirmDeleteCategory(category) {
-  deleteCategoryTarget.value = category
-  deleteCategoryDialogOpen.value = true
-}
-
-function onCategoryDragStart(category) {
-  draggingCategoryId.value = category.id
-}
-
-function onCategoryDragEnd() {
-  draggingCategoryId.value = null
-}
-
-async function onCategoryDropOnRow(targetCategory) {
-  if (!draggingCategoryId.value || draggingCategoryId.value === targetCategory.id) return
-  const draggedCategory = store.categories.find(category => category.id === draggingCategoryId.value)
-  if (!draggedCategory) return
-
-  const sameParent = draggedCategory.parent_id === targetCategory.parent_id
-  const payload = sameParent ? { parent_id: targetCategory.parent_id, before_id: targetCategory.id } : { parent_id: targetCategory.id, before_id: null }
-
-  try {
-    await store.moveCategory(draggedCategory.id, payload)
-    $q.notify({ type: 'positive', message: sameParent ? 'Category reordered' : 'Category moved under new parent' })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Move failed' })
-  } finally {
-    draggingCategoryId.value = null
-  }
-}
-
-async function onCategoryDropToRoot() {
-  if (!draggingCategoryId.value) return
-  try {
-    await store.moveCategory(draggingCategoryId.value, { parent_id: null, before_id: null })
-    $q.notify({ type: 'positive', message: 'Category moved to root' })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Move failed' })
-  } finally {
-    draggingCategoryId.value = null
-  }
 }
 
 function onLocationDragStart(zone) {

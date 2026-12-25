@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { api } from '../boot/axios'
 import {
@@ -14,6 +14,7 @@ import {
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { fetchAllPages } from '../utils/fetch-all-pages'
+import { buildCategoryTree, moveInList, withDescendants } from '../utils/categories'
 import { mergeById } from '../utils/merge-by-id'
 import { applyStockChangeLocally } from '../utils/bulk-stock'
 import { useProductModelsStore } from './productModels'
@@ -51,6 +52,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   const locationTypes = ref(['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop'])
   const categories = ref([])
   const categoryTree = ref([])
+  const categoryById = computed(() => new Map(categories.value.map(category => [category.id, category])))
   const loading = ref(false)
   const fetchSource = ref('none')
 
@@ -165,7 +167,7 @@ export const useInventoryStore = defineStore('inventory', () => {
       zones.value = zonesData
       zoneTree.value = zoneTreeData.length ? zoneTreeData : zonesData
       categories.value = categoriesData
-      categoryTree.value = categoryTreeData.length ? categoryTreeData : categoriesData
+      categoryTree.value = categoryTreeData.length ? categoryTreeData : buildCategoryTree(categoriesData)
       maintenances.value = maintenanceData
       schedules.value = schedulesData
       if (Array.isArray(locationTypesData?.options) && locationTypesData.options.length) {
@@ -193,7 +195,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     const categoriesData = Array.isArray(categoriesRes?.data) ? categoriesRes.data : []
     const categoryTreeData = Array.isArray(categoryTreeRes?.data) ? categoryTreeRes.data : []
     categories.value = categoriesData
-    categoryTree.value = categoryTreeData.length ? categoryTreeData : categoriesData
+    categoryTree.value = categoryTreeData.length ? categoryTreeData : buildCategoryTree(categoriesData)
     await persistFetchAllSnapshot()
     return categories.value
   }
@@ -205,12 +207,16 @@ export const useInventoryStore = defineStore('inventory', () => {
     await Promise.all([fetchCategories(), productModels.loaded ? productModels.fetchAll() : null])
   }
 
+  function setCategories(list) {
+    categories.value = list
+    categoryTree.value = buildCategoryTree(list)
+  }
+
   async function createCategory(payload) {
     await ensureHydrated()
     if (!isOnline()) {
-      const optimistic = { id: -Date.now(), ...payload, _offline_queued: true }
-      categories.value = [...categories.value, optimistic]
-      categoryTree.value = [...categories.value]
+      const optimistic = { id: -Date.now(), translations: {}, ...payload, _offline_queued: true }
+      setCategories([...categories.value, optimistic])
       await queueMutation({ method: 'post', url: '/api/v1/inventory/categories', data: payload, clientTempId: optimistic.id })
       await persistFetchAllSnapshot()
       return optimistic
@@ -222,41 +228,75 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   async function updateCategory(id, payload) {
     await ensureHydrated()
+    // Products hold a copy of the name.
+    const oldName = categoryById.value.get(id)?.name
+    const renameOnProducts = () => {
+      if (!payload.name || payload.name === oldName) return
+      products.value = products.value.map(product => (
+        product.category_id === id && product.category === oldName ? { ...product, category: payload.name } : product
+      ))
+    }
     if (!isOnline()) {
-      categories.value = categories.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item))
-      categoryTree.value = [...categories.value]
+      renameOnProducts()
+      setCategories(categories.value.map(item => (item.id === id ? { ...item, ...payload, _offline_queued: true } : item)))
       await queueMutation({ method: 'put', url: `/api/v1/inventory/categories/${id}`, data: payload })
       await persistFetchAllSnapshot()
       return categories.value.find(item => item.id === id) || { id, ...payload, _offline_queued: true }
     }
     const { data } = await api.put(`/api/v1/inventory/categories/${id}`, payload)
+    renameOnProducts()
     await fetchCategories()
     return data
   }
 
+  // Also deletes the categories in it. The server refuses while products use any of them.
   async function deleteCategory(id) {
-    await api.delete(`/api/v1/inventory/categories/${id}`)
+    await ensureHydrated()
+    const url = `/api/v1/inventory/categories/${id}`
+    const params = { include_children: true }
+    if (!isOnline()) {
+      const gone = withDescendants(categories.value, id)
+      setCategories(categories.value.filter(item => !gone.has(item.id)))
+      await queueMutation({ method: 'delete', url, params })
+      await persistFetchAllSnapshot()
+      return
+    }
+    await api.delete(url, { params })
     await fetchCategories()
   }
 
-  async function fetchCategoryTranslations(categoryId) {
-    const { data } = await api.get(`/api/v1/inventory/categories/${categoryId}/translations`)
-    return Array.isArray(data) ? data : []
-  }
-
-  async function saveCategoryTranslation(categoryId, payload) {
-    const { data } = await api.post(`/api/v1/inventory/categories/${categoryId}/translations`, payload)
-    return data
-  }
-
-  async function deleteCategoryTranslation(categoryId, translationId) {
-    await api.delete(`/api/v1/inventory/categories/${categoryId}/translations/${translationId}`)
+  // names: { sv: 'Högtalare' }
+  async function saveCategoryTranslations(id, names) {
+    await ensureHydrated()
+    const url = `/api/v1/inventory/categories/${id}/translations`
+    const requests = Object.entries(names).map(([locale, name]) => ({ locale, name }))
+    if (!requests.length) return
+    if (!isOnline()) {
+      setCategories(categories.value.map(item => (
+        item.id === id ? { ...item, translations: { ...item.translations, ...names }, _offline_queued: true } : item
+      )))
+      for (const data of requests) await queueMutation({ method: 'post', url, data })
+      await persistFetchAllSnapshot()
+      return
+    }
+    try {
+      for (const data of requests) await api.post(url, data)
+    } finally {
+      await fetchCategories()
+    }
   }
 
   async function moveCategory(id, payload) {
-    const { data } = await api.post(`/api/v1/inventory/categories/${id}/move`, payload)
+    await ensureHydrated()
+    const url = `/api/v1/inventory/categories/${id}/move`
+    if (!isOnline()) {
+      setCategories(moveInList(categories.value, id, payload))
+      await queueMutation({ method: 'post', url, data: payload })
+      await persistFetchAllSnapshot()
+      return
+    }
+    await api.post(url, payload)
     await fetchCategories()
-    return data
   }
 
   async function createProduct(payload) {
@@ -1353,6 +1393,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     checkedOutDevices,
     locationTypes,
     categories,
+    categoryById,
     categoryTree,
     fetchSource,
     loading,
@@ -1363,9 +1404,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     createCategory,
     updateCategory,
     deleteCategory,
-    fetchCategoryTranslations,
-    saveCategoryTranslation,
-    deleteCategoryTranslation,
+    saveCategoryTranslations,
     moveCategory,
     createProduct,
     updateProduct,

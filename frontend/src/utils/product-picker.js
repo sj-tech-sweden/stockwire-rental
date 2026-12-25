@@ -18,7 +18,7 @@ export function useProductHelpers(inventoryStore, t) {
       let current = categoryById.value.get(categoryId)
       let guard = 0
       while (current && guard < 20) {
-        names.unshift(translateCategory(current.name, t))
+        names.unshift(translateCategory(current, t))
         current = current.parent_id ? categoryById.value.get(current.parent_id) : null
         guard += 1
       }

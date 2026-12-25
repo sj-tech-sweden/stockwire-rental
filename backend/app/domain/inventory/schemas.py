@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
@@ -37,8 +37,15 @@ class InventoryCategoryMove(BaseModel):
 class InventoryCategoryRead(InventoryCategoryBase):
     id: int
     created_at: datetime
+    # Names chosen for a language, such as {"sv": "Högtalare"}.
+    translations: dict[str, str] = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
+
+    @field_validator("translations", mode="before")
+    @classmethod
+    def _names_by_locale(cls, value: Any) -> Any:
+        return value if isinstance(value, dict) else {item.locale: item.name for item in value or []}
 
 
 class InventoryCategoryTreeRead(BaseModel):
@@ -47,6 +54,7 @@ class InventoryCategoryTreeRead(BaseModel):
     parent_id: int | None = None
     sort_order: int = 0
     is_active: bool = True
+    translations: dict[str, str] = Field(default_factory=dict)
     children: list["InventoryCategoryTreeRead"] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}

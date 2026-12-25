@@ -27,7 +27,7 @@ const rows = computed(() => {
   const flat = []
   const walk = (nodes, depth, above) => {
     for (const node of nodes || []) {
-      const name = translateCategory(node.name, t)
+      const name = translateCategory(node, t)
       const path = above ? `${above} / ${name}` : name
       flat.push({ id: node.id, name, path, depth })
       walk(node.children, depth + 1, path)

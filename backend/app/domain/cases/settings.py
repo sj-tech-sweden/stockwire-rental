@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -66,6 +67,25 @@ def get_case_rules(db: Session) -> list[dict[str, Any]]:
             }
         )
     return rules
+
+
+def follow_category_rename(db: Session, old_name: str, new_name: str, *, still_used: bool) -> None:
+    """Keep the rules for a category working after a rename: they hold its name.
+
+    With `still_used`, another category has the old name too, so the rule stays and gets a copy.
+    """
+    rules: list[dict[str, Any]] = []
+    changed = False
+    for rule in get_case_rules(db):
+        if rule["matchType"] != "category" or rule["value"].strip().lower() != old_name.strip().lower():
+            rules.append(rule)
+            continue
+        changed = True
+        if still_used:
+            rules.append(rule)
+        rules.append({**rule, "id": uuid4().hex if still_used else rule["id"], "value": new_name})
+    if changed:
+        _upsert(db, CASE_RULES_KEY, rules)
 
 
 def _upsert(db: Session, key: str, value: Any) -> None:

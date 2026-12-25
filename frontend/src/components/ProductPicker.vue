@@ -107,6 +107,7 @@ import { useI18n } from 'vue-i18n'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductHelpers } from '../utils/product-picker'
+import { translateCategory } from '../utils/translate-helpers'
 
 // The product filter used to add products to a job, a transfer or a stocktake: search, category,
 // brand, manufacturer and type filters, a sort, and the products grouped under the category tree.
@@ -217,7 +218,7 @@ const requirementCategoryGroups = computed(() => {
 
     const traverse = (nodes, depth = 0, pathPrefix = '') => {
       for (const node of nodes || []) {
-        const nodeName = String(node?.name || '').trim() || t('jobs.uncategorized')
+        const nodeName = node?.name ? translateCategory(node, t) : t('jobs.uncategorized')
         const labelPath = pathPrefix ? `${pathPrefix} / ${nodeName}` : nodeName
         const directProducts = byCategoryId.get(node.id) || []
 

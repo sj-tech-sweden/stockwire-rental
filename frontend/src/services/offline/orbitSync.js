@@ -424,11 +424,14 @@ const TRANSFER_STEP_URL = /^\/api\/v1\/transfers\/\d+\/(pack|receive|ship|cancel
 // And receiving an order: a serial number that is already used stays used.
 const RECEIVE_URL = /^\/api\/v1\/purchasing\/purchase-orders\/\d+\/receive$/
 
+// Moving or naming a category that is gone, or moving it to where it can't be, fails every time too.
+const CATEGORY_STEP_URL = /^\/api\/v1\/inventory\/categories\/\d+\/(move|translations)$/
+
 export function isScanMutation(mutation) {
   const method = String(mutation?.method || '').toLowerCase()
   const url = String(mutation?.url || '')
   if (STOCKTAKE_COUNT_URL.test(url)) return ['post', 'put', 'delete'].includes(method)
-  return method === 'post' && [...SCAN_URLS, TRANSFER_STEP_URL, RECEIVE_URL].some(pattern => pattern.test(url))
+  return method === 'post' && [...SCAN_URLS, TRANSFER_STEP_URL, RECEIVE_URL, CATEGORY_STEP_URL].some(pattern => pattern.test(url))
 }
 
 // A client error the same request will always get again. Not: no response,
