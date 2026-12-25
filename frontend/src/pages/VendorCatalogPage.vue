@@ -23,7 +23,8 @@
         />
       </div>
 
-      <q-table
+      <DataTable
+        name="catalog-sources"
         :rows="sources"
         data-tour="vendor-list"
         :columns="sourceColumns"
@@ -60,7 +61,7 @@
         <template #no-data>
           <EcEmptyState :text="t('vendorCatalog.noSources')" dense />
         </template>
-      </q-table>
+      </DataTable>
     </div>
 
     <!-- Products tab -->
@@ -259,6 +260,7 @@ import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
 import PasswordField from '../components/PasswordField.vue'
 import { ask } from '../utils/ask'
+import DataTable from '../components/DataTable.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -340,7 +342,7 @@ const sourceColumns = [
   { name: 'enabled', label: t('vendorCatalog.enabled'), field: 'enabled', align: 'center' },
   { name: 'last_synced_at', label: t('vendorCatalog.lastSynced'), field: 'last_synced_at', align: 'left' },
   { name: 'status', label: t('vendorCatalog.status'), field: 'last_import_status', align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 5, label: '', field: 'actions', align: 'right' },
 ]
 
 const previewColumns = columnsFor([

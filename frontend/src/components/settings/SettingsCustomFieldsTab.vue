@@ -19,7 +19,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="custom-fields"
       :rows="filteredDefinitions"
       :columns="definitionColumns"
       row-key="id"
@@ -73,7 +74,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
   </q-card>
   <FieldDialog
     v-model="fieldDialogOpen"
@@ -93,6 +94,7 @@ import { useCustomFieldsStore, CUSTOM_FIELD_ENTITY_TYPES } from '../../stores/cu
 import { useCompactGrid } from '../../composables/useCompactGrid'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../../i18n/prefillContent'
 import FieldDialog from '../FieldDialog.vue'
+import DataTable from '../DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -113,7 +115,7 @@ const definitionColumns = computed(() => [
   { name: 'value_type', label: t('settings.customFields.type'), field: 'value_type', sortable: true, align: 'left' },
   { name: 'is_required', label: t('settings.customFields.required'), field: 'is_required', sortable: true, align: 'left' },
   { name: 'options', label: t('settings.customFields.options'), field: 'options', sortable: false, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ])
 
 const filteredDefinitions = computed(() =>

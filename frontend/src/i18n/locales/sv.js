@@ -104,6 +104,10 @@ export default {
     hidePassword: 'Dölj',
     copied: 'Kopierat',
     copyFailed: 'Det gick inte att kopiera. Markera texten och kopiera den själv.',
+    columns: 'Kolumner',
+    columnsHint: 'Dra i kanten på en kolumn för att ändra bredden. Tryck två gånger för automatisk bredd.',
+    columnsReset: 'Återställ kolumner',
+    resizeColumn: 'Ändra bredden på {column}',
     all: 'Alla',
     true: 'Sant',
     false: 'Falskt',
@@ -4501,6 +4505,7 @@ export default {
     complianceMissing: 'Saknas',
   },
   reports: {
+    builtIn: 'Inbyggd',
     title: 'Rapporter',
     letterheads: 'Brevhuvuden',
     letterhead: 'Brevhuvud',
@@ -4775,7 +4780,6 @@ export default {
     incoming: 'Inkommande',
     upcomingStock: 'Kommande lager',
     upcomingDeliveries: 'Kommande leveranser',
-    columns: 'Kolumner',
     productDetails: 'Produktdetaljer',
     viewOnWebshop: 'Visa i webbutiken',
     status: 'Status',
@@ -5379,6 +5383,13 @@ export default {
               'Ändringar sparas automatiskt: reglage och listval direkt, skrivna fält när du lämnar dem och anteckningar efter en kort paus. Statusindikatorn visar Osparade ändringar, Sparar…, Sparat eller Fel — Försök igen.',
               'Varje redigeringsvy har egen ändringshistorik med Ångra och Gör om. Innan du ångrar visas vilka fält som ändras och vilka externa effekter som inte återställs.',
               'Andra som använder appen ser uppdateringar via realtidssynkronisering så fort de återansluter.',
+            ],
+          },
+          {
+            heading: 'Välja kolumner i en lista',
+            body: [
+              'Tryck på Kolumner ovanför en lista för att välja vilka kolumner som visas. Dra i kanten på en kolumn för att ändra bredden, eller tryck två gånger på kanten för automatisk bredd.',
+              'Webbläsaren kommer ihåg ditt val för varje lista. Återställ kolumner går tillbaka till hur det var. På en telefon visar listorna kort eller en enkel tabell i stället.',
             ],
           },
           {

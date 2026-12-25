@@ -72,7 +72,8 @@
 
     <!-- Roles tab -->
     <div v-if="activeTab === 'roles'">
-      <q-table
+      <DataTable
+        name="crew-roles"
         :rows="crewStore.roles"
         :columns="roleColumns"
         row-key="id"
@@ -121,12 +122,13 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </div>
 
     <!-- Skills tab -->
     <div v-if="activeTab === 'skills'">
-      <q-table
+      <DataTable
+        name="crew-skills"
         :rows="crewStore.skills"
         :columns="skillColumns"
         row-key="id"
@@ -164,12 +166,13 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </div>
 
     <!-- Certifications tab -->
     <div v-if="activeTab === 'certifications'">
-      <q-table
+      <DataTable
+        name="crew-certifications"
         :rows="crewStore.certifications"
         :columns="certColumns"
         row-key="id"
@@ -207,12 +210,13 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </div>
 
     <!-- Members tab -->
     <div v-if="activeTab === 'members'">
-      <q-table
+      <DataTable
+        name="crew-members"
         :rows="crewStore.members"
         :columns="memberColumns"
         row-key="id"
@@ -288,7 +292,7 @@
             </q-card>
           </div>
         </template>
-      </q-table>
+      </DataTable>
     </div>
 
     <!-- Role dialog -->
@@ -361,6 +365,7 @@ import { confirm } from '../utils/confirm'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import DataTable from '../components/DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -455,19 +460,19 @@ const roleColumns = computed(() => [
   { name: 'name', label: t('crew.roleName'), field: 'name', align: 'left', sortable: true },
   { name: 'description', label: t('crew.description'), field: 'description', align: 'left' },
   { name: 'is_default', label: t('crew.default'), field: 'is_default', align: 'center' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ])
 
 const skillColumns = computed(() => [
   { name: 'name', label: t('crew.skillName'), field: 'name', align: 'left', sortable: true },
   { name: 'category', label: t('crew.skillCategory'), field: 'category', align: 'left', sortable: true },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 1, label: '', field: 'actions', align: 'right' },
 ])
 
 const certColumns = computed(() => [
   { name: 'name', label: t('crew.certificationName'), field: 'name', align: 'left', sortable: true },
   { name: 'category', label: t('crew.certificationCategory'), field: 'category', align: 'left', sortable: true },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 1, label: '', field: 'actions', align: 'right' },
 ])
 
 const memberColumns = computed(() => [
@@ -475,7 +480,7 @@ const memberColumns = computed(() => [
   { name: 'source', label: t('crew.source'), field: 'source', align: 'left' },
   { name: 'skills', label: t('crew.skills'), field: 'skills', align: 'left' },
   { name: 'is_active', label: t('crew.active'), field: 'is_active', align: 'center' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 1, label: '', field: 'actions', align: 'right' },
 ])
 
 function onTabChange() {

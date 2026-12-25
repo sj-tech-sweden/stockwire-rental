@@ -128,7 +128,8 @@
             </q-list>
           </div>
 
-          <q-table
+          <DataTable
+            name="scan-workflow"
             :rows="sortedPendingScannableRequirements"
             :columns="workflowColumns"
             row-key="product_id"
@@ -316,7 +317,7 @@
                 </div>
               </q-td>
             </template>
-          </q-table>
+          </DataTable>
 
           <div v-if="completedWorkflowRequirements.length" class="q-mt-md">
             <div class="text-subtitle2 q-mb-sm">{{ t('scan.finishedProducts') }}</div>
@@ -362,6 +363,7 @@ import {
   workflowRequirementProgress,
 } from '../../utils/scan-workflow'
 import { SCAN_PAGE_KEY } from './scanPageContext'
+import DataTable from '../DataTable.vue'
 
 // Page state shared with the scan page (provided in ScanPage.vue).
 const {
@@ -424,15 +426,15 @@ const workflowColumns = computed(() => {
   const columns = [
     { name: 'product', label: t('scan.product'), field: 'product_name', align: 'left', sortable: true },
     { name: 'location', label: t('scan.location'), field: 'product_id', align: 'left', sortable: true },
-    { name: 'required', label: t('scan.required'), field: 'quantity_required', align: 'left', sortable: true },
-    { name: 'picked', label: workflowIntakeMode.value ? t('scan.checkedIn') : t('scan.picked'), field: 'quantity_picked', align: 'left', sortable: true },
-    { name: 'checked_out', label: t('scan.checkedOut'), field: 'checked_out', align: 'left', sortable: true },
-    { name: 'remaining', label: t('scan.remaining'), field: 'remaining', align: 'left', sortable: true },
-    { name: 'available', label: t('scan.availableInStore'), field: 'available', align: 'left', sortable: true },
-    { name: 'progress', label: workflowIntakeMode.value ? t('scan.checkedInProgress') : t('scan.packedProgress'), field: 'quantity_picked', align: 'left' },
+    { name: 'required', label: t('scan.required'), field: 'quantity_required', align: 'left', sortable: true, width: 100, grow: 0 },
+    { name: 'picked', label: workflowIntakeMode.value ? t('scan.checkedIn') : t('scan.picked'), field: 'quantity_picked', align: 'left', sortable: true, width: 100, grow: 0 },
+    { name: 'checked_out', label: t('scan.checkedOut'), field: 'checked_out', align: 'left', sortable: true, width: 100, grow: 0 },
+    { name: 'remaining', label: t('scan.remaining'), field: 'remaining', align: 'left', sortable: true, width: 100, grow: 0 },
+    { name: 'available', label: t('scan.availableInStore'), field: 'available', align: 'left', sortable: true, width: 100, grow: 0 },
+    { name: 'progress', min: 170, label: workflowIntakeMode.value ? t('scan.checkedInProgress') : t('scan.packedProgress'), field: 'quantity_picked', align: 'left' },
   ]
   if (shouldShowWorkflowDeviceColumn.value) {
-    columns.push({ name: 'add_device', label: t('scan.selectDevice'), field: 'product_id', align: 'left' })
+    columns.push({ name: 'add_device', label: t('scan.selectDevice'), field: 'product_id', align: 'left', required: true, min: 320 })
   }
   return columns
 })

@@ -138,7 +138,8 @@
           </div>
         </div>
 
-        <q-table
+        <DataTable
+          name="products"
           :rows="filteredProducts"
           :columns="productColumns"
           row-key="id"
@@ -268,7 +269,7 @@
               </q-card>
             </div>
           </template>
-        </q-table>
+        </DataTable>
       </q-tab-panel>
 
       <q-tab-panel name="rentals" class="q-pa-none">
@@ -441,7 +442,8 @@
             </div>
           </div>
 
-          <q-table
+          <DataTable
+            name="rental-products"
             :rows="filteredRentalProducts"
             :columns="rentalProductColumns"
             row-key="id"
@@ -518,7 +520,7 @@
                 </q-card>
               </div>
             </template>
-          </q-table>
+          </DataTable>
         </q-card>
       </q-tab-panel>
 
@@ -580,7 +582,8 @@
           <q-btn flat :label="t('scan.clear')" @click="selectedDevices = []" />
         </div>
 
-        <q-table
+        <DataTable
+          name="devices"
           :rows="filteredDevices"
           :columns="deviceColumns"
           row-key="id"
@@ -658,7 +661,7 @@
               </q-card>
             </div>
           </template>
-        </q-table>
+        </DataTable>
       </q-tab-panel>
 
       <q-tab-panel name="categories" class="q-pa-none">
@@ -1111,6 +1114,7 @@ import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
 import SearchSelect from '../components/SearchSelect.vue'
+import DataTable from '../components/DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -1224,7 +1228,7 @@ const productColumns = columnsFor([
   { name: 'brand', label: t('inventory.columnBrand'), field: 'brand', sortable: true, align: 'left' },
   { name: 'manufacturer', label: t('inventory.columnManufacturer'), field: 'manufacturer', sortable: true, align: 'left' },
   { name: 'owner', label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
-  { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', sortable: false, align: 'left' },
+  { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', min: 160, sortable: false, align: 'left' },
   { name: 'product_type', label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
   { name: 'category', label: t('inventory.columnCategory'), field: 'category', sortable: true, align: 'left' },
   { name: 'in_store_devices', label: t('inventory.columnInStore'), field: row => productCounts(row).inStore, sortable: true, align: 'left' },
@@ -1233,7 +1237,7 @@ const productColumns = columnsFor([
   { name: 'total_devices', label: t('inventory.columnTotal'), field: row => productCounts(row).total, sortable: true, align: 'left' },
   { name: 'daily_rate', label: t('inventory.columnDailyRate'), field: 'daily_rate', sortable: true, align: 'left' },
   { name: 'replace_cost', label: t('inventory.columnReplaceCost'), field: 'replace_cost', sortable: true, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 6, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances)
 
 const rentalProductColumns = columnsFor([
@@ -1245,7 +1249,7 @@ const rentalProductColumns = columnsFor([
   { name: 'rental_price', label: t('inventory.columnSupplierPrice'), field: 'rental_price', sortable: true, align: 'right' },
   { name: 'daily_rate', label: t('inventory.columnClientPrice'), field: 'daily_rate', sortable: true, align: 'right' },
   { name: 'external_reference', label: t('inventory.columnEventoryLink'), field: 'external_reference', sortable: false, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances)
 
 const rentalSyncFilterOptions = [
@@ -1285,7 +1289,7 @@ const deviceColumns = [
   { name: 'owner', label: t('inventory.owner'), field: row => row.effective_owner?.name || '', sortable: true, align: 'left' },
   { name: 'location_zone_id', label: t('inventory.columnLocation'), field: 'location_zone_id', sortable: true, align: 'left' },
   { name: 'usage_hours', label: t('inventory.columnHours'), field: 'usage_hours', sortable: true, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 3, label: '', field: 'actions', align: 'right' },
 ]
 
 const filteredProducts = computed(() => {

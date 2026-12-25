@@ -25,7 +25,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="venues"
       :rows="filteredVenues"
       :columns="columns"
       row-key="id"
@@ -145,7 +146,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <VenueDialog
       v-model="dialogOpen"
@@ -173,6 +174,7 @@ import { useCompactGrid } from '../composables/useCompactGrid'
 import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import VenueDialog from '../components/VenueDialog.vue'
 import VenueDeleteDialog from '../components/VenueDeleteDialog.vue'
+import DataTable from '../components/DataTable.vue'
 
 const compactGrid = useCompactGrid(1024)
 const route = useRoute()
@@ -200,7 +202,7 @@ const columns = [
     align: 'left',
     format: v => (v ? new Date(v).toLocaleDateString(displayLocale()) : '—'),
   },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 3, label: '', field: 'actions', align: 'right' },
 ]
 
 const venuesWithAddress = computed(() => store.venues.filter(v => v.address || v.city).length)

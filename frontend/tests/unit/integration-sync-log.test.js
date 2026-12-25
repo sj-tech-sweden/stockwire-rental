@@ -3,6 +3,7 @@ import { createI18n } from 'vue-i18n'
 import * as QuasarClient from 'quasar/dist/quasar.client.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createPinia } from 'pinia'
 import en from '../../src/i18n/locales/en'
 import sv from '../../src/i18n/locales/sv'
 
@@ -34,6 +35,7 @@ async function mountLog(locale = 'en') {
   const el = document.createElement('div')
   document.body.appendChild(el)
   app = createApp({ render: () => h(IntegrationSyncLog) })
+  app.use(createPinia())
   app.use(i18n).use(QuasarClient.Quasar, { components: quasarComponents })
   app.mount(el)
   await flush()

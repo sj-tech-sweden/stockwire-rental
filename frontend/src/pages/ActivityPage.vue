@@ -40,7 +40,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="activity"
       :rows="filteredLogs"
       :columns="columns"
       row-key="id"
@@ -100,7 +101,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
   </q-page>
 </template>
 
@@ -113,6 +114,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useActivityStore } from '../stores/activity'
 import { useCompactGrid } from '../composables/useCompactGrid'
+import DataTable from '../components/DataTable.vue'
 
 const compactGrid = useCompactGrid(1024)
 const store = useActivityStore()
@@ -129,7 +131,7 @@ const entityOptions = [
 ]
 
 const columns = [
-  { name: 'created_at', label: t('activity.time'), field: 'created_at', sortable: true, align: 'left' },
+  { name: 'created_at', label: t('activity.time'), field: 'created_at', width: 200, sortable: true, align: 'left' },
   { name: 'entity_ref', label: t('activity.entity'), field: 'entity_type', sortable: true, align: 'left' },
   { name: 'action', label: t('activity.action'), field: 'action', sortable: true, align: 'left' },
   { name: 'message', label: t('activity.message'), field: 'message', sortable: true, align: 'left' },

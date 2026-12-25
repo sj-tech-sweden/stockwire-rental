@@ -41,7 +41,8 @@
 
     <EcBanner v-if="error" data-testid="sync-log-error" tone="danger" :text="error" />
 
-    <q-table
+    <DataTable
+      name="sync-log"
       v-model:pagination="pagination"
       :rows="rows"
       :columns="columns"
@@ -69,7 +70,7 @@
       <template #no-data>
         <EcEmptyState :text="t('settings.syncLog.empty')" dense />
       </template>
-    </q-table>
+    </DataTable>
   </div>
 </template>
 
@@ -81,6 +82,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { displayLocale } from '../utils/display-locale'
 import { api } from '../boot/axios'
+import DataTable from './DataTable.vue'
 
 const { t } = useI18n()
 
@@ -123,7 +125,7 @@ const statusOptions = computed(() => [
 ])
 
 const columns = computed(() => [
-  { name: 'created_at', label: t('settings.integrations.twenty.logDate'), field: 'created_at', align: 'left', format: formatDate },
+  { name: 'created_at', label: t('settings.integrations.twenty.logDate'), field: 'created_at', width: 200, align: 'left', format: formatDate },
   { name: 'system', label: t('settings.syncLog.system'), field: 'system', align: 'left' },
   { name: 'direction', label: t('settings.integrations.twenty.logDirection'), field: 'direction', align: 'left' },
   { name: 'entity_type', label: t('settings.integrations.twenty.logEntity'), field: 'entity_type', align: 'left' },

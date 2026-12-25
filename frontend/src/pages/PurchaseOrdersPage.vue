@@ -26,7 +26,8 @@
       />
     </div>
 
-    <q-table
+    <DataTable
+      name="purchase-orders"
       :rows="orders"
       :columns="columns"
       row-key="id"
@@ -48,7 +49,7 @@
           <q-btn v-if="authStore.canEdit" flat dense icon="delete" color="negative" :label="t('purchasing.delete')" data-tour="po-delete" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
-    </q-table>
+    </DataTable>
 
     <!-- Job picker for combined PO -->
     <EcDialog v-model="combinedOpen" :title="t('purchasing.createCombined')" :close-label="t('app.actions.close')">
@@ -227,6 +228,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { fetchAllPages } from '../utils/fetch-all-pages'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
+import DataTable from '../components/DataTable.vue'
 
 const { t, locale } = useI18n()
 const $q = useQuasar()
@@ -345,7 +347,7 @@ const columns = computed(() => columnsFor([
     align: 'left',
     format: (v) => (v ? qdate.formatDate(v, 'YYYY-MM-DD HH:mm') : '—'),
   },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 4, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances))
 
 const lineColumns = computed(() => columnsFor([
