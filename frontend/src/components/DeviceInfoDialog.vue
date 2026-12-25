@@ -1003,15 +1003,12 @@ watch(() => props.modelValue, async (open) => {
 
 <style lang="scss" scoped>
 :deep(.comment-bubble) {
-  background: var(--q-grey-3, #f5f5f5);
+  background: var(--ec-border-subtle);
   border-radius: 6px;
   padding: 6px 10px;
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 0.85rem;
   line-height: 1.4;
-}
-body.body--dark :deep(.comment-bubble) {
-  background: var(--q-dark-page, #1d1d1d);
 }
 </style>

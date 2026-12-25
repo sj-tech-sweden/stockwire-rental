@@ -18,7 +18,8 @@
         :aria-label="t('assistant.title')"
       />
       <template v-if="authStore.me">
-        <q-btn flat dense no-caps :label="authStore.me.full_name" @click="goToProfile" />
+        <q-btn v-if="isPhone" flat dense round icon="account_circle" :aria-label="authStore.me.full_name" @click="goToProfile" />
+        <q-btn v-else flat dense no-caps :label="authStore.me.full_name" @click="goToProfile" />
         <q-btn flat dense round icon="logout" :aria-label="t('app.actions.logout')" @click="logout" />
       </template>
     </EcHeader>

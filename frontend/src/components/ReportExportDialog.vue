@@ -360,6 +360,6 @@ watch(outputFormat, () => {
 </script>
 
 <style scoped>
-.preview-section { border: 1px solid #e0e0e0; border-radius: 4px; background: #fafafa; }
-.preview-box { overflow-x: auto; padding: 8px; background: white; border: 1px solid #eee; }
+.preview-section { border: 1px solid var(--ec-border); border-radius: 4px; }
+.preview-box { overflow-x: auto; padding: 8px; color: #000; background: white; border: 1px solid var(--ec-border); }
 </style>

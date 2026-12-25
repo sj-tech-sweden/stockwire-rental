@@ -126,12 +126,12 @@ watch(() => assistantStore.isOpen, (open) => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--q-dark-page, #fff);
+  background: var(--ec-surface);
 }
 
 .assistant-header {
   min-height: 48px;
-  background: var(--q-dark-page, #fff);
+  background: var(--ec-surface);
 }
 
 .assistant-scroll-area {
@@ -160,13 +160,13 @@ watch(() => assistantStore.isOpen, (open) => {
 }
 
 .assistant-text :deep(code) {
-  background: var(--q-grey-3, #e0e0e0);
+  background: var(--ec-tint-info);
   padding: 1px 4px;
   border-radius: 3px;
   font-size: 13px;
 }
 
 .assistant-footer {
-  background: var(--q-dark-page, #fff);
+  background: var(--ec-surface);
 }
 </style>

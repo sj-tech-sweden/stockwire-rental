@@ -11,6 +11,7 @@
           outline
           icon="description"
           :label="isPhone ? undefined : t('reports.export')"
+          :aria-label="t('reports.export')"
           @click="showExportDialog = true"
         />
         <q-btn
@@ -19,6 +20,7 @@
           outline
           icon="open_in_new"
           :label="isPhone ? undefined : t('jobs.openInStagewire')"
+          :aria-label="t('jobs.openInStagewire')"
           :disable="!currentJob?.id"
           @click="openInStagewire"
         />
@@ -28,6 +30,7 @@
           outline
           icon="receipt_long"
           :label="isPhone ? undefined : t('purchasing.createPo')"
+          :aria-label="t('purchasing.createPo')"
           @click="openJobPo"
         />
         <q-btn
@@ -36,6 +39,7 @@
           outline
           icon="playlist_add"
           :label="isPhone ? undefined : t('purchasing.addToPo')"
+          :aria-label="t('purchasing.addToPo')"
           @click="openAddToPo"
         />
         <AutoSaveStatus :session-key="autoForm.key.value" />
@@ -88,6 +92,7 @@
                   color="primary"
                   icon="open_in_new"
                   :label="isPhone ? undefined : t('jobs.openInTwenty')"
+                  :aria-label="t('jobs.openInTwenty')"
                   :href="twentyJobUrl"
                   target="_blank"
                 />
@@ -99,6 +104,7 @@
                   color="primary"
                   icon="open_in_new"
                   :label="isPhone ? undefined : t('jobs.openInPP')"
+                  :aria-label="t('jobs.openInPP')"
                   :href="productionPlannerUrl"
                   target="_blank"
                 />
@@ -110,6 +116,7 @@
                   color="primary"
                   icon="sync"
                   :label="isPhone ? undefined : t('jobs.syncToPP')"
+                  :aria-label="t('jobs.syncToPP')"
                   :loading="productionPlannerSyncLoading"
                   @click="syncToProductionPlanner"
                 />
@@ -350,7 +357,7 @@
         <q-card-section>
           <div class="text-subtitle2 q-mb-sm">{{ t('jobs.venue') }}</div>
           <div class="rounded-borders overflow-hidden" style="height: 300px">
-            <iframe :src="selectedVenueMapEmbedUrl" width="100%" height="100%" style="border:0" allowfullscreen loading="lazy" />
+            <iframe :src="selectedVenueMapEmbedUrl" :title="t('inventory.tabs.map')" width="100%" height="100%" style="border:0" allowfullscreen loading="lazy" />
           </div>
           <q-btn flat dense no-caps color="primary" icon="open_in_new" :label="t('jobs.openVenueMap')" :href="selectedVenueMapLink" target="_blank" class="q-mt-sm" />
         </q-card-section>
@@ -394,8 +401,8 @@
             <div class="text-caption text-grey-7">{{ t('jobs.pickList') }}</div>
           </div>
           <div class="col-auto row q-gutter-sm">
-            <q-btn v-if="hasReclaimable" flat dense no-caps color="primary" icon="recycling" :label="isPhone ? undefined : t('cases.reclaimableTitle')" @click="reclaimableDialogOpen = true" />
-            <q-btn v-if="authStore.canEdit" color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
+            <q-btn v-if="hasReclaimable" flat dense no-caps color="primary" icon="recycling" :label="isPhone ? undefined : t('cases.reclaimableTitle')" :aria-label="t('cases.reclaimableTitle')" @click="reclaimableDialogOpen = true" />
+            <q-btn v-if="authStore.canEdit" color="primary" unelevated icon="add" :label="isPhone ? undefined : t('jobs.addProductRequirements')" :aria-label="t('jobs.addProductRequirements')" data-tour="job-requirements" @click="requirementDialogOpen = true" />
           </div>
         </q-card-section>
 
@@ -500,7 +507,7 @@
             <div class="text-subtitle2">{{ t('jobs.rentalRequirements') }}</div>
           </div>
           <div class="col-auto" v-if="authStore.canEdit">
-            <q-btn flat dense no-caps color="primary" icon="edit" :label="isPhone ? undefined : t('jobs.editRequirements')" @click="rentalRequirementDialogOpen = true" />
+            <q-btn flat dense no-caps color="primary" icon="edit" :label="isPhone ? undefined : t('jobs.editRequirements')" :aria-label="t('jobs.editRequirements')" @click="rentalRequirementDialogOpen = true" />
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none" v-if="rentalRequirementRows.length">
@@ -529,6 +536,7 @@
                     color="primary"
                     icon="sync"
                     :label="isPhone ? undefined : t('jobs.eventoryUpdateBooking')"
+                    :aria-label="t('jobs.eventoryUpdateBooking')"
                     :loading="eventorySyncLoading[inst.id]"
                     outline
                     dense
@@ -546,6 +554,7 @@
                     color="primary"
                     icon="cloud_upload"
                     :label="isPhone ? undefined : t('jobs.createEventoryBooking')"
+                    :aria-label="t('jobs.createEventoryBooking')"
                     :loading="eventorySyncLoading[inst.id]"
                     unelevated
                     dense
@@ -560,6 +569,7 @@
                   color="primary"
                   icon="cloud_upload"
                   :label="isPhone ? undefined : t('jobs.createEventoryBooking')"
+                  :aria-label="t('jobs.createEventoryBooking')"
                   :loading="eventorySyncLoading[inst.id]"
                   unelevated
                   dense
@@ -586,6 +596,7 @@
                   :label="isPhone ? undefined : (currentJob?.status === 'cancelled'
                     ? t('jobs.partnerRentals.cancel', { partner: group.instance.name })
                     : t('jobs.partnerRentals.update', { partner: group.instance.name }))"
+                  :aria-label="t(`jobs.partnerRentals.${currentJob?.status === 'cancelled' ? 'cancel' : 'update'}`, { partner: group.instance.name })"
                   :loading="!!partnerRequestLoading[group.instance.id]"
                   unelevated
                   dense
@@ -598,6 +609,7 @@
                   color="primary"
                   icon="cloud_upload"
                   :label="isPhone ? undefined : t('jobs.partnerRentals.request', { partner: group.instance.name })"
+                  :aria-label="t('jobs.partnerRentals.request', { partner: group.instance.name })"
                   :loading="!!partnerRequestLoading[group.instance.id]"
                   unelevated
                   dense
@@ -637,8 +649,8 @@
             <div class="text-subtitle2">{{ t('crew.crewRequirements') }}</div>
           </div>
           <div class="col-auto" v-if="authStore.canEdit">
-            <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="add" :label="isPhone ? undefined : t('crew.addRequirement')" @click="crewRequirementDialogOpen = true" />
-            <q-btn flat dense no-caps color="primary" icon="person_add" :label="isPhone ? undefined : t('crew.assignMember')" class="q-ml-xs" @click="crewAssignmentDialogOpen = true" />
+            <q-btn v-if="authStore.canEdit" flat dense no-caps color="primary" icon="add" :label="isPhone ? undefined : t('crew.addRequirement')" :aria-label="t('crew.addRequirement')" @click="crewRequirementDialogOpen = true" />
+            <q-btn flat dense no-caps color="primary" icon="person_add" :label="isPhone ? undefined : t('crew.assignMember')" :aria-label="t('crew.assignMember')" class="q-ml-xs" @click="crewAssignmentDialogOpen = true" />
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none" v-if="crewRequirementRows.length">

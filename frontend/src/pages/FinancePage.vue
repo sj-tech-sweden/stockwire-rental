@@ -1,13 +1,13 @@
 <template>
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('finance.title')">
-      <q-btn color="primary" icon="refresh" :label="t('finance.reload')" unelevated @click="reload" :loading="isLoading" />
+      <q-btn color="primary" icon="refresh" :label="t('finance.reload')" outline @click="reload" :loading="isLoading" />
       <q-btn
         v-if="authStore.canEdit"
         color="primary"
         icon="add"
         :label="t('finance.newTransaction')"
-        outline
+        unelevated
         @click="editing = null; dialogOpen = true"
       />
     </EcPageHeader>
@@ -221,58 +221,60 @@
   </q-card-section>
 </q-card>
 
-<q-card flat bordered class="ec-card q-mb-md">
-      <q-card-section class="q-gutter-sm row items-end">
-        <q-select
-          v-model="filters.status"
-          :options="statusOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('finance.status')"
-          class="col-12 col-sm-6 col-md-3"
-        />
-        <q-select
-          v-model="filters.transaction_type"
-          :options="typeOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('finance.type')"
-          class="col-12 col-sm-6 col-md-3"
-        />
-        <q-select
-          v-model="filters.job_id"
-          :options="jobOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          clearable
-          :label="t('finance.job')"
-          class="col-12 col-sm-6 col-md-3"
-        />
-        <q-input
-          v-model="filters.customer_name"
-          outlined
-          dense
-          clearable
-          :label="t('finance.customerContains')"
-          class="col-12 col-sm-6 col-md-3"
-        />
-        <DateField v-model="filters.from_date" :label="t('finance.from')" class="col-12 col-sm-6 col-md-3" />
-        <DateField v-model="filters.to_date" :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
-        <q-checkbox v-model="filters.overdue_only" :label="t('finance.overdueOnly')" class="col-12 col-sm-6 col-md-2" />
-        <div class="col-12 col-sm-6 col-md-4 row justify-end q-gutter-sm">
-          <q-btn flat color="primary" :label="t('finance.reset')" @click="resetFilters" />
-          <q-btn color="primary" :label="t('finance.applyFilters')" unelevated @click="applyFilters" :loading="isLoading" />
-        </div>
-      </q-card-section>
-    </q-card>
+    <EcFilters :label="t('app.general.filters')" :active="activeFilters">
+      <q-card flat bordered class="ec-card">
+        <q-card-section class="q-gutter-sm row items-end">
+          <q-select
+            v-model="filters.status"
+            :options="statusOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('finance.status')"
+            class="col-12 col-sm-6 col-md-3"
+          />
+          <q-select
+            v-model="filters.transaction_type"
+            :options="typeOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('finance.type')"
+            class="col-12 col-sm-6 col-md-3"
+          />
+          <q-select
+            v-model="filters.job_id"
+            :options="jobOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            clearable
+            :label="t('finance.job')"
+            class="col-12 col-sm-6 col-md-3"
+          />
+          <q-input
+            v-model="filters.customer_name"
+            outlined
+            dense
+            clearable
+            :label="t('finance.customerContains')"
+            class="col-12 col-sm-6 col-md-3"
+          />
+          <DateField v-model="filters.from_date" :label="t('finance.from')" class="col-12 col-sm-6 col-md-3" />
+          <DateField v-model="filters.to_date" :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
+          <q-checkbox v-model="filters.overdue_only" :label="t('finance.overdueOnly')" class="col-12 col-sm-6 col-md-2" />
+          <div class="col-12 col-sm-6 col-md-4 row justify-end q-gutter-sm">
+            <q-btn flat color="primary" :label="t('finance.reset')" @click="resetFilters" />
+            <q-btn color="primary" :label="t('finance.applyFilters')" unelevated @click="applyFilters" :loading="isLoading" />
+          </div>
+        </q-card-section>
+      </q-card>
+    </EcFilters>
 
     <DataTable
       name="transactions"
@@ -419,6 +421,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
@@ -455,6 +458,7 @@ const filters = reactive({
   to_date: '',
   overdue_only: false,
 })
+const activeFilters = computed(() => Object.values(filters).filter(Boolean).length)
 
 const statusOptions = computed(() => [
   { label: t('finance.statusPending'), value: 'pending' },

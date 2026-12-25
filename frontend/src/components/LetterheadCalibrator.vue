@@ -216,7 +216,7 @@ onUnmounted(() => {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--q-color-step-1, #e0e0e0);
+  background: var(--ec-border-subtle);
   border-radius: 4px;
   display: flex;
   align-items: flex-start;
@@ -252,7 +252,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: var(--q-color-bg, #f8f8f8);
+  background: #fff;
 }
 .margin-overlay {
   position: absolute;

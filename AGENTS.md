@@ -126,6 +126,8 @@ Use these instead of Quasar's own parts:
   columns and their widths. `frontend/src/utils/table-columns.js` holds the widths to start with. On a phone
   each row becomes a card, made from the same cells, so write no `item` slot for that. `cardTitle: true` on a column makes
   it the title of the card, instead of the first column. A small table in a form or a dialog can be a `q-table`.
+- **Filters above a list:** put them in `EcFilters` from the package. On a phone they are behind a button. Keep the search
+  field outside it.
 - **A message in the page, an empty list or a status:** `EcBanner`, `EcEmptyState` and `EcStatusChip` from the package.
   Colours have a meaning there: `tone` is `success`, `warning`, `danger`, `info` or `neutral`.
 

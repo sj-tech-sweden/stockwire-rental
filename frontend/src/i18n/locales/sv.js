@@ -92,6 +92,7 @@ export default {
     general: {
       active: 'Aktiv',
       inactive: 'Inaktiv',
+      filters: 'Filter',
     },
   },
   common: {
@@ -6236,7 +6237,7 @@ export default {
             body: [
               'Översikten visar väntande, försenade och slutförda belopp, plus det beräknade värdet av aktiva jobb och värdet av ditt lager.',
               'Alla summor visas i standardvalutan från företagsinställningarna. En transaktion i en annan valuta räknas om med den senaste valutakursen när du lägger till den och ändras sedan inte när kurserna gör det. Det ursprungliga beloppet och kursen visas bredvid. Om kursen saknas säger sidan vilken det är, och transaktionen ingår inte i summorna förrän kursen har lagts till.',
-              'Filtrera transaktioner efter kund, tidsintervall, status eller endast försenade för att jaga det som är obetalt.',
+              'Filtrera transaktioner efter kund, tidsintervall, status eller endast försenade för att jaga det som är obetalt. På en telefon trycker du på Filter för att visa fälten.',
             ],
           },
           {

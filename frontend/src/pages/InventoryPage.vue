@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('app.nav.inventory')">
       <q-btn v-if="authStore.canEdit" outline color="primary" :label="t('inventory.importData')" icon="upload_file" @click="openImportDialog" />
-      <q-btn color="primary" :label="t('finance.reload')" icon="refresh" unelevated @click="loadAll" :loading="store.loading" />
+      <q-btn color="primary" :label="t('finance.reload')" icon="refresh" outline @click="loadAll" :loading="store.loading" />
     </EcPageHeader>
 
     <EcBanner v-if="showCachedOfflineBanner" tone="warning" :text="t('inventory.cachedOfflineBanner')" class="q-mb-md" />
@@ -117,26 +117,28 @@
           <q-btn flat :label="t('scan.clear')" @click="selectedProducts = []" />
         </div>
 
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-3">
-            <q-select v-model="productCategoryFilter" :options="productCategoryOptions" :label="t('inventory.category')" outlined dense clearable emit-value map-options />
+        <EcFilters :label="t('app.general.filters')" :active="activeProductFilters">
+          <div class="row q-col-gutter-sm">
+            <div class="col-12 col-md-3">
+              <q-select v-model="productCategoryFilter" :options="productCategoryOptions" :label="t('inventory.category')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-2">
+              <q-select v-model="productTypeFilter" :options="productTypeOptions" :label="t('inventory.type')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-2">
+              <q-select v-model="productBrandFilter" :options="productBrandOptions" :label="t('inventory.brand')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-2">
+              <q-select v-model="productManufacturerFilter" :options="productManufacturerOptions" :label="t('inventory.manufacturer')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-3">
+              <SearchSelect v-model="productOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
+            </div>
+            <div class="col-12 col-md-3">
+              <q-select v-model="productSort" :options="productSortOptions" :label="t('inventory.sort')" outlined dense emit-value map-options />
+            </div>
           </div>
-          <div class="col-12 col-md-2">
-            <q-select v-model="productTypeFilter" :options="productTypeOptions" :label="t('inventory.type')" outlined dense clearable emit-value map-options />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select v-model="productBrandFilter" :options="productBrandOptions" :label="t('inventory.brand')" outlined dense clearable emit-value map-options />
-          </div>
-          <div class="col-12 col-md-2">
-            <q-select v-model="productManufacturerFilter" :options="productManufacturerOptions" :label="t('inventory.manufacturer')" outlined dense clearable emit-value map-options />
-          </div>
-          <div class="col-12 col-md-3">
-            <SearchSelect v-model="productOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
-          </div>
-          <div class="col-12 col-md-3">
-            <q-select v-model="productSort" :options="productSortOptions" :label="t('inventory.sort')" outlined dense emit-value map-options />
-          </div>
-        </div>
+        </EcFilters>
 
         <DataTable
           name="products"
@@ -237,7 +239,7 @@
               <q-card flat bordered>
                 <q-card-section class="q-pb-sm">
                   <div class="row items-center no-wrap">
-                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" />
+                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" :aria-label="`${props.row.sku} ${props.row.name}`" />
                     <div class="col ellipsis">
                       <div class="text-subtitle2">{{ props.row.sku }} · {{ props.row.name }}</div>
                       <div class="text-caption text-grey-7">{{ props.row.brand || t('inventory.noBrand') }} · {{ props.row.manufacturer || t('inventory.noManufacturer') }}</div>
@@ -394,53 +396,57 @@
                 <template #prepend><q-icon name="search" /></template>
               </q-input>
             </div>
-            <div class="col-12 col-md-3">
-              <q-select
-                v-model="rentalProductSupplierFilter"
-                :options="rentalSupplierOptions"
-                :label="t('jobs.noSupplier')"
-                outlined
-                dense
-                clearable
-                emit-value
-                map-options
-              />
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <q-select
-                v-model="rentalProductCategoryFilter"
-                :options="rentalCategoryOptions"
-                :label="t('inventory.category')"
-                outlined
-                dense
-                clearable
-                emit-value
-                map-options
-              />
-            </div>
-            <div class="col-12 col-md-2">
-              <q-select
-                v-model="rentalProductSyncFilter"
-                :options="rentalSyncFilterOptions"
-                :label="t('inventory.sync')"
-                outlined
-                dense
-                emit-value
-                map-options
-              />
-            </div>
-            <div class="col-12 col-md-3">
-              <q-select
-                v-model="rentalProductSort"
-                :options="rentalProductSortOptions"
-                :label="t('inventory.sort')"
-                outlined
-                dense
-                emit-value
-                map-options
-              />
-            </div>
           </div>
+          <EcFilters :label="t('app.general.filters')" :active="activeRentalFilters">
+            <div class="row q-col-gutter-sm">
+              <div class="col-12 col-md-3">
+                <q-select
+                  v-model="rentalProductSupplierFilter"
+                  :options="rentalSupplierOptions"
+                  :label="t('jobs.noSupplier')"
+                  outlined
+                  dense
+                  clearable
+                  emit-value
+                  map-options
+                />
+              </div>
+              <div class="col-12 col-sm-6 col-md-3">
+                <q-select
+                  v-model="rentalProductCategoryFilter"
+                  :options="rentalCategoryOptions"
+                  :label="t('inventory.category')"
+                  outlined
+                  dense
+                  clearable
+                  emit-value
+                  map-options
+                />
+              </div>
+              <div class="col-12 col-md-2">
+                <q-select
+                  v-model="rentalProductSyncFilter"
+                  :options="rentalSyncFilterOptions"
+                  :label="t('inventory.sync')"
+                  outlined
+                  dense
+                  emit-value
+                  map-options
+                />
+              </div>
+              <div class="col-12 col-md-3">
+                <q-select
+                  v-model="rentalProductSort"
+                  :options="rentalProductSortOptions"
+                  :label="t('inventory.sort')"
+                  outlined
+                  dense
+                  emit-value
+                  map-options
+                />
+              </div>
+            </div>
+          </EcFilters>
 
           <DataTable
             name="rental-products"
@@ -531,7 +537,7 @@
           <q-input v-model="deviceSearch" dense outlined clearable :placeholder="t('inventory.searchDevices')" class="col">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
-          <q-btn-dropdown class="q-ml-sm" color="primary" icon="download" :label="t('inventory.exportData')" outline>
+          <q-btn-dropdown class="q-ml-sm" color="primary" icon="download" :label="isPhone ? undefined : t('inventory.exportData')" :aria-label="t('inventory.exportData')" outline>
             <q-list dense>
               <q-item clickable v-close-popup @click="exportDevices('csv', 'all')">
                 <q-item-section>{{ t('inventory.exportAllCsv') }}</q-item-section>
@@ -548,7 +554,7 @@
               </q-item>
             </q-list>
           </q-btn-dropdown>
-          <q-btn class="q-ml-sm" color="primary" icon="add" :label="t('inventory.newDevice')" unelevated @click="openCreateDevice" />
+          <q-btn class="q-ml-sm" color="primary" icon="add" :label="isPhone ? undefined : t('inventory.newDevice')" :aria-label="t('inventory.newDevice')" unelevated @click="openCreateDevice" />
         </div>
         <div v-if="deviceZoneFilter" class="row items-center q-mb-sm">
           <q-chip removable icon="filter_list" color="primary" text-color="white" @remove="deviceZoneFilter = null">
@@ -556,23 +562,25 @@
           </q-chip>
         </div>
 
-        <div class="row q-col-gutter-sm q-mb-sm">
-          <div class="col-12 col-md-3">
-            <q-select v-model="deviceProductFilter" :options="deviceProductOptions" :label="t('inventory.columnProduct')" outlined dense clearable emit-value map-options />
+        <EcFilters :label="t('app.general.filters')" :active="activeDeviceFilters">
+          <div class="row q-col-gutter-sm">
+            <div class="col-12 col-md-3">
+              <q-select v-model="deviceProductFilter" :options="deviceProductOptions" :label="t('inventory.columnProduct')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-3">
+              <q-select v-model="deviceStatusFilter" :options="statusOptions" :label="t('inventory.columnStatus')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-3">
+              <q-select v-model="deviceConditionFilter" :options="conditionOptions" :label="t('inventory.columnCondition')" outlined dense clearable emit-value map-options />
+            </div>
+            <div class="col-12 col-md-3">
+              <q-select v-model="deviceLocationFilter" :options="locationSelectOptions" :label="t('inventory.columnLocation')" outlined dense clearable clear-value="undefined" emit-value map-options />
+            </div>
+            <div class="col-12 col-md-3">
+              <SearchSelect v-model="deviceOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
+            </div>
           </div>
-          <div class="col-12 col-md-3">
-            <q-select v-model="deviceStatusFilter" :options="statusOptions" :label="t('inventory.columnStatus')" outlined dense clearable emit-value map-options />
-          </div>
-          <div class="col-12 col-md-3">
-            <q-select v-model="deviceConditionFilter" :options="conditionOptions" :label="t('inventory.columnCondition')" outlined dense clearable emit-value map-options />
-          </div>
-          <div class="col-12 col-md-3">
-            <q-select v-model="deviceLocationFilter" :options="locationSelectOptions" :label="t('inventory.columnLocation')" outlined dense clearable clear-value="undefined" emit-value map-options />
-          </div>
-          <div class="col-12 col-md-3">
-            <SearchSelect v-model="deviceOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
-          </div>
-        </div>
+        </EcFilters>
 
         <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
           <EcStatusChip :label="t('inventory.selectedCount', { count: selectedDevices.length })" tone="info" />
@@ -638,7 +646,7 @@
               <q-card flat bordered>
                 <q-card-section class="q-pb-sm">
                   <div class="row items-center no-wrap">
-                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" />
+                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" :aria-label="props.row.asset_tag" />
                     <div class="col ellipsis">
                       <div class="text-subtitle2">{{ props.row.asset_tag }}</div>
                       <div class="text-caption text-grey-7">{{ store.products.find(item => item.id === props.row.product_id)?.name || `Product #${props.row.product_id}` }}</div>
@@ -1021,6 +1029,7 @@ import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
@@ -1141,6 +1150,8 @@ const deviceConditionFilter = ref(null)
 const deviceLocationFilter = ref(undefined)
 const deviceOwnerFilter = ref(null)
 const deviceZoneFilter = ref(null)
+const activeProductFilters = computed(() => countSet(productCategoryFilter, productTypeFilter, productBrandFilter, productManufacturerFilter, productOwnerFilter))
+const activeDeviceFilters = computed(() => countSet(deviceProductFilter, deviceStatusFilter, deviceConditionFilter, deviceLocationFilter, deviceOwnerFilter))
 const selectedProducts = ref([])
 const selectedDevices = ref([])
 const selectedLocationIds = ref([])
@@ -1148,6 +1159,12 @@ const rentalProductSearch = ref('')
 const rentalProductSupplierFilter = ref(null)
 const rentalProductCategoryFilter = ref(null)
 const rentalProductSyncFilter = ref('all')
+const activeRentalFilters = computed(() => countSet(rentalProductSupplierFilter, rentalProductCategoryFilter) + (rentalProductSyncFilter.value === 'all' ? 0 : 1))
+
+// How many filters are in use.
+function countSet(...filters) {
+  return filters.filter(filter => filter.value !== null && filter.value !== undefined && filter.value !== '').length
+}
 const rentalProductSort = ref('name_asc')
 const rentalProductDialogOpen = ref(false)
 const rentalProductEditing = ref(null)
@@ -2921,16 +2938,11 @@ const locationDrag = useTreeDrag({ items: () => store.zones, canDrag: () => auth
   right: 0;
   z-index: 2;
   /* Opaque, or the columns that scroll under the buttons show through them. */
-  background: #fff;
+  background: var(--ec-surface);
 }
 
 .inventory-products-table :deep(th:last-child) {
   z-index: 3;
-}
-
-:global(body.body--dark .inventory-products-table th:last-child),
-:global(body.body--dark .inventory-products-table td:last-child) {
-  background: #182228;
 }
 
 
@@ -2974,7 +2986,7 @@ const locationDrag = useTreeDrag({ items: () => store.zones, canDrag: () => auth
 
 
 .comment-bubble {
-  background: #f5f5f5;
+  background: var(--ec-border-subtle);
   border-radius: 6px;
   padding: 6px 10px;
   white-space: pre-wrap;
