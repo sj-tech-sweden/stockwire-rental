@@ -314,7 +314,7 @@
                 <q-toggle v-model="newAccessoryRequired" :label="t('inventory.required')" color="primary" />
               </div>
               <div class="col-6 col-md-1">
-                <q-toggle v-model="newAccessoryScannable" :label="t('inventory.scan')" color="secondary" />
+                <q-toggle v-model="newAccessoryScannable" :label="t('inventory.scan')" color="primary" />
               </div>
               <div class="col-6 col-md-1">
                 <q-btn color="primary" unelevated icon="add" :aria-label="t('app.actions.add')" @click="addAccessoryRow" />
@@ -361,7 +361,7 @@
                 <CalcInput live integer v-model="newComponentQty" :min="1" :label="t('inventory.qty')" outlined dense />
               </div>
               <div class="col-6 col-md-1">
-                <q-toggle v-model="newComponentScannable" :label="t('inventory.scan')" color="secondary" />
+                <q-toggle v-model="newComponentScannable" :label="t('inventory.scan')" color="primary" />
               </div>
               <div class="col-6 col-md-1">
                 <q-btn color="primary" unelevated icon="add" :aria-label="t('app.actions.add')" @click="addComponentRow" />
@@ -426,8 +426,8 @@
                     flat
                     dense
                     :round="isPhone"
-                    :color="productActionColor"
-                    class="inventory-action-contrast"
+                    color="primary"
+                   
                     icon="inventory_2"
                     :label="isPhone ? void 0 : t('inventory.product')"
                     :aria-label="t('inventory.openProduct')"
@@ -437,7 +437,7 @@
                     flat
                     dense
                     :round="isPhone"
-                    :color="infoActionColor"
+                    color="primary"
                     icon="info"
                     :label="isPhone ? void 0 : t('app.actions.info')"
                     :aria-label="t('inventory.openDeviceInfo')"
@@ -1310,8 +1310,6 @@ function customFieldOption(option) {
 }
 
 const isPhone = computed(() => $q.screen.lt.md)
-const productActionColor = computed(() => ($q.dark.isActive ? 'green-4' : 'secondary'))
-const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-4' : 'secondary'))
 const activeCurrencyCode = computed(() => normalizeCurrencyCode(settingsStore.companyProfile?.currency, 'SEK'))
 const currencyHelperText = computed(() => `${t('settings.company.currencyIso')}: ${activeCurrencyCode.value}`)
 

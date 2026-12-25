@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-md ec-page">
     <EcPageHeader :title="t('app.nav.inventory')">
-      <q-btn v-if="authStore.canEdit" color="secondary" :label="t('inventory.importData')" icon="upload_file" @click="openImportDialog" />
+      <q-btn v-if="authStore.canEdit" outline color="primary" :label="t('inventory.importData')" icon="upload_file" @click="openImportDialog" />
       <q-btn color="primary" :label="t('finance.reload')" icon="refresh" unelevated @click="loadAll" :loading="store.loading" />
     </EcPageHeader>
 
@@ -89,7 +89,7 @@
           <q-input v-model="productSearch" dense outlined clearable :placeholder="t('inventory.searchProducts')" class="col">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
-          <q-btn-dropdown class="q-ml-sm" color="secondary" icon="download" :label="isPhone ? undefined : t('inventory.exportData')" :aria-label="t('inventory.exportData')" unelevated>
+          <q-btn-dropdown class="q-ml-sm" color="primary" icon="download" :label="isPhone ? undefined : t('inventory.exportData')" :aria-label="t('inventory.exportData')" outline>
             <q-list dense>
               <q-item clickable v-close-popup @click="exportProducts('csv', 'all')">
                 <q-item-section>{{ t('inventory.exportAllCsv') }}</q-item-section>
@@ -111,8 +111,8 @@
 
         <div v-if="selectedProducts.length" class="row items-center q-gutter-sm q-mb-sm">
           <EcStatusChip :label="t('inventory.selectedCount', { count: selectedProducts.length })" tone="info" />
-          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('product', selectedProducts)" />
-          <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditProducts" />
+          <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('product', selectedProducts)" />
+          <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditProducts" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteProducts" />
           <q-btn flat :label="t('scan.clear')" @click="selectedProducts = []" />
         </div>
@@ -222,14 +222,14 @@
           <template #body-cell-actions="props">
             <q-td :props="props" auto-width>
               <q-btn v-if="authStore.canEdit && !isBulkProduct(props.row)" flat dense round icon="add_box" :aria-label="t('receiving.addDevice')" color="positive" class="q-mr-xs" @click="openQuickCreateDevices(props.row)" />
-              <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductInfo(props.row)" />
-              <q-btn flat dense round icon="calendar_month" :aria-label="t('inventory.columnAvailability')" :color="calendarActionColor" class="q-mr-xs inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+              <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" color="primary" class="q-mr-xs" @click="openProductInfo(props.row)" />
+              <q-btn flat dense round icon="calendar_month" :aria-label="t('inventory.columnAvailability')" color="primary" class="q-mr-xs" @click="openProductAvailabilityCalendar(props.row)" />
               <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" class="q-mr-xs" :product-id="props.row.id" />
               <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditProduct(props.row)" />
               <q-btn v-if="authStore.canEdit" flat dense round icon="content_copy" :aria-label="t('inventory.clone')" color="grey-8" class="q-ml-xs" :loading="cloningId === props.row.id" @click="duplicateProduct(props.row)">
                 <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
               </q-btn>
-              <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="secondary" @click="productExportTarget = props.row; productExportDialogOpen = true" />
+              <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="primary" @click="productExportTarget = props.row; productExportDialogOpen = true" />
             </q-td>
           </template>
           <template #item="props">
@@ -258,8 +258,8 @@
                 </q-card-section>
                 <q-card-actions align="right">
                   <q-btn v-if="authStore.canEdit && !isBulkProduct(props.row)" flat dense icon="add_box" :aria-label="t('receiving.addDevice')" color="positive" @click="openQuickCreateDevices(props.row)" />
-                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" :color="infoActionColor" class="inventory-action-contrast" @click="openProductInfo(props.row)" />
-                  <q-btn flat dense icon="calendar_month" :aria-label="t('inventory.columnAvailability')" :color="calendarActionColor" class="inventory-action-contrast" @click="openProductAvailabilityCalendar(props.row)" />
+                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" color="primary" @click="openProductInfo(props.row)" />
+                  <q-btn flat dense icon="calendar_month" :aria-label="t('inventory.columnAvailability')" color="primary" @click="openProductAvailabilityCalendar(props.row)" />
                   <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" :product-id="props.row.id" />
                   <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditProduct(props.row)" />
                   <q-btn v-if="authStore.canEdit" flat dense icon="content_copy" :aria-label="t('inventory.clone')" color="grey-8" @click="duplicateProduct(props.row)">
@@ -373,10 +373,10 @@
                 </div>
                 <div class="col-auto">
                   <q-btn
-                    color="secondary"
+                    color="primary"
                     dense
                     no-caps
-                    unelevated
+                    outline
                     icon="add"
                     :label="t('inventory.addSuggestionToJob')"
                     :loading="suggestionAddingKey === `${shortage.job_id}:${suggestion.product_id}`"
@@ -478,7 +478,7 @@
             </template>
             <template #body-cell-actions="props">
               <q-td :props="props" auto-width>
-                <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="openRentalProductInfo(props.row)" />
+                <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" color="primary" class="q-mr-xs" @click="openRentalProductInfo(props.row)" />
                 <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditRentalProduct(props.row)" />
               </q-td>
             </template>
@@ -514,7 +514,7 @@
                     </div>
                   </q-card-section>
                   <q-card-actions align="right">
-                    <q-btn flat dense icon="info" :color="infoActionColor" class="inventory-action-contrast" :aria-label="t('inventory.openRentalProductInfo')" @click="openRentalProductInfo(props.row)" />
+                    <q-btn flat dense icon="info" color="primary" :aria-label="t('inventory.openRentalProductInfo')" @click="openRentalProductInfo(props.row)" />
                     <q-btn v-if="authStore.canEdit" flat dense icon="edit" color="primary" :aria-label="t('inventory.editRentalProduct')" @click="openEditRentalProduct(props.row)" />
                   </q-card-actions>
                 </q-card>
@@ -531,7 +531,7 @@
           <q-input v-model="deviceSearch" dense outlined clearable :placeholder="t('inventory.searchDevices')" class="col">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
-          <q-btn-dropdown class="q-ml-sm" color="secondary" icon="download" :label="t('inventory.exportData')" unelevated>
+          <q-btn-dropdown class="q-ml-sm" color="primary" icon="download" :label="t('inventory.exportData')" outline>
             <q-list dense>
               <q-item clickable v-close-popup @click="exportDevices('csv', 'all')">
                 <q-item-section>{{ t('inventory.exportAllCsv') }}</q-item-section>
@@ -576,8 +576,8 @@
 
         <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
           <EcStatusChip :label="t('inventory.selectedCount', { count: selectedDevices.length })" tone="info" />
-          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('device', selectedDevices)" />
-          <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEdit')" unelevated @click="openBulkEditDevices" />
+          <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('device', selectedDevices)" />
+          <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditDevices" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteDevices" />
           <q-btn flat :label="t('scan.clear')" @click="selectedDevices = []" />
         </div>
@@ -628,9 +628,9 @@
           </template>
           <template #body-cell-actions="props">
             <q-td :props="props" auto-width>
-              <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" :color="infoActionColor" class="q-mr-xs inventory-action-contrast" @click="deviceInfoTarget = props.row; deviceInfoDialogOpen = true" />
+              <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" color="primary" class="q-mr-xs" @click="deviceInfoTarget = props.row; deviceInfoDialogOpen = true" />
               <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditDevice(props.row)" />
-              <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="secondary" @click="deviceExportTarget = props.row; deviceExportDialogOpen = true" />
+              <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="primary" @click="deviceExportTarget = props.row; deviceExportDialogOpen = true" />
             </q-td>
           </template>
           <template #item="props">
@@ -655,7 +655,7 @@
                   </div>
                 </q-card-section>
                 <q-card-actions align="right">
-                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" :color="infoActionColor" class="inventory-action-contrast" @click="deviceInfoTarget = props.row; deviceInfoDialogOpen = true" />
+                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" color="primary" @click="deviceInfoTarget = props.row; deviceInfoDialogOpen = true" />
                   <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditDevice(props.row)" />
                 </q-card-actions>
               </q-card>
@@ -674,12 +674,12 @@
         </div>
         <div v-if="selectedLocationIds.length" class="row items-center q-gutter-sm q-mb-sm">
           <EcStatusChip :label="t('inventory.selectedCount', { count: selectedLocationIds.length })" tone="info" />
-          <q-btn v-if="authStore.canEdit" color="secondary" icon="edit" :label="t('inventory.bulkEditZones')" unelevated @click="openBulkEditFromTree" />
+          <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEditZones')" outline @click="openBulkEditFromTree" />
           <q-btn
             v-if="authStore.canEdit && selectedLocationIds.length >= 1 && selectedLocationZones.every(z => z.zone_type === 'rack' || z.zone_type === 'shelf')"
-            color="secondary" icon="auto_awesome" :label="t('inventory.generateShelves')" unelevated @click="openGenerateShelvesFromTree"
+            color="primary" icon="auto_awesome" :label="t('inventory.generateShelves')" outline @click="openGenerateShelvesFromTree"
           />
-          <q-btn v-if="modulesStore.isOn('labels')" :color="bulkPrintActionColor" :text-color="bulkPrintActionTextColor" icon="print" :label="t('inventory.bulkPrintLabels')" unelevated @click="openBulkPrintLabels('location', selectedLocationIds)" />
+          <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('location', selectedLocationIds)" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="bulkDeleteDialogOpen = true" />
           <q-btn flat :label="t('scan.clear')" @click="selectedLocationIds = []" />
         </div>
@@ -725,10 +725,10 @@
                   :tone="prop.node.is_active ? 'success' : 'neutral'"
                   class="q-mr-xs"
                 />
-                <q-btn v-if="authStore.canEdit" flat dense round icon="playlist_add" :aria-label="tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones')" class="q-mr-xs inventory-action-contrast" @click.stop="openBulkCreateSubzones(prop.node)">
+                <q-btn v-if="authStore.canEdit" flat dense round icon="playlist_add" :aria-label="tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones')" class="q-mr-xs" @click.stop="openBulkCreateSubzones(prop.node)">
                   <q-tooltip>{{ tr('inventory.bulkCreateSubzones.addButton', 'Add multiple subzones') }}</q-tooltip>
                 </q-btn>
-                <q-btn flat dense round icon="select_all" :aria-label="tr('inventory.selectNodeAndChildren', 'Select node and children')" class="q-mr-xs inventory-action-contrast" @click.stop="selectNodeAndChildren(prop.node)">
+                <q-btn flat dense round icon="select_all" :aria-label="tr('inventory.selectNodeAndChildren', 'Select node and children')" class="q-mr-xs" @click.stop="selectNodeAndChildren(prop.node)">
                   <q-tooltip>{{ tr('inventory.selectNodeAndChildren', 'Select node and children') }}</q-tooltip>
                 </q-btn>
                 <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click.stop="openEditLocation(prop.node)" />
@@ -998,7 +998,7 @@
         <q-btn
           flat
           :label="t('labels.openEditor')"
-          color="secondary"
+          color="primary"
           @click="customizePrintLabels"
         />
         <q-btn
@@ -1091,10 +1091,6 @@ import DataTable from '../components/DataTable.vue'
 const $q = useQuasar()
 const { t } = useI18n()
 const isPhone = computed(() => $q.screen.lt.md)
-const infoActionColor = computed(() => ($q.dark.isActive ? 'teal-4' : 'secondary'))
-const calendarActionColor = computed(() => ($q.dark.isActive ? 'light-green-4' : 'secondary'))
-const bulkPrintActionColor = computed(() => ($q.dark.isActive ? 'amber-5' : 'accent'))
-const bulkPrintActionTextColor = computed(() => ($q.dark.isActive ? 'black' : 'white'))
 const route = useRoute()
 const router = useRouter()
 const store = useInventoryStore()
@@ -2937,10 +2933,6 @@ const locationDrag = useTreeDrag({ items: () => store.zones, canDrag: () => auth
   background: #182228;
 }
 
-.inventory-action-contrast {
-  border: 1px solid rgba(18, 142, 197, 0.42);
-  background: rgba(18, 142, 197, 0.08);
-}
 
 .device-capture-card {
   background: linear-gradient(155deg, rgba(24, 34, 40, 0.97), rgba(17, 24, 29, 0.96));
@@ -2979,19 +2971,7 @@ const locationDrag = useTreeDrag({ items: () => store.zones, canDrag: () => auth
   background: rgba(63, 135, 63, 0.07);
 }
 
-:global(body.body--dark .inventory-action-contrast) {
-  border-color: rgba(129, 186, 165, 0.7);
-  background: rgba(74, 122, 104, 0.24);
-  color: #cfe7dd !important;
-  box-shadow: 0 0 0 1px rgba(129, 186, 165, 0.22) inset;
-}
 
-:global(body.q-dark .inventory-action-contrast) {
-  border-color: rgba(129, 186, 165, 0.7);
-  background: rgba(74, 122, 104, 0.24);
-  color: #cfe7dd !important;
-  box-shadow: 0 0 0 1px rgba(129, 186, 165, 0.22) inset;
-}
 
 .comment-bubble {
   background: #f5f5f5;

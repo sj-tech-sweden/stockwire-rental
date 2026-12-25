@@ -30,10 +30,10 @@
         <q-btn color="primary" icon="save" :label="t('labels.save')" unelevated @click="saveTemplate" />
       </div>
       <div class="col-auto">
-        <q-btn :color="newTemplateButtonColor" :text-color="newTemplateButtonTextColor" icon="add" :label="t('labels.new')" unelevated @click="resetTemplate" />
+        <q-btn outline color="primary" icon="add" :label="t('labels.new')" @click="resetTemplate" />
       </div>
       <div class="col-auto">
-        <q-btn color="secondary" icon="auto_awesome" :label="t('labels.loadPreset')" unelevated @click="presetDialogOpen = true" />
+        <q-btn color="primary" icon="auto_awesome" :label="t('labels.loadPreset')" outline @click="presetDialogOpen = true" />
       </div>
       <div class="col-auto" v-if="selectedTemplateId && canSaveTemplate">
         <q-btn color="negative" icon="delete" :label="t('labels.delete')" data-tour="labels-delete-template" flat @click="deleteTemplate" />
@@ -44,7 +44,8 @@
       <div class="col-auto">
         <q-btn
           v-if="webUSBSupported"
-          :color="printerConnected ? 'positive' : 'secondary'"
+          :color="printerConnected ? 'positive' : 'primary'"
+          :outline="!printerConnected"
           :icon="printerConnected ? 'usb' : 'link'"
           :label="printerConnected ? t('labels.brotherConnected') : t('labels.brotherConnect')"
           unelevated
@@ -149,7 +150,7 @@
             </div>
             <div class="text-caption text-grey-6 q-mb-xs">{{ t('labels.businessSettingsFields') }}</div>
             <div class="row q-gutter-xs q-mb-sm">
-              <q-chip v-for="field in businessFieldKeys" :key="field" draggable="true" color="teal-1" text-color="teal-10" @dragstart="onFieldDragStart($event, field)">{{ field }}</q-chip>
+              <q-chip v-for="field in businessFieldKeys" :key="field" draggable="true" color="green-1" text-color="green-10" @dragstart="onFieldDragStart($event, field)">{{ field }}</q-chip>
             </div>
             <div class="text-caption text-grey-6 q-mb-xs">{{ t('labels.businessLogos') }}</div>
             <div class="row q-gutter-xs">
@@ -158,7 +159,7 @@
                 :key="logoField.source"
                 draggable="true"
                 color="amber-1"
-                text-color="amber-10"
+                text-color="brown-9"
                 @dragstart="onFieldDragStart($event, logoField.source)"
               >
                 <q-avatar square>
@@ -271,7 +272,7 @@
               <div class="col-6"><CalcInput live integer v-model="selectedElement.fontSize" :label="t('labels.font')" dense outlined /></div>
             </div>
             <div class="row q-gutter-sm q-mt-sm">
-              <q-btn :color="duplicateButtonColor" :text-color="duplicateButtonTextColor" icon="content_copy" :label="t('labels.duplicate')" unelevated @click="duplicateElement" />
+              <q-btn outline color="primary" icon="content_copy" :label="t('labels.duplicate')" @click="duplicateElement" />
               <q-btn flat color="negative" icon="delete" :label="t('labels.remove')" @click="removeSelectedElement" />
             </div>
           </q-card-section>
@@ -427,10 +428,6 @@ const elementKindOptions = computed(() => [
   { label: t('labels.kindQrCode'), value: 'qrcode' },
   { label: t('labels.kindBusinessLogo'), value: 'logo' },
 ])
-const newTemplateButtonColor = computed(() => ($q.dark.isActive ? 'amber-5' : 'secondary'))
-const newTemplateButtonTextColor = computed(() => ($q.dark.isActive ? 'black' : 'white'))
-const duplicateButtonColor = computed(() => ($q.dark.isActive ? 'amber-4' : 'secondary'))
-const duplicateButtonTextColor = computed(() => ($q.dark.isActive ? 'black' : 'white'))
 
 const templateOptions = computed(() => (settingsStore.labelTemplates || []).map(item => ({ label: item.name, value: item.id })))
 

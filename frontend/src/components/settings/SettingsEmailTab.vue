@@ -118,10 +118,10 @@
          :disable="smtpTesting"
        />
        <q-btn
-         color="secondary"
+         color="primary"
          icon="send"
          :label="t('settings.email.testEmail')"
-         unelevated
+         outline
          :loading="smtpTesting"
          :disable="!smtpTestEmail || !smtpTestEmail.includes('@')"
          @click="testSmtpSettings"

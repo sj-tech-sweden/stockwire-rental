@@ -37,7 +37,7 @@
             <template #body-cell-actions="props">
               <q-td :props="props" auto-width>
                 <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditController(props.row)" />
-                <q-btn flat round dense icon="settings" :aria-label="t('warehouseLeds.assignZones')" color="secondary" @click="openControllerZones(props.row)" />
+                <q-btn flat round dense icon="settings" :aria-label="t('warehouseLeds.assignZones')" color="primary" @click="openControllerZones(props.row)" />
                 <q-btn flat round dense icon="download" :aria-label="t('reports.download')" color="info" @click="downloadYaml(props.row)" />
                 <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteController(props.row)" />
               </q-td>
@@ -136,7 +136,7 @@
           <q-card flat bordered class="ec-card q-pa-md">
             <div class="text-subtitle1">{{ t('warehouseLeds.esphome.secretsTemplate') }}</div>
             <div class="text-caption q-mb-sm">{{ t('warehouseLeds.esphome.secretsTemplateDesc') }}</div>
-            <q-btn color="secondary" icon="download" :label="t('warehouseLeds.esphome.downloadTemplate')" unelevated @click="onDownloadSecretsTemplate" />
+            <q-btn color="primary" icon="download" :label="t('warehouseLeds.esphome.downloadTemplate')" outline @click="onDownloadSecretsTemplate" />
           </q-card>
 
           <q-card v-if="yamlPreview" flat bordered class="ec-card q-pa-md">

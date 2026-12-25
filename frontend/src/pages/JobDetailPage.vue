@@ -7,7 +7,7 @@
     >
       <template v-if="authStore.canEdit && !isNewJob">
         <q-btn
-          color="secondary"
+          color="primary"
           outline
           icon="description"
           :label="isPhone ? undefined : t('reports.export')"
@@ -15,7 +15,7 @@
         />
         <q-btn
           v-if="stagewireReady"
-          color="secondary"
+          color="primary"
           outline
           icon="open_in_new"
           :label="isPhone ? undefined : t('jobs.openInStagewire')"
@@ -32,7 +32,7 @@
         />
         <q-btn
           v-if="modulesStore.isOn('purchasing')"
-          color="secondary"
+          color="primary"
           outline
           icon="playlist_add"
           :label="isPhone ? undefined : t('purchasing.addToPo')"
@@ -96,7 +96,7 @@
                   flat
                   dense
                   no-caps
-                  color="accent"
+                  color="primary"
                   icon="open_in_new"
                   :label="isPhone ? undefined : t('jobs.openInPP')"
                   :href="productionPlannerUrl"
@@ -107,7 +107,7 @@
                   flat
                   dense
                   no-caps
-                  color="accent"
+                  color="primary"
                   icon="sync"
                   :label="isPhone ? undefined : t('jobs.syncToPP')"
                   :loading="productionPlannerSyncLoading"
@@ -526,11 +526,11 @@
                   </EcStatusChip>
                   <q-btn
                     v-if="authStore.canEdit"
-                    color="secondary"
+                    color="primary"
                     icon="sync"
                     :label="isPhone ? undefined : t('jobs.eventoryUpdateBooking')"
                     :loading="eventorySyncLoading[inst.id]"
-                    unelevated
+                    outline
                     dense
                     no-caps
                     size="sm"
@@ -580,7 +580,8 @@
                 <EcStatusChip v-if="group.surplusTotal" :label="t('jobs.partnerRentals.toReduce', { count: group.surplusTotal })" tone="warning" />
                 <q-btn
                   v-if="authStore.canEdit && group.activeCount"
-                  :color="currentJob?.status === 'cancelled' ? 'negative' : 'secondary'"
+                  :color="currentJob?.status === 'cancelled' ? 'negative' : 'primary'"
+                  :outline="currentJob?.status !== 'cancelled'"
                   :icon="currentJob?.status === 'cancelled' ? 'cancel' : 'sync'"
                   :label="isPhone ? undefined : (currentJob?.status === 'cancelled'
                     ? t('jobs.partnerRentals.cancel', { partner: group.instance.name })

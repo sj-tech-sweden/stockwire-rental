@@ -194,7 +194,7 @@
         <q-input v-model="maintenanceSearch" dense outlined clearable :placeholder="t('maintenance.searchTasks')" class="col">
           <template #prepend><q-icon name="search" /></template>
         </q-input>
-        <q-btn class="q-ml-sm" color="secondary" icon="build" :label="t('maintenance.createTask')" unelevated @click="openCreateMaintenance('task')" />
+        <q-btn class="q-ml-sm" color="primary" icon="build" :label="t('maintenance.createTask')" outline @click="openCreateMaintenance('task')" />
       </div>
 
       <div class="row q-col-gutter-sm q-mb-md">
@@ -220,7 +220,7 @@
 
       <div v-if="selectedMaintenance.length" class="row items-center q-gutter-sm q-mb-sm">
         <EcStatusChip :label="t('maintenance.selectedCount', { count: selectedMaintenance.length })" tone="info" />
-        <q-btn color="secondary" icon="edit" :label="t('maintenance.bulkEdit')" unelevated @click="bulkMaintenanceDialogOpen = true" />
+        <q-btn color="primary" icon="edit" :label="t('maintenance.bulkEdit')" outline @click="bulkMaintenanceDialogOpen = true" />
         <q-btn color="negative" icon="delete" :label="t('maintenance.bulkDelete')" unelevated @click="runBulkDeleteMaintenance" />
         <q-btn flat :label="t('maintenance.clear')" @click="selectedMaintenance = []" />
       </div>
@@ -310,7 +310,7 @@
 
       <div v-if="selectedSchedules.length" class="row items-center q-gutter-sm q-mb-sm">
         <EcStatusChip :label="t('maintenance.selectedCount', { count: selectedSchedules.length })" tone="info" />
-        <q-btn color="secondary" icon="edit" :label="t('maintenance.bulkEdit')" unelevated @click="bulkScheduleDialogOpen = true" />
+        <q-btn color="primary" icon="edit" :label="t('maintenance.bulkEdit')" outline @click="bulkScheduleDialogOpen = true" />
         <q-btn color="negative" icon="delete" :label="t('maintenance.bulkDelete')" unelevated @click="runBulkDeleteSchedules" />
         <q-btn flat :label="t('maintenance.clear')" @click="selectedSchedules = []" />
       </div>

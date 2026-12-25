@@ -4,10 +4,10 @@
       <q-btn color="primary" icon="refresh" :label="t('finance.reload')" unelevated @click="reload" :loading="isLoading" />
       <q-btn
         v-if="authStore.canEdit"
-        color="secondary"
+        color="primary"
         icon="add"
         :label="t('finance.newTransaction')"
-        unelevated
+        outline
         @click="editing = null; dialogOpen = true"
       />
     </EcPageHeader>
@@ -268,7 +268,7 @@
         <DateField v-model="filters.to_date" :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
         <q-checkbox v-model="filters.overdue_only" :label="t('finance.overdueOnly')" class="col-12 col-sm-6 col-md-2" />
         <div class="col-12 col-sm-6 col-md-4 row justify-end q-gutter-sm">
-          <q-btn flat color="secondary" :label="t('finance.reset')" @click="resetFilters" />
+          <q-btn flat color="primary" :label="t('finance.reset')" @click="resetFilters" />
           <q-btn color="primary" :label="t('finance.applyFilters')" unelevated @click="applyFilters" :loading="isLoading" />
         </div>
       </q-card-section>

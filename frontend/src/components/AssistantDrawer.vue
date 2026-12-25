@@ -19,7 +19,7 @@
 
       <div v-for="msg in messages" :key="msg.id" class="assistant-message" :class="`assistant-message--${msg.role}`">
         <div class="row items-start no-wrap q-gutter-xs">
-          <q-avatar :color="msg.role === 'user' ? 'primary' : 'teal'" text-color="white" size="32px">
+          <q-avatar :color="msg.role === 'user' ? 'primary' : 'info'" text-color="white" size="32px">
             <q-icon :name="msg.role === 'user' ? 'person' : 'smart_toy'" size="16px" />
           </q-avatar>
           <div class="col">
@@ -36,7 +36,7 @@
               </div>
             </div>
             <div v-if="msg.text" class="assistant-text" v-html="formatText(msg.text)" />
-            <q-spinner v-if="msg.isStreaming && !msg.text" size="16px" color="teal" class="q-mt-xs" />
+            <q-spinner v-if="msg.isStreaming && !msg.text" size="16px" color="primary" class="q-mt-xs" />
           </div>
         </div>
       </div>

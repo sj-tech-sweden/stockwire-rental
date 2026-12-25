@@ -227,7 +227,7 @@
           </q-item-section>
           <q-item-section side top>
             <div class="row no-wrap items-center q-gutter-xs">
-              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
             </div>
@@ -271,7 +271,7 @@
           </q-item-section>
           <q-item-section side top>
             <div class="row no-wrap items-center q-gutter-xs">
-              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
             </div>
@@ -296,7 +296,7 @@
           </q-item-section>
           <q-item-section side top>
             <div class="row no-wrap items-center q-gutter-xs">
-              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')" @click="emit('view-device', row.id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
             </div>
@@ -316,7 +316,7 @@
           </q-item-section>
           <q-item-section side top>
             <div class="row no-wrap items-center q-gutter-xs">
-              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="secondary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
+              <q-btn flat dense :round="effectiveIsPhone" icon="inventory_2" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.product')" @click="emit('edit-product', row.product_id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="info" color="primary" :label="effectiveIsPhone ? undefined : t('inventory.infoDialogs.deviceInfo')"  @click="emit('view-device', row.id)" />
               <q-btn flat dense :round="effectiveIsPhone" icon="edit" color="primary" :label="effectiveIsPhone ? undefined : t('app.actions.edit')" @click="emit('edit-device', row.id)" />
             </div>
@@ -1013,9 +1013,5 @@ watch(() => props.modelValue, async (open) => {
 }
 body.body--dark :deep(.comment-bubble) {
   background: var(--q-dark-page, #1d1d1d);
-}
-:deep(.inventory-action-contrast) {
-  color: var(--q-secondary, #26a69a) !important;
-  opacity: 1 !important;
 }
 </style>

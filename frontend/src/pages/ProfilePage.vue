@@ -84,7 +84,8 @@
           <div class="text-caption ec-text-muted q-mb-sm">{{ t('profile.webNotificationsDescription') }}</div>
           <div class="row items-center q-gutter-sm">
             <q-btn
-              color="secondary"
+              outline
+              color="primary"
               icon="notifications"
               :label="t('profile.enableWebNotifications')"
               :disable="saving || !canUseWebPush"
@@ -113,7 +114,7 @@
         <div class="text-caption ec-text-muted q-mb-sm">{{ t('profile.crewCalendarDescription') }}</div>
         <div class="row items-center q-gutter-sm">
           <CopyField :value="crewCalendarUrl" class="col" />
-          <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="secondary" @click="openCrewCalendarUrl" />
+          <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click="openCrewCalendarUrl" />
         </div>
       </template>
     </q-card>

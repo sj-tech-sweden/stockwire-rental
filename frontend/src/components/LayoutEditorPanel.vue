@@ -89,7 +89,7 @@
             :label="t(`inventory.warehouse3d.editor.add_${kind}`)" :data-test="`opening-add-${kind}`" @click="placingKind === kind ? emit('cancel-draw') : emit('opening', { action: 'place', change: kind })"
           />
         </div>
-        <div v-if="placingKind" class="text-caption text-teal-8" data-test="opening-hint">{{ t('inventory.warehouse3d.editor.clickWall') }}</div>
+        <div v-if="placingKind" class="text-caption ec-text-muted" data-test="opening-hint">{{ t('inventory.warehouse3d.editor.clickWall') }}</div>
         <div v-for="(o, i) in openings" :key="i" class="row items-center q-col-gutter-xs q-mt-xs no-wrap" :data-test="`opening-${i}`">
           <div class="col-auto"><q-icon :name="kindIcon[o.kind]" /></div>
           <div class="col"><CalcInput :model-value="o.width" integer :min="10" suffix="cm" :label="t('inventory.warehouse3d.editor.openingWidth')" :data-test="`opening-width-${i}`" @commit="v => emit('opening', { action: 'update', index: i, change: { width: v } })" /></div>

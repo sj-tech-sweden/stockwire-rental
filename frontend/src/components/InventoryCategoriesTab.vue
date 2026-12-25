@@ -2,7 +2,7 @@
   <div>
     <div v-if="canEdit" class="row items-center q-gutter-sm q-mb-sm">
       <q-btn color="primary" icon="add" :label="t('inventory.newCategory')" unelevated @click="openCreate()" />
-      <q-btn color="secondary" icon="playlist_add" :label="t('inventory.categoryTools.addSuggested')" unelevated @click="suggestionsOpen = true" />
+      <q-btn color="primary" icon="playlist_add" :label="t('inventory.categoryTools.addSuggested')" outline @click="suggestionsOpen = true" />
     </div>
 
     <q-card class="ec-card q-pa-md">

@@ -13,8 +13,8 @@
       />
       <q-btn
         v-if="authStore.canEdit"
-        unelevated
-        color="secondary"
+        outline
+        color="primary"
         icon="local_shipping"
         :label="t('routePlanner.vehicles')"
         @click="showVehicles = true"
