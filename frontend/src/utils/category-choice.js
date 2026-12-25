@@ -1,33 +1,43 @@
 // The category step of the first start guide: suggested and existing categories in one tree.
 import { translatePrefillCategorySegment } from '../i18n/prefillContent'
+import { translateCategory } from './translate-helpers'
 
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
 
 // Adds a path such as ['Audio', 'Cables'] to the tree and returns its last node. A part may be
 // written as it is shown ("Ljud") or as it is stored ("Audio").
-export function addPath(tree, path, t, existing = false) {
+export function addPath(tree, path, t) {
   const shown = name => translatePrefillCategorySegment(name, t)
   let level = tree
   let node = null
   for (const part of path) {
     const above = node
-    node = level.find(item => same(item.name, part) || same(shown(item.name), shown(part)))
+    node = level.find(item => same(item.label || item.name, part)) || level.find(item => same(item.name, part) || same(shown(item.name), shown(part)) || (item.label && same(item.label, shown(part))))
     if (!node) {
       const name = String(part).trim()
       node = { id: `${above ? above.id : ''}/${name.toLowerCase()}`, name, path: [...(above?.path || []), name], children: [] }
       level.push(node)
     }
-    if (existing) node.existing = true
     level = node.children
   }
   return node
 }
 
-function addExisting(tree, categories, t, above = []) {
+// As they are: two with names that look alike are still two.
+function addExisting(tree, categories, t, above = { id: '', path: [] }) {
   for (const category of categories || []) {
-    const path = [...above, category.name]
-    addPath(tree, path, t, true)
-    addExisting(tree, category.children, t, path)
+    const path = [...above.path, category.name]
+    const id = `${above.id}/${category.name.trim().toLowerCase()}`
+    const node = {
+      id: tree.some(item => item.id === id) ? `${id}#${category.id}` : id,
+      name: category.name,
+      label: translateCategory(category, t),
+      path,
+      existing: true,
+      children: [],
+    }
+    tree.push(node)
+    addExisting(node.children, category.children, t, node)
   }
 }
 
@@ -38,8 +48,24 @@ export function buildTree(suggestions, existing, t) {
   return tree
 }
 
+// Only what can be added, with the existing categories that lead to it.
+export function addable(nodes) {
+  return nodes
+    .map(node => ({ ...node, children: addable(node.children) }))
+    .filter(node => !node.existing || node.children.length)
+}
+
 export function flatten(nodes) {
   return nodes.flatMap(node => [node, ...flatten(node.children)])
+}
+
+// The paths to store for a tree: one per category that has nothing below it.
+export function leafPaths(nodes) {
+  return nodes.flatMap(node => (node.children.length ? leafPaths(node.children) : [node.path]))
+}
+
+export function removeNode(nodes, id) {
+  return nodes.filter(node => node.id !== id).map(node => ({ ...node, children: removeNode(node.children, id) }))
 }
 
 // The nodes from the top down to the one with this id.

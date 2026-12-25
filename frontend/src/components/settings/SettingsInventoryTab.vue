@@ -279,46 +279,14 @@
 
   </q-card>
 
-  <q-card class="ec-card q-pa-md q-mt-md">
-    <div class="ec-card-title q-mb-sm">{{ t('settings.inventory.categoryPrefillTitle') }}</div>
-    <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.inventory.categoryPrefillHint') }}</div>
-    <q-input
-      v-model="categoryPrefillDraftText"
-      type="textarea"
-      autogrow
-      outlined
-      dense
-      :rows="8"
-      class="q-mb-sm"
-      :label="t('settings.inventory.categoryPrefillPaths')"
-      :error="categoryPrefillValidationErrors.length > 0"
-      :error-message="categoryPrefillValidationErrors[0] || ''"
-    />
-    <EcBanner v-if="categoryPrefillValidationErrors.length" tone="warning" class="q-mb-sm">
-      <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.categoryPrefillIssues') }}</div>
-      <div v-for="error in categoryPrefillValidationErrors" :key="error" class="text-caption">• {{ error }}</div>
-    </EcBanner>
-    <div class="ec-card--inset q-pa-sm q-mb-sm">
-      <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.categoryPrefillLocalizedPreview') }}</div>
-      <div v-for="line in localizedCategoryPrefillPreviewLines" :key="line" class="text-caption">• {{ line }}</div>
-    </div>
-    <div class="row q-gutter-sm q-mb-md">
-      <q-btn color="secondary" :label="t('settings.inventory.resetCategoryDefaults')" @click="resetCategoryPrefillToDefaults" />
-      <q-btn
-        color="positive"
-        :label="t('settings.inventory.saveCategoryPrefill')"
-        unelevated
-        :disable="!canSaveCategoryPrefill"
-        @click="saveCategoryPrefill"
-      />
-    </div>
-  </q-card>
+  <CategorySuggestionsCard class="q-mt-md" />
 </template>
 
 <script setup>
 import ProductModelField from '../ProductModelField.vue'
 import CategoryModelsCard from './CategoryModelsCard.vue'
-// Settings > Inventory: location types, category prefill and product defaults.
+import CategorySuggestionsCard from './CategorySuggestionsCard.vue'
+// Settings > Inventory: location types, 3D models, product defaults and suggested categories.
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -328,14 +296,12 @@ import {
   DEFAULT_BRAND_LINKS,
   DEFAULT_BRAND_MANUFACTURER_MAP,
   DEFAULT_BRAND_OPTIONS,
-  DEFAULT_CATEGORY_PREFILL_PATHS,
   DEFAULT_LOCATION_TYPES,
   DEFAULT_MANUFACTURER_LINKS,
   DEFAULT_MANUFACTURER_OPTIONS,
   useSettingsStore,
 } from '../../stores/settings'
 import { useCompactGrid } from '../../composables/useCompactGrid'
-import { translatePrefillCategoryLine } from '../../i18n/prefillContent'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -366,7 +332,6 @@ const defaultManufacturerDraft = ref(DEFAULT_MANUFACTURER_OPTIONS[0])
 const brandManufacturerMapDraft = ref({ ...DEFAULT_BRAND_MANUFACTURER_MAP })
 const brandLinksDraft = ref({ ...DEFAULT_BRAND_LINKS })
 const manufacturerLinksDraft = ref({ ...DEFAULT_MANUFACTURER_LINKS })
-const categoryPrefillDraftText = ref('')
 
 const productDefaultsValidationErrors = computed(() => {
   const errors = []
@@ -412,59 +377,6 @@ const manufacturerLinkColumns = [
   { name: 'manufacturer', label: t('inventory.manufacturer'), field: 'manufacturer', align: 'left' },
   { name: 'link', label: t('settings.inventory.manufacturerLink'), field: 'link', align: 'left' },
 ]
-
-const categoryPrefillValidationErrors = computed(() => {
-  const errors = []
-  const lines = String(categoryPrefillDraftText.value || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-
-  if (!lines.length) {
-    errors.push(t('settings.inventory.categoryPathRequired'))
-    return errors
-  }
-
-  const malformed = []
-  const duplicateLines = []
-  const seen = new Set()
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
-    const parts = line.split('>').map(part => part.trim())
-    const hasEmptySegment = parts.some(part => !part)
-    if (hasEmptySegment) {
-      malformed.push(i + 1)
-      continue
-    }
-
-    const key = parts.map(part => part.toLowerCase()).join(' > ')
-    if (seen.has(key)) {
-      duplicateLines.push(i + 1)
-      continue
-    }
-    seen.add(key)
-  }
-
-  if (malformed.length) {
-    errors.push(t('settings.inventory.categoryMalformedLines', { lines: malformed.join(', ') }))
-  }
-  if (duplicateLines.length) {
-    errors.push(t('settings.inventory.categoryDuplicateLines', { lines: duplicateLines.join(', ') }))
-  }
-
-  return errors
-})
-
-const canSaveCategoryPrefill = computed(() => categoryPrefillValidationErrors.value.length === 0)
-
-const localizedCategoryPrefillPreviewLines = computed(() => {
-  const lines = String(categoryPrefillDraftText.value || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-  return lines.map(line => translatePrefillCategoryLine(line, t))
-})
 
 function addLocationType() {
   const value = String(locationTypeInput.value || '').trim().toLowerCase()
@@ -592,38 +504,6 @@ function updateManufacturerLink(manufacturer, value) {
   manufacturerLinksDraft.value = next
 }
 
-function categoryPathsToText(paths) {
-  return (paths || []).map(path => path.join(' > ')).join('\n')
-}
-
-function textToCategoryPaths(text) {
-  return String(text || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-    .map(line => line.split('>').map(part => part.trim()).filter(Boolean))
-    .filter(parts => parts.length)
-}
-
-function resetCategoryPrefillToDefaults() {
-  categoryPrefillDraftText.value = categoryPathsToText(DEFAULT_CATEGORY_PREFILL_PATHS)
-}
-
-async function saveCategoryPrefill() {
-  if (!canSaveCategoryPrefill.value) {
-    $q.notify({ type: 'warning', message: t('settings.inventory.fixCategoryPrefillValidation') })
-    return
-  }
-  try {
-    const paths = textToCategoryPaths(categoryPrefillDraftText.value)
-    const saved = await settingsStore.updateCategoryPrefillPaths(paths)
-    categoryPrefillDraftText.value = categoryPathsToText(saved)
-    $q.notify({ type: 'positive', message: t('settings.inventory.categoryPrefillUpdated') })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('settings.inventory.failedCategoryPrefillUpdate') })
-  }
-}
-
 async function saveProductDefaults() {
   if (!canSaveProductDefaults.value) {
     $q.notify({ type: 'warning', message: t('settings.inventory.fixProductDefaultsValidation') })
@@ -666,7 +546,6 @@ onMounted(async () => {
   await Promise.allSettled([
     inventoryStore.fetchAll(),
     settingsStore.fetchLocationTypes(),
-    settingsStore.fetchCategoryPrefillPaths(),
     settingsStore.fetchProductDefaults(),
   ])
   locationTypeDraft.value = [...settingsStore.locationTypes]
@@ -677,6 +556,5 @@ onMounted(async () => {
   brandManufacturerMapDraft.value = { ...(settingsStore.brandManufacturerMap || {}) }
   brandLinksDraft.value = { ...(settingsStore.brandLinks || {}) }
   manufacturerLinksDraft.value = { ...(settingsStore.manufacturerLinks || {}) }
-  categoryPrefillDraftText.value = categoryPathsToText(settingsStore.categoryPrefillPaths)
 })
 </script>

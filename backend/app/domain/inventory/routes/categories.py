@@ -6,15 +6,19 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     status,
 )
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
+from app.domain.cases.settings import follow_category_rename
 from app.domain.inventory.inventory_rules import (
+    CATEGORY_ORDER,
+    _descendant_category_ids,
     _normalize_sibling_sort_orders,
     _validate_parent_assignment,
 )
@@ -51,11 +55,9 @@ def bootstrap_status() -> dict[str, str]:
 def list_categories(db: Session = Depends(get_db)) -> list[InventoryCategory]:
     return list(
         db.scalars(
-            select(InventoryCategory).order_by(
-                InventoryCategory.parent_id,
-                InventoryCategory.sort_order,
-                InventoryCategory.name,
-            )
+            select(InventoryCategory)
+            .options(selectinload(InventoryCategory.translations))
+            .order_by(InventoryCategory.parent_id, *CATEGORY_ORDER)
         ).all()
     )
 
@@ -64,11 +66,9 @@ def list_categories(db: Session = Depends(get_db)) -> list[InventoryCategory]:
 def list_categories_tree(db: Session = Depends(get_db)) -> list[InventoryCategoryTreeRead]:
     categories = list(
         db.scalars(
-            select(InventoryCategory).order_by(
-                InventoryCategory.parent_id,
-                InventoryCategory.sort_order,
-                InventoryCategory.name,
-            )
+            select(InventoryCategory)
+            .options(selectinload(InventoryCategory.translations))
+            .order_by(InventoryCategory.parent_id, *CATEGORY_ORDER)
         ).all()
     )
     return _build_category_tree(categories)
@@ -110,12 +110,28 @@ def update_category(
         parent_id = updates["parent_id"]
         _validate_parent_assignment(db, category, parent_id)
 
+    old_name = category.name
     for key, value in updates.items():
         setattr(category, key, value)
 
+    renamed = category.name != old_name
+    if renamed:
+        # Products keep a copy of the name, which lists, exports and documents show.
+        db.execute(
+            update(Product)
+            .where(Product.category_id == category_id, Product.category == old_name)
+            .values(category=category.name)
+        )
+        others = select(func.count()).select_from(InventoryCategory).where(
+            InventoryCategory.id != category_id, func.lower(InventoryCategory.name) == old_name.lower()
+        )
+        follow_category_rename(db, old_name, category.name, still_used=bool(db.scalar(others)))
+
     db.commit()
     db.refresh(category)
-    emit_realtime_event("inventory.updated", {"entity": "category", "action": "update", "id": category_id})
+    # A rename changes products too, so other browsers reload more than the categories for it.
+    action = "rename" if renamed else "update"
+    emit_realtime_event("inventory.updated", {"entity": "category", "action": action, "id": category_id})
     return category
 
 
@@ -148,7 +164,7 @@ def move_category(
         select(InventoryCategory)
         .where(InventoryCategory.parent_id == target_parent_id)
         .where(InventoryCategory.id != category.id)
-        .order_by(InventoryCategory.sort_order, InventoryCategory.id)
+        .order_by(*CATEGORY_ORDER)
     )
     siblings = list(db.scalars(sibling_query).all())
 
@@ -163,9 +179,10 @@ def move_category(
     for idx, sibling in enumerate(siblings):
         sibling.sort_order = idx
 
-    _normalize_sibling_sort_orders(db, old_parent_id)
     if old_parent_id != target_parent_id:
-        _normalize_sibling_sort_orders(db, target_parent_id)
+        # The session does not autoflush: the query must see that the category left.
+        db.flush()
+        _normalize_sibling_sort_orders(db, old_parent_id)
 
     db.commit()
     db.refresh(category)
@@ -176,6 +193,7 @@ def move_category(
 @router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_category(
     category_id: int,
+    include_children: bool = Query(False, description="Also delete the categories in it"),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> None:
@@ -183,19 +201,20 @@ def delete_category(
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
 
+    ids = _descendant_category_ids(db, category_id) if include_children else [category_id]
     has_children = db.scalar(
         select(func.count()).select_from(InventoryCategory).where(InventoryCategory.parent_id == category_id)
     )
-    if has_children and has_children > 0:
+    if has_children and not include_children:
         raise HTTPException(status_code=409, detail="Category has children and cannot be deleted")
 
     products_using = db.scalar(
-        select(func.count()).select_from(Product).where(Product.category_id == category_id)
+        select(func.count()).select_from(Product).where(Product.category_id.in_(ids))
     )
     if products_using and products_using > 0:
         raise HTTPException(status_code=409, detail="Category is used by products")
 
-    retired = forget_models(db, "category", [category_id])
+    retired = forget_models(db, "category", ids)
     db.delete(category)
     db.commit()
     delete_stored(retired)

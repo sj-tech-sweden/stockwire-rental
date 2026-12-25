@@ -27,18 +27,23 @@ describe('viewer gating (#953)', () => {
     expect(page).toContain(':readonly="!authStore.canEdit"')
   })
 
-  it('hides vendor source management and inventory location/category edits from viewers', () => {
+  it('hides vendor source management and inventory location and category edits from viewers', () => {
     const vendor = src('src/pages/VendorCatalogPage.vue')
     expect(vendor).toMatch(/v-if="authStore\.canEdit"\s+color="primary"\s+icon="add"\s+:label="t\('vendorCatalog\.addSource'\)"/)
     expect(vendor).toContain('<template v-if="authStore.canEdit">\n            <q-btn dense flat icon="visibility" @click="previewSource')
 
     const inventory = src('src/pages/InventoryPage.vue')
-    for (const action of ['openCreateCategory', 'prefillCategories', 'openCreateLocation', 'openBulkEditFromTree', 'bulkDeleteDialogOpen = true', 'openEditLocation(prop.node)', 'openBulkCreateSubzones(prop.node)']) {
+    for (const action of ['openCreateLocation', 'openBulkEditFromTree', 'bulkDeleteDialogOpen = true', 'openEditLocation(prop.node)', 'openBulkCreateSubzones(prop.node)']) {
       const at = inventory.indexOf(`@click${action.includes('prop.node') ? '.stop' : ''}="${action}"`)
       expect(at, action).toBeGreaterThan(-1)
       expect(inventory.slice(inventory.lastIndexOf('<q-btn', at), at), action).toContain('authStore.canEdit')
     }
     expect(inventory).not.toContain('draggable="true"')
+
+    // The server lets only admins change categories.
+    const categories = src('src/components/InventoryCategoriesTab.vue')
+    expect(categories).toContain('const canEdit = computed(() => authStore.isAdmin)')
+    expect(categories).not.toContain('draggable="true"')
   })
 
   it('hides quote generation from viewers', () => {

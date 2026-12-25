@@ -15,13 +15,17 @@ test.describe('Inventory + settings custom fields flow', () => {
       console.log('[page errors]', errors.join('; '))
     }
     await page.getByRole('tab', { name: 'Categories' }).click()
-    const resetButton = page.getByRole('button', { name: 'Reset category defaults' })
-    await expect(resetButton).toBeVisible({ timeout: 20_000 })
+    const suggestedButton = page.getByRole('button', { name: 'Add suggested categories' })
+    await expect(suggestedButton).toBeVisible({ timeout: 20_000 })
+    await suggestedButton.click()
+    const suggestions = page.getByRole('dialog')
+    await suggestions.getByRole('button', { name: 'Tick all', exact: true }).click()
     const [prefillResponse] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/inventory/categories/prefill'), { timeout: 20_000 }),
-      resetButton.click(),
+      suggestions.getByRole('button', { name: /^Add \(\d+\)$/ }).click(),
     ])
     expect(prefillResponse.ok(), `Expected prefill response to be successful, got HTTP ${prefillResponse.status()}`).toBeTruthy()
+    await expect(suggestions).not.toBeVisible({ timeout: 20_000 })
 
     await page.getByRole('tab', { name: 'Products' }).click()
     const newProductButton = page.getByRole('button', { name: 'New product' }).first()

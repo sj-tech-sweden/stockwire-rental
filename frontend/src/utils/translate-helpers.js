@@ -10,7 +10,8 @@
  * 3. Original name — fallback for unknown categories
  */
 
-import { CATEGORY_SEGMENT_KEY_BY_CANONICAL } from '../i18n/prefillContent'
+import { i18n } from '../i18n'
+import { translatePrefillCategoryLine, translatePrefillCategorySegment } from '../i18n/prefillContent'
 
 /**
  * Map of product type values to their i18n keys.
@@ -38,29 +39,28 @@ export function translateProductType(type, t) {
 }
 
 /**
- * Translate a category name.
- * Uses DB translations first (if available), then static prefill mapping, then original name.
- * @param {string|null} category - The raw category name
+ * The name of a category in the language of the app: the one chosen for this language, or else the
+ * translation of a suggested name, or else the name itself.
+ * @param {object|string|null} category - The category, or only its name when that is all there is
  * @param {Function} t - The i18n translation function
- * @param {Map|null} dbTranslations - Map of {categoryName: translatedName} from DB
  * @returns {string} The translated name
  */
-export function translateCategory(category, t, dbTranslations = null) {
-  if (!category) return '-'
+export function translateCategory(category, t) {
+  const name = typeof category === 'string' ? category : category?.name
+  if (!name) return '-'
+  return category.translations?.[i18n.global.locale.value] || translatePrefillCategorySegment(name, t)
+}
 
-  // 1. Check DB translations
-  if (dbTranslations) {
-    const translated = dbTranslations.get(category)
-    if (translated) return translated
-  }
-
-  // 2. Check static prefill mapping
-  const normalized = category.trim().toLowerCase()
-  const key = CATEGORY_SEGMENT_KEY_BY_CANONICAL[normalized]
-  if (key) return t(key)
-
-  // 3. Return original
-  return category
+/**
+ * The name of the category of a product. The category itself goes before the copy of its name on the product.
+ * @param {object|null} product
+ * @param {Map<number, object>} categoryById
+ * @param {Function} t - The i18n translation function
+ * @returns {string} The translated name, or '' without a category
+ */
+export function productCategoryName(product, categoryById, t) {
+  const category = categoryById.get(product?.category_id)
+  return category ? translateCategory(category, t) : translatePrefillCategoryLine(product?.category, t)
 }
 
 // Re-export the prefill path/line translators (defined in prefillContent.js) so

@@ -123,6 +123,7 @@ def _build_category_tree(categories: list[InventoryCategory]) -> list[InventoryC
             parent_id=cat.parent_id,
             sort_order=cat.sort_order,
             is_active=cat.is_active,
+            translations={item.locale: item.name for item in cat.translations},
             children=[build_node(child) for child in children_by_parent.get(cat.id, [])],
         )
 

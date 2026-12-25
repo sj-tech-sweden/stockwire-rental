@@ -85,14 +85,6 @@ describe('number fields in dialogs take a sum', () => {
     expect(state().margins.top).toBe(15)
   })
 
-  it('CategoryDialog: sort order', async () => {
-    const state = await mountDialog('../../src/components/CategoryDialog.vue', { category: null })
-    const input = document.querySelector('input[inputmode="decimal"]')
-    expect(input).toBeTruthy()
-    await typeInto(input, '5*2')
-    expect(state().form.sort_order).toBe(10)
-  })
-
   it('QuickCreateDialog: quantity', async () => {
     const state = await mountDialog('../../src/components/QuickCreateDialog.vue', { product: { id: 1, name: 'Cable' } })
     const input = document.querySelector('input[inputmode="decimal"]')

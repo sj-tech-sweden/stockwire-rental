@@ -38,6 +38,10 @@ from app.domain.inventory.schemas import (
 from app.domain.jobs.models import Job, JobRequirement
 
 
+# The order categories are shown in. Moving one must start from the same order.
+CATEGORY_ORDER = (InventoryCategory.sort_order, func.lower(InventoryCategory.name), InventoryCategory.id)
+
+
 def _descendant_category_ids(db: Session, root_id: int) -> list[int]:
     categories = db.scalars(select(InventoryCategory)).all()
     children_by_parent: dict[int | None, list[int]] = defaultdict(list)
@@ -76,7 +80,7 @@ def _normalize_sibling_sort_orders(db: Session, parent_id: int | None) -> None:
         db.scalars(
             select(InventoryCategory)
             .where(InventoryCategory.parent_id == parent_id)
-            .order_by(InventoryCategory.sort_order, InventoryCategory.id)
+            .order_by(*CATEGORY_ORDER)
         ).all()
     )
     for idx, sibling in enumerate(siblings):

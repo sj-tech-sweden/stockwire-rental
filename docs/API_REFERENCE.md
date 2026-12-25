@@ -138,6 +138,9 @@ GET /api/v1/inventory/products?category_id=4&search=speaker
 GET /api/v1/jobs?search=festival&project_id=3
 ```
 
+Prefer `category_id` to `category`: the name filter follows the category, so after a rename in the app it
+needs the new name.
+
 ### Error Responses
 
 ```json
