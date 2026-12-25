@@ -102,7 +102,8 @@
           </q-card-section>
         </q-card>
       </div>
-      <q-table
+      <DataTable
+        name="scan-check-in"
         v-else
         :rows="globalCheckinRequirements"
         :columns="globalCheckinColumns"
@@ -205,7 +206,7 @@
             <EcStatusChip v-else :label="t('scan.done')" tone="success" />
           </q-td>
         </template>
-      </q-table>
+      </DataTable>
     </div>
   </q-card>
 </template>
@@ -222,6 +223,7 @@ import { useWarehouseLedsStore } from '../../stores/warehouseLeds'
 import { useCompactGrid } from '../../composables/useCompactGrid'
 import { resolveDeviceScanCode } from '../../utils/scan-workflow'
 import { SCAN_PAGE_KEY } from './scanPageContext'
+import DataTable from '../DataTable.vue'
 
 // Page state shared with the scan page (provided in ScanPage.vue).
 const {
@@ -271,8 +273,8 @@ const globalCheckinColumns = computed(() => [
   { name: 'total', label: t('scan.total'), field: 'total', align: 'left', sortable: true },
   { name: 'checked_in', label: t('scan.checkedIn'), field: 'checked_in', align: 'left', sortable: true },
   { name: 'remaining', label: t('scan.remaining'), field: 'remaining', align: 'left', sortable: true },
-  { name: 'progress', label: t('scan.checkedInProgress'), field: 'checked_in', align: 'left' },
-  { name: 'action', label: '', field: 'product_id', align: 'left' },
+  { name: 'progress', min: 170, label: t('scan.checkedInProgress'), field: 'checked_in', align: 'left' },
+  { name: 'action', label: '', field: 'product_id', align: 'left', required: true, width: 280 },
 ])
 
 function buildProductZonePaths(productId) {

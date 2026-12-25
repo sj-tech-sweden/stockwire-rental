@@ -101,7 +101,8 @@
       </div>
     </div>
 
-    <q-table
+    <DataTable
+      name="jobs"
       v-if="viewMode === 'table'"
       :rows="visibleJobs"
       :columns="columns"
@@ -233,7 +234,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <!-- Calendar view -->
     <div v-else class="row q-col-gutter-sm">
@@ -307,6 +308,7 @@ import { getApiBaseUrl } from '../utils/runtime-config'
 import JobDeleteDialog from '../components/JobDeleteDialog.vue'
 import DateField from '../components/DateField.vue'
 import { columnsFor } from '../utils/finance-access'
+import DataTable from '../components/DataTable.vue'
 
 const compactGrid = useCompactGrid(1024)
 const jobsStore = useJobsStore()
@@ -449,7 +451,7 @@ const columns = computed(() => columnsFor([
   { name: 'description', label: t('jobs.description'), field: 'description', sortable: true, align: 'left' },
   { name: 'company_name', label: t('jobs.company'), field: 'company_name', sortable: true, align: 'left' },
   { name: 'contact_person_name', label: t('jobs.contactPerson'), field: 'contact_person_name', sortable: true, align: 'left' },
-  { name: 'venue_name', label: t('jobs.venue'), field: 'venue_name', sortable: true, align: 'left' },
+  { name: 'venue_name', label: t('jobs.venue'), field: 'venue_name', min: 170, sortable: true, align: 'left' },
   ...(modulesStore.isOn('projects')
     ? [{ name: 'project_name', label: t('jobs.project'), field: 'project_name', sortable: true, align: 'left' }]
     : []),
@@ -462,7 +464,7 @@ const columns = computed(() => columnsFor([
   { name: 'start_date', label: t('jobs.start'), field: 'start_date', sortable: true, align: 'left', format: formatDate },
   { name: 'end_date', label: t('jobs.end'), field: 'end_date', sortable: true, align: 'left', format: formatDate },
   { name: 'created_at', label: t('jobs.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 4, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances))
 
 const jobsWithProject = computed(() => {

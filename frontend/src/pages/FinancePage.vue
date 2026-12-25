@@ -151,7 +151,8 @@
     <q-card flat bordered class="ec-card q-mb-md">
       <q-card-section>
         <div class="text-subtitle2 q-mb-sm">{{ t('finance.topJobsByProjectedValue') }}</div>
-        <q-table
+        <DataTable
+          name="finance-jobs"
           :rows="jobInsights.top_jobs || []"
           :columns="jobColumns"
           row-key="job_id"
@@ -216,7 +217,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
   </q-card-section>
 </q-card>
 
@@ -273,7 +274,8 @@
       </q-card-section>
     </q-card>
 
-    <q-table
+    <DataTable
+      name="transactions"
       :rows="store.transactions"
       :columns="columns"
       row-key="id"
@@ -402,7 +404,7 @@
           </q-card>
         </div>
       </template>
-    </q-table>
+    </DataTable>
 
     <TransactionDialog
       v-model="dialogOpen"
@@ -431,6 +433,7 @@ import { normalizeCurrencyCode } from '../constants/currencies'
 import { transactionNote } from '../utils/converted-amount'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import { confirm } from '../utils/confirm'
+import DataTable from '../components/DataTable.vue'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
@@ -481,7 +484,7 @@ const columns = computed(() => [
   { name: 'customer_name', label: t('finance.customer'), field: 'customer_name', align: 'left', sortable: true },
   { name: 'transaction_date', label: t('finance.transactionDate'), field: 'transaction_date', align: 'left', sortable: true },
   { name: 'due_date', label: t('finance.dueDate'), field: 'due_date', align: 'left', sortable: true },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', buttons: 3, label: '', field: 'id', align: 'right' },
 ])
 
 const jobColumns = computed(() => [

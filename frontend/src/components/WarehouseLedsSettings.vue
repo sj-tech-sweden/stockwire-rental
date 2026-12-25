@@ -16,7 +16,8 @@
             <q-btn color="primary" icon="add" :label="t('warehouseLeds.newController')" unelevated @click="openCreateController" />
           </div>
 
-          <q-table
+          <DataTable
+            name="led-controllers"
             :rows="controllers" :columns="controllerColumns" row-key="id"
             flat bordered :loading="loading"
             :pagination="{ rowsPerPage: 25 }"
@@ -41,7 +42,7 @@
                 <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteController(props.row)" />
               </q-td>
             </template>
-          </q-table>
+          </DataTable>
         </q-card>
       </q-tab-panel>
 
@@ -53,7 +54,8 @@
             <q-btn color="primary" icon="add" :label="t('warehouseLeds.newMapping')" unelevated @click="openCreateMapping" />
           </div>
 
-          <q-table
+          <DataTable
+            name="led-mappings"
             :rows="mappings" :columns="mappingColumns" row-key="id"
             flat bordered :loading="loading"
             :pagination="{ rowsPerPage: 25 }"
@@ -76,7 +78,7 @@
                 <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteMapping(props.row)" />
               </q-td>
             </template>
-          </q-table>
+          </DataTable>
         </q-card>
       </q-tab-panel>
 
@@ -207,6 +209,7 @@ import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'
 import ColorField from './ColorField.vue'
 import { confirm } from '../utils/confirm'
+import DataTable from './DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -224,7 +227,7 @@ const controllerColumns = [
   { name: 'status', label: t('warehouseLeds.status'), field: 'status', sortable: true, align: 'left' },
   { name: 'ip_address', label: 'IP', field: 'ip_address', align: 'left' },
   { name: 'last_seen', label: t('warehouseLeds.lastSeen'), field: 'last_seen', sortable: true, align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 4, label: '', field: 'actions', align: 'right' },
 ]
 
 const mappingColumns = [
@@ -234,7 +237,7 @@ const mappingColumns = [
   { name: 'controller_id', label: t('warehouseLeds.controller'), field: 'controller_id', sortable: true, align: 'left' },
   { name: 'pixel_range', label: t('warehouseLeds.form.pixelRange'), field: 'pixel_start', align: 'left' },
   { name: 'default_color', label: t('warehouseLeds.form.defaultColor'), field: 'default_color', align: 'left' },
-  { name: 'actions', label: '', field: 'actions', align: 'right' },
+  { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
 const controllerDialogOpen = ref(false)
