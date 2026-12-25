@@ -38,8 +38,9 @@ from app.domain.inventory.schemas import (
 from app.domain.jobs.models import Job, JobRequirement
 
 
-# The order categories are shown in. Moving one must start from the same order.
+# The order categories and locations are shown in. Moving one must start from the same order.
 CATEGORY_ORDER = (InventoryCategory.sort_order, func.lower(InventoryCategory.name), InventoryCategory.id)
+ZONE_ORDER = (Zone.sort_order, func.lower(Zone.name), Zone.id)
 
 
 def _descendant_category_ids(db: Session, root_id: int) -> list[int]:
@@ -335,7 +336,7 @@ def _normalize_zone_sibling_sort_orders(db: Session, parent_id: int | None) -> N
         db.scalars(
             select(Zone)
             .where(Zone.parent_id == parent_id)
-            .order_by(Zone.sort_order, Zone.id)
+            .order_by(*ZONE_ORDER)
         ).all()
     )
     for idx, sibling in enumerate(siblings):

@@ -132,12 +132,10 @@ def _build_category_tree(categories: list[InventoryCategory]) -> list[InventoryC
 
 
 def _build_zone_tree(zones: list[Zone]) -> list[ZoneTreeRead]:
+    """The tree of locations that are already sorted."""
     children_by_parent: dict[int | None, list[Zone]] = defaultdict(list)
     for zone in zones:
         children_by_parent[zone.parent_id].append(zone)
-
-    for bucket in children_by_parent.values():
-        bucket.sort(key=lambda item: (item.sort_order, item.name.lower()))
 
     def build_node(zone: Zone) -> ZoneTreeRead:
         return ZoneTreeRead(

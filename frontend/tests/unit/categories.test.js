@@ -180,6 +180,27 @@ describe('changing categories offline', () => {
   })
 })
 
+it('moves a location offline, in the list and in the tree, and queues it', async () => {
+  isOnline.mockReturnValue(false)
+  const store = useInventoryStore()
+  await store.moveZone(0, {}).catch(() => {}) // the first use reads the saved copy
+  queueMutation.mockClear()
+  store.zones = [
+    cat(1, 'Hall', null, { site_id: 1, effective_site_id: 1 }), cat(2, 'Rack A', 1, { effective_site_id: 1 }),
+    cat(3, 'Rack B', 1, { effective_site_id: 1 }), cat(4, 'Yard', null, { site_id: 2, effective_site_id: 2 }), cat(5, 'Shelf', 3, { effective_site_id: 1 }),
+  ]
+  await store.moveZone(2, dropMove(store.zones, 2, 3, 'after'))
+  expect(names(store.zoneTree)).toEqual([['Hall', [['Rack B', ['Shelf']], 'Rack A']], 'Yard'])
+  await store.moveZone(3, dropMove(store.zones, 3, 4, 'inside'))
+  expect(names(store.zoneTree)).toEqual([['Hall', ['Rack A']], ['Yard', [['Rack B', ['Shelf']]]]])
+  expect(store.zones.map(zone => zone.effective_site_id)).toEqual([1, 1, 2, 2, 2])
+  expect(queueMutation.mock.calls.map(([request]) => [request.url, request.data])).toEqual([
+    ['/api/v1/inventory/zones/2/move', { parent_id: 1, before_id: null }],
+    ['/api/v1/inventory/zones/3/move', { parent_id: 4, before_id: null }],
+  ])
+  expect(api.post).not.toHaveBeenCalled()
+})
+
 it('offers only the suggestions that are missing', () => {
   const existing = [{ name: 'Audio', children: [{ name: 'Speakers', children: [] }] }, { name: 'Video', children: [] }]
   const tree = buildTree([['Audio', 'Speakers'], ['Audio', 'Mixers'], ['Video'], ['Power']], existing, t)

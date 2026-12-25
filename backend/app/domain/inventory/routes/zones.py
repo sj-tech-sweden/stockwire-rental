@@ -12,6 +12,7 @@ from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory import bulk_stock
 from app.domain.inventory.inventory_rules import (
+    ZONE_ORDER,
     _normalize_zone_sibling_sort_orders,
     _validate_zone_parent_assignment,
 )
@@ -193,7 +194,7 @@ def _maybe_geocode_zone(zone: Zone) -> None:
 
 @router.get("/zones", response_model=list[ZoneRead])
 def list_zones(db: Session = Depends(get_db)) -> list[Zone]:
-    zones = list(db.scalars(select(Zone).order_by(Zone.parent_id, Zone.sort_order, Zone.name)).all())
+    zones = list(db.scalars(select(Zone).order_by(Zone.parent_id, *ZONE_ORDER)).all())
     _apply_effective_zones(zones)
     return zones
 
@@ -201,13 +202,7 @@ def list_zones(db: Session = Depends(get_db)) -> list[Zone]:
 @router.get("/zones/tree", response_model=list[ZoneTreeRead])
 def list_zones_tree(db: Session = Depends(get_db)) -> list[ZoneTreeRead]:
     zones = list(
-        db.scalars(
-            select(Zone).order_by(
-                Zone.parent_id,
-                Zone.sort_order,
-                Zone.name,
-            )
-        ).all()
+        db.scalars(select(Zone).order_by(Zone.parent_id, *ZONE_ORDER)).all()
     )
     _apply_effective_zones(zones)
     return _build_zone_tree(zones)
@@ -321,7 +316,7 @@ def move_zone(
         select(Zone)
         .where(Zone.parent_id == target_parent_id)
         .where(Zone.id != zone.id)
-        .order_by(Zone.sort_order, Zone.id)
+        .order_by(*ZONE_ORDER)
     )
     siblings = list(db.scalars(sibling_query).all())
 
@@ -336,9 +331,10 @@ def move_zone(
     for idx, sibling in enumerate(siblings):
         sibling.sort_order = idx
 
-    _normalize_zone_sibling_sort_orders(db, old_parent_id)
     if old_parent_id != target_parent_id:
-        _normalize_zone_sibling_sort_orders(db, target_parent_id)
+        # The session does not autoflush: the query must see that the location left.
+        db.flush()
+        _normalize_zone_sibling_sort_orders(db, old_parent_id)
 
     db.commit()
     db.refresh(zone)

@@ -1,4 +1,5 @@
 // Product categories: the tree, the lists to choose from, moving them and their names per language.
+// Locations use the same tree and moves.
 import { translatePrefillCategorySegment } from '../i18n/prefillContent'
 import { i18n, SUPPORTED_LOCALES } from '../i18n'
 import { translateCategory } from './translate-helpers'
@@ -48,6 +49,19 @@ export function moveInList(categories, id, { parent_id: parentId, before_id: bef
   siblings.splice(at < 0 ? siblings.length : at, 0, moved)
   const placed = new Map(siblings.map((category, index) => [category.id, { ...category, sort_order: index }]))
   return categories.map(category => placed.get(category.id) || category)
+}
+
+// The same for a location. Only one at the top has a site of its own; everything in it is at that site.
+export function moveZoneInList(zones, id, payload) {
+  const zone = zones.find(item => item.id === id)
+  const moved = moveInList(zones, id, payload)
+  if (!zone || (zone.parent_id ?? null) === (payload.parent_id ?? null)) return moved
+  const above = zones.find(item => item.id === payload.parent_id)
+  const site = (above || zone).effective_site_id ?? null
+  const inside = withDescendants(moved, id)
+  return moved.map(item => (inside.has(item.id)
+    ? { ...item, effective_site_id: site, ...(item.id === id ? { site_id: above ? null : site } : {}) }
+    : item))
 }
 
 // What to ask the server when a category is dropped 'before', 'after' or 'inside' another one, or null

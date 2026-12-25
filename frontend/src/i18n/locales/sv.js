@@ -3045,6 +3045,8 @@ export default {
     newLocation: 'Ny plats',
     storageTree: 'Lagringsträd',
     dropLocationToRoot: 'Släpp platsen här för att flytta den till rotnivå.',
+    locationDragHint: 'Dra en plats till en annan för att lägga den i den, eller mellan två för att ändra ordningen.',
+    locationMoveFailed: 'Platsen kunde inte flyttas',
     noLocationsYet: 'Inga platser än',
     editCategory: 'Redigera kategori',
     parentCategory: 'Överordnad kategori',

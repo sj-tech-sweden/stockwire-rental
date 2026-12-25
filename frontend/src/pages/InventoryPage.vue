@@ -685,10 +685,14 @@
         </div>
         <q-card class="ec-card q-pa-md">
           <div class="text-subtitle1 q-mb-sm">{{ t('inventory.storageTree') }}</div>
-          <div class="q-pa-sm q-mb-sm bg-grey-2 text-dark rounded-borders text-caption" @dragover.prevent @drop="onLocationDropToRoot">
-            {{ t('inventory.dropLocationToRoot') }}
-          </div>
+          <template v-if="authStore.canEdit">
+            <div class="text-caption ec-text-muted q-mb-sm gt-xs">{{ t('inventory.locationDragHint') }}</div>
+            <div class="q-pa-sm q-mb-sm bg-grey-2 text-dark rounded-borders text-caption" @dragover.prevent @drop.prevent="locationDrag.dropOnTop()">
+              {{ t('inventory.dropLocationToRoot') }}
+            </div>
+          </template>
           <q-tree
+            ref="locationTree"
             :nodes="locationTreeNodes"
             node-key="id"
             label-key="label"
@@ -700,14 +704,17 @@
           >
             <template #default-header="prop">
               <div
-                class="row items-center no-wrap full-width"
+                class="tree-drop row items-center no-wrap full-width"
+                :class="locationDrag.dropClass(prop.node)"
                 :draggable="authStore.canEdit ? 'true' : 'false'"
-                @dragstart="onLocationDragStart(prop.node)"
-                @dragend="onLocationDragEnd"
-                @dragover.prevent
-                @drop="onLocationDropOnRow(prop.node)"
+                :data-test="`location-${prop.node.id}`"
+                @dragstart="event => locationDrag.startDrag(event, prop.node)"
+                @dragend="locationDrag.endDrag"
+                @dragover="event => locationDrag.dragOver(event, prop.node)"
+                @dragleave="locationDrag.leave(prop.node)"
+                @drop.prevent.stop="locationDrag.dropOn(prop.node)"
               >
-                <q-icon name="drag_indicator" size="16px" class="q-mr-xs text-grey-6" />
+                <q-icon v-if="authStore.canEdit" name="drag_indicator" size="16px" class="q-mr-xs text-grey-6" />
                 <div class="col ellipsis">
                   {{ prop.node.name }}
                   <span class="text-caption text-grey-7">({{ prop.node.code }})</span>
@@ -1009,7 +1016,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -1027,6 +1034,7 @@ import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
+import { useTreeDrag } from '../composables/useTreeDrag'
 import { useCompactGrid } from '../composables/useCompactGrid'
 import ProductDialog from '../components/ProductDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
@@ -2828,7 +2836,6 @@ function openBulkCreateSubzones(node) {
   bulkCreateDialogOpen.value = true
 }
 
-const draggingLocationId = ref(null)
 
 const quickCreateDialogOpen = ref(false)
 const quickCreateTargetProduct = ref(null)
@@ -2868,43 +2875,19 @@ function onBulkDeleteLocationsDone() {
   selectedLocationIds.value = []
 }
 
-function onLocationDragStart(zone) {
-  draggingLocationId.value = zone.id
-}
+const locationTree = ref(null)
 
-function onLocationDragEnd() {
-  draggingLocationId.value = null
-}
-
-async function onLocationDropOnRow(targetZone) {
-  if (!draggingLocationId.value || draggingLocationId.value === targetZone.id) return
-  const draggedZone = store.zones.find(zone => zone.id === draggingLocationId.value)
-  if (!draggedZone) return
-
-  const sameParent = draggedZone.parent_id === targetZone.parent_id
-  const payload = sameParent ? { parent_id: targetZone.parent_id, before_id: targetZone.id } : { parent_id: targetZone.id, before_id: null }
-
+async function moveLocation(id, payload) {
   try {
-    await store.moveZone(draggedZone.id, payload)
-    $q.notify({ type: 'positive', message: sameParent ? 'Location reordered' : 'Location moved under new parent' })
+    await store.moveZone(id, payload)
+    await nextTick()
+    if (payload.parent_id) locationTree.value?.setExpanded(payload.parent_id, true)
   } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Move failed' })
-  } finally {
-    draggingLocationId.value = null
+    $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.locationMoveFailed') })
   }
 }
 
-async function onLocationDropToRoot() {
-  if (!draggingLocationId.value) return
-  try {
-    await store.moveZone(draggingLocationId.value, { parent_id: null, before_id: null })
-    $q.notify({ type: 'positive', message: 'Location moved to root' })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: error?.response?.data?.detail || 'Move failed' })
-  } finally {
-    draggingLocationId.value = null
-  }
-}
+const locationDrag = useTreeDrag({ items: () => store.zones, canDrag: () => authStore.canEdit, move: moveLocation })
 </script>
 
 <style scoped>

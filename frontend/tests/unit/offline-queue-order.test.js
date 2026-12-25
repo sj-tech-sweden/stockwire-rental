@@ -184,6 +184,21 @@ describe('sending changes made offline', () => {
     expect(sent[1]).toEqual({ ids: [11, 12, 7] })
   })
 
+  it('moves a location that was drawn offline, and sets a refused move aside', async () => {
+    const temp = -Date.now() - 12000
+    const create = [{ temp_id: -1, parent_ref: -2 }, { temp_id: -2, parent_ref: null }]
+    await queueMutation({ method: 'post', url: '/api/v1/inventory/zones/layout/batch', data: { create, update: [] }, clientTempIds: [temp, temp - 1] })
+    await queueMutation({ method: 'post', url: `/api/v1/inventory/zones/${temp}/move`, data: { parent_id: null, before_id: temp - 1 } })
+    const sent = []
+    await flushQueuedMutations(async ({ url, data }) => {
+      sent.push([url, data])
+      if (url.endsWith('/move')) throw httpError(404, 'Location not found')
+      return { data: { created: [{ temp_id: -2, id: 20 }, { temp_id: -1, id: 21 }], zones: [] } }
+    })
+    expect(sent[1]).toEqual(['/api/v1/inventory/zones/21/move', { parent_id: null, before_id: 20 }])
+    expect(await listQueuedMutations()).toMatchObject([{ rejected: { status: 404 } }])
+  })
+
   it('also sends what is saved while it is sending', async () => {
     const sent = []
     await queueMutation({ method: 'post', url: '/api/v1/jobs', data: { name: 'first' } })

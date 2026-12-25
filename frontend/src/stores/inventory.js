@@ -14,7 +14,7 @@ import {
 } from '../services/offline/orbitSync'
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { fetchAllPages } from '../utils/fetch-all-pages'
-import { buildCategoryTree, moveInList, withDescendants } from '../utils/categories'
+import { buildCategoryTree, moveInList, moveZoneInList, withDescendants } from '../utils/categories'
 import { mergeById } from '../utils/merge-by-id'
 import { applyStockChangeLocally } from '../utils/bulk-stock'
 import { useProductModelsStore } from './productModels'
@@ -1177,9 +1177,17 @@ export const useInventoryStore = defineStore('inventory', () => {
   }
 
   async function moveZone(id, payload) {
-    const { data } = await api.post(`/api/v1/inventory/zones/${id}/move`, payload)
+    await ensureHydrated()
+    const url = `/api/v1/inventory/zones/${id}/move`
+    if (!isOnline()) {
+      zones.value = moveZoneInList(zones.value, id, payload)
+      zoneTree.value = buildCategoryTree(zones.value)
+      await queueMutation({ method: 'post', url, data: payload })
+      await persistFetchAllSnapshot()
+      return
+    }
+    await api.post(url, payload)
     await fetchZones()
-    return data
   }
 
   async function updateZoneLayout(id, layout) {
@@ -1215,12 +1223,11 @@ export const useInventoryStore = defineStore('inventory', () => {
   // temp_id (and parent_ref, a real id or another temp_id), `update` items are layout changes.
   // Resolves with { created: [{ temp_id, id }], zones }; offline, the request is queued and the new
   // locations show up in the list at once under ids of their own, until the real ones arrive.
-  let offlineZoneSeq = 0
   async function saveZoneLayoutBatch({ create = [], update = [] }) {
     if (!create.length) return { created: [], zones: await bulkUpdateZoneLayout(update) }
     await ensureHydrated()
     if (!isOnline()) {
-      const ids = new Map(create.map(item => [item.temp_id, -(1e9 + (offlineZoneSeq += 1))]))
+      const ids = new Map(create.map((item, index) => [item.temp_id, -(Date.now() + index)]))
       const made = create.map(({ temp_id: tempId, parent_ref: parentRef, ...rest }) => ({
         ...rest, id: ids.get(tempId), parent_id: parentRef == null ? null : (ids.get(parentRef) ?? parentRef), _offline_queued: true,
       }))
@@ -1228,7 +1235,7 @@ export const useInventoryStore = defineStore('inventory', () => {
         zones.value = zones.value.map(z => (z.id === item.id ? { ...z, ...item, _offline_queued: true } : z))
       }
       zones.value = [...zones.value, ...made]
-      await queueMutation({ method: 'post', url: '/api/v1/inventory/zones/layout/batch', data: { create, update } })
+      await queueMutation({ method: 'post', url: '/api/v1/inventory/zones/layout/batch', data: { create, update }, clientTempIds: [...ids.values()] })
       await persistFetchAllSnapshot()
       return { created: create.map(item => ({ temp_id: item.temp_id, id: ids.get(item.temp_id) })), zones: made }
     }

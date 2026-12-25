@@ -35,3 +35,9 @@
     flex-wrap: wrap;
   }
 }
+
+/* Where a dragged row lands in a tree (composables/useTreeDrag.js) */
+.tree-drop { border-block: 2px solid transparent; }
+.tree-drop--before { border-top-color: var(--q-primary); }
+.tree-drop--after { border-bottom-color: var(--q-primary); }
+.tree-drop--inside { outline: 2px solid var(--q-primary); outline-offset: -2px; border-radius: 4px; }
