@@ -200,6 +200,55 @@ def _get_stagewire_instance_config(db: Session, instance_id: str) -> dict[str, o
     raise HTTPException(status_code=404, detail="Stagewire instance not found")
 
 
+def _stagewire_base_url(api_url: str, api_key: str) -> str:
+    """The checked base URL for a request from this server to Stagewire.
+
+    Raises ``ValueError`` with a message for the admin when the URL can't be used.
+    """
+    if not api_url:
+        raise ValueError("API URL is required to test connection")
+
+    parsed_url = urlparse(api_url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise ValueError("API URL must be an absolute http(s) URL")
+
+    if parsed_url.username or parsed_url.password:
+        raise ValueError("API URL must not contain embedded credentials")
+
+    try:
+        port = parsed_url.port
+    except ValueError as exc:
+        raise ValueError("API URL contains an invalid port") from exc
+
+    if port is not None and port <= 0:
+        raise ValueError("API URL contains an invalid port")
+
+    allow_insecure = settings.allow_insecure_integration_hosts
+    if api_key and parsed_url.scheme != "https" and not allow_insecure:
+        raise ValueError("API URL must use HTTPS when API key is configured")
+
+    # Validate hostname resolves to a public IP (SSRF protection); skipped when
+    # allow_insecure_integration_hosts is enabled (opt-in for ingress URLs that resolve
+    # to internal IPs).
+    if not allow_insecure:
+        hostname = parsed_url.hostname or ""
+        try:
+            resolved = socket.getaddrinfo(hostname, port or None, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("API URL host could not be resolved") from exc
+
+        for entry in resolved:
+            if _is_disallowed_outbound_ip(ipaddress.ip_address(entry[4][0])):
+                raise ValueError("API URL resolves to a non-public IP address")
+
+    # Rebuild the URL from parsed components to prevent SSRF via URL manipulation
+    netloc = parsed_url.hostname or ""
+    if parsed_url.port:
+        netloc = f"{netloc}:{parsed_url.port}"
+    # Keep the path: Stagewire may be served from a subfolder of the address.
+    return f"{parsed_url.scheme}://{netloc}{parsed_url.path.rstrip('/')}"
+
+
 def _test_stagewire_connection(
     payload: IntegrationConnectionTestRequest,
     persisted: dict[str, object],
@@ -222,85 +271,11 @@ def _test_stagewire_connection(
             api_url = str(instances[0].get("api_url") or "").strip()
             api_key = api_key or str(instances[0].get("api_key") or "").strip()
 
-    if not api_url:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL is required to test connection",
-        )
-
-    parsed_url = urlparse(api_url)
-    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL must be an absolute http(s) URL",
-        )
-
-    if parsed_url.username or parsed_url.password:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL must not contain embedded credentials",
-        )
-
     try:
-        port = parsed_url.port
-    except ValueError:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL contains an invalid port",
-        )
-
-    if port is not None and port <= 0:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL contains an invalid port",
-        )
-
-    allow_insecure = settings.allow_insecure_integration_hosts
-    if api_key and parsed_url.scheme != "https" and not allow_insecure:
-        return IntegrationConnectionTestRead(
-            ok=False,
-            plugin=plugin_key,
-            message="API URL must use HTTPS when API key is configured",
-        )
-
-    # Validate hostname resolves to a public IP (SSRF protection); skipped when
-    # allow_insecure_integration_hosts is enabled (opt-in for ingress URLs that resolve
-    # to internal IPs).
-    if not allow_insecure:
-        hostname = parsed_url.hostname or ""
-        try:
-            resolved = socket.getaddrinfo(hostname, port or None, type=socket.SOCK_STREAM)
-        except (OSError, UnicodeError):
-            return IntegrationConnectionTestRead(
-                ok=False,
-                plugin=plugin_key,
-                message="API URL host could not be resolved",
-            )
-
-        for entry in resolved:
-            address = entry[4][0]
-            try:
-                ip_obj = ipaddress.ip_address(address)
-                if _is_disallowed_outbound_ip(ip_obj):
-                    return IntegrationConnectionTestRead(
-                        ok=False,
-                        plugin=plugin_key,
-                        message="API URL resolves to a non-public IP address",
-                    )
-            except ValueError:
-                # address is a hostname rather than a literal IP; SSRF checks below handle it
-                pass
-
-    # Reconstruct the health URL from parsed components to prevent SSRF via URL manipulation
-    netloc = parsed_url.hostname or ""
-    if parsed_url.port:
-        netloc = f"{netloc}:{parsed_url.port}"
-    health_url = f"{parsed_url.scheme}://{netloc}/api/v1/health/ready"
+        base_url = _stagewire_base_url(api_url, api_key)
+    except ValueError as exc:
+        return IntegrationConnectionTestRead(ok=False, plugin=plugin_key, message=str(exc))
+    health_url = f"{base_url}/api/v1/health/ready"
     headers: dict[str, str] = {
         "User-Agent": "stockwire-rental-settings-test/1.0",
         "Accept": "application/json",

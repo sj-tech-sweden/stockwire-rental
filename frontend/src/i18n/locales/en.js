@@ -6144,6 +6144,13 @@ export default {
               'Add a contact person and notes (parking, loading dock, access codes) that the driver will need on the day.',
             ],
           },
+          {
+            heading: 'Seeing the venue in Stagewire',
+            body: [
+              'When a venue is linked to a venue in Stagewire, Open in Stagewire opens it there, with its stage, power and base rig. The button is in the list of venues and in the venue itself.',
+              'The link is made in Stagewire, the first time a job at the venue is linked. If the button is missing, check that the venue is under Linked venues in the Stagewire settings, and test the connection in Settings > Integrations > Stagewire.',
+            ],
+          },
         ],
       },
       finance: {

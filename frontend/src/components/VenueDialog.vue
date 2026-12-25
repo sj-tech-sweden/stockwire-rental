@@ -7,6 +7,17 @@
       </template>
     </template>
     <q-form ref="formRef" @submit.prevent="saveVenue">
+      <q-btn
+        v-if="venue && store.stagewireUrls[venue.id]"
+        color="secondary"
+        outline
+        icon="open_in_new"
+        class="q-mb-sm"
+        :label="t('jobs.openInStagewire')"
+        :href="store.stagewireUrls[venue.id]"
+        target="_blank"
+        rel="noopener noreferrer"
+      />
       <q-expansion-item v-model="venueGeneralExpanded" icon="apartment" :label="t('venues.general')" dense header-class="rounded-borders">
         <div class="q-pt-sm">
           <q-input

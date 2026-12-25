@@ -2,8 +2,10 @@
 
 import time
 
+import httpx
 import pytest
 
+from app.config import settings as app_settings
 from app.domain.integrations.deeplink import (
     generate_link_secret,
     peek_deeplink_instance_id,
@@ -201,3 +203,74 @@ def test_register_rejects_overwrite_without_current_key(monkeypatch):
     )
     result = settings_router.register_stagewire_instance(body_ok, db=FakeDB())
     assert result.has_api_key is True
+
+
+VENUE_LINKS = "/api/v1/settings/integrations/stagewire/venue-links"
+
+
+def _stagewire_answers(monkeypatch, answer):
+    """Let Stagewire give this answer (or raise it) and return the requests it got."""
+    monkeypatch.setattr(app_settings, "integration_allow_insecure_hosts", True)
+    requests = []
+
+    def fake_get(url, **kwargs):
+        requests.append((url, kwargs))
+        if isinstance(answer, Exception):
+            raise answer
+        status, body = answer
+        return httpx.Response(status, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr("app.domain.settings.routes.stagewire.httpx.get", fake_get)
+    return requests
+
+
+def test_venue_links_come_from_stagewire(client, monkeypatch):
+    requests = _stagewire_answers(
+        monkeypatch,
+        (
+            200,
+            [
+                {"stockwire_venue_id": "7", "name": "Arena", "url": "https://sw.example/venues/a/base-rig"},
+                {"stockwire_venue_id": "8", "name": "Script", "url": "javascript:alert(1)"},
+                {"stockwire_venue_id": "x", "name": "No id", "url": "https://sw.example/venues/b/base-rig"},
+                "nonsense",
+            ],
+        ),
+    )
+    _provision(client, api_url="https://example.com/stagewire/")
+
+    r = client.get(VENUE_LINKS)
+
+    assert r.status_code == 200, r.text
+    assert r.json() == [{"venue_id": 7, "name": "Arena", "url": "https://sw.example/venues/a/base-rig"}]
+    [(url, kwargs)] = requests
+    assert url == "https://example.com/stagewire/api/v1/stockwire/deeplink/venues"
+    # The request proves who it is with a signed token. The key itself is never sent.
+    assert "shared-secret-key" not in str(kwargs)
+    token = kwargs["headers"]["Authorization"].removeprefix("Bearer ")
+    payload = verify_deeplink("shared-secret-key", token)
+    assert (payload["src"], payload["scope"]) == ("stockwire", "venue-links")
+    assert "job_id" not in payload
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [httpx.ConnectError("down"), (404, {"detail": "Not Found"}), (401, {}), (200, {"not": "a list"})],
+    ids=["unreachable", "older-stagewire", "wrong-key", "odd-answer"],
+)
+def test_venue_links_are_empty_when_stagewire_gives_none(client, monkeypatch, answer):
+    requests = _stagewire_answers(monkeypatch, answer)
+    _provision(client, api_url="https://api.stagewire.example.com")
+    r = client.get(VENUE_LINKS)
+    assert (r.status_code, r.json()) == (200, [])
+    assert len(requests) == 1
+
+
+def test_venue_links_do_not_ask_without_a_usable_instance(client, monkeypatch):
+    requests = _stagewire_answers(monkeypatch, (200, []))
+    assert client.get(VENUE_LINKS).json() == []
+    # A key is never used over plain http, unless the server allows it.
+    monkeypatch.setattr(app_settings, "integration_allow_insecure_hosts", False)
+    _provision(client, api_url="http://stagewire.example.com")
+    assert client.get(VENUE_LINKS).json() == []
+    assert requests == []

@@ -2,9 +2,11 @@
 
 import hmac
 import json
+import logging
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
@@ -16,14 +18,17 @@ from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
 from app.domain.customers.models import Company
 from app.domain.integrations.deeplink import (
+    VENUE_LINKS_SCOPE,
     peek_deeplink_instance_id,
     sign_deeplink,
+    sign_request,
     verify_deeplink,
 )
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.connection_tests import (
     _get_stagewire_instance_config,
+    _stagewire_base_url,
     _test_stagewire_connection,
 )
 from app.domain.settings.outbound import _validate_url_port
@@ -34,6 +39,7 @@ from app.domain.settings.schemas import (
     StagewireInstanceOut,
     StagewireInstancesUpdate,
     StagewireInstanceTestBody,
+    StagewireVenueLinkRead,
     StockwireCustomerRead,
     StockwireCustomersRead,
 )
@@ -45,6 +51,8 @@ from app.domain.settings.store import (
     _normalize_stagewire_instances,
     _parse_integrations,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(get_current_user)])
 public_router = APIRouter(prefix="/settings", tags=["settings"])
@@ -85,20 +93,27 @@ def stagewire_customers_search(
     return StockwireCustomersRead(customers=results, count=len(results))
 
 
+def _active_stagewire_instance(db: Session) -> dict | None:
+    """The first Stagewire instance that is enabled and has a URL and a key."""
+    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
+    persisted = _parse_integrations(setting.value_json)
+    return next(
+        (
+            i for i in (persisted.get("stagewire_instances") or [])
+            if isinstance(i, dict) and i.get("enabled") and i.get("api_url") and i.get("api_key")
+        ),
+        None,
+    )
+
+
 @router.get("/integrations/stagewire/job-link/{job_id}")
 def stagewire_job_link(job_id: int, db: Session = Depends(get_db)) -> dict[str, str]:
     """Signed URL that opens (or creates) the Stagewire job for this stockwire-rental job."""
     if db.get(Job, job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    setting = _get_or_create_setting(db, INTEGRATIONS_KEY, DEFAULT_INTEGRATIONS)
-    persisted = _parse_integrations(setting.value_json)
-    instances = [
-        i for i in (persisted.get("stagewire_instances") or [])
-        if isinstance(i, dict) and i.get("enabled") and i.get("api_url") and i.get("api_key")
-    ]
-    if not instances:
+    instance = _active_stagewire_instance(db)
+    if instance is None:
         raise HTTPException(status_code=400, detail="No enabled Stagewire instance is configured")
-    instance = instances[0]
     token = sign_deeplink(
         str(instance["api_key"]),
         src="stockwire",
@@ -108,6 +123,44 @@ def stagewire_job_link(job_id: int, db: Session = Depends(get_db)) -> dict[str, 
     )
     base = str(instance["api_url"]).rstrip("/")
     return {"url": f"{base}/api/v1/stockwire/deeplink/job?token={token}"}
+
+
+@router.get("/integrations/stagewire/venue-links", response_model=list[StagewireVenueLinkRead])
+def stagewire_venue_links(db: Session = Depends(get_db)) -> list[StagewireVenueLinkRead]:
+    """The venues that are linked to a venue in Stagewire, with the page each one has there.
+
+    Stagewire stores these links, so they are read from there each time. The list is empty when
+    Stagewire isn't set up, can't be reached or is too old to answer: the venues work without it.
+    """
+    instance = _active_stagewire_instance(db)
+    if instance is None:
+        return []
+    api_key = str(instance["api_key"])
+    token = sign_request(api_key, scope=VENUE_LINKS_SCOPE, instance_id=str(instance["id"]))
+    try:
+        base_url = _stagewire_base_url(str(instance["api_url"]).strip(), api_key)
+        response = httpx.get(
+            f"{base_url}/api/v1/stockwire/deeplink/venues",
+            headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+            timeout=5.0,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        rows = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Could not read the linked venues from Stagewire: %s", exc)
+        return []
+
+    links: list[StagewireVenueLinkRead] = []
+    for row in rows if isinstance(rows, list) else []:
+        venue_id = str(row.get("stockwire_venue_id") or "") if isinstance(row, dict) else ""
+        url = str(row.get("url") or "") if venue_id else ""
+        # The URL becomes a link in the app, so only a web address may pass.
+        if venue_id.isdecimal() and url.startswith(("https://", "http://")):
+            links.append(
+                StagewireVenueLinkRead(venue_id=int(venue_id), name=str(row.get("name") or ""), url=url)
+            )
+    return links
 
 
 @router.get("/integrations/stagewire/deeplink", response_model=StagewireDeeplinkRead)

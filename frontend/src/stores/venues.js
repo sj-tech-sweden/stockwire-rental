@@ -9,6 +9,8 @@ import { fetchAllPages } from '../utils/fetch-all-pages'
 export const useVenuesStore = defineStore('venues', () => {
   const venues = ref([])
   const loading = ref(false)
+  // Venue id -> the venue's page in Stagewire, for the venues that are linked there.
+  const stagewireUrls = ref({})
 
   async function fetchAll() {
     loading.value = true
@@ -70,5 +72,16 @@ export const useVenuesStore = defineStore('venues', () => {
     await cacheSnapshot('venues.fetchAll', venues.value)
   }
 
-  return { venues, loading, fetchAll, createVenue, updateVenue, deleteVenue }
+  // Stagewire is another site, so without a connection there is nothing to open and nothing to queue.
+  async function fetchStagewireUrls() {
+    if (!isOnline()) return
+    try {
+      const { data } = await api.get('/api/v1/settings/integrations/stagewire/venue-links')
+      stagewireUrls.value = Object.fromEntries((data || []).map(link => [link.venue_id, link.url]))
+    } catch {
+      // The links are an extra: the venues work without them.
+    }
+  }
+
+  return { venues, loading, stagewireUrls, fetchStagewireUrls, fetchAll, createVenue, updateVenue, deleteVenue }
 })
