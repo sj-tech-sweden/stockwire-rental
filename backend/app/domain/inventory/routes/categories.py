@@ -16,6 +16,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
 from app.domain.cases.settings import follow_category_rename
+from app.domain.inventory.category_models import give_default_model
 from app.domain.inventory.inventory_rules import (
     CATEGORY_ORDER,
     _descendant_category_ids,
@@ -292,7 +293,10 @@ def prefill_categories(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ) -> list[InventoryCategory]:
-    """Create the categories that are missing: the chosen ones, or else the saved suggestions."""
+    """Create the categories that are missing: the chosen ones, or else the saved suggestions.
+
+    Suggested categories that are created get a 3D model for the warehouse view.
+    """
     paths = _get_category_prefill_paths(db) if payload is None else payload.paths
 
     for path in paths:
@@ -307,6 +311,7 @@ def prefill_categories(
                 existing = InventoryCategory(name=name, parent_id=parent_id, sort_order=depth)
                 db.add(existing)
                 db.flush()
+                give_default_model(db, existing)
             parent_id = existing.id
 
     db.commit()

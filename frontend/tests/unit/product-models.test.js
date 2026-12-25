@@ -78,6 +78,16 @@ describe('which model a product is drawn with', () => {
     expect(drawn([file]).base).toBe(null)
   })
 
+  it('does not draw a case as what its category is for', () => {
+    const box = { ...product, product_type: 'case' }
+    expect(drawn([base('category', 2, 'microphone')], box).base).toBe('flight_case')
+    expect(drawn([base('category', 1, 'rack_case'), base('category', 2, 'microphone')], box).base).toBe('rack_case')
+    expect(drawn([base('category', 2, 'microphone'), base('product_type', 'case', 'rack_case')], box).base).toBe('rack_case')
+    expect(drawn([base('category', 2, PLAIN_BOX)], box)).toBe(null)
+    expect(drawn([base('product', 10, 'microphone')], box).base).toBe('microphone')
+    expect(drawn([{ scope: 'category', ref: '2', source: 'file', file_id: 5 }], box).fileId).toBe(5)
+  })
+
   it('does not loop on categories that point at each other', () => {
     const loop = new Map([[1, { id: 1, parent_id: 2 }], [2, { id: 2, parent_id: 1 }]])
     expect(modelToDraw(product, indexModels([]), loop)).toBe(null)
