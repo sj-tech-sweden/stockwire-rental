@@ -5357,7 +5357,7 @@ export default {
             heading: 'Choosing columns in a list',
             body: [
               'Press Columns above a list to choose which columns show. Drag the edge of a column to change its width, or press the edge twice for the automatic width.',
-              'The browser remembers your choice for each list. Reset columns goes back to how it was. On a phone, lists show cards or a simple table instead.',
+              'The browser remembers your choice for each list. Reset columns goes back to how it was. On a phone, each row is a card instead. Some lists have a Sort button above the cards.',
             ],
           },
           {

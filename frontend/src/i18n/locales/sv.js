@@ -5357,7 +5357,7 @@ export default {
             heading: 'Välja kolumner i en lista',
             body: [
               'Tryck på Kolumner ovanför en lista för att välja vilka kolumner som visas. Dra i kanten på en kolumn för att ändra bredden, eller tryck två gånger på kanten för automatisk bredd.',
-              'Webbläsaren kommer ihåg ditt val för varje lista. Återställ kolumner går tillbaka till hur det var. På en telefon visar listorna kort eller en enkel tabell i stället.',
+              'Webbläsaren kommer ihåg ditt val för varje lista. Återställ kolumner går tillbaka till hur det var. På en telefon är varje rad ett kort i stället. Vissa listor har en Sortera-knapp ovanför korten.',
             ],
           },
           {

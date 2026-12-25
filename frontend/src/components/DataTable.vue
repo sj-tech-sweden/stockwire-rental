@@ -1,5 +1,5 @@
 <template>
-  <EcTable :columns="sized" :storage-key="storageKey" :labels="labels">
+  <EcTable :columns="sized" :storage-key="storageKey" :labels="labels" :cards="cards">
     <template v-for="(_, slot) in $slots" :key="slot" #[slot]="scope">
       <slot :name="slot" v-bind="scope || {}" />
     </template>
@@ -20,6 +20,9 @@ const props = defineProps({
   columns: { type: Array, required: true },
   // Different for each table
   name: { type: String, required: true },
+  // Rows become cards on a screen that is narrower than this, in pixels. 0 is never. A table with its own `item`
+  // slot or `grid` keeps its own cards.
+  cards: { type: Number, default: 600 },
 })
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -32,5 +35,6 @@ const labels = computed(() => ({
   reset: t('common.columnsReset'),
   resize: column => t('common.resizeColumn', { column }),
   actions: t('users.actions'),
+  sort: t('inventory.sort'),
 }))
 </script>
