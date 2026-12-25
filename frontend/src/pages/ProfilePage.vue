@@ -148,6 +148,7 @@
           <q-td :props="props">
             <q-toggle
               :model-value="props.row.email_enabled"
+              :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefEmail')}`"
               @update:model-value="toggleMyPref(props.row, 'email_enabled', $event)"
               color="primary"
               dense
@@ -158,6 +159,7 @@
           <q-td :props="props">
             <q-toggle
               :model-value="props.row.web_push_enabled"
+              :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefWebPush')}`"
               @update:model-value="toggleMyPref(props.row, 'web_push_enabled', $event)"
               color="primary"
               dense
@@ -199,6 +201,7 @@
                   <div class="text-caption ec-text-muted">{{ t('profile.myPrefEmail') }}</div>
                   <q-toggle
                     :model-value="props.row.email_enabled"
+                    :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefEmail')}`"
                     @update:model-value="toggleMyPref(props.row, 'email_enabled', $event)"
                     color="primary"
                     dense
@@ -208,6 +211,7 @@
                   <div class="text-caption ec-text-muted">{{ t('profile.myPrefWebPush') }}</div>
                   <q-toggle
                     :model-value="props.row.web_push_enabled"
+                    :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefWebPush')}`"
                     @update:model-value="toggleMyPref(props.row, 'web_push_enabled', $event)"
                     color="primary"
                     dense

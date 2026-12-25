@@ -17,6 +17,7 @@ const labels = computed(() => ({
   pick: t('common.pickDate'),
   invalid: t('common.invalidDate'),
   done: t('app.actions.done'),
+  clear: t('app.actions.remove'),
 }))
 
 function onUpdate(value) {

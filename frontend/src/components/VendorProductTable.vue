@@ -419,7 +419,7 @@ const columns = columnsFor([
   { name: 'sku', label: t('vendorCatalog.sku'), field: 'sku', align: 'left', sortable: true },
   { name: 'vendorItemNumber', label: t('vendorCatalog.vendorItemNumber'), field: 'vendor_item_number', align: 'left', sortable: true },
   { name: 'supplierItemNumber', label: t('vendorCatalog.supplierItemNumber'), field: 'supplier_item_number', align: 'left', sortable: true },
-  { name: 'name', label: t('vendorCatalog.name'), field: 'name', align: 'left', sortable: true },
+  { name: 'name', label: t('vendorCatalog.name'), field: 'name', align: 'left', sortable: true, cardTitle: true },
   { name: 'brand', label: t('vendorCatalog.brand'), field: 'brand', align: 'left', sortable: true },
   { name: 'category', label: t('vendorCatalog.category'), field: 'category', align: 'left', sortable: true },
   { name: 'image', label: t('vendorCatalog.image'), field: 'image_url', align: 'center' },

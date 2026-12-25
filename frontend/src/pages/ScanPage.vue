@@ -1943,7 +1943,7 @@ provide(SCAN_PAGE_KEY, {
 }
 
 .step-pending {
-  color: var(--ec-text-muted);
+  color: var(--ec-text-secondary);
 }
 
 .step-pending .step-dot {
