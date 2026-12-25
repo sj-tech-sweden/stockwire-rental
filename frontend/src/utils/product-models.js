@@ -1,7 +1,8 @@
 // Which 3D model a product is drawn with. A model can be set on the product itself, on a category
 // and on a product type; the closest one wins: product, then its category and the categories
-// above it, then its type. With none of those it is a box, and a case is a flight case.
-import { DEFAULT_CASE, PLAIN_BOX } from './base-models'
+// above it, then its type. With none of those it is a box, and a case is a flight case. A case does
+// not take the look of what its category is for: a flight case for microphones is no microphone.
+import { DEFAULT_CASE, PLAIN_BOX, groupOfModel } from './base-models'
 
 export const MODEL_SCOPES = ['product', 'category', 'product_type']
 export const modelKey = (scope, ref) => `${scope}:${ref}`
@@ -9,6 +10,9 @@ export const modelKey = (scope, ref) => `${scope}:${ref}`
 export function indexModels(models) {
   return new Map((models || []).map(model => [modelKey(model.scope, model.ref), model]))
 }
+
+// Whether a category's model can be used for a case.
+const suitsCase = model => model.source === 'file' || model.base_model === PLAIN_BOX || groupOfModel(model.base_model) === 'cases'
 
 // The assignment that applies to a product, or null. `above` leaves out the product's own, which
 // says what it would fall back to.
@@ -19,7 +23,7 @@ export function assignedModel(product, index, categoriesById, { above = false } 
   let category = categoriesById.get(product.category_id)
   for (let depth = 0; category && depth < 20; depth += 1) {
     const found = index.get(modelKey('category', category.id))
-    if (found) return found
+    if (found && (product.product_type !== 'case' || suitsCase(found))) return found
     category = categoriesById.get(category.parent_id)
   }
   return index.get(modelKey('product_type', product.product_type || 'equipment')) || null

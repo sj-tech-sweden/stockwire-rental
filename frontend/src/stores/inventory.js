@@ -201,7 +201,8 @@ export const useInventoryStore = defineStore('inventory', () => {
   // Without paths, the suggestions saved in Settings > Inventory are created.
   async function prefillCategories(paths = null) {
     await api.post('/api/v1/inventory/categories/prefill', paths ? { paths } : undefined)
-    await fetchCategories()
+    const productModels = useProductModelsStore() // new suggested categories come with a 3D model
+    await Promise.all([fetchCategories(), productModels.loaded ? productModels.fetchAll() : null])
   }
 
   async function createCategory(payload) {

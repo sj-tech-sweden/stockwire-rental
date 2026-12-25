@@ -247,6 +247,9 @@ describe('realtime subscribers (#956)', () => {
     store('productModels').loaded = true
     await emit('inventory.updated', { entity: 'product_model', action: 'delete', scope: 'product', ref: '1' })
     expect(store('productModels').fetchAll).toHaveBeenCalledTimes(1)
+    // New suggested categories come with a model.
+    await emit('inventory.updated', { entity: 'category', action: 'prefill', id: null })
+    expect(store('productModels').fetchAll).toHaveBeenCalledTimes(2)
     expect(store('inventory').fetchAll).not.toHaveBeenCalled()
   })
 
