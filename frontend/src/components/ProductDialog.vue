@@ -1183,7 +1183,7 @@ import { useCustomFieldsStore } from '../stores/customFields'
 import { usePurchasingStore } from '../stores/purchasing'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { translateCategory } from '../utils/translate-helpers'
+import { categoryOptions } from '../utils/categories'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { BULK_PRODUCT_TYPES, trackingModeForType } from '../utils/bulk-stock'
 import {
@@ -1693,19 +1693,7 @@ const brandManufacturerMap = computed(() => settingsStore.brandManufacturerMap |
 const brandLinks = computed(() => settingsStore.brandLinks || {})
 const manufacturerLinks = computed(() => settingsStore.manufacturerLinks || {})
 
-const categorySelectOptions = computed(() => {
-  const flat = []
-  const walk = (nodes, prefix = '') => {
-    for (const node of nodes || []) {
-      const translatedName = translateCategory(node.name, t)
-      const label = prefix ? `${prefix} / ${translatedName}` : translatedName
-      flat.push({ label, value: node.id })
-      walk(node.children || [], label)
-    }
-  }
-  walk(store.categoryTree)
-  return flat
-})
+const categorySelectOptions = computed(() => categoryOptions(store.categoryTree, t, { activeOnly: true, keep: productForm.value.category_id }))
 
 
 const zoneById = computed(() => {

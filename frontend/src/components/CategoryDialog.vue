@@ -6,17 +6,18 @@
     :title="category ? t('inventory.editCategory') : t('inventory.newCategory')"
   >
     <q-form ref="formRef" @submit.prevent="save">
-      <q-input v-model="form.name" :label="t('users.name')" outlined dense class="q-mb-sm" :rules="[v => !!v || t('login.required')]" />
-      <q-select v-model="form.parent_id" :options="parentCategoryOptions" :label="t('inventory.parentCategory')" outlined dense clearable emit-value map-options class="q-mb-sm" />
-      <CalcInput live integer v-model="form.sort_order" :label="t('inventory.sortOrder')" outlined dense class="q-mb-sm" />
+      <q-input
+        v-model="form.name" :label="t('users.name')" outlined dense autofocus maxlength="120" class="q-mb-sm" data-test="category-name"
+        :rules="[v => !!v?.trim() || t('login.required')]"
+      />
+      <q-input
+        v-for="(_, other) in form.others" :key="other" v-model="form.others[other]" outlined dense maxlength="120" class="q-mb-md"
+        :label="t('inventory.categoryTools.nameIn', { language: languageName(other) })" :data-test="`category-name-${other}`"
+        :hint="emptyHint(other)"
+      />
+      <SearchSelect v-model="form.parent_id" :options="parentCategoryOptions" :label="t('inventory.parentCategory')" class="q-mb-sm" />
       <q-toggle v-model="form.is_active" :label="t('settings.auth.active')" color="primary" />
-      <q-separator class="q-my-sm" />
-      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.translations') }}</div>
-      <div class="row q-col-gutter-sm">
-        <div v-for="locale in SUPPORTED_LOCALES" :key="locale" class="col-6">
-          <q-input v-model="translations[locale]" :label="localeNames[locale]" outlined dense class="q-mb-sm" />
-        </div>
-      </div>
+      <div class="text-caption ec-text-muted q-mb-sm">{{ t('inventory.categoryTools.activeHint') }}</div>
       <q-expansion-item v-if="category?.id > 0" v-model="modelExpanded" icon="view_in_ar" :label="t('inventory.models.title')" dense header-class="rounded-borders" data-test="category-model">
         <div class="q-pa-sm">
           <ProductModelField v-if="modelExpanded" scope="category" :ref-id="category.id" />
@@ -32,25 +33,26 @@
 </template>
 
 <script setup>
-import CalcInput from './CalcInput.vue'
 import ProductModelField from './ProductModelField.vue'
+import SearchSelect from './SearchSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../stores/inventory'
-import { translateCategory } from '../utils/translate-helpers'
-import { SUPPORTED_LOCALES } from '../i18n'
+import { categoryNameForm, categoryOptions, emptyNameIn, nextSortOrder, planCategoryNames, withDescendants } from '../utils/categories'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
   category: { type: Object, default: null },
+  // Where a new category goes
+  parentId: { type: Number, default: null },
 })
 
 const emit = defineEmits(['update:modelValue', 'saved'])
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
 
@@ -58,106 +60,68 @@ const formRef = ref(null)
 const saving = ref(false)
 const modelExpanded = ref(false) // the preview loads the 3D code, so only once asked for
 const error = ref('')
-const translations = ref({})
 
-const localeNames = {
-  en: 'English',
-  sv: 'Svenska',
+const makeForm = () => ({
+  ...categoryNameForm(props.category, locale.value),
+  parent_id: (props.category ? props.category.parent_id : props.parentId) ?? null,
+  is_active: props.category?.is_active ?? true,
+})
+const form = ref(makeForm())
+
+watch(() => props.modelValue, (open) => {
+  if (!open) return
+  error.value = ''
+  modelExpanded.value = false
+  form.value = makeForm()
+})
+
+const languageName = code => (te(`app.language.${code}`) ? t(`app.language.${code}`) : code)
+
+function emptyHint(other) {
+  const name = form.value.name?.trim()
+  if (!name || form.value.others[other]?.trim()) return undefined
+  return t('inventory.categoryTools.emptyName', { name: emptyNameIn(props.category, name, locale.value, other) })
 }
 
-const emptyForm = () => ({ name: '', parent_id: null, sort_order: 0, is_active: true })
-const form = ref(emptyForm())
-
-watch(() => props.modelValue, async (open) => {
-  if (open) {
-    error.value = ''
-    modelExpanded.value = false
-    translations.value = Object.fromEntries(SUPPORTED_LOCALES.map(l => [l, '']))
-    if (props.category) {
-      form.value = {
-        name: props.category.name ?? '',
-        parent_id: props.category.parent_id ?? null,
-        sort_order: Number(props.category.sort_order ?? 0),
-        is_active: !!props.category.is_active,
-      }
-      try {
-        const categoryTranslations = await store.fetchCategoryTranslations(props.category.id)
-        for (const tr of categoryTranslations) {
-          if (SUPPORTED_LOCALES.includes(tr.locale)) {
-            translations.value[tr.locale] = tr.name
-          }
-        }
-      } catch {
-        // ignore
-      }
-    } else {
-      form.value = emptyForm()
-    }
-  }
-})
-
-const parentCategoryOptions = computed(() => {
-  const flat = []
-  const walk = (nodes, prefix = '') => {
-    for (const node of nodes || []) {
-      const translatedName = translateCategory(node.name, t)
-      const label = prefix ? `${prefix} / ${translatedName}` : translatedName
-      flat.push({ label, value: node.id })
-      walk(node.children || [], label)
-    }
-  }
-  walk(store.categoryTree)
-  return [{ label: t('inventory.root'), value: null }, ...flat]
-})
+// A category can't go into itself or into something below it.
+const parentCategoryOptions = computed(() => [
+  { label: t('inventory.root'), value: null },
+  ...categoryOptions(store.categoryTree, t, {
+    without: props.category ? withDescendants(store.categories, props.category.id) : undefined,
+  }),
+])
 
 async function save() {
   const valid = await formRef.value?.validate()
-  if (!valid) return
+  if (!valid || saving.value) return
 
   saving.value = true
   error.value = ''
   try {
-    const payload = {
-      name: form.value.name.trim(),
-      parent_id: form.value.parent_id,
-      sort_order: Number(form.value.sort_order || 0),
-      is_active: !!form.value.is_active,
+    const names = planCategoryNames(props.category, { ...form.value, name: form.value.name.trim() }, locale.value)
+    const payload = { name: names.name, parent_id: form.value.parent_id, is_active: !!form.value.is_active }
+    // Editing keeps its place; a new or moved one goes last.
+    payload.sort_order = props.category && (props.category.parent_id ?? null) === payload.parent_id
+      ? Number(props.category.sort_order ?? 0)
+      : nextSortOrder(store.categories, payload.parent_id)
+
+    const { id } = props.category
+      ? await store.updateCategory(props.category.id, payload)
+      : await store.createCategory(payload)
+    try {
+      await store.saveCategoryTranslations(id, names.translations)
+      $q.notify({ type: 'positive', message: props.category ? t('inventory.categoryUpdated') : t('inventory.categoryCreated') })
+    } catch {
+      // The category itself is saved, so don't let a second try create it again.
+      $q.notify({ type: 'warning', message: t('inventory.categoryTools.namesFailed') })
     }
 
-    let categoryId
-    if (props.category) {
-      await store.updateCategory(props.category.id, payload)
-      categoryId = props.category.id
-      $q.notify({ type: 'positive', message: t('inventory.categoryUpdated') })
-    } else {
-      const saved = await store.createCategory(payload)
-      categoryId = saved.id
-      $q.notify({ type: 'positive', message: t('inventory.categoryCreated') })
-    }
-
-    if (categoryId) {
-      await saveTranslations(categoryId)
-    }
-
-    emit('saved')
+    emit('saved', id)
     emit('update:modelValue', false)
   } catch (err) {
     error.value = err?.response?.data?.detail || t('inventory.failedSaveCategory')
   } finally {
     saving.value = false
-  }
-}
-
-async function saveTranslations(categoryId) {
-  for (const locale of SUPPORTED_LOCALES) {
-    const name = translations.value[locale]?.trim()
-    if (name) {
-      try {
-        await store.saveCategoryTranslation(categoryId, { locale, name })
-      } catch {
-        // ignore individual translation errors
-      }
-    }
   }
 }
 </script>

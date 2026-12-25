@@ -146,7 +146,7 @@ import { useProductModelsStore } from '../stores/productModels'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { BASE_MODELS } from '../utils/base-models'
 import { INHERIT } from '../composables/useModelChoice'
-import { translateCategory } from '../utils/translate-helpers'
+import { categoryOptions } from '../utils/categories'
 import SearchSelect from './SearchSelect.vue'
 
 const { t } = useI18n()
@@ -242,19 +242,7 @@ const ownerCrewOptions = computed(() =>
 const brandOptions = computed(() => settingsStore.brandOptions.map(value => ({ label: value, value })))
 const manufacturerOptions = computed(() => settingsStore.manufacturerOptions.map(value => ({ label: value, value })))
 
-const allCategorySelectOptions = computed(() => {
-  const flat = []
-  const walk = (nodes, prefix) => {
-    for (const node of nodes || []) {
-      const translatedName = translateCategory(node.name, t)
-      const label = prefix ? `${prefix} / ${translatedName}` : translatedName
-      flat.push({ label, value: node.id })
-      walk(node.children || [], label)
-    }
-  }
-  walk(store.categoryTree)
-  return flat
-})
+const allCategorySelectOptions = computed(() => categoryOptions(store.categoryTree, t, { activeOnly: true }))
 
 function selectedRowIds(rows) {
   return [...new Set((rows || []).map(row => Number(row?.id || 0)).filter(Boolean))]
