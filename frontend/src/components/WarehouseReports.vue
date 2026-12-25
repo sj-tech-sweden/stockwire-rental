@@ -1,11 +1,8 @@
 <template>
   <div>
     <div class="row q-col-gutter-sm items-center q-mb-md">
-      <div class="col-6 col-md-2">
-        <DateField v-model="period.date_from" :label="t('warehouseReports.from')" :disable="report === 'idle'" />
-      </div>
-      <div class="col-6 col-md-2">
-        <DateField v-model="period.date_to" :label="t('warehouseReports.to')" :disable="report === 'idle'" />
+      <div class="col-12 col-md-4">
+        <DateRange v-model:from="period.date_from" v-model:to="period.date_to" :disable="report === 'idle'" :from-label="t('warehouseReports.from')" :to-label="t('warehouseReports.to')" />
       </div>
       <div class="col-6 col-md-2">
         <CalcInput live integer v-model="idleMonths" :min="1" :max="120" dense outlined :label="t('warehouseReports.idleMonths')" />
@@ -73,7 +70,7 @@ import { useRoute } from 'vue-router'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import ReportExportDialog from './ReportExportDialog.vue'
-import DateField from './DateField.vue'
+import DateRange from './DateRange.vue'
 import { WAREHOUSE_REPORTS, useWarehouseReportsStore } from '../stores/warehouseReports'
 import { formatMoney } from '../utils/inventory-helpers'
 import { defaultPeriod, formatPercent } from '../utils/warehouse-reports'

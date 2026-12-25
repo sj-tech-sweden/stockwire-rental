@@ -6,22 +6,13 @@
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('venues.totalVenues') }}</div>
-          <div class="ec-metric-value">{{ store.venues.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('venues.totalVenues')" :value="store.venues.length" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('venues.withAddress') }}</div>
-          <div class="ec-metric-value">{{ venuesWithAddress }}</div>
-        </q-card>
+        <EcMetricCard :label="t('venues.withAddress')" :value="venuesWithAddress" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('venues.withContact') }}</div>
-          <div class="ec-metric-value">{{ venuesWithContact }}</div>
-        </q-card>
+        <EcMetricCard :label="t('venues.withContact')" :value="venuesWithContact" />
       </div>
     </div>
 
@@ -30,8 +21,7 @@
       :rows="filteredVenues"
       :columns="columns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="store.loading"
@@ -98,54 +88,6 @@
           <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card">
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.name }}</div>
-              <div class="text-caption text-grey-7">{{ props.row.city || t('venues.noCity') }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">
-                {{ t('venues.address') }}:
-                <a
-                  v-if="venueMapLink(props.row)"
-                  :href="venueMapLink(props.row)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-primary"
-                >
-                  {{ props.row.address || '-' }}
-                </a>
-                <span v-else>{{ props.row.address || '-' }}</span>
-              </div>
-              <div class="text-caption" v-if="props.row.phone">{{ t('venues.phone') }}: {{ props.row.phone }}</div>
-              <div class="text-caption" v-if="props.row.email">{{ t('venues.email') }}: {{ props.row.email }}</div>
-              <div class="text-caption" v-if="props.row.contact_person">{{ t('venues.contactPerson') }}: {{ props.row.contact_person }}</div>
-              <div class="text-caption" v-if="props.row.country">{{ t('venues.country') }}: {{ props.row.country }}</div>
-              <div class="text-caption">{{ t('venues.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
-              <div class="text-caption">{{ props.row.notes || t('venues.noNotes') }}</div>
-            </q-card-section>
-            <q-card-actions v-if="authStore.canEdit || store.stagewireUrls[props.row.id]" align="right">
-              <q-btn
-                v-if="store.stagewireUrls[props.row.id]"
-                flat
-                dense
-                no-caps
-                icon="open_in_new"
-                color="primary"
-                :label="t('jobs.openInStagewire')"
-                :href="store.stagewireUrls[props.row.id]"
-                target="_blank"
-                rel="noopener noreferrer"
-              />
-              <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
-              <q-btn v-if="authStore.canEdit" flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
 
     <VenueDialog
@@ -166,17 +108,16 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 
 import { useVenuesStore } from '../stores/venues'
 import { useAuthStore } from '../stores/auth'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import VenueDialog from '../components/VenueDialog.vue'
 import VenueDeleteDialog from '../components/VenueDeleteDialog.vue'
 import DataTable from '../components/DataTable.vue'
 
-const compactGrid = useCompactGrid(1024)
 const route = useRoute()
 const router = useRouter()
 const store = useVenuesStore()

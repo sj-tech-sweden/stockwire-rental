@@ -6,28 +6,16 @@
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('activity.totalActivity') }}</div>
-          <div class="ec-metric-value">{{ store.logs.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('activity.totalActivity')" :value="store.logs.length" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('activity.createCount') }}</div>
-          <div class="ec-metric-value">{{ createCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('activity.createCount')" :value="createCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('activity.updateCount') }}</div>
-          <div class="ec-metric-value">{{ updateCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('activity.updateCount')" :value="updateCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('activity.deleteCount') }}</div>
-          <div class="ec-metric-value">{{ deleteCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('activity.deleteCount')" :value="deleteCount" />
       </div>
     </div>
 
@@ -45,8 +33,7 @@
       :rows="filteredLogs"
       :columns="columns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       class="ec-card"
@@ -81,26 +68,6 @@
       <template #body-cell-user="props">
         <q-td :props="props">{{ userLabel(props.row) }}</q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card">
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ entityLabel(props.row) }}</div>
-                <EcStatusChip :label="actionLabel(props.row.action)" :tone="actionTone(props.row)" />
-              </div>
-              <div class="text-caption text-grey-7">{{ formatTs(props.row.created_at) }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">{{ messageLabel(props.row) }}</div>
-              <div class="text-caption">{{ t('activity.user') }}: {{ userLabel(props.row) }}</div>
-            </q-card-section>
-            <q-card-actions align="right" v-if="entityRoute(props.row)">
-              <q-btn flat dense no-caps color="primary" icon="open_in_new" :label="t('activity.open')" :to="entityRoute(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
   </q-page>
 </template>
@@ -109,14 +76,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useActivityStore } from '../stores/activity'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import DataTable from '../components/DataTable.vue'
 
-const compactGrid = useCompactGrid(1024)
 const store = useActivityStore()
 const { t, te } = useI18n()
 const search = ref('')
@@ -132,7 +98,7 @@ const entityOptions = [
 
 const columns = [
   { name: 'created_at', label: t('activity.time'), field: 'created_at', width: 200, sortable: true, align: 'left' },
-  { name: 'entity_ref', label: t('activity.entity'), field: 'entity_type', sortable: true, align: 'left' },
+  { name: 'entity_ref', cardTitle: true, label: t('activity.entity'), field: 'entity_type', sortable: true, align: 'left' },
   { name: 'action', label: t('activity.action'), field: 'action', sortable: true, align: 'left' },
   { name: 'message', label: t('activity.message'), field: 'message', sortable: true, align: 'left' },
   { name: 'user', label: t('activity.user'), field: 'user_full_name', sortable: true, align: 'left' },

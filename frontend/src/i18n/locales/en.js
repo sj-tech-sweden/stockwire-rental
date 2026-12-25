@@ -121,6 +121,7 @@ export default {
     invalidColor: 'Enter a color like #FF6600',
     pickDate: 'Pick a date',
     invalidDate: 'Enter a date like 2027-01-31',
+    invalidEndDate: 'Enter a date that is not before the start',
     wrongFileType: 'The file is the wrong type',
     fileTooLarge: 'The file is too large',
     noMatches: 'No matches',

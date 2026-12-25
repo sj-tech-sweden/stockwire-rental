@@ -130,14 +130,14 @@
     <q-card class="ec-card q-pa-md q-mt-md" style="max-width: 720px; margin: 0 auto;">
       <div class="text-subtitle1 q-mb-sm">{{ t('profile.myNotificationPreferences') }}</div>
       <div class="text-caption ec-text-muted q-mb-md">{{ t('profile.myNotificationPreferencesHint') }}</div>
-      <q-table
+      <DataTable
+        name="my-notifications"
         :rows="myPrefs"
         :columns="myPrefColumns"
         row-key="event_type"
         flat
         dense
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         :loading="loadingMyPrefs"
         hide-bottom
         :pagination="{ rowsPerPage: 0 }"
@@ -185,47 +185,7 @@
             />
           </q-td>
         </template>
-
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered class="ec-card">
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ translateEventType(props.row.event_type) }}</div>
-                <EcStatusChip
-                  :label="props.row.is_override ? t('profile.myPrefOverridden') : t('profile.myPrefGlobalDefault')"
-                  :tone="props.row.is_override ? 'warning' : 'neutral'"
-                  class="q-mt-xs"
-                />
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <div class="row items-center justify-between q-mb-sm">
-                  <div class="text-caption ec-text-muted">{{ t('profile.myPrefEmail') }}</div>
-                  <q-toggle
-                    :model-value="props.row.email_enabled"
-                    :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefEmail')}`"
-                    @update:model-value="toggleMyPref(props.row, 'email_enabled', $event)"
-                    color="primary"
-                    dense
-                  />
-                </div>
-                <div class="row items-center justify-between">
-                  <div class="text-caption ec-text-muted">{{ t('profile.myPrefWebPush') }}</div>
-                  <q-toggle
-                    :model-value="props.row.web_push_enabled"
-                    :aria-label="`${translateEventType(props.row.event_type)}: ${t('profile.myPrefWebPush')}`"
-                    @update:model-value="toggleMyPref(props.row, 'web_push_enabled', $event)"
-                    color="primary"
-                    dense
-                  />
-                </div>
-              </q-card-section>
-              <q-card-actions v-if="props.row.is_override" align="right">
-                <q-btn flat dense size="sm" icon="restart_alt" :label="t('profile.myPrefReset')" @click="resetMyPref(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
-        </template>
-      </q-table>
+      </DataTable>
     </q-card>
   </q-page>
 </template>
@@ -236,6 +196,7 @@ import { storeToRefs } from 'pinia'
 import { currentPushSubscription, isSubscribed, isWebPushSupported, subscribeToPush } from '../utils/web-push'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import DataTable from '../components/DataTable.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
@@ -247,7 +208,6 @@ import { getApiBaseUrl } from '../utils/runtime-config'
 import { resolveAppLocale, setLocale, setUserLocalePreference } from '../i18n'
 import MySkills from '../components/MySkills.vue'
 import MyCertifications from '../components/MyCertifications.vue'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import PasswordField from '../components/PasswordField.vue'
 import CopyField from '../components/CopyField.vue'
 
@@ -255,7 +215,6 @@ const $q = useQuasar()
 const authStore = useAuthStore()
 const notificationsStore = useNotificationsStore()
 const { t } = useI18n()
-const compactGrid = useCompactGrid(1024)
 
 const saving = ref(false)
 const userLocale = ref('en')
@@ -284,10 +243,10 @@ const canUseWebPush = isWebPushSupported()
 const loadingMyPrefs = ref(false)
 const { myPreferences: myPrefs } = storeToRefs(notificationsStore)
 const myPrefColumns = [
-  { name: 'event_type', label: t('profile.myPrefEvent'), field: 'event_type', align: 'left' },
-  { name: 'email_enabled', label: t('profile.myPrefEmail'), field: 'email_enabled', align: 'center' },
-  { name: 'web_push_enabled', label: t('profile.myPrefWebPush'), field: 'web_push_enabled', align: 'center' },
-  { name: 'source', label: t('profile.myPrefStatus'), field: 'is_override', align: 'left' },
+  { name: 'event_type', required: true, label: t('profile.myPrefEvent'), field: 'event_type', align: 'left' },
+  { name: 'email_enabled', required: true, label: t('profile.myPrefEmail'), field: 'email_enabled', align: 'center' },
+  { name: 'web_push_enabled', required: true, label: t('profile.myPrefWebPush'), field: 'web_push_enabled', align: 'center' },
+  { name: 'source', required: true, label: t('profile.myPrefStatus'), field: 'is_override', align: 'left' },
 ]
 
 function translateEventType(key) {

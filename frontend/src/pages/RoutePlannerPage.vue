@@ -39,28 +39,16 @@
     <!-- Metrics -->
     <div class="row q-col-gutter-md q-px-md q-pb-sm">
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('routePlanner.totalRoutes') }}</div>
-          <div class="ec-metric-value">{{ store.routes.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('routePlanner.totalRoutes')" :value="store.routes.length" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('routePlanner.plannedRoutes') }}</div>
-          <div class="ec-metric-value">{{ plannedRoutesCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('routePlanner.plannedRoutes')" :value="plannedRoutesCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('routePlanner.inProgressRoutes') }}</div>
-          <div class="ec-metric-value">{{ inProgressRoutesCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('routePlanner.inProgressRoutes')" :value="inProgressRoutesCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('routePlanner.completedRoutes') }}</div>
-          <div class="ec-metric-value">{{ completedRoutesCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('routePlanner.completedRoutes')" :value="completedRoutesCount" />
       </div>
     </div>
 
@@ -478,6 +466,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import 'leaflet/dist/leaflet.css'
 import { locationQueryFromParts } from '../utils/maps'

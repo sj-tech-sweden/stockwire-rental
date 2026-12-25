@@ -104,11 +104,8 @@
     <template v-else>
       <q-card class="ec-card q-pa-md q-mb-md">
         <div class="row q-col-gutter-sm items-center">
-          <div class="col-6 col-sm-3">
-            <DateField v-model="dateFrom" stack-label :label="t('stocktake.from')" />
-          </div>
-          <div class="col-6 col-sm-3">
-            <DateField v-model="dateTo" stack-label :label="t('stocktake.to')" />
+          <div class="col-12 col-sm-6">
+            <DateRange v-model:from="dateFrom" v-model:to="dateTo" :from-label="t('stocktake.from')" :to-label="t('stocktake.to')" />
           </div>
           <div class="col-auto">
             <q-btn unelevated color="primary" no-caps :label="t('stocktake.showReport')" :loading="loadingReport" @click="loadShrinkage" />
@@ -182,7 +179,7 @@ import { useStocktakeStore } from '../stores/stocktake'
 import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
-import DateField from '../components/DateField.vue'
+import DateRange from '../components/DateRange.vue'
 import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()

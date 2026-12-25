@@ -416,28 +416,16 @@
           </div>
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-sm-6 col-lg-3">
-              <q-card flat bordered class="ec-card q-pa-sm">
-                <div class="ec-metric-label">{{ t('jobs.totalWeight') }}</div>
-                <div class="ec-metric-value">{{ t('jobs.weightKg', { value: formatDecimal(summaryTotals.weightKg) }) }}</div>
-              </q-card>
+              <EcMetricCard :label="t('jobs.totalWeight')" :value="t('jobs.weightKg', { value: formatDecimal(summaryTotals.weightKg) })" />
             </div>
             <div class="col-12 col-sm-6 col-lg-3">
-              <q-card flat bordered class="ec-card q-pa-sm">
-                <div class="ec-metric-label">{{ t('jobs.totalVolume') }}</div>
-                <div class="ec-metric-value">{{ t('jobs.volumeM3', { value: formatDecimal(summaryTotals.volumeM3) }) }}</div>
-              </q-card>
+              <EcMetricCard :label="t('jobs.totalVolume')" :value="t('jobs.volumeM3', { value: formatDecimal(summaryTotals.volumeM3) })" />
             </div>
             <div v-if="authStore.canSeeFinances" class="col-12 col-sm-6 col-lg-3">
-              <q-card flat bordered class="ec-card q-pa-sm">
-                <div class="ec-metric-label">{{ t('jobs.totalReplacementCost') }}</div>
-                <div class="ec-metric-value">{{ formatMoney(summaryTotals.replacementCost) }}</div>
-              </q-card>
+              <EcMetricCard :label="t('jobs.totalReplacementCost')" :value="formatMoney(summaryTotals.replacementCost)" />
             </div>
             <div v-if="authStore.canSeeFinances" class="col-12 col-sm-6 col-lg-3">
-              <q-card flat bordered class="ec-card q-pa-sm">
-                <div class="ec-metric-label">{{ t('jobs.projectedPriceFromRequirements') }}</div>
-                <div class="ec-metric-value">{{ formatMoney(summaryTotals.projectedPrice) }}</div>
-              </q-card>
+              <EcMetricCard :label="t('jobs.projectedPriceFromRequirements')" :value="formatMoney(summaryTotals.projectedPrice)" />
             </div>
           </div>
 
@@ -809,6 +797,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'

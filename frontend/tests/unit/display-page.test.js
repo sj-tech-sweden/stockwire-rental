@@ -1,5 +1,6 @@
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
+import { Quasar } from 'quasar/dist/quasar.client.js'
 import { createI18n } from 'vue-i18n'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -48,7 +49,7 @@ async function render() {
   const el = document.createElement('div')
   document.body.appendChild(el)
   const app = createApp({ render: () => h(DisplayPage) })
-  app.use(createPinia()).use(i18n).use(router)
+  app.use(createPinia()).use(i18n).use(router).use(Quasar)
   app.mount(el)
   await new Promise(resolve => setTimeout(resolve, 300))
   return { el, app }

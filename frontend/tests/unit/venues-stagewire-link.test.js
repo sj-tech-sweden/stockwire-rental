@@ -18,11 +18,6 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
   isOnline: () => online,
   queueMutation: vi.fn(),
 }))
-let grid = false
-vi.mock('../../src/composables/useCompactGrid', async () => {
-  const { computed } = await import('vue')
-  return { useCompactGrid: () => computed(() => grid) }
-})
 vi.mock('../../src/components/VenueDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('../../src/components/VenueDeleteDialog.vue', () => ({ default: { render: () => null } }))
 
@@ -39,7 +34,6 @@ const venues = [{ id: 7, name: 'Arena' }, { id: 8, name: 'Club' }]
 let app
 beforeEach(() => {
   online = true
-  grid = false
   get.mockReset()
   get.mockImplementation(async (url) => ({
     data: url === LINKS
@@ -76,8 +70,10 @@ describe('Open in Stagewire on venues', () => {
   it.each([
     ['admin', false], ['admin', true], ['viewer', false], ['viewer', true],
   ])('shows it on the linked venue only (%s, cards: %s)', async (role, cards) => {
-    grid = cards
+    window.innerWidth = cards ? 800 : 1600
+    QuasarClient.Screen.width = window.innerWidth
     await mountPage(role)
+    expect(Boolean(document.querySelector('.ec-table__card'))).toBe(cards)
     expect(links().map(a => a.getAttribute('href'))).toEqual([URL])
     // Only someone who can edit gets the edit buttons, one per venue.
     expect(document.querySelectorAll(`[aria-label="${en.app.actions.edit}"]`).length).toBe(role === 'admin' ? 2 : 0)

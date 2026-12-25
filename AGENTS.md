@@ -119,13 +119,18 @@ Use these instead of Quasar's own parts:
   from `frontend/src/utils/ask.js`.
 - **A number, a date or a colour:** `CalcInput`, `DateField` and `ColorField` in `frontend/src/components/`, which
   give the shared fields the texts of this app.
+- **Two dates that belong together:** `DateRange`, also there, with `v-model:from` and `v-model:to`. The end can't be before
+  the start.
+- **A number with a name:** `EcMetricCard` from the package. `tone` gives the number a colour with a meaning.
 - **A list to search in, or a file:** `SearchSelect` (give it every option, it does the searching) and `FileField`,
   also in `frontend/src/components/`.
 - **A password, an API key or another secret, or a text to copy:** `PasswordField` and `CopyField`, also there.
 - **A list in a table:** `DataTable` in `frontend/src/components/`, with a `name` that no other table has. Users choose its
   columns and their widths. `frontend/src/utils/table-columns.js` holds the widths to start with. On a phone
   each row becomes a card, made from the same cells, so write no `item` slot for that. `cardTitle: true` on a column makes
-  it the title of the card, instead of the first column. A small table in a form or a dialog can be a `q-table`.
+  it the title of the card, instead of the first column, and `card: false` leaves the column out of the card. The `card-end`
+  slot puts more at the bottom of a card, and `:cards="1025"` gives cards on a tablet too. A small table in a form or a dialog
+  can be a `q-table`, but not when it needs cards on a phone.
 - **Filters above a list:** put them in `EcFilters` from the package. On a phone they are behind a button. Keep the search
   field outside it.
 - **A message in the page, an empty list or a status:** `EcBanner`, `EcEmptyState` and `EcStatusChip` from the package.

@@ -11,8 +11,7 @@
       :columns="authColumns"
       :filter="authFilter"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="authLoading"
@@ -50,33 +49,6 @@
           />
         </q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ props.row.full_name || props.row.email }}</div>
-                <EcStatusChip :label="props.row.role" :tone="roleTone(props.row.role)" />
-              </div>
-              <div class="text-caption ec-text-muted">{{ props.row.email }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">{{ t('settings.auth.status') }}: {{ props.row.is_active ? t('settings.auth.active') : t('settings.auth.inactive') }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditUser(props.row)" />
-              <q-btn
-                flat
-                dense
-                icon="delete" :aria-label="t('app.actions.delete')"
-                color="negative"
-                :disable="props.row.id === authStore.me?.id"
-                @click="confirmDeleteUser(props.row)"
-              />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
   </q-card>
 
@@ -93,8 +65,7 @@
       :rows="authStore.apiKeys.filter(k => k.is_active !== false)"
       :columns="apiKeyColumns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="authLoading"
@@ -114,25 +85,6 @@
         <q-td :props="props" auto-width>
           <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteApiKey(props.row)" />
         </q-td>
-      </template>
-      <template #item="props">
-        <div class="col-12 col-sm-6 col-md-4 q-pa-xs">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ props.row.name }}</div>
-                <EcStatusChip
-                  :label="props.row.is_admin ? t('settings.auth.apiKeyAdmin') : t('settings.auth.apiKeyScoped')"
-                  :tone="props.row.is_admin ? 'danger' : 'info'"
-                />
-              </div>
-              <div class="text-caption ec-text-muted">Created: {{ new Date(props.row.created_at).toLocaleDateString(displayLocale()) }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteApiKey(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
       </template>
     </DataTable>
   </q-card>
@@ -285,7 +237,6 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../../utils/display-locale'
 import { useAuthStore } from '../../stores/auth'
 import { DEFAULT_AUTH_SSO_SETTINGS, useSettingsStore } from '../../stores/settings'
-import { useCompactGrid } from '../../composables/useCompactGrid'
 import SettingsUserDialog from '../SettingsUserDialog.vue'
 import SettingsDeleteUserDialog from '../SettingsDeleteUserDialog.vue'
 import ApiKeyDialog from '../ApiKeyDialog.vue'
@@ -295,7 +246,6 @@ import DataTable from '../DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
-const compactGrid = useCompactGrid(1024)
 
 const authStore = useAuthStore()
 const authLoading = ref(false)

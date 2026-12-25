@@ -111,50 +111,10 @@
         flat
         bordered
         dense
-        :grid="compactGrid"
-        :hide-header="compactGrid"
         :pagination="{ rowsPerPage: 50 }"
         :rows-per-page-options="[30, 50, 100]"
         :no-data-label="t('scan.noDevicesCurrentlyCheckedOut')"
       >
-        <template #item="props">
-          <div class="q-pa-xs col-12 col-sm-6 col-md-4">
-            <q-card flat bordered class="checked-out-card">
-              <q-card-section class="q-pb-sm">
-                <div class="row items-center">
-                  <div class="col text-subtitle2">{{ props.row.product_name }}</div>
-                  <div class="col-auto">
-                    <q-btn flat dense round color="primary" icon="place" :aria-label="t('inventory.deviceDialog.locateOnMap')" size="sm" @click="openGlobalCheckinProductLocationMap(props.row)">
-                      <q-tooltip>{{ t('inventory.deviceDialog.locateOnMap') }}</q-tooltip>
-                    </q-btn>
-                  </div>
-                </div>
-                <div v-if="productZonePath(props.row.product_id)" class="text-caption text-primary">
-                  <q-icon name="place" size="12px" class="q-mr-xs" />{{ productZonePath(props.row.product_id) }}
-                </div>
-              </q-card-section>
-              <q-card-section class="q-pt-none">
-                <div class="row q-col-gutter-xs">
-                  <div class="col-6">
-                    <EcStatusChip :label="t('scan.totalCount', { count: props.row.total })" />
-                  </div>
-                  <div class="col-6">
-                    <EcStatusChip :label="t('scan.checkedInCount', { count: props.row.checked_in })" tone="info" />
-                  </div>
-                  <div class="col-6">
-                    <EcStatusChip :label="t('scan.remainingCount', { count: props.row.remaining })" :tone="props.row.remaining > 0 ? 'warning' : 'success'" />
-                  </div>
-                  <div class="col-12">
-                    <div class="text-caption text-grey-7 q-mb-xs">
-                      {{ t('scan.productCheckedInProgress', { packed: props.row.checked_in, required: props.row.total, percent: props.row.percent }) }}
-                    </div>
-                    <q-linear-progress rounded size="10px" color="positive" track-color="grey-4" :value="props.row.percent / 100" />
-                  </div>
-                </div>
-              </q-card-section>
-            </q-card>
-          </div>
-        </template>
         <template #body-cell-progress="props">
           <q-td :props="props">
             <div class="text-caption q-mb-xs">
@@ -261,11 +221,10 @@ const warehouseLedsStore = useWarehouseLedsStore()
 const $q = useQuasar()
 const { t } = useI18n()
 
-const compactGrid = useCompactGrid(1024)
+const isTightScreen = useCompactGrid(1024)
 
 const checkInLoadingDeviceId = ref(null)
 
-const isTightScreen = computed(() => compactGrid.value)
 
 const globalCheckinColumns = computed(() => [
   { name: 'product', label: t('scan.product'), field: 'product_name', align: 'left', sortable: true },
