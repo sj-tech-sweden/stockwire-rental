@@ -145,11 +145,12 @@ import { useCrewStore } from '../stores/crew'
 import { useProductModelsStore } from '../stores/productModels'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { BASE_MODELS } from '@sj-tech-sweden/3d-models'
+import { modelName } from '@sj-tech-sweden/3d-models/names'
 import { INHERIT } from '../composables/useModelChoice'
 import { categoryOptions } from '../utils/categories'
 import SearchSelect from './SearchSelect.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
 const settingsStore = useSettingsStore()
@@ -224,7 +225,7 @@ const trackingModeOptions = [
 
 const modelOptions = computed(() => [
   { label: t('inventory.models.follow'), value: INHERIT },
-  ...BASE_MODELS.map(key => ({ label: t(`inventory.models.base_${key}`), value: key })),
+  ...BASE_MODELS.map(key => ({ label: modelName(key, locale.value), value: key })),
 ])
 // Choosing a model deletes the files uploaded for these products, so say how many.
 const removedFiles = computed(() => (form.value.product_model == null

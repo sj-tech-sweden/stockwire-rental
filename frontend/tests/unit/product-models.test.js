@@ -1,18 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { BASE_MODELS, PLAIN_BOX, groupOfModel } from '@sj-tech-sweden/3d-models'
+import { BASE_MODELS, PLAIN_BOX } from '@sj-tech-sweden/3d-models'
 import { assignedModel, indexModels, modelToDraw } from '../../src/utils/product-models'
-import en from '../../src/i18n/locales/en'
-import sv from '../../src/i18n/locales/sv'
 
 describe('the shared models', () => {
-  it('has a name in the app for each', () => {
-    for (const { inventory: { models } } of [en, sv]) {
-      for (const key of BASE_MODELS) expect(models[`base_${key}`], key).toBeTruthy()
-      for (const key of BASE_MODELS.filter(one => one !== PLAIN_BOX)) expect(models[`group_${groupOfModel(key)}`], key).toBeTruthy()
-    }
-  })
-
   it('have every model that the suggested categories start with', () => {
     const python = readFileSync('../backend/app/domain/inventory/category_models.py', 'utf8')
     const table = python.match(/MODEL_BY_CATEGORY_PATH = \{([^}]*)\}/)[1]
