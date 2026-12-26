@@ -1243,7 +1243,21 @@ export default {
     },
     modules: {
       title: 'Moduler',
-      intro: 'Stäng av det ni inte använder. Det försvinner från menyn och sidorna, men ingenting tas bort och integrationerna fortsätter att fungera. Lager, jobb, skanning, underhåll, företag, personer och platser är alltid på.',
+      intro: 'Stäng av det ni inte använder. Det försvinner från menyn och sidorna, men ingenting tas bort och integrationerna fortsätter att fungera. Lager, jobb och skanning är alltid på.',
+      everyone: 'Alla',
+      user: 'Användare',
+      scopeHint: {
+        everyone: 'Det här gäller alla, om inte en roll eller en användare har en egen inställning.',
+        role: 'Inställningen för rollen går före inställningen för alla. Standard följer inställningen för alla. En modul som är på ger inte rollen rätt att göra mer än tidigare.',
+        user: 'Inställningen för användaren går före rollen och före inställningen för alla. Standard följer rollen. En modul som är på ger inte användaren rätt att göra mer än rollen tillåter.',
+      },
+      standardOn: 'Standard (på)',
+      standardOff: 'Standard (av)',
+      on: 'På',
+      off: 'Av',
+      offFor: 'Av för: {names}',
+      onFor: 'På för: {names}',
+      loadFailed: 'Det gick inte att läsa in modulerna.',
       purchasing: {
         name: 'Inköp',
         hint: 'Inköpsordrar, mottagning av varor och leverantörskatalogen.',
@@ -1279,6 +1293,42 @@ export default {
       displays: {
         name: 'Skärmar',
         hint: 'Skärmar på väggen som visar lagerpanelen.',
+      },
+      transfers: {
+        name: 'Lagerflyttar',
+        hint: 'Flytta utrustning mellan lagerställen.',
+      },
+      maintenance: {
+        name: 'Underhåll',
+        hint: 'Underhållsuppgifter och scheman, och listan över defekter. Defekter kan fortfarande rapporteras när den är av.',
+      },
+      followUps: {
+        name: 'Returuppföljning',
+        hint: 'Listan över utrustning som saknades eller var skadad när ett jobb kom tillbaka. Incheckningen fyller på den även när den är av, så låt den vara på för den som följer upp.',
+      },
+      companies: {
+        name: 'Företag',
+        hint: 'Registret över kunder och leverantörer.',
+      },
+      persons: {
+        name: 'Personer',
+        hint: 'Registret över kontaktpersoner.',
+      },
+      venues: {
+        name: 'Platser',
+        hint: 'Registret över platser.',
+      },
+      reports: {
+        name: 'Rapporter',
+        hint: 'Rapportsidan och dess siffror på startsidan.',
+      },
+      activity: {
+        name: 'Aktivitet',
+        hint: 'Loggen över vad som har ändrats och skannats, och de senaste skanningarna på startsidan.',
+      },
+      assistant: {
+        name: 'AI-assistent',
+        hint: 'Chatten högst upp på sidan.',
       },
     },
     syncLog: {
@@ -6871,8 +6921,16 @@ export default {
           {
             heading: 'Slå på eller stäng av en modul',
             body: [
-              'Öppna Inställningar och sedan Moduler. En administratör kan slå på eller stänga av varje modul, och ändringen når alla direkt.',
-              'Inköp, Inventering, Etiketter, Lager-LED, Projekt, Personal, Ruttschemaläggare, Ekonomi och Skärmar kan stängas av. Resten av appen är alltid på.',
+              'Öppna Inställningar och sedan Moduler. En administratör kan slå på eller stänga av varje modul för alla, och ändringen når alla direkt.',
+              'Lager, Jobb och Skanna är alltid på, eftersom resten av appen bygger på dem. Inställningar kan inte heller stängas av.',
+            ],
+          },
+          {
+            heading: 'Olika moduler för en roll eller en användare',
+            body: [
+              'Välj Roll eller Användare högst upp för att ge en roll eller en person en egen inställning. Välj sedan På, Av eller Standard för varje modul. Standard betyder att det inte finns någon egen inställning.',
+              'Den mest specifika inställningen gäller: först användarens, sedan rollens och sist den för alla. En modul som är av för alla kan alltså vara på för en roll eller en person.',
+              'Under Alla ser du vilka roller och användare som har en annan inställning. En modul som är på ger inte någon rätt att göra mer än rollen tillåter.',
             ],
           },
           {

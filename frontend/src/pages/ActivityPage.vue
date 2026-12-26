@@ -81,9 +81,11 @@ import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useActivityStore } from '../stores/activity'
+import { useModulesStore } from '../stores/modules'
 import DataTable from '../components/DataTable.vue'
 
 const store = useActivityStore()
+const modulesStore = useModulesStore()
 const { t, te } = useI18n()
 const search = ref('')
 const entityFilter = ref(null)
@@ -173,7 +175,13 @@ function entityLabel(log) {
   return entityType
 }
 
+// No link to a page that is turned off (Settings > Modules).
 function entityRoute(log) {
+  const link = entityLink(log)
+  return link && modulesStore.isPathOn(link.path) ? link : null
+}
+
+function entityLink(log) {
   if (log.entity_type === 'job' && log.entity_id != null) {
     return { path: '/jobs', query: { focusJobId: String(log.entity_id) } }
   }

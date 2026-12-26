@@ -33,7 +33,7 @@
             :done="store.steps[step.key] === 'done'"
           >
             <SettingsCompanyTab v-if="step.key === 'company'" :ref="setStepRef(step.key)" guide @language="useLanguage" />
-            <SettingsModulesTab v-else-if="step.key === 'modules'" />
+            <SettingsModulesTab v-else-if="step.key === 'modules'" guide />
             <FirstStartCategories v-else-if="step.key === 'categories'" :ref="setStepRef(step.key)" />
             <template v-else-if="step.key === 'email'">
               <div class="text-body2 q-mb-md">{{ t('firstStart.emailIntro') }}</div>

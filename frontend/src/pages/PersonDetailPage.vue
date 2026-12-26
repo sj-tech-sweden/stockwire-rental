@@ -24,7 +24,8 @@
           <div class="text-caption text-grey-7" v-if="form.phone">{{ form.phone }}</div>
           <div class="text-caption text-grey-7" v-if="selectedCompanyName">
             {{ t('persons.company') }}:
-            <q-btn flat dense no-caps color="primary" :label="selectedCompanyName" size="sm" @click="router.push(`/companies/${form.company_id}`)" />
+            <template v-if="!modulesStore.isOn('companies')">{{ selectedCompanyName }}</template>
+            <q-btn v-else flat dense no-caps color="primary" :label="selectedCompanyName" size="sm" @click="router.push(`/companies/${form.company_id}`)" />
           </div>
           <div class="text-caption text-grey-7" v-if="!isNewPerson">{{ t('persons.createdAt') }}: {{ formatDate(currentPerson?.created_at) }}</div>
         </q-card-section>

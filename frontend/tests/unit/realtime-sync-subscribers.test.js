@@ -144,6 +144,11 @@ describe('realtime subscribers (#956)', () => {
     expect(store('modules').fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('looks up the modules again when a user is changed, since another role can show others', async () => {
+    await emit('auth.updated', { entity: 'user', action: 'update', id: 1 })
+    expect(store('modules').fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the progress of the first start guide and the invitations to admins only', async () => {
     store('auth').isAdmin = false
     await emit('settings.updated', { entity: 'first_start' })

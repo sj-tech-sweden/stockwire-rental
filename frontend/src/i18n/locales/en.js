@@ -1243,7 +1243,21 @@ export default {
     },
     modules: {
       title: 'Modules',
-      intro: 'Turn off what you do not use. It disappears from the menu and from the pages, but nothing is deleted, and integrations keep working. Inventory, jobs, scanning, maintenance, companies, persons and venues are always on.',
+      intro: 'Turn off what you do not use. It disappears from the menu and from the pages, but nothing is deleted, and integrations keep working. Inventory, jobs and scanning are always on.',
+      everyone: 'Everyone',
+      user: 'User',
+      scopeHint: {
+        everyone: 'This applies to everyone, unless a role or a user has a setting of its own.',
+        role: 'The setting for the role goes before the setting for everyone. Standard follows the setting for everyone. A module that is on does not let the role do more than before.',
+        user: 'The setting for the user goes before the role and before the setting for everyone. Standard follows the role. A module that is on does not let the user do more than the role allows.',
+      },
+      standardOn: 'Standard (on)',
+      standardOff: 'Standard (off)',
+      on: 'On',
+      off: 'Off',
+      offFor: 'Off for: {names}',
+      onFor: 'On for: {names}',
+      loadFailed: 'Could not load the modules.',
       purchasing: {
         name: 'Purchasing',
         hint: 'Purchase orders, receiving goods and the vendor catalog.',
@@ -1279,6 +1293,42 @@ export default {
       displays: {
         name: 'Displays',
         hint: 'Screens on the wall that show the warehouse dashboard.',
+      },
+      transfers: {
+        name: 'Transfers',
+        hint: 'Move gear between sites.',
+      },
+      maintenance: {
+        name: 'Maintenance',
+        hint: 'Maintenance tasks and schedules, and the list of defects. Defects can still be reported when it is off.',
+      },
+      followUps: {
+        name: 'Returns follow-up',
+        hint: 'The list of gear that was missing or damaged when a job came back. Check-in still adds to it when it is off, so leave it on for whoever follows up.',
+      },
+      companies: {
+        name: 'Companies',
+        hint: 'The register of customers and suppliers.',
+      },
+      persons: {
+        name: 'Persons',
+        hint: 'The register of contact persons.',
+      },
+      venues: {
+        name: 'Venues',
+        hint: 'The register of venues.',
+      },
+      reports: {
+        name: 'Reports',
+        hint: 'The Reports page and its figures on the dashboard.',
+      },
+      activity: {
+        name: 'Activity',
+        hint: 'The log of what was changed and scanned, and the latest scans on the dashboard.',
+      },
+      assistant: {
+        name: 'AI assistant',
+        hint: 'The chat at the top of the page.',
       },
     },
     syncLog: {
@@ -6871,8 +6921,16 @@ export default {
           {
             heading: 'Turn a module on or off',
             body: [
-              'Open Settings and then Modules. An Admin can switch each module on or off, and the change reaches everyone straight away.',
-              'Purchasing, Stocktake, Labels, Warehouse LEDs, Projects, Crew, Route planner, Finance and Displays can be turned off. The rest of the app is always on.',
+              'Open Settings and then Modules. An Admin can switch each module on or off for everyone, and the change reaches everyone straight away.',
+              'Inventory, Jobs and Scan are always on, because the rest of the app builds on them. Settings can not be turned off either.',
+            ],
+          },
+          {
+            heading: 'Different modules for a role or a user',
+            body: [
+              'Choose Role or User at the top to give a role or a person a setting of its own. Then choose On, Off or Standard for each module. Standard means that there is no own setting.',
+              'The most specific setting counts: first the one for the user, then the one for the role, and last the one for everyone. So a module that is off for everyone can be on for one role or one person.',
+              'Under Everyone you see which roles and users have another setting. A module that is on never lets anyone do more than their role allows.',
             ],
           },
           {

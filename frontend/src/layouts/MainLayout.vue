@@ -9,6 +9,7 @@
       <AutoSaveStatus v-if="autoSaveStore.activeKey" :session-key="autoSaveStore.activeKey" />
       <EcThemeSwitch :model-value="themeMode" :label="t('app.theme.label')" :labels="themeLabels" @update:model-value="setTheme" />
       <q-btn
+        v-if="modulesStore.isOn('assistant')"
         flat
         dense
         round
@@ -47,6 +48,7 @@
     </q-drawer>
 
     <q-drawer
+      v-if="modulesStore.isOn('assistant')"
       v-model="assistantStore.isOpen"
       side="right"
       bordered
@@ -286,8 +288,10 @@ const navItems = computed(() => [
     children: children.map(navItem),
     separator: index === all.length - 1,
   })),
-  navItem({ icon: 'history', labelKey: 'app.nav.activity', to: '/activity' }),
-  navItem({ icon: 'summarize', labelKey: 'app.nav.reports', to: '/reports' }),
+  ...[
+    navItem({ icon: 'history', labelKey: 'app.nav.activity', to: '/activity' }),
+    navItem({ icon: 'summarize', labelKey: 'app.nav.reports', to: '/reports' }),
+  ].filter(item => modulesStore.isPathOn(item.to)),
   navItem({ icon: 'help', labelKey: 'app.nav.help', to: '/help' }),
   ...(authStore.canManageSettings ? [navItem({ icon: 'tune', labelKey: 'app.nav.settings', to: '/settings' })] : []),
 ])
