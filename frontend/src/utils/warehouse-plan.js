@@ -6,7 +6,7 @@ import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
 import { wallPieces } from './room-shape'
 import { partColor } from './zone-colors'
-import { CASE_FRAME, DEFAULT_CASE, caseLift } from './base-models'
+import { CASE_FRAME, DEFAULT_CASE, caseLift } from '@sj-tech-sweden/3d-models'
 
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 // Triangles of uploaded models drawn at once. Past this the rest are boxes, so a phone keeps up.

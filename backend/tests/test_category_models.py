@@ -1,10 +1,8 @@
 """The 3D models the suggested categories start with, for new installations and for existing ones."""
 
 import importlib.util
-import re
 from pathlib import Path
 
-import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
@@ -14,7 +12,6 @@ from app.domain.settings.schemas import DEFAULT_CATEGORY_PREFILL_PATHS
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "backend" / "alembic" / "versions" / "20270204_0153_category_default_models.py"
-BASE_MODELS = ROOT / "frontend" / "src" / "utils" / "base-models.js"
 PREFILL = "/api/v1/inventory/categories/prefill"
 MODELS = "/api/v1/inventory/models"
 
@@ -27,12 +24,6 @@ def _models(client):
 def test_every_path_is_a_suggested_category():
     suggested = {" > ".join(path[:depth]).lower() for path in DEFAULT_CATEGORY_PREFILL_PATHS for depth in range(1, len(path) + 1)}
     assert set(MODEL_BY_CATEGORY_PATH) <= suggested
-
-
-@pytest.mark.skipif(not BASE_MODELS.exists(), reason="the frontend is not here")
-def test_every_model_comes_with_the_app():
-    groups = re.search(r"const GROUPS = \{(.*?)\n\}\n", BASE_MODELS.read_text(), re.S).group(1)
-    assert set(MODEL_BY_CATEGORY_PATH.values()) <= set(re.findall(r"\w+", groups))
 
 
 def test_new_suggested_categories_get_a_model(client):

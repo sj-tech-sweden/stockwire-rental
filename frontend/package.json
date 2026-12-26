@@ -20,6 +20,7 @@
     "@orbit/indexeddb": "^0.17.2",
     "@orbit/memory": "^0.17.2",
     "@quasar/extras": "^2.0.0",
+    "@sj-tech-sweden/3d-models": "^0.2.0",
     "@sj-tech-sweden/label-printing": "^0.1.0",
     "@sj-tech-sweden/ui": "^0.11.0",
     "axios": "^1.9.0",
