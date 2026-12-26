@@ -11,7 +11,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcSelect from '@sj-tech-sweden/ui/vue/EcSelect.vue'
-import { groupOfModel } from '../utils/base-models'
+import { groupOfModel } from '@sj-tech-sweden/3d-models'
 import { INHERIT } from '../composables/useModelChoice'
 
 // The list of 3D models to choose from. Typing finds a model by its name or its group.

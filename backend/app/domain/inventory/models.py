@@ -520,7 +520,7 @@ class ProductModel(Base):
     scope: Mapped[str] = mapped_column(String(20))
     # The product's or category's id, or the product type itself.
     ref: Mapped[str] = mapped_column(String(50))
-    # One of the two: a model that comes with the app (frontend/src/utils/base-models.js) or an uploaded .glb.
+    # One of the two: a model that comes with the app (@sj-tech-sweden/3d-models) or an uploaded .glb.
     base_model: Mapped[str | None] = mapped_column(String(40), nullable=True)
     file_id: Mapped[int | None] = mapped_column(ForeignKey("asset_files.id", ondelete="SET NULL"), nullable=True, index=True)
     triangles: Mapped[int | None] = mapped_column(Integer, nullable=True)

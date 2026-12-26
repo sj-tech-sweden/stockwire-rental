@@ -2,7 +2,7 @@
 // and on a product type; the closest one wins: product, then its category and the categories
 // above it, then its type. With none of those it is a box, and a case is a flight case. A case does
 // not take the look of what its category is for: a flight case for microphones is no microphone.
-import { DEFAULT_CASE, PLAIN_BOX, groupOfModel } from './base-models'
+import { DEFAULT_CASE, PLAIN_BOX, groupOfModel } from '@sj-tech-sweden/3d-models'
 
 export const MODEL_SCOPES = ['product', 'category', 'product_type']
 export const modelKey = (scope, ref) => `${scope}:${ref}`

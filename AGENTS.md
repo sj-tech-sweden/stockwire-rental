@@ -140,6 +140,12 @@ Use these instead of Quasar's own parts:
 `frontend/quasar.config.js` loads the package. `frontend/src/css/app.css` holds the styles that have not
 been moved yet and those that belong to this app.
 
+## 3D models
+
+The built-in 3D models of equipment live in [sj-tech-sweden/3d-models](https://github.com/sj-tech-sweden/3d-models),
+which Stockwire Rental and Stagewire both use as the npm package `@sj-tech-sweden/3d-models`. Add and change models
+there, not here. Then take the new version, and add the model's name in `en.js` and `sv.js` (`inventory.models.base_<name>`).
+
 ## Internationalization (i18n)
 
 **Reuse existing terms before creating new ones.** Full rules live in

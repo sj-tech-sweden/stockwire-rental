@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.domain.inventory.models import InventoryCategory, ProductModel
 
 # From the path of a suggested category (DEFAULT_CATEGORY_PREFILL_PATHS) in lower case to a model in
-# frontend/src/utils/base-models.js. The categories below it follow it. Left out: categories whose things
+# the npm package @sj-tech-sweden/3d-models. The categories below it follow it. Left out: categories whose things
 # look like none of the models, such as pyro, cable ties and connectors.
 MODEL_BY_CATEGORY_PATH = {
     "audio > speakers": "speaker",

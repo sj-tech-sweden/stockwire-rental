@@ -4,7 +4,7 @@ import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
-import { BASE_MODELS, PLAIN_BOX } from '../utils/base-models'
+import { BASE_MODELS, PLAIN_BOX } from '@sj-tech-sweden/3d-models'
 import { assignedModel, modelToDraw } from '../utils/product-models'
 import { confirm } from '../utils/confirm'
 

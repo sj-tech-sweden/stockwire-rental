@@ -3,8 +3,10 @@
 // lives in warehouse-plan.js; this file only turns that list of boxes into meshes and runs the
 // camera. It renders on demand (when the camera moves, the plan changes or the size changes).
 import { ROLE_OPACITY } from './warehouse-plan'
-import { createModelLibrary } from './warehouse-models'
-import { paintTexture, scaleBoxUVs, TEXTURE_SIZE, TEXTURE_TILE_CM } from './warehouse-textures'
+import { createModelLibrary } from '@sj-tech-sweden/3d-models/library'
+import { createTextures, scaleBoxUVs } from '@sj-tech-sweden/3d-models/textures'
+import { look } from './warehouse-models'
+import { paintTexture, TEXTURE_TILE_CM } from './warehouse-textures'
 import { EYE_HEIGHT_CM, MAX_PITCH, RUN_FACTOR, WALK_SPEED_CM_S, walkStep } from './warehouse-walk'
 
 const FLY_MS = 600
@@ -103,25 +105,8 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   observer?.observe(host)
   resize()
 
-  const textures = new Map()
-  function textureFor(kind) {
-    if (!kind) return null
-    if (!textures.has(kind)) {
-      const canvas = document.createElement('canvas')
-      canvas.width = TEXTURE_SIZE
-      canvas.height = TEXTURE_SIZE
-      const ctx = canvas.getContext('2d')
-      if (!ctx) { textures.set(kind, null); return null }
-      paintTexture(ctx, kind)
-      const texture = new THREE.CanvasTexture(canvas)
-      texture.wrapS = THREE.RepeatWrapping
-      texture.wrapT = THREE.RepeatWrapping
-      texture.colorSpace = THREE.SRGBColorSpace
-      texture.anisotropy = 4
-      textures.set(kind, texture)
-    }
-    return textures.get(kind)
-  }
+  const textures = createTextures(THREE, paintTexture)
+  const { textureFor } = textures
 
   function material(color, role, own = 1, textureKind = null) {
     const key = `${color}|${role}|${own}|${textureKind}`
@@ -180,7 +165,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
 
   // Things drawn as models: one instanced mesh per surface of a model, for all items that share
   // the model and the way they are shown (solid, dimmed, highlighted).
-  const models = createModelLibrary(THREE, { mergeGeometries, textureFor, loadModel, onChange: modelsChanged })
+  const models = createModelLibrary(THREE, { mergeGeometries, textureFor, look, loadFile: loadModel, onChange: modelsChanged })
   let batches = new Map() // `${template}|${role}` -> { count, meshes }
   let current = null // the last plan, to draw again when a model has loaded
   let failedKey = ''
@@ -779,7 +764,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     models.dispose()
     stopWalk()
     for (const m of materials.values()) m.dispose()
-    for (const texture of textures.values()) texture?.dispose()
+    textures.dispose()
     renderer.dispose()
     renderer.domElement.remove()
   }
