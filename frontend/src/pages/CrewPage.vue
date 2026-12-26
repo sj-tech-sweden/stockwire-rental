@@ -7,58 +7,34 @@
     <div class="row q-col-gutter-md q-mb-md">
       <template v-if="activeTab === 'members'">
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.totalMembers') }}</div>
-            <div class="ec-metric-value">{{ crewStore.members.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.totalMembers')" :value="crewStore.members.length" />
         </div>
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.activeMembers') }}</div>
-            <div class="ec-metric-value ec-text-success">{{ activeMembersCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.activeMembers')" :value="activeMembersCount" tone="success" />
         </div>
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.inactiveMembers') }}</div>
-            <div class="ec-metric-value ec-text-danger">{{ inactiveMembersCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.inactiveMembers')" :value="inactiveMembersCount" tone="danger" />
         </div>
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.withSkills') }}</div>
-            <div class="ec-metric-value">{{ membersWithSkillsCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.withSkills')" :value="membersWithSkillsCount" />
         </div>
       </template>
       <template v-else-if="activeTab === 'roles'">
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.totalRoles') }}</div>
-            <div class="ec-metric-value">{{ crewStore.roles.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.totalRoles')" :value="crewStore.roles.length" />
         </div>
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.defaultRoles') }}</div>
-            <div class="ec-metric-value">{{ defaultRolesCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.defaultRoles')" :value="defaultRolesCount" />
         </div>
       </template>
       <template v-else-if="activeTab === 'skills'">
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.totalSkills') }}</div>
-            <div class="ec-metric-value">{{ crewStore.skills.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.totalSkills')" :value="crewStore.skills.length" />
         </div>
       </template>
       <template v-else-if="activeTab === 'certifications'">
         <div class="col-6 col-md-3">
-          <q-card flat bordered class="ec-card q-pa-md">
-            <div class="ec-metric-label">{{ t('crew.totalCertifications') }}</div>
-            <div class="ec-metric-value">{{ crewStore.certifications.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('crew.totalCertifications')" :value="crewStore.certifications.length" />
         </div>
       </template>
     </div>
@@ -78,8 +54,7 @@
         :columns="roleColumns"
         row-key="id"
         flat bordered
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         :loading="crewStore.loadingRoles"
         :filter="roleSearch"
         :pagination="{ rowsPerPage: 50 }"
@@ -104,24 +79,6 @@
             <EcStatusChip v-if="props.row.is_default" :label="t('crew.default')" />
           </q-td>
         </template>
-
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered class="ec-card">
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ props.row.name }}</div>
-                <div class="text-caption ec-text-muted">{{ props.row.description || '-' }}</div>
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <EcStatusChip v-if="props.row.is_default" :label="t('crew.default')" />
-              </q-card-section>
-              <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditRole(props.row)" />
-                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteRole(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
-        </template>
       </DataTable>
     </div>
 
@@ -133,8 +90,7 @@
         :columns="skillColumns"
         row-key="id"
         flat bordered
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         :loading="loadingSkills"
         :filter="skillSearch"
         :pagination="{ rowsPerPage: 50 }"
@@ -152,20 +108,6 @@
             <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteSkill(props.row)" />
           </q-td>
         </template>
-
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered class="ec-card">
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ props.row.name }}</div>
-                <div class="text-caption ec-text-muted">{{ props.row.category || '-' }}</div>
-              </q-card-section>
-              <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteSkill(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
-        </template>
       </DataTable>
     </div>
 
@@ -177,8 +119,7 @@
         :columns="certColumns"
         row-key="id"
         flat bordered
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         :loading="loadingCerts"
         :filter="certSearch"
         :pagination="{ rowsPerPage: 50 }"
@@ -196,20 +137,6 @@
             <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteCert(props.row)" />
           </q-td>
         </template>
-
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered class="ec-card">
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ props.row.name }}</div>
-                <div class="text-caption ec-text-muted">{{ props.row.category || '-' }}</div>
-              </q-card-section>
-              <q-card-actions v-if="authStore.canEdit" align="right">
-                <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDeleteCert(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
-        </template>
       </DataTable>
     </div>
 
@@ -221,8 +148,7 @@
         :columns="memberColumns"
         row-key="id"
         flat bordered
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         :loading="crewStore.loadingMembers"
         :filter="memberSearch"
         :pagination="{ rowsPerPage: 50 }"
@@ -262,35 +188,6 @@
           <q-td :props="props" auto-width>
             <q-icon :name="props.row.is_active ? 'check_circle' : 'cancel'" :color="props.row.is_active ? 'positive' : 'negative'" />
           </q-td>
-        </template>
-
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered class="ec-card" @click="router.push(`/crew/${props.row.id}`)">
-              <q-card-section class="q-pb-sm">
-                <div class="row items-center justify-between">
-                  <div class="text-subtitle2">{{ props.row.name }}</div>
-                  <q-icon :name="props.row.is_active ? 'check_circle' : 'cancel'" :color="props.row.is_active ? 'positive' : 'negative'" />
-                </div>
-                <div class="q-mt-xs">
-                  <EcStatusChip v-if="props.row.user_id" :label="t('crew.internal')" tone="info" />
-                  <EcStatusChip v-else-if="props.row.supplier_id" :label="t('crew.external')" />
-                  <EcStatusChip v-else :label="t('crew.standalone')" />
-                </div>
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <div class="text-caption ec-text-muted">{{ t('crew.skills') }}</div>
-                <div>
-                  <EcStatusChip v-for="skill in (props.row.skills || []).slice(0, 5)" :key="skill.id || skill" :label="skill.name || skill" class="q-mr-xs q-mb-xs" />
-                  <span v-if="(props.row.skills || []).length > 5" class="text-caption ec-text-muted">+{{ props.row.skills.length - 5 }}</span>
-                  <span v-if="!(props.row.skills || []).length" class="text-caption ec-text-muted">-</span>
-                </div>
-              </q-card-section>
-              <q-card-actions align="right">
-                <q-btn flat dense round icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click.stop="router.push(`/crew/${props.row.id}`)" />
-              </q-card-actions>
-            </q-card>
-          </div>
         </template>
       </DataTable>
     </div>
@@ -354,7 +251,6 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCrewStore } from '../stores/crew'
 import { useAuthStore } from '../stores/auth'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import { useAutoSaveForm } from '../composables/useAutoSaveForm'
 import { changeSummary } from '../services/autosave/meta'
 import AutoSaveStatus from '../components/AutoSaveStatus.vue'
@@ -362,6 +258,7 @@ import UndoRedoBar from '../components/UndoRedoBar.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { confirm } from '../utils/confirm'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
@@ -372,7 +269,6 @@ const { t } = useI18n()
 const router = useRouter()
 const crewStore = useCrewStore()
 const authStore = useAuthStore()
-const compactGrid = useCompactGrid(1024)
 
 const activeTab = ref('roles')
 const roleSearch = ref('')

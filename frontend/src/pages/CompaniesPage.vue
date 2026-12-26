@@ -6,22 +6,13 @@
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('customers.totalCompanies') }}</div>
-          <div class="ec-metric-value">{{ store.companies.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('customers.totalCompanies')" :value="store.companies.length" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('customers.customerCount') }}</div>
-          <div class="ec-metric-value">{{ customerCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('customers.customerCount')" :value="customerCount" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('customers.supplierCount') }}</div>
-          <div class="ec-metric-value">{{ supplierCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('customers.supplierCount')" :value="supplierCount" />
       </div>
     </div>
 
@@ -38,8 +29,7 @@
       :rows="filteredCustomers"
       :columns="columns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="store.loading"
@@ -72,33 +62,6 @@
           <EcStatusChip v-if="props.row.is_crew_supplier" :label="t('customers.isCrewSupplier')" />
         </q-td>
       </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card" @dblclick="openDetail(props.row)">
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.name }}</div>
-              <div class="text-caption text-grey-7">{{ props.row.email || t('customers.noEmail') }}</div>
-              <div class="q-mt-xs">
-                <EcStatusChip v-if="props.row.is_product_supplier" :label="t('customers.isProductSupplier')" class="q-mr-xs" />
-                <EcStatusChip v-if="props.row.is_rental_supplier" :label="t('customers.isRentalSupplier')" class="q-mr-xs" />
-                <EcStatusChip v-if="props.row.is_crew_supplier" :label="t('customers.isCrewSupplier')" />
-              </div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">{{ t('customers.phone') }}: {{ props.row.phone || '-' }}</div>
-              <div class="text-caption" v-if="props.row.address || props.row.city">{{ [props.row.address, props.row.city, props.row.postal_code].filter(Boolean).join(', ') }}</div>
-              <div class="text-caption" v-if="props.row.country">{{ props.row.country }}</div>
-              <div class="text-caption">{{ t('customers.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
-              <div class="text-caption">{{ props.row.notes || t('customers.noNotes') }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense :icon="authStore.canEdit ? 'edit' : 'info'" :aria-label="t(authStore.canEdit ? 'app.actions.edit' : 'app.actions.info')" color="primary" @click="openDetail(props.row)" />
-              <q-btn v-if="authStore.canEdit" flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" class="q-ml-xs" @click="confirmDelete(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
 
     <CompanyDeleteDialog
@@ -114,16 +77,15 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useCompaniesStore } from '../stores/companies'
 import { useAuthStore } from '../stores/auth'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import CompanyDeleteDialog from '../components/CompanyDeleteDialog.vue'
 import DataTable from '../components/DataTable.vue'
 
-const compactGrid = useCompactGrid(1024)
 const route = useRoute()
 const router = useRouter()
 const store = useCompaniesStore()
@@ -137,7 +99,9 @@ const columns = [
   { name: 'name', label: t('customers.name'), field: 'name', sortable: true, align: 'left' },
   { name: 'email', label: t('profile.email'), field: 'email', sortable: true, align: 'left' },
   { name: 'phone', label: t('customers.phone'), field: 'phone', sortable: true, align: 'left' },
+  { name: 'address', label: t('customers.address'), field: row => [row.address, row.postal_code].filter(Boolean).join(', '), sortable: true, align: 'left' },
   { name: 'city', label: t('customers.city'), field: 'city', sortable: true, align: 'left' },
+  { name: 'country', label: t('customers.country'), field: 'country', sortable: true, align: 'left' },
   { name: 'supplier_types', label: t('customers.supplierTypes'), field: 'supplier_types', align: 'left' },
   { name: 'notes', label: t('customers.notes'), field: 'notes', sortable: false, align: 'left' },
   {

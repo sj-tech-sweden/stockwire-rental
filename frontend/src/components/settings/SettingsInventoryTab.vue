@@ -131,12 +131,12 @@
 
     <div class="text-subtitle2 q-mb-sm">{{ t('settings.inventory.brandLinksPreferredManufacturer') }}</div>
     <div class="text-caption ec-text-muted q-mb-sm">{{ t('settings.inventory.brandLinksPreferredManufacturerHint') }}</div>
-    <q-table
+    <DataTable
+      name="brand-links"
       :rows="brandRows"
       :columns="brandLinkColumns"
       row-key="brand"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       dense
@@ -173,47 +173,15 @@
           />
         </q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.brand }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <q-select
-                :model-value="brandManufacturerMapDraft[props.row.brand] || null"
-                :options="manufacturerOptionsDraft.map(value => ({ label: value, value }))"
-                :label="t('settings.inventory.preferredManufacturer')"
-                outlined
-                dense
-                clearable
-                emit-value
-                map-options
-                class="q-mb-sm"
-                @update:model-value="value => updateBrandManufacturerMap(props.row.brand, value)"
-              />
-              <q-input
-                :model-value="brandLinksDraft[props.row.brand] || ''"
-                type="url"
-                :label="t('settings.inventory.brandLink')"
-                outlined
-                dense
-                :placeholder="t('settings.inventory.urlPlaceholder')"
-                @update:model-value="value => updateBrandLink(props.row.brand, value)"
-              />
-            </q-card-section>
-          </q-card>
-        </div>
-      </template>
-    </q-table>
+    </DataTable>
 
     <div class="text-subtitle2 q-mb-sm">{{ t('settings.inventory.manufacturerLinks') }}</div>
-    <q-table
+    <DataTable
+      name="manufacturer-links"
       :rows="manufacturerRows"
       :columns="manufacturerLinkColumns"
       row-key="manufacturer"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       dense
@@ -236,27 +204,7 @@
           />
         </q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.manufacturer }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <q-input
-                :model-value="manufacturerLinksDraft[props.row.manufacturer] || ''"
-                type="url"
-                :label="t('settings.inventory.manufacturerLink')"
-                outlined
-                dense
-                :placeholder="t('settings.inventory.urlPlaceholder')"
-                @update:model-value="value => updateManufacturerLink(props.row.manufacturer, value)"
-              />
-            </q-card-section>
-          </q-card>
-        </div>
-      </template>
-    </q-table>
+    </DataTable>
 
     <EcBanner v-if="productDefaultsValidationErrors.length" tone="warning" class="q-mb-sm">
       <div class="text-weight-medium q-mb-xs">{{ t('settings.inventory.fixProductDefaultsBeforeSaving') }}</div>
@@ -291,6 +239,7 @@ import CategorySuggestionsCard from './CategorySuggestionsCard.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import DataTable from '../DataTable.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { useInventoryStore } from '../../stores/inventory'
 import {
@@ -302,7 +251,6 @@ import {
   DEFAULT_MANUFACTURER_OPTIONS,
   useSettingsStore,
 } from '../../stores/settings'
-import { useCompactGrid } from '../../composables/useCompactGrid'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -316,7 +264,6 @@ const modelTypeOptions = computed(() => [
   { label: t('inventory.productTypeCase'), value: 'case' },
   { label: t('inventory.productTypeBundle'), value: 'bundle' },
 ])
-const compactGrid = useCompactGrid(1024)
 
 const inventoryStore = useInventoryStore()
 
@@ -369,14 +316,14 @@ const brandRows = computed(() => brandOptionsDraft.value.map(brand => ({ brand }
 const manufacturerRows = computed(() => manufacturerOptionsDraft.value.map(manufacturer => ({ manufacturer })))
 
 const brandLinkColumns = [
-  { name: 'brand', label: t('inventory.brand'), field: 'brand', align: 'left' },
-  { name: 'manufacturer', label: t('settings.inventory.preferredManufacturer'), field: 'manufacturer', align: 'left' },
-  { name: 'link', label: t('settings.inventory.brandLink'), field: 'link', align: 'left' },
+  { name: 'brand', required: true, label: t('inventory.brand'), field: 'brand', align: 'left' },
+  { name: 'manufacturer', required: true, label: t('settings.inventory.preferredManufacturer'), field: 'manufacturer', align: 'left' },
+  { name: 'link', required: true, label: t('settings.inventory.brandLink'), field: 'link', align: 'left' },
 ]
 
 const manufacturerLinkColumns = [
-  { name: 'manufacturer', label: t('inventory.manufacturer'), field: 'manufacturer', align: 'left' },
-  { name: 'link', label: t('settings.inventory.manufacturerLink'), field: 'link', align: 'left' },
+  { name: 'manufacturer', required: true, label: t('inventory.manufacturer'), field: 'manufacturer', align: 'left' },
+  { name: 'link', required: true, label: t('settings.inventory.manufacturerLink'), field: 'link', align: 'left' },
 ]
 
 function addLocationType() {

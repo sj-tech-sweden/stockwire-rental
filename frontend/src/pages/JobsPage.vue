@@ -75,11 +75,8 @@
             :label="t('jobs.filterByProject')"
           />
         </div>
-        <div class="col-6 col-sm-3">
-          <DateField v-model="filterStartDateFrom" clearable :label="t('jobs.startDateFrom')" />
-        </div>
-        <div class="col-6 col-sm-3">
-          <DateField v-model="filterStartDateTo" clearable :label="t('jobs.startDateTo')" />
+        <div class="col-12 col-sm-6">
+          <DateRange v-model:from="filterStartDateFrom" v-model:to="filterStartDateTo" clearable :from-label="t('jobs.startDateFrom')" :to-label="t('jobs.startDateTo')" />
         </div>
         <div v-if="hasActiveFilters" class="col-auto">
           <q-btn flat dense color="negative" icon="filter_alt_off" :label="t('jobs.clearFilters')" @click="clearAllFilters" />
@@ -89,16 +86,10 @@
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-6 col-sm-4 col-md-2">
-        <q-card class="ec-card q-pa-sm">
-          <div class="ec-metric-label">{{ t('jobs.totalJobs') }}</div>
-          <div class="ec-metric-value">{{ jobsStore.jobs.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('jobs.totalJobs')" :value="jobsStore.jobs.length" />
       </div>
       <div v-for="status in JOB_STATUSES" :key="status.value" class="col-6 col-sm-4 col-md-2">
-        <q-card class="ec-card q-pa-sm">
-          <div class="ec-metric-label">{{ statusLabel(status.value) }}</div>
-          <div class="ec-metric-value">{{ jobStatusCounts[status.value] || 0 }}</div>
-        </q-card>
+        <EcMetricCard :label="statusLabel(status.value)" :value="jobStatusCounts[status.value] || 0" />
       </div>
     </div>
 
@@ -109,8 +100,7 @@
       :columns="columns"
       row-key="id"
       data-tour="jobs-list"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="pageLoading || jobsStore.loading"
@@ -183,57 +173,11 @@
         <q-td :props="props" auto-width>
           <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" :to="`/jobs/${props.row.id}`" />
           <template v-if="authStore.canEdit">
-            <q-btn v-if="productionplannerEnabled" flat round dense icon="sync" color="info" class="q-mr-xs" @click="syncToProductionPlanner(props.row)" :label="t('jobs.syncToPP')" :disable="jobsStore.loading" />
-            <q-btn v-if="productionplannerEnabled && props.row.productionplanner_project_id" flat round dense icon="open_in_new" color="primary" class="q-mr-xs" @click="openProductionPlanner(props.row.productionplanner_project_id)" :label="t('jobs.openInPP')" />
+            <q-btn v-if="productionplannerEnabled" flat round dense icon="sync" color="info" class="q-mr-xs" @click="syncToProductionPlanner(props.row)" :aria-label="t('jobs.syncToPP')" :disable="jobsStore.loading"><q-tooltip>{{ t('jobs.syncToPP') }}</q-tooltip></q-btn>
+            <q-btn v-if="productionplannerEnabled && props.row.productionplanner_project_id" flat round dense icon="open_in_new" color="primary" class="q-mr-xs" @click="openProductionPlanner(props.row.productionplanner_project_id)" :aria-label="t('jobs.openInProductionPlanner')"><q-tooltip>{{ t('jobs.openInProductionPlanner') }}</q-tooltip></q-btn>
             <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" data-tour="job-delete" @click="confirmDelete(props.row)" />
           </template>
         </q-td>
-      </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ props.row.job_code }}</div>
-                <EcStatusChip :label="statusLabel(props.row.status)" :tone="statusTone(props.row.status)" />
-              </div>
-              <div class="text-caption ec-text-muted">{{ props.row.description || t('jobs.noDescription') }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption" v-if="props.row.company_name">{{ t('jobs.company') }}: {{ props.row.company_name }}</div>
-              <div class="text-caption" v-if="props.row.contact_person_name">{{ t('jobs.contactPerson') }}: {{ props.row.contact_person_name }}</div>
-              <div class="text-caption" v-if="!props.row.company_name && !props.row.contact_person_name">{{ t('jobs.customerLabel') }}: {{ companyNameForId(props.row.company_id) || t('jobs.unassigned') }}</div>
-              <div class="text-caption">
-                {{ t('jobs.venueLabel') }}: {{ venueNameForId(props.row.venue_id) || t('jobs.unassigned') }}
-                <a
-                  v-if="jobVenueMapLink(props.row)"
-                  :href="jobVenueMapLink(props.row)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-primary q-ml-xs"
-                >
-                  {{ t('jobs.openVenueMap') }}
-                </a>
-              </div>
-              <div v-if="authStore.canSeeFinances" class="text-caption">{{ t('jobs.salesLabel') }}: {{ formatMoney(props.row.sales_price) }}</div>
-              <div v-if="authStore.canSeeFinances" class="text-caption">{{ t('jobs.invoiceLabel') }}: {{ props.row.invoice_paid ? t('jobs.paid') : t('jobs.unpaid') }}</div>
-              <div class="text-caption">{{ props.row.start_date || '-' }} {{ t('jobs.to') }} {{ props.row.end_date || '-' }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" :to="`/jobs/${props.row.id}`" />
-              <template v-if="authStore.canEdit">
-              <q-btn v-if="productionplannerEnabled" flat dense round icon="sync" color="info" :aria-label="t('jobs.syncToPP')" :disable="jobsStore.loading" @click="syncToProductionPlanner(props.row)">
-                <q-tooltip>{{ t('jobs.syncToPP') }}</q-tooltip>
-              </q-btn>
-              <q-btn v-if="productionplannerEnabled && props.row.productionplanner_project_id" flat dense round icon="open_in_new" color="primary" :aria-label="t('jobs.openInProductionPlanner')" @click="openProductionPlanner(props.row.productionplanner_project_id)">
-                <q-tooltip>{{ t('jobs.openInProductionPlanner') }}</q-tooltip>
-              </q-btn>
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" data-tour="job-delete" @click="confirmDelete(props.row)" />
-              </template>
-            </q-card-actions>
-          </q-card>
-        </div>
       </template>
     </DataTable>
 
@@ -289,6 +233,7 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import { copyToClipboard, useQuasar } from 'quasar'
 import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
@@ -303,16 +248,14 @@ import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useProjectsStore } from '../stores/projects'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import JobDeleteDialog from '../components/JobDeleteDialog.vue'
-import DateField from '../components/DateField.vue'
+import DateRange from '../components/DateRange.vue'
 import { columnsFor } from '../utils/finance-access'
 import DataTable from '../components/DataTable.vue'
 
-const compactGrid = useCompactGrid(1024)
 const jobsStore = useJobsStore()
 const companiesStore = useCompaniesStore()
 const personsStore = usePersonsStore()
@@ -459,13 +402,13 @@ const columns = computed(() => columnsFor([
     : []),
   { name: 'status', label: t('jobs.status'), field: 'status', sortable: true, align: 'left' },
   ...(showProductionPlannerColumn.value
-    ? [{ name: 'productionplanner', label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' }]
+    ? [{ name: 'productionplanner', card: false, label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' }]
     : []),
   { name: 'sales_price', label: t('jobs.salesLabel'), field: 'sales_price', sortable: true, align: 'right' },
   { name: 'invoice_paid', label: t('jobs.invoiceLabel'), field: 'invoice_paid', sortable: true, align: 'left' },
   { name: 'start_date', label: t('jobs.start'), field: 'start_date', sortable: true, align: 'left', format: formatDate },
   { name: 'end_date', label: t('jobs.end'), field: 'end_date', sortable: true, align: 'left', format: formatDate },
-  { name: 'created_at', label: t('jobs.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
+  { name: 'created_at', card: false, label: t('jobs.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
   { name: 'actions', buttons: 4, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances))
 
@@ -638,10 +581,6 @@ watch(
 
 function companyNameForId(id) {
   return companiesStore.companies.find(company => company.id === id)?.name ?? ''
-}
-
-function venueNameForId(id) {
-  return venuesStore.venues.find(venue => venue.id === id)?.name ?? ''
 }
 
 function jobVenueMapLink(job) {

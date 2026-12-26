@@ -24,127 +24,106 @@
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.pendingAmount') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(summary.pending_amount) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.transactionsCount', { count: summary.pending_count }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.pendingAmount')"
+          :value="formatMoney(summary.pending_amount)"
+          :caption="t('finance.transactionsCount', { count: summary.pending_count })"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.overdueAmount') }}</div>
-            <div class="ec-metric-value ec-text-danger">{{ formatMoney(summary.overdue_amount) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.overdueCount', { count: summary.overdue_count }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.overdueAmount')"
+          :value="formatMoney(summary.overdue_amount)"
+          :caption="t('finance.overdueCount', { count: summary.overdue_count })"
+          tone="danger"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.completedAmount') }}</div>
-            <div class="ec-metric-value ec-text-success">{{ formatMoney(summary.completed_amount) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.completedCount', { count: summary.completed_count }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.completedAmount')"
+          :value="formatMoney(summary.completed_amount)"
+          :caption="t('finance.completedCount', { count: summary.completed_count })"
+          tone="success"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.allTransactions') }}</div>
-            <div class="ec-metric-value">{{ summary.total_transactions }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.currentDataset') }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.allTransactions')"
+          :value="summary.total_transactions"
+          :caption="t('finance.currentDataset')"
+        />
       </div>
     </div>
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.projectedJobValue') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(jobInsights.projected_total_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.jobsTotal', { count: jobInsights.jobs_total }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.projectedJobValue')"
+          :value="formatMoney(jobInsights.projected_total_value)"
+          :caption="t('finance.jobsTotal', { count: jobInsights.jobs_total })"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.activePipeline') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(jobInsights.projected_active_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.activeJobsCount', { count: jobInsights.jobs_active }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.activePipeline')"
+          :value="formatMoney(jobInsights.projected_active_value)"
+          :caption="t('finance.activeJobsCount', { count: jobInsights.jobs_active })"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.collectedTransactions') }}</div>
-            <div class="ec-metric-value ec-text-success">{{ formatMoney(jobInsights.collected_total) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.fromCompletedTransactions') }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.collectedTransactions')"
+          :value="formatMoney(jobInsights.collected_total)"
+          :caption="t('finance.fromCompletedTransactions')"
+          tone="success"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.completedJobsValue') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(jobInsights.projected_completed_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.completedJobsCount', { count: jobInsights.jobs_completed }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.completedJobsValue')"
+          :value="formatMoney(jobInsights.projected_completed_value)"
+          :caption="t('finance.completedJobsCount', { count: jobInsights.jobs_completed })"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.salesPaid') }}</div>
-            <div class="ec-metric-value ec-text-success">{{ formatMoney(jobInsights.sales_paid_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.paidJobsCount', { count: jobInsights.invoice_paid_jobs }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.salesPaid')"
+          :value="formatMoney(jobInsights.sales_paid_value)"
+          :caption="t('finance.paidJobsCount', { count: jobInsights.invoice_paid_jobs })"
+          tone="success"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.salesUnpaid') }}</div>
-            <div class="ec-metric-value ec-text-danger">{{ formatMoney(jobInsights.sales_unpaid_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.unpaidJobsCount', { count: jobInsights.invoice_unpaid_jobs }) }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.salesUnpaid')"
+          :value="formatMoney(jobInsights.sales_unpaid_value)"
+          :caption="t('finance.unpaidJobsCount', { count: jobInsights.invoice_unpaid_jobs })"
+          tone="danger"
+        />
       </div>
     </div>
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-sm-6 col-lg-4">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.warehouseProductsValue') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(summary.warehouse_products_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.fromProductReplaceCost') }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.warehouseProductsValue')"
+          :value="formatMoney(summary.warehouse_products_value)"
+          :caption="t('finance.fromProductReplaceCost')"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-4">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.warehouseDevicesValue') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(summary.warehouse_devices_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.fromDevicePurchasePrice') }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.warehouseDevicesValue')"
+          :value="formatMoney(summary.warehouse_devices_value)"
+          :caption="t('finance.fromDevicePurchasePrice')"
+        />
       </div>
       <div class="col-12 col-sm-6 col-lg-4">
-        <q-card flat bordered class="ec-card">
-          <q-card-section>
-            <div class="ec-metric-label">{{ t('finance.warehouseTotalValue') }}</div>
-            <div class="ec-metric-value">{{ formatMoney(summary.warehouse_total_value) }}</div>
-            <div class="text-caption ec-text-muted">{{ t('finance.productsPlusDevices') }}</div>
-          </q-card-section>
-        </q-card>
+        <EcMetricCard
+          :label="t('finance.warehouseTotalValue')"
+          :value="formatMoney(summary.warehouse_total_value)"
+          :caption="t('finance.productsPlusDevices')"
+        />
       </div>
     </div>
 
@@ -159,8 +138,7 @@
           dense
           flat
           bordered
-          :grid="compactGrid"
-          :hide-header="compactGrid"
+          :cards="1025"
           :pagination="{ rowsPerPage: 8 }"
           hide-bottom
           :no-data-label="t('finance.noTopJobs')"
@@ -178,44 +156,6 @@
           </template>
       <template #body-cell-completion_percent="props">
         <q-td :props="props">{{ props.value }}%</q-td>
-      </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card">
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.job_code }}</div>
-              <div class="text-caption ec-text-muted">{{ props.row.customer_name || '-' }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="row q-col-gutter-sm">
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.status') }}</div>
-                  <EcStatusChip
-                    :label="jobStatusLabel(props.row.status)"
-                    :tone="props.row.status === 'completed' ? 'success' : (props.row.status === 'cancelled' ? 'neutral' : 'info')"
-                  />
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.reqLines') }}</div>
-                  <div class="text-caption">{{ props.row.requirement_lines }}</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.pickPercent') }}</div>
-                  <div class="text-caption">{{ props.row.completion_percent }}%</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.projectedValue') }}</div>
-                  <div class="text-caption">{{ formatMoney(props.row.estimated_value) }}</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.collected') }}</div>
-                  <div class="text-caption">{{ formatMoney(props.row.completed_transaction_total) }}</div>
-                </div>
-              </div>
-            </q-card-section>
-          </q-card>
-        </div>
       </template>
     </DataTable>
   </q-card-section>
@@ -265,8 +205,7 @@
             :label="t('finance.customerContains')"
             class="col-12 col-sm-6 col-md-3"
           />
-          <DateField v-model="filters.from_date" :label="t('finance.from')" class="col-12 col-sm-6 col-md-3" />
-          <DateField v-model="filters.to_date" :label="t('finance.to')" class="col-12 col-sm-6 col-md-3" />
+          <DateRange v-model:from="filters.from_date" v-model:to="filters.to_date" :from-label="t('finance.from')" :to-label="t('finance.to')" class="col-12 col-md-6" />
           <q-checkbox v-model="filters.overdue_only" :label="t('finance.overdueOnly')" class="col-12 col-sm-6 col-md-2" />
           <div class="col-12 col-sm-6 col-md-4 row justify-end q-gutter-sm">
             <q-btn flat color="primary" :label="t('finance.reset')" @click="resetFilters" />
@@ -283,8 +222,7 @@
       row-key="id"
       flat
       bordered
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       :loading="isLoading"
       :pagination="{ rowsPerPage: 50 }"
       :rows-per-page-options="[25, 50, 100, 0]"
@@ -352,60 +290,6 @@
           />
         </q-td>
       </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card">
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">#{{ props.row.id }}</div>
-                <div class="row q-gutter-xs">
-                  <EcStatusChip :label="typeLabel(props.row.transaction_type)" tone="info" />
-                  <EcStatusChip :label="statusLabel(props.row.status, props.row.is_overdue)" :tone="statusTone(props.row)" />
-                </div>
-              </div>
-              <div class="text-caption ec-text-muted">{{ props.row.customer_name || '-' }} · {{ props.row.job_code || '-' }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="row q-col-gutter-sm">
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.amount') }}</div>
-                  <div class="text-caption">{{ formatMoney(props.row.amount, props.row.currency) }}</div>
-                  <div v-if="props.row.original_currency" class="text-caption ec-text-muted">{{ transactionNote(t, props.row) }}</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.currencyShort') }}</div>
-                  <div class="text-caption">{{ props.row.currency || '-' }}</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.transactionDate') }}</div>
-                  <div class="text-caption">{{ formatDateTime(props.row.transaction_date) }}</div>
-                </div>
-                <div class="col-6">
-                  <div class="text-caption ec-text-muted">{{ t('finance.dueDate') }}</div>
-                  <div class="text-caption">
-                    {{ formatDateTime(props.row.due_date) }}
-                    <span v-if="props.row.is_overdue" class="text-negative">({{ t('finance.daysOverdue', { days: props.row.days_overdue }) }})</span>
-                  </div>
-                </div>
-              </div>
-            </q-card-section>
-            <q-card-actions v-if="authStore.canEdit" align="right">
-              <q-btn
-                v-if="props.row.status !== 'completed'"
-                flat
-                dense
-                round
-                icon="done" :aria-label="t('jobs.markCompleted')"
-                color="positive"
-                @click="settle(props.row)"
-              />
-              <q-btn flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="editing = props.row; dialogOpen = true" />
-              <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="remove(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
 
     <TransactionDialog
@@ -422,19 +306,19 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import TransactionDialog from '../components/TransactionDialog.vue'
-import DateField from '../components/DateField.vue'
+import DateRange from '../components/DateRange.vue'
 import { useAuthStore } from '../stores/auth'
 import { useFinanceStore } from '../stores/finance'
 import { useJobsStore } from '../stores/jobs'
 import { useSettingsStore } from '../stores/settings'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { transactionNote } from '../utils/converted-amount'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import { confirm } from '../utils/confirm'
 import DataTable from '../components/DataTable.vue'
 
@@ -444,7 +328,6 @@ const store = useFinanceStore()
 const jobsStore = useJobsStore()
 const settingsStore = useSettingsStore()
 const { t } = useI18n()
-const compactGrid = useCompactGrid(1024)
 
 const dialogOpen = ref(false)
 const editing = ref(null)
@@ -483,7 +366,7 @@ const columns = computed(() => [
   { name: 'transaction_type', label: t('finance.type'), field: 'transaction_type', align: 'left', sortable: true },
   { name: 'status', label: t('finance.status'), field: 'status', align: 'left', sortable: true },
   { name: 'amount', label: t('finance.amount'), field: 'amount', align: 'right', sortable: true },
-  { name: 'currency', label: t('finance.currencyShort'), field: 'currency', align: 'left', sortable: true },
+  { name: 'currency', card: false, label: t('finance.currencyShort'), field: 'currency', align: 'left', sortable: true },
   { name: 'job_code', label: t('finance.job'), field: 'job_code', align: 'left', sortable: true },
   { name: 'customer_name', label: t('finance.customer'), field: 'customer_name', align: 'left', sortable: true },
   { name: 'transaction_date', label: t('finance.transactionDate'), field: 'transaction_date', align: 'left', sortable: true },

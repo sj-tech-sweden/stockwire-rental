@@ -36,26 +36,6 @@
           <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ props.row.name }}</div>
-                <EcStatusChip :label="props.row.feed_type" :tone="props.row.feed_type === 'jobs' ? 'info' : 'neutral'" />
-              </div>
-              <div class="text-caption ec-text-muted">{{ props.row.token }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense icon="content_copy" :aria-label="t('app.actions.copy')" color="primary" @click="copyUrl(props.row)" />
-              <q-btn flat dense icon="open_in_new" :aria-label="t('app.actions.open')" color="primary" @click="openFeed(props.row)" />
-              <q-btn flat dense icon="vpn_key" :aria-label="t('settings.calendarFeeds.regenerateToken')" color="warning" @click="confirmRegenerateToken(props.row)" />
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
 
     <EcDialog v-model="dialogOpen" persistent :title="editingFeed ? t('settings.calendarFeeds.editFeed') : t('settings.calendarFeeds.newFeed')" size="sm">

@@ -6,22 +6,13 @@
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('persons.totalPersons') }}</div>
-          <div class="ec-metric-value">{{ store.persons.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('persons.totalPersons')" :value="store.persons.length" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('persons.withCompany') }}</div>
-          <div class="ec-metric-value">{{ personsWithCompany }}</div>
-        </q-card>
+        <EcMetricCard :label="t('persons.withCompany')" :value="personsWithCompany" />
       </div>
       <div class="col-6 col-md-4">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('persons.standaloneCount') }}</div>
-          <div class="ec-metric-value">{{ personsStandalone }}</div>
-        </q-card>
+        <EcMetricCard :label="t('persons.standaloneCount')" :value="personsStandalone" />
       </div>
     </div>
 
@@ -31,8 +22,7 @@
       :columns="columns"
       row-key="id"
       data-tour="persons-list"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="store.loading"
@@ -70,29 +60,6 @@
           <span v-else class="text-caption text-grey-7">{{ t('persons.standalone') }}</span>
         </q-td>
       </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card" @dblclick="openDetail(props.row)">
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.first_name }} {{ props.row.last_name }}</div>
-              <div class="text-caption text-grey-7">{{ props.row.email || t('persons.noEmail') }}</div>
-              <div class="q-mt-xs">
-                <EcStatusChip v-if="props.row.company_name" :label="props.row.company_name" tone="info" />
-                <span v-else class="text-caption text-grey-7">{{ t('persons.standalone') }}</span>
-              </div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">{{ t('persons.phone') }}: {{ props.row.phone || '-' }}</div>
-              <div class="text-caption">{{ t('persons.created') }}: {{ props.row.created_at ? new Date(props.row.created_at).toLocaleDateString(displayLocale()) : '—' }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense :icon="authStore.canEdit ? 'edit' : 'info'" :aria-label="t(authStore.canEdit ? 'app.actions.edit' : 'app.actions.info')" color="primary" @click="openDetail(props.row)" />
-              <q-btn v-if="authStore.canEdit" flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" class="q-ml-xs" @click="confirmDelete(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
 
     <PersonDeleteDialog
@@ -108,16 +75,15 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { usePersonsStore } from '../stores/persons'
 import { useAuthStore } from '../stores/auth'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import PersonDeleteDialog from '../components/PersonDeleteDialog.vue'
 import DataTable from '../components/DataTable.vue'
 
-const compactGrid = useCompactGrid(1024)
 const router = useRouter()
 const store = usePersonsStore()
 const authStore = useAuthStore()

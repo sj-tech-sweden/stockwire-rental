@@ -20,42 +20,32 @@
 
     <q-tab-panels v-model="tab" animated>
       <q-tab-panel name="overview" class="q-pa-none">
-        <q-card class="ec-card q-pa-md">
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.productsLabel') }}</div>
-              <div class="ec-metric-value">{{ inventoryProductCount }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.rentalsLabel') }}</div>
-              <div class="ec-metric-value">{{ rentalProducts.length }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.devicesLabel') }}</div>
-              <div class="ec-metric-value">{{ store.devices.length }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.categoriesLabel') }}</div>
-              <div class="ec-metric-value">{{ categoryOverviewCount }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.storageLocationsLabel') }}</div>
-              <div class="ec-metric-value">{{ store.zones.length }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.maintenancePendingLabel') }}</div>
-              <div class="ec-metric-value" :class="overviewMaintenancePendingCount > 0 ? 'ec-text-warning' : ''">{{ overviewMaintenancePendingCount }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.mostUsedDeviceLabel') }}</div>
-              <div class="ec-metric-value text-body2" style="font-size: 1rem">{{ overviewMostUsedDeviceLabel }}</div>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-              <div class="ec-metric-label">{{ t('inventory.overview.mostUsedProductByDaysLabel') }}</div>
-              <div class="ec-metric-value text-body2" style="font-size: 1rem">{{ overviewMostUsedProductByUsageDaysLabel }}</div>
-            </div>
+        <div class="row q-col-gutter-sm">
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.productsLabel')" :value="inventoryProductCount" />
           </div>
-        </q-card>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.rentalsLabel')" :value="rentalProducts.length" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.devicesLabel')" :value="store.devices.length" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.categoriesLabel')" :value="categoryOverviewCount" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.storageLocationsLabel')" :value="store.zones.length" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.maintenancePendingLabel')" :value="overviewMaintenancePendingCount" :tone="overviewMaintenancePendingCount > 0 ? 'warning' : 'neutral'" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.mostUsedDeviceLabel')" :value="overviewMostUsedDeviceLabel" />
+          </div>
+          <div class="col-6 col-md-3">
+            <EcMetricCard :label="t('inventory.overview.mostUsedProductByDaysLabel')" :value="overviewMostUsedProductByUsageDaysLabel" />
+          </div>
+        </div>
 
         <q-card v-if="store.lowStockItems.length" class="ec-card q-pa-md q-mt-md">
           <div class="row items-center q-mb-sm">
@@ -148,8 +138,7 @@
           data-tour="inventory-list"
           selection="multiple"
           v-model:selected="selectedProducts"
-          :grid="compactGrid"
-          :hide-header="compactGrid"
+          :cards="1025"
           flat
           bordered
           :loading="store.loading"
@@ -233,43 +222,6 @@
               </q-btn>
               <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="primary" @click="productExportTarget = props.row; productExportDialogOpen = true" />
             </q-td>
-          </template>
-          <template #item="props">
-            <div class="q-pa-xs col-12">
-              <q-card flat bordered>
-                <q-card-section class="q-pb-sm">
-                  <div class="row items-center no-wrap">
-                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" :aria-label="`${props.row.sku} ${props.row.name}`" />
-                    <div class="col ellipsis">
-                      <div class="text-subtitle2">{{ props.row.sku }} · {{ props.row.name }}</div>
-                      <div class="text-caption text-grey-7">{{ props.row.brand || t('inventory.noBrand') }} · {{ props.row.manufacturer || t('inventory.noManufacturer') }}</div>
-                    </div>
-                  </div>
-                </q-card-section>
-                <q-card-section class="q-pt-none q-pb-sm">
-                  <div class="row q-col-gutter-xs">
-                    <div class="col-6"><EcStatusChip
-                      :label="t('inventory.availableLabelCount', { count: productAvailableNow(props.row.id) })"
-                      :tone="productAvailableNow(props.row.id) > 0 ? 'success' : 'danger'"
-                    /></div>
-                    <div class="col-6"><EcStatusChip :label="t('inventory.inStoreLabelCount', { count: productCounts(props.row).inStore })" /></div>
-                    <div class="col-6"><EcStatusChip :label="t('inventory.onSiteLabelCount', { count: productCounts(props.row).onSite })" tone="info" /></div>
-                    <div class="col-6"><EcStatusChip :label="t('inventory.damagedLabelCount', { count: props.row.damaged_devices || 0 })" tone="danger" /></div>
-                    <div class="col-6"><EcStatusChip :label="t('inventory.totalLabelCount', { count: productCounts(props.row).total })" tone="info" /></div>
-                  </div>
-                </q-card-section>
-                <q-card-actions align="right">
-                  <q-btn v-if="authStore.canEdit && !isBulkProduct(props.row)" flat dense icon="add_box" :aria-label="t('receiving.addDevice')" color="positive" @click="openQuickCreateDevices(props.row)" />
-                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" color="primary" @click="openProductInfo(props.row)" />
-                  <q-btn flat dense icon="calendar_month" :aria-label="t('inventory.columnAvailability')" color="primary" @click="openProductAvailabilityCalendar(props.row)" />
-                  <MoveToSiteButton v-if="!isRentalProductRow(props.row)" flat dense color="primary" :product-id="props.row.id" />
-                  <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditProduct(props.row)" />
-                  <q-btn v-if="authStore.canEdit" flat dense icon="content_copy" :aria-label="t('inventory.clone')" color="grey-8" @click="duplicateProduct(props.row)">
-                    <q-tooltip>{{ t('inventory.clone') }}</q-tooltip>
-                  </q-btn>
-                </q-card-actions>
-              </q-card>
-            </div>
           </template>
         </DataTable>
       </q-tab-panel>
@@ -456,8 +408,7 @@
             flat
             bordered
             dense
-            :grid="compactGrid"
-            :hide-header="compactGrid"
+            :cards="1025"
             :pagination="{ rowsPerPage: 50 }"
             :rows-per-page-options="[10, 25, 50, 100, 200]"
             :no-data-label="t('inventory.noRentalProducts')"
@@ -487,44 +438,6 @@
                 <q-btn flat dense round icon="info" :aria-label="t('app.actions.info')" color="primary" class="q-mr-xs" @click="openRentalProductInfo(props.row)" />
                 <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditRentalProduct(props.row)" />
               </q-td>
-            </template>
-            <template #item="props">
-              <div class="q-pa-xs col-12">
-                <q-card flat bordered>
-                  <q-card-section class="q-pb-sm">
-                    <div class="text-subtitle2">{{ props.row.sku }} · {{ props.row.name }}</div>
-                    <div class="text-caption text-grey-7">
-                      {{ translatePrefillCategoryLine(props.row.category, t) || '—' }}
-                      <span v-if="props.row.supplier_name"> · {{ props.row.supplier_name }}</span>
-                    </div>
-                  </q-card-section>
-                  <q-card-section class="q-pt-none q-pb-sm">
-                    <div class="row q-col-gutter-xs">
-                      <div class="col-auto">
-                        <EcStatusChip :label="`${t('inventory.columnQty')}: ${Math.max(0, Number(props.row.eventory_available_qty || 0))}`" />
-                      </div>
-                      <div v-if="authStore.canSeeFinances && props.row.rental_price != null" class="col-auto">
-                        <EcStatusChip :label="`${t('inventory.columnSupplierPrice')}: ${formatMoney(props.row.rental_price)}`" />
-                      </div>
-                      <div v-if="authStore.canSeeFinances && props.row.daily_rate != null" class="col-auto">
-                        <EcStatusChip :label="`${t('inventory.columnClientPrice')}: ${formatMoney(props.row.daily_rate)}`" tone="info" />
-                      </div>
-                      <div class="col-auto">
-                        <EcStatusChip
-                          v-if="isSyncedEventoryProduct(props.row)"
-                          :label="t('inventory.linkedEventoryInstance', { instance: eventoryInstanceLabelById(props.row.external_reference) })"
-                          tone="info"
-                        />
-                        <EcStatusChip v-else :label="t('home.manual')" />
-                      </div>
-                    </div>
-                  </q-card-section>
-                  <q-card-actions align="right">
-                    <q-btn flat dense icon="info" color="primary" :aria-label="t('inventory.openRentalProductInfo')" @click="openRentalProductInfo(props.row)" />
-                    <q-btn v-if="authStore.canEdit" flat dense icon="edit" color="primary" :aria-label="t('inventory.editRentalProduct')" @click="openEditRentalProduct(props.row)" />
-                  </q-card-actions>
-                </q-card>
-              </div>
             </template>
           </DataTable>
         </q-card>
@@ -597,8 +510,7 @@
           row-key="id"
           selection="multiple"
           v-model:selected="selectedDevices"
-          :grid="compactGrid"
-          :hide-header="compactGrid"
+          :cards="1025"
           flat
           bordered
           :loading="store.loading"
@@ -640,34 +552,6 @@
               <q-btn v-if="authStore.canEdit" flat dense round icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditDevice(props.row)" />
               <q-btn flat dense round icon="description" :aria-label="t('reports.export')" color="primary" @click="deviceExportTarget = props.row; deviceExportDialogOpen = true" />
             </q-td>
-          </template>
-          <template #item="props">
-            <div class="q-pa-xs col-12">
-              <q-card flat bordered>
-                <q-card-section class="q-pb-sm">
-                  <div class="row items-center no-wrap">
-                    <q-checkbox v-model="props.selected" dense class="q-mr-sm" :aria-label="props.row.asset_tag" />
-                    <div class="col ellipsis">
-                      <div class="text-subtitle2">{{ props.row.asset_tag }}</div>
-                      <div class="text-caption text-grey-7">{{ store.products.find(item => item.id === props.row.product_id)?.name || `Product #${props.row.product_id}` }}</div>
-                    </div>
-                  </div>
-                </q-card-section>
-                <q-card-section class="q-pt-none q-pb-sm">
-                  <div class="row q-col-gutter-xs">
-                    <div class="col-6"><EcStatusChip :label="statusLabel(props.row.status)" :tone="deviceStatusTone(props.row.status)" /></div>
-                    <div class="col-6"><EcStatusChip :label="conditionLabel(props.row.condition)" /></div>
-                    <div class="col-12" v-if="props.row.serial_number"><div class="text-caption">{{ t('inventory.infoDialogs.serialNumber') }}: {{ props.row.serial_number }}</div></div>
-                    <div class="col-12" v-if="props.row.current_job_code"><div class="text-caption">{{ t('inventory.infoDialogs.currentJob') }}: {{ props.row.current_job_code }}</div></div>
-                    <div class="col-12"><div class="text-caption">{{ t('inventory.infoDialogs.location') }}: {{ props.row.case_asset_tag ? t('inventory.infoDialogs.caseLocation', { assetTag: props.row.case_asset_tag }) : (zonePathById(props.row.location_zone_id) || t('inventory.infoDialogs.unassigned')) }}</div></div>
-                  </div>
-                </q-card-section>
-                <q-card-actions align="right">
-                  <q-btn flat dense icon="info" :aria-label="t('app.actions.info')" color="primary" @click="deviceInfoTarget = props.row; deviceInfoDialogOpen = true" />
-                  <q-btn v-if="authStore.canEdit" flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditDevice(props.row)" />
-                </q-card-actions>
-              </q-card>
-            </div>
           </template>
         </DataTable>
       </q-tab-panel>
@@ -1029,6 +913,7 @@ import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
@@ -1044,7 +929,6 @@ import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
 import { useSettingsStore } from '../stores/settings'
 import { useTreeDrag } from '../composables/useTreeDrag'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import ProductDialog from '../components/ProductDialog.vue'
 import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceDialog from '../components/DeviceDialog.vue'
@@ -1111,7 +995,6 @@ const crewStore = useCrewStore()
 const authStore = useAuthStore()
 const modulesStore = useModulesStore()
 const settingsStore = useSettingsStore()
-const compactGrid = useCompactGrid(1024)
 
 const ownerCrewOptions = computed(() =>
   (crewStore.members || []).map(m => ({
@@ -1211,25 +1094,25 @@ const categoryLabel = product => productCategoryName(product, store.categoryById
 
 const productColumns = columnsFor([
   { name: 'sku', label: t('inventory.columnSku'), field: 'sku', sortable: true, align: 'left' },
-  { name: 'name', label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
+  { name: 'name', cardTitle: true, label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
   { name: 'brand', label: t('inventory.columnBrand'), field: 'brand', sortable: true, align: 'left' },
   { name: 'manufacturer', label: t('inventory.columnManufacturer'), field: 'manufacturer', sortable: true, align: 'left' },
-  { name: 'owner', label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
+  { name: 'owner', card: false, label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
   { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', min: 160, sortable: false, align: 'left' },
-  { name: 'product_type', label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
-  { name: 'category', label: t('inventory.columnCategory'), field: categoryLabel, sortable: true, align: 'left' },
+  { name: 'product_type', card: false, label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
+  { name: 'category', card: false, label: t('inventory.columnCategory'), field: categoryLabel, sortable: true, align: 'left' },
   { name: 'in_store_devices', label: t('inventory.columnInStore'), field: row => productCounts(row).inStore, sortable: true, align: 'left' },
   { name: 'on_site_devices', label: t('inventory.columnOnSite'), field: row => productCounts(row).onSite, sortable: true, align: 'left' },
   { name: 'damaged_devices', label: t('inventory.columnDamaged'), field: 'damaged_devices', sortable: true, align: 'left' },
   { name: 'total_devices', label: t('inventory.columnTotal'), field: row => productCounts(row).total, sortable: true, align: 'left' },
-  { name: 'daily_rate', label: t('inventory.columnDailyRate'), field: 'daily_rate', sortable: true, align: 'left' },
-  { name: 'replace_cost', label: t('inventory.columnReplaceCost'), field: 'replace_cost', sortable: true, align: 'left' },
+  { name: 'daily_rate', card: false, label: t('inventory.columnDailyRate'), field: 'daily_rate', sortable: true, align: 'left' },
+  { name: 'replace_cost', card: false, label: t('inventory.columnReplaceCost'), field: 'replace_cost', sortable: true, align: 'left' },
   { name: 'actions', buttons: 6, label: '', field: 'actions', align: 'right' },
 ], authStore.canSeeFinances)
 
 const rentalProductColumns = columnsFor([
   { name: 'sku', label: t('inventory.columnSku'), field: 'sku', sortable: true, align: 'left' },
-  { name: 'name', label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
+  { name: 'name', cardTitle: true, label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
   { name: 'category', label: t('inventory.columnCategory'), field: 'category', sortable: true, align: 'left' },
   { name: 'supplier_name', label: t('inventory.columnSupplier'), field: 'supplier_name', sortable: true, align: 'left' },
   { name: 'eventory_available_qty', label: t('inventory.columnQty'), field: 'eventory_available_qty', sortable: true, align: 'right' },
@@ -1273,9 +1156,9 @@ const deviceColumns = [
   { name: 'status', label: t('inventory.columnStatus'), field: 'status', sortable: true, align: 'left' },
   { name: 'condition', label: t('inventory.columnCondition'), field: 'condition', sortable: true, align: 'left' },
   { name: 'current_job_code', label: t('inventory.columnCurrentJob'), field: 'current_job_code', sortable: true, align: 'left' },
-  { name: 'owner', label: t('inventory.owner'), field: row => row.effective_owner?.name || '', sortable: true, align: 'left' },
+  { name: 'owner', card: false, label: t('inventory.owner'), field: row => row.effective_owner?.name || '', sortable: true, align: 'left' },
   { name: 'location_zone_id', label: t('inventory.columnLocation'), field: 'location_zone_id', sortable: true, align: 'left' },
-  { name: 'usage_hours', label: t('inventory.columnHours'), field: 'usage_hours', sortable: true, align: 'left' },
+  { name: 'usage_hours', card: false, label: t('inventory.columnHours'), field: 'usage_hours', sortable: true, align: 'left' },
   { name: 'actions', buttons: 3, label: '', field: 'actions', align: 'right' },
 ]
 

@@ -6,28 +6,16 @@
 
     <div class="row q-col-gutter-md q-mb-md">
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('projects.totalProjects') }}</div>
-          <div class="ec-metric-value">{{ projectsStore.projects.length }}</div>
-        </q-card>
+        <EcMetricCard :label="t('projects.totalProjects')" :value="projectsStore.projects.length" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('projects.activeProjects') }}</div>
-          <div class="ec-metric-value">{{ activeProjectsCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('projects.activeProjects')" :value="activeProjectsCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('projects.completedProjects') }}</div>
-          <div class="ec-metric-value">{{ completedProjectsCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('projects.completedProjects')" :value="completedProjectsCount" />
       </div>
       <div class="col-6 col-md-3">
-        <q-card flat bordered class="ec-card q-pa-md">
-          <div class="ec-metric-label">{{ t('projects.cancelledProjects') }}</div>
-          <div class="ec-metric-value">{{ cancelledProjectsCount }}</div>
-        </q-card>
+        <EcMetricCard :label="t('projects.cancelledProjects')" :value="cancelledProjectsCount" />
       </div>
     </div>
 
@@ -36,8 +24,7 @@
       :rows="filteredProjects"
       :columns="columns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       :loading="pageLoading"
@@ -119,9 +106,8 @@
             color="info"
             class="q-mr-xs"
             @click="syncToProductionPlanner(props.row)"
-            :label="t('jobs.syncToPP')"
-            :disable="projectsStore.loading"
-          />
+            :aria-label="t('jobs.syncToPP')"
+            :disable="projectsStore.loading"><q-tooltip>{{ t('jobs.syncToPP') }}</q-tooltip></q-btn>
           <q-btn
             v-if="productionplannerEnabled && props.row.productionplanner_project_id"
             flat
@@ -131,61 +117,10 @@
             color="primary"
             class="q-mr-xs"
             @click="openProductionPlanner(props.row.productionplanner_project_id)"
-            :label="t('jobs.openInPP')"
-          />
+            :aria-label="t('jobs.openInProductionPlanner')"><q-tooltip>{{ t('jobs.openInProductionPlanner') }}</q-tooltip></q-btn>
           <q-btn flat round dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" class="q-mr-xs" @click="openEdit(props.row)" />
           <q-btn flat round dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
         </q-td>
-      </template>
-
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered class="ec-card">
-            <q-card-section class="q-pb-sm">
-              <div class="text-subtitle2">{{ props.row.name }}</div>
-              <div class="text-caption ec-text-muted">
-                <EcStatusChip :label="statusLabel(props.row.status)" :tone="statusTone(props.row.status)" class="q-mr-sm" />
-                {{ props.row.company_name || '-' }} · {{ props.row.venue_name || '-' }}
-              </div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption" v-if="props.row.description">{{ t('projects.description') }}: {{ props.row.description }}</div>
-              <div class="text-caption" v-if="props.row.start_date">{{ t('projects.startDate') }}: {{ formatDate(props.row.start_date) }}</div>
-              <div class="text-caption" v-if="props.row.end_date">{{ t('projects.endDate') }}: {{ formatDate(props.row.end_date) }}</div>
-              <div class="text-caption">{{ t('projects.created') }}: {{ props.row.created_at ? formatDate(props.row.created_at) : '-' }}</div>
-            </q-card-section>
-            <q-card-actions v-if="authStore.canEdit" align="right">
-              <q-btn flat dense icon="add" :aria-label="t('jobs.newJob')" color="positive" class="q-mr-xs" @click="openNewJob(props.row)" />
-              <q-btn
-                v-if="productionplannerEnabled"
-                flat
-                dense
-                round
-                icon="sync"
-                color="info"
-                :aria-label="t('jobs.syncToPP')"
-                :disable="projectsStore.loading"
-                @click="syncToProductionPlanner(props.row)"
-              >
-                <q-tooltip>{{ t('jobs.syncToPP') }}</q-tooltip>
-              </q-btn>
-              <q-btn
-                v-if="productionplannerEnabled && props.row.productionplanner_project_id"
-                flat
-                dense
-                round
-                icon="open_in_new"
-                color="primary"
-                :aria-label="t('jobs.openInProductionPlanner')"
-                @click="openProductionPlanner(props.row.productionplanner_project_id)"
-              >
-                <q-tooltip>{{ t('jobs.openInProductionPlanner') }}</q-tooltip>
-              </q-btn>
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEdit(props.row)" />
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="confirmDelete(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
       </template>
     </DataTable>
 
@@ -200,6 +135,7 @@ import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
@@ -212,7 +148,6 @@ import { useJobsStore } from '../stores/jobs'
 import { useSettingsStore } from '../stores/settings'
 import ProjectDialog from '../components/ProjectDialog.vue'
 import ProjectDeleteDialog from '../components/ProjectDeleteDialog.vue'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import DataTable from '../components/DataTable.vue'
 
 const $q = useQuasar()
@@ -227,7 +162,6 @@ const jobsStore = useJobsStore()
 const settingsStore = useSettingsStore()
 
 const productionplannerEnabled = computed(() => settingsStore.integrations?.productionplanner?.enabled === true)
-const compactGrid = useCompactGrid(1024)
 
 const search = ref('')
 const pageLoading = ref(false)
@@ -245,7 +179,7 @@ const columns = computed(() => [
   { name: 'start_date', label: t('projects.startDate'), field: 'start_date', sortable: true, align: 'left', format: formatDate },
   { name: 'end_date', label: t('projects.endDate'), field: 'end_date', sortable: true, align: 'left', format: formatDate },
   { name: 'job_count', label: t('projects.jobs'), field: 'job_count', sortable: true, align: 'left' },
-  { name: 'productionplanner', label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' },
+  { name: 'productionplanner', card: false, label: t('jobs.productionPlanner'), field: 'productionplanner_project_id', sortable: false, align: 'left' },
   { name: 'created_at', label: t('projects.created'), field: 'created_at', sortable: true, align: 'left', format: formatDate },
   { name: 'actions', buttons: 5, label: '', field: 'actions', align: 'right' },
 ])

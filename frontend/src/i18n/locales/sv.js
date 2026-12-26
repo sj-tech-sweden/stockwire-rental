@@ -121,6 +121,7 @@ export default {
     invalidColor: 'Ange en färg som #FF6600',
     pickDate: 'Välj ett datum',
     invalidDate: 'Ange ett datum som 2027-01-31',
+    invalidEndDate: 'Ange ett datum som inte är före startdatumet',
     wrongFileType: 'Filen har fel format',
     fileTooLarge: 'Filen är för stor',
     noMatches: 'Inga träffar',

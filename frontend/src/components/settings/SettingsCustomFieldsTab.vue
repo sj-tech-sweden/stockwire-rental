@@ -24,8 +24,7 @@
       :rows="filteredDefinitions"
       :columns="definitionColumns"
       row-key="id"
-      :grid="compactGrid"
-      :hide-header="compactGrid"
+      :cards="1025"
       flat
       bordered
       dense
@@ -34,6 +33,9 @@
       :rows-per-page-options="[25, 50, 100, 0]"
       class="q-mb-sm"
     >
+      <template #body-cell-label="props">
+        <q-td :props="props">{{ translateMaybePrefillCustomFieldLabel(props.value, t) }}</q-td>
+      </template>
       <template #body-cell-value_type="props">
         <q-td :props="props">
           <EcStatusChip :label="props.value" tone="info" />
@@ -53,27 +55,6 @@
           <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteField(props.row)" />
         </q-td>
       </template>
-      <template #item="props">
-        <div class="q-pa-xs col-12">
-          <q-card flat bordered>
-            <q-card-section class="q-pb-sm">
-              <div class="row items-center justify-between">
-                <div class="text-subtitle2">{{ customFieldLabel(props.row.label) }}</div>
-                <EcStatusChip :label="props.row.value_type" tone="info" />
-              </div>
-              <div class="text-caption ec-text-muted">{{ props.row.key }}</div>
-            </q-card-section>
-            <q-card-section class="q-pt-none q-pb-sm">
-              <div class="text-caption">{{ props.row.is_required ? t('settings.customFields.required') : t('settings.customFields.optional') }}</div>
-              <div class="text-caption" v-if="(props.row.options || []).length">{{ t('settings.customFields.options') }}: {{ formatCustomFieldOptions(props.row.options) }}</div>
-            </q-card-section>
-            <q-card-actions align="right">
-              <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditField(props.row)" />
-              <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteField(props.row)" />
-            </q-card-actions>
-          </q-card>
-        </div>
-      </template>
     </DataTable>
   </q-card>
   <FieldDialog
@@ -91,14 +72,12 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useCustomFieldsStore, CUSTOM_FIELD_ENTITY_TYPES } from '../../stores/customFields'
-import { useCompactGrid } from '../../composables/useCompactGrid'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../../i18n/prefillContent'
 import FieldDialog from '../FieldDialog.vue'
 import DataTable from '../DataTable.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
-const compactGrid = useCompactGrid(1024)
 
 const customFieldsStore = useCustomFieldsStore()
 
@@ -121,10 +100,6 @@ const definitionColumns = computed(() => [
 const filteredDefinitions = computed(() =>
   customFieldsStore.definitions.filter(definition => definition.entity_type === activeEntityType.value)
 )
-
-function customFieldLabel(label) {
-  return translateMaybePrefillCustomFieldLabel(label, t)
-}
 
 function customFieldOption(option) {
   return translateMaybePrefillCustomFieldOption(option, t)

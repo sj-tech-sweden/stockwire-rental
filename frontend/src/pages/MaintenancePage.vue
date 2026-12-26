@@ -39,22 +39,17 @@
 
       <div class="row q-col-gutter-sm q-mb-md">
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.totalDefects') }}</div>
-            <div class="ec-metric-value">{{ defectReports.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.totalDefects')" :value="defectReports.length" />
         </div>
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.openDefects') }}</div>
-            <div class="ec-metric-value">{{ openDefectCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.openDefects')" :value="openDefectCount" />
         </div>
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.criticalDefects') }}</div>
-            <div class="ec-metric-value" :class="criticalDefectCount > 0 ? 'ec-text-danger' : ''">{{ criticalDefectCount }}</div>
-          </q-card>
+          <EcMetricCard
+            :label="t('maintenance.criticalDefects')"
+            :value="criticalDefectCount"
+            :tone="criticalDefectCount > 0 ? 'danger' : 'neutral'"
+          />
         </div>
       </div>
 
@@ -71,8 +66,7 @@
         row-key="id"
         selection="multiple"
         v-model:selected="selectedDefects"
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         flat bordered class="ec-card"
         :loading="loading"
         :pagination="{ rowsPerPage: 25 }"
@@ -92,22 +86,22 @@
         </template>
         <template #body-cell-status="props">
           <q-td :props="props">
-            <q-select :model-value="props.row.status" :options="defectStatusOptions" dense outlined emit-value map-options size="sm" style="min-width: 120px" @update:model-value="(v) => updateDefectField(props.row, 'status', v)" />
+            <q-select :model-value="props.row.status" :aria-label="t('maintenance.columnStatus')" :options="defectStatusOptions" dense outlined emit-value map-options style="min-width: 120px" @update:model-value="(v) => updateDefectField(props.row, 'status', v)" />
           </q-td>
         </template>
         <template #body-cell-severity="props">
           <q-td :props="props">
-            <q-select :model-value="props.row.severity" :options="defectSeverityOptions" dense outlined emit-value map-options size="sm" style="min-width: 100px" @update:model-value="(v) => updateDefectField(props.row, 'severity', v)" />
+            <q-select :model-value="props.row.severity" :aria-label="t('maintenance.columnSeverity')" :options="defectSeverityOptions" dense outlined emit-value map-options style="min-width: 100px" @update:model-value="(v) => updateDefectField(props.row, 'severity', v)" />
           </q-td>
         </template>
         <template #body-cell-title="props">
           <q-td :props="props">
-            <q-input :model-value="props.row.title" dense outlined @update:model-value="(v) => updateDefectField(props.row, 'title', v)" />
+            <q-input :model-value="props.row.title" :aria-label="t('maintenance.columnTitle')" dense outlined @update:model-value="(v) => updateDefectField(props.row, 'title', v)" />
           </q-td>
         </template>
         <template #body-cell-description="props">
           <q-td :props="props">
-            <q-input :model-value="props.row.description" dense outlined type="textarea" autogrow @update:model-value="(v) => updateDefectField(props.row, 'description', v || null)" />
+            <q-input :model-value="props.row.description" :aria-label="t('maintenance.columnDescription')" dense outlined type="textarea" autogrow @update:model-value="(v) => updateDefectField(props.row, 'description', v || null)" />
           </q-td>
         </template>
         <template #body-cell-actions="props">
@@ -120,67 +114,13 @@
         </template>
         <template #top-row>
           <tr v-if="expandedDefectId">
-            <td :colspan="defectColumns.length" class="q-pa-md bg-grey-1">
-              <div class="text-subtitle2 q-mb-sm">{{ t('maintenance.comments') }}</div>
-              <div v-if="!expandedDefectComments.length" class="text-caption text-grey-6 q-mb-sm">{{ t('maintenance.noComments') }}</div>
-              <div v-for="comment in expandedDefectComments" :key="comment.id" class="q-mb-xs">
-                <div class="comment-bubble">{{ comment.comment }}</div>
-              </div>
-              <div class="row items-center q-mt-sm">
-                <q-input v-model="newDefectComment" dense outlined type="textarea" autogrow :placeholder="t('maintenance.addComment')" class="col-grow" />
-                <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
-              </div>
+            <td :colspan="defectColumns.length + 1" class="q-pa-md">
+              <DefectComments v-model="newDefectComment" :comments="expandedDefectComments" :saving="savingComment" @send="addDefectComment(expandedDefectId)" />
             </td>
           </tr>
         </template>
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered>
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">
-                  <a class="link" @click="openDeviceInfo(props.row.device_id)">{{ props.row.asset_tag }}</a>
-                </div>
-                <div class="text-caption text-grey-7">
-                  <a v-if="props.row.product_id" class="link" @click="openProductInfo(props.row)">{{ props.row.product_name }}</a>
-                  <span v-else>{{ props.row.product_name }}</span>
-                </div>
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <div class="row q-col-gutter-xs">
-                  <div class="col-6">
-                    <q-select :model-value="props.row.status" :options="defectStatusOptions" dense outlined emit-value map-options size="sm" @update:model-value="(v) => updateDefectField(props.row, 'status', v)" />
-                  </div>
-                  <div class="col-6">
-                    <q-select :model-value="props.row.severity" :options="defectSeverityOptions" dense outlined emit-value map-options size="sm" @update:model-value="(v) => updateDefectField(props.row, 'severity', v)" />
-                  </div>
-                  <div class="col-12 q-mt-xs">
-                    <q-input :model-value="props.row.title" dense outlined :placeholder="t('maintenance.titlePlaceholder')" @update:model-value="(v) => updateDefectField(props.row, 'title', v)" />
-                  </div>
-                  <div class="col-12" v-if="props.row.description">
-                    <div class="text-caption q-mt-xs">{{ props.row.description }}</div>
-                  </div>
-                  <div class="col-12 text-caption text-grey-6 q-mt-xs">{{ t('maintenance.created') }}: {{ formatDateTime(props.row.created_at) }}</div>
-                  <div class="col-12" v-if="expandedDefectId === props.row.id">
-                    <div class="text-subtitle2 q-mt-sm q-mb-sm">{{ t('maintenance.comments') }}</div>
-                    <div v-if="!expandedDefectComments.length" class="text-caption text-grey-6 q-mb-sm">{{ t('maintenance.noComments') }}</div>
-                    <div v-for="comment in expandedDefectComments" :key="comment.id" class="q-mb-xs">
-                      <div class="comment-bubble">{{ comment.comment }}</div>
-                    </div>
-                    <div class="row items-center q-mt-sm">
-                      <q-input v-model="newDefectComment" dense outlined type="textarea" autogrow :placeholder="t('maintenance.addComment')" class="col-grow" />
-                      <q-btn dense flat icon="send" :aria-label="t('app.actions.send')" color="primary" :loading="savingComment" :disable="!newDefectComment?.trim()" @click="addDefectComment(expandedDefectId)" class="q-ml-xs" />
-                    </div>
-                  </div>
-                </div>
-              </q-card-section>
-              <q-card-actions align="right">
-                <q-btn dense flat icon="chat" :aria-label="t('maintenance.comments')" color="primary" @click="toggleDefectComments(props.row)">
-                  <q-badge v-if="props.row.commentCount" color="primary" floating>{{ props.row.commentCount }}</q-badge>
-                </q-btn>
-                <q-btn dense flat icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteDefect(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
+        <template #card-end="props">
+          <DefectComments v-if="expandedDefectId === props.row.id" v-model="newDefectComment" :comments="expandedDefectComments" :saving="savingComment" @send="addDefectComment(expandedDefectId)" />
         </template>
       </DataTable>
     </q-tab-panel>
@@ -196,22 +136,13 @@
 
       <div class="row q-col-gutter-sm q-mb-md">
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.totalTasks') }}</div>
-            <div class="ec-metric-value">{{ store.maintenances.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.totalTasks')" :value="store.maintenances.length" />
         </div>
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.pendingTasks') }}</div>
-            <div class="ec-metric-value" :class="pendingTaskCount > 0 ? 'ec-text-warning' : ''">{{ pendingTaskCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.pendingTasks')" :value="pendingTaskCount" :tone="pendingTaskCount > 0 ? 'warning' : 'neutral'" />
         </div>
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.overdueTasks') }}</div>
-            <div class="ec-metric-value" :class="overdueTaskCount > 0 ? 'ec-text-danger' : ''">{{ overdueTaskCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.overdueTasks')" :value="overdueTaskCount" :tone="overdueTaskCount > 0 ? 'danger' : 'neutral'" />
         </div>
       </div>
 
@@ -229,8 +160,7 @@
         row-key="id"
         selection="multiple"
         v-model:selected="selectedMaintenance"
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         flat bordered class="ec-card"
         :loading="store.loading"
         :pagination="{ rowsPerPage: 50 }"
@@ -253,31 +183,6 @@
             <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteMaintenanceTask(props.row)" />
           </q-td>
         </template>
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered>
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ props.row.asset_tag || t('maintenance.noAssetTag') }}</div>
-                <div class="text-caption text-grey-7">{{ props.row.product_name || t('maintenance.unknown') }} · {{ props.row.maintenance_type }}</div>
-                <div class="q-mt-xs"><EcStatusChip :label="maintenanceSourceLabel(props.row)" :tone="maintenanceSourceTone(props.row)" /></div>
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <div class="row q-col-gutter-xs items-center">
-                  <div class="col-12"><EcStatusChip :label="props.row.status" :tone="maintenanceStatusTone(props.row.status)" /></div>
-                  <div class="col-12 text-caption">{{ t('maintenance.scheduled') }}: {{ props.row.scheduled_date || '-' }}</div>
-                  <div class="col-12 text-caption" v-if="props.row.completed_date">{{ t('maintenance.completed') }}: {{ props.row.completed_date }}</div>
-                  <div class="col-12 text-caption" v-if="props.row.notes">{{ props.row.notes }}</div>
-                </div>
-              </q-card-section>
-              <q-card-actions align="right">
-                <q-btn v-if="props.row.status !== 'completed'" flat dense icon="task_alt" :aria-label="t('inventory.complete')" color="positive" @click="completeMaintenanceRow(props.row)" />
-                <q-btn v-if="props.row.schedule_id" flat dense icon="event_repeat" :aria-label="t('maintenance.editSchedule')" color="positive" @click="openEditMaintenanceSchedule(props.row)" />
-                <q-btn flat dense icon="edit" :aria-label="t('app.actions.edit')" color="primary" @click="openEditMaintenance(props.row)" />
-                <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteMaintenanceTask(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
-        </template>
       </DataTable>
     </q-tab-panel>
 
@@ -292,16 +197,10 @@
 
       <div class="row q-col-gutter-sm q-mb-md">
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.totalSchedules') }}</div>
-            <div class="ec-metric-value">{{ store.schedules.length }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.totalSchedules')" :value="store.schedules.length" />
         </div>
         <div class="col-6 col-sm-4 col-md-3">
-          <q-card class="ec-card q-pa-sm">
-            <div class="ec-metric-label">{{ t('maintenance.activeSchedules') }}</div>
-            <div class="ec-metric-value">{{ activeScheduleCount }}</div>
-          </q-card>
+          <EcMetricCard :label="t('maintenance.activeSchedules')" :value="activeScheduleCount" />
         </div>
       </div>
 
@@ -319,8 +218,7 @@
         row-key="id"
         selection="multiple"
         v-model:selected="selectedSchedules"
-        :grid="compactGrid"
-        :hide-header="compactGrid"
+        :cards="1025"
         flat bordered class="ec-card"
         :loading="store.loading"
         :pagination="{ rowsPerPage: 50 }"
@@ -344,27 +242,6 @@
             <q-btn flat dense round icon="edit" :aria-label="t('maintenance.editSchedule')" color="primary" class="q-mr-xs" @click="openEditMaintenanceSchedule(props.row)" />
             <q-btn flat dense round icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteSchedule(props.row)" />
           </q-td>
-        </template>
-        <template #item="props">
-          <div class="q-pa-xs col-12">
-            <q-card flat bordered>
-              <q-card-section class="q-pb-sm">
-                <div class="text-subtitle2">{{ t('maintenance.scheduleLabel', { id: props.row.id }) }}</div>
-                <div class="text-caption text-grey-7">{{ props.row.maintenance_type || '-' }} · {{ scheduleIntervalLabel(props.row) }}</div>
-              </q-card-section>
-              <q-card-section class="q-pt-none q-pb-sm">
-                <div class="row q-col-gutter-xs items-center">
-                  <div class="col-12 text-caption">{{ t('maintenance.tasks') }}: {{ scheduleTaskCount(props.row.id) }}</div>
-                  <div class="col-12 text-caption">{{ t('maintenance.scheduled') }}: {{ props.row.scheduled_date || '-' }}</div>
-                  <div class="col-12 text-caption" v-if="props.row.notes">{{ props.row.notes }}</div>
-                </div>
-              </q-card-section>
-              <q-card-actions align="right">
-                <q-btn flat dense icon="edit" :aria-label="t('maintenance.editSchedule')" color="primary" @click="openEditMaintenanceSchedule(props.row)" />
-                <q-btn flat dense icon="delete" :aria-label="t('app.actions.delete')" color="negative" @click="deleteSchedule(props.row)" />
-              </q-card-actions>
-            </q-card>
-          </div>
         </template>
       </DataTable>
     </q-tab-panel>
@@ -393,7 +270,6 @@ import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { parseMaintenanceQuery } from '../utils/maintenance-links'
 import { useInventoryStore } from '../stores/inventory'
-import { useCompactGrid } from '../composables/useCompactGrid'
 import MaintenanceDialog from '../components/MaintenanceDialog.vue'
 import MaintenanceScheduleDialog from '../components/MaintenanceScheduleDialog.vue'
 import MaintenanceCompleteDialog from '../components/MaintenanceCompleteDialog.vue'
@@ -406,8 +282,10 @@ import ProductInfoDialog from '../components/ProductInfoDialog.vue'
 import DeviceInfoDialog from '../components/DeviceInfoDialog.vue'
 import { confirm } from '../utils/confirm'
 import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
+import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import DefectComments from '../components/DefectComments.vue'
 import DataTable from '../components/DataTable.vue'
 
 const { t } = useI18n()
@@ -415,7 +293,6 @@ const $q = useQuasar()
 const store = useInventoryStore()
 const route = useRoute()
 const router = useRouter()
-const compactGrid = useCompactGrid(1024)
 
 const tab = ref('defects')
 const loading = ref(false)
@@ -478,8 +355,8 @@ const defectStatusFilterOptions = computed(() => [{ label: t('maintenance.all'),
 const defectSeverityFilterOptions = computed(() => [{ label: t('maintenance.all'), value: null }, ...defectSeverityOptions])
 
 const defectColumns = [
-  { name: 'id', label: t('maintenance.columnId'), field: 'id', sortable: true, align: 'left' },
-  { name: 'asset_tag', label: t('maintenance.columnDevice'), field: 'asset_tag', sortable: true, align: 'left' },
+  { name: 'id', card: false, label: t('maintenance.columnId'), field: 'id', sortable: true, align: 'left' },
+  { name: 'asset_tag', cardTitle: true, label: t('maintenance.columnDevice'), field: 'asset_tag', sortable: true, align: 'left' },
   { name: 'product_name', label: t('maintenance.columnProduct'), field: 'product_name', sortable: true, align: 'left' },
   { name: 'title', label: t('maintenance.columnTitle'), field: 'title', min: 200, sortable: true, align: 'left' },
   { name: 'description', label: t('maintenance.columnDescription'), field: 'description', min: 220, align: 'left' },
@@ -707,7 +584,7 @@ const scheduleColumns = [
   { name: 'scheduled_date', label: t('maintenance.columnScheduled'), field: 'scheduled_date', sortable: true, align: 'left' },
   { name: 'task_count', label: t('maintenance.columnLinkedTasks'), field: row => scheduleTaskCount(row.id), sortable: false, align: 'left' },
   { name: 'notes', label: t('maintenance.columnNotes'), field: 'notes', sortable: false, align: 'left' },
-  { name: 'updated_at', label: t('maintenance.columnUpdated'), field: 'updated_at', sortable: true, align: 'left' },
+  { name: 'updated_at', card: false, label: t('maintenance.columnUpdated'), field: 'updated_at', sortable: true, align: 'left' },
   { name: 'actions', buttons: 2, label: '', field: 'actions', align: 'right' },
 ]
 
@@ -891,23 +768,10 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.comment-bubble {
-  background: #f5f5f5;
-  border-radius: 6px;
-  padding: 6px 10px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
 .link {
-  color: var(--q-primary);
+  color: var(--ec-text-brand);
   cursor: pointer;
   text-decoration: none;
 }
 .link:hover { text-decoration: underline; }
-</style>
-
-<style lang="scss">
-body.body--dark .comment-bubble { background: #333; }
 </style>
