@@ -204,6 +204,8 @@ export default ({ store }) => {
       usersStore.fetchUsers(),
       usersStore.listRoles(),
       usersStore.listApiKeys(),
+      // Another role can show other modules.
+      modulesStore.fetch(),
     ])
   })
 
@@ -255,7 +257,8 @@ export default ({ store }) => {
     product_defaults: [() => settingsStore.fetchProductDefaults()],
     company_profile: [() => settingsStore.fetchCompanyProfile(), refreshFinanceTotals],
     fx_rates: [refreshFinanceTotals],
-    modules: [() => modulesStore.fetch()],
+    // The rules are only loaded where an admin has opened Settings > Modules.
+    modules: [() => modulesStore.fetch(), () => (modulesStore.rules && authStore.isAdmin ? modulesStore.fetchRules() : null)],
     first_start: [() => firstStartStore.fetch()],
     label_template: [() => settingsStore.fetchLabelTemplates()],
     integrations: [fetchIntegrations],

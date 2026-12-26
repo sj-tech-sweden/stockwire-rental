@@ -36,7 +36,7 @@
           <div class="col-6 col-md-3">
             <EcMetricCard :label="t('inventory.overview.storageLocationsLabel')" :value="store.zones.length" />
           </div>
-          <div class="col-6 col-md-3">
+          <div v-if="modulesStore.isOn('maintenance')" class="col-6 col-md-3">
             <EcMetricCard :label="t('inventory.overview.maintenancePendingLabel')" :value="overviewMaintenancePendingCount" :tone="overviewMaintenancePendingCount > 0 ? 'warning' : 'neutral'" />
           </div>
           <div class="col-6 col-md-3">

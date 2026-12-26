@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useSitesStore } from '../stores/sites'
 
 // Start a transfer for a product or a device: opens the new-transfer dialog with it filled in.
@@ -34,9 +35,10 @@ const emit = defineEmits(['start'])
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const sitesStore = useSitesStore()
 
-const visible = computed(() => authStore.canEdit && sitesStore.multiSite && (props.productId != null || props.deviceId != null))
+const visible = computed(() => authStore.canEdit && modulesStore.isOn('transfers') && sitesStore.multiSite && (props.productId != null || props.deviceId != null))
 
 function start() {
   emit('start')
