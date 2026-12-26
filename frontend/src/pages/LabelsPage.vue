@@ -135,6 +135,8 @@ import {
   designOf,
   labelContent,
   labelErrorText,
+  loadLabelData,
+  numbered,
   presetOf,
   printLabels,
   tellPrinted,
@@ -175,6 +177,7 @@ const entityTypeOptions = computed(() => [
   { label: t('labels.entitiesProducts'), value: 'product' },
   { label: t('labels.entitiesLocations'), value: 'location' },
   { label: t('labels.entitiesCases'), value: 'case' },
+  { label: t('jobs.title'), value: 'job' },
 ])
 const visibilityOptions = computed(() => [
   { label: t('labels.visibilityAllUsers'), value: 'all' },
@@ -207,7 +210,7 @@ const selectedRows = computed(() => {
   const ids = new Set((selectedEntityIds.value || []).map(Number))
   return currentRows.value.filter(item => ids.has(Number(item.id)))
 })
-const nameOfRow = row => row.asset_tag || row.name || row.code || row.sku || `#${row.id}`
+const nameOfRow = row => (row.job && row.name ? `${row.code} ${row.name}` : row.asset_tag) || row.name || row.code || row.sku || `#${row.id}`
 // Searched here and not in the field, because a code finds a row whose name doesn't show it.
 const entityOptions = computed(() => {
   const needle = entitySearch.value.toLowerCase()
@@ -219,13 +222,13 @@ const entityOptions = computed(() => {
 })
 
 // ── What the editor needs ──
-const previewRows = computed(() => (selectedRows.value.length ? selectedRows.value : currentRows.value.slice(0, 20)))
+const previewRows = computed(() => numbered(selectedRows.value.length ? selectedRows.value : currentRows.value.slice(0, 20)))
 const fields = computed(() => {
   const used = convertDesign(design.value).elements.flatMap(element => fieldsIn(element.text))
-  return labelFields(entityType.value, currentRows.value, used, t)
+  return labelFields(entityType.value, currentRows.value, used, t, inventoryStore.products)
 })
 const fieldsTitle = computed(() => entityTypeOptions.value.find(option => option.value === entityType.value)?.label ?? '')
-const repeats = computed(() => labelRepeats(entityType.value, t))
+const repeats = computed(() => labelRepeats(entityType.value, t, inventoryStore.products))
 const logos = computed(() => labelLogos(t))
 const sizes = computed(() => labelSizes(t))
 // Designs that were saved are something to start from too.
@@ -235,7 +238,7 @@ const savedDesigns = computed(() => templatesFor(settingsStore.labelTemplates, e
   group: t('labels.savedDesigns'),
   design: designFor(item, entityType.value),
 })))
-const shippedDesigns = computed(() => readyMadeLabels(entityType.value, t))
+const shippedDesigns = computed(() => readyMadeLabels(entityType.value, t, inventoryStore.products))
 const readyMade = computed(() => (savedDesigns.value.length
   ? [...savedDesigns.value, ...shippedDesigns.value.map(ready => ({ ...ready, group: t('labels.editor.readyMade') }))]
   : shippedDesigns.value))
@@ -339,7 +342,7 @@ async function applyIncomingSelectionFromQuery() {
   const entity = String(route.query.entity || '').trim().toLowerCase()
   const ids = parseIdsFromQuery(route.query.ids)
   if (!entity || !ids.length) return
-  if (!['product', 'device', 'location', 'case'].includes(entity)) return
+  if (!entityTypeOptions.value.some(option => option.value === entity)) return
 
   entityType.value = entity
   await nextTick() // another entity type first clears what was selected
@@ -520,7 +523,7 @@ watch(entityType, () => {
 onMounted(async () => {
   await Promise.all([
     inventoryStore.fetchAll(),
-    inventoryStore.fetchStockLevels(),
+    loadLabelData(),
     settingsStore.fetchCompanyProfile(),
     settingsStore.fetchLabelTemplates(),
   ])

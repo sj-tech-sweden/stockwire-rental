@@ -113,6 +113,18 @@ test('a label for a location lists what is in it, and fits another size', async 
   await dialog.getByRole('button', { name: new RegExp(`Shelf list ${now}`) }).click()
   await expect(label).toContainText(`Flight case ${now}`)
   await expect(label).toContainText(`Listed light ${now}`)
+
+  // a job has labels of its own, which can be saved
+  const job = await apiPost(request, token, '/api/v1/jobs', { job_code: `JOB-${now}`, description: `Concert ${now}`, venue_name: 'City Hall', start_date: '2030-06-11', end_date: '2030-06-13' })
+  await page.goto(`${base}/labels?entity=job&ids=${job.id}`)
+  await expect(label).toContainText(`JOB-${now}`)
+  await editor.getByRole('button', { name: 'Ready-made' }).click()
+  await dialog.getByRole('button', { name: /Transport to a job/ }).click()
+  await expect(label).toContainText('City Hall')
+  await expect(label).toContainText('1 / 1')
+  await page.getByLabel('Template Name').fill(`Transport ${now}`)
+  await page.getByRole('button', { name: /^Save$/i }).click()
+  await expect(page.getByText('Template saved')).toBeVisible()
 })
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {

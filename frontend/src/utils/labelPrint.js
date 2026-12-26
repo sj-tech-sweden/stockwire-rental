@@ -10,9 +10,19 @@ import {
   printDesign,
   printOnPaper,
 } from '@sj-tech-sweden/label-printing'
-import { useSettingsStore } from '../stores/settings'
+import { i18n } from '../i18n'
+import { useAuthStore } from '../stores/auth'
+import { useCompaniesStore } from '../stores/companies'
 import { useInventoryStore } from '../stores/inventory'
+import { useJobsStore } from '../stores/jobs'
+import { usePersonsStore } from '../stores/persons'
+import { useProjectsStore } from '../stores/projects'
+import { useSettingsStore } from '../stores/settings'
+import { useVenuesStore } from '../stores/venues'
+import { displayLocale } from './display-locale'
+import { PRODUCT_SPEC_FIELDS, productSpecDisplayGroups } from './productSpecs'
 import { getApiBaseUrl } from './runtime-config'
+import { translateProductType } from './translate-helpers'
 
 const settings = useSettingsStore()
 const inventoryStore = useInventoryStore()
@@ -22,7 +32,29 @@ const sizeOf = (product) => {
   const sides = [product?.width_cm, product?.depth_cm, product?.height_cm].map(Number)
   return sides.every((side) => side > 0) ? `${sides.join(' × ')} cm` : ''
 }
-const joined = (values) => [...new Set(values.filter(Boolean))].join(', ')
+const translate = (key) => i18n.global.t(key)
+/** A value with a fixed set, such as a status, in the language of the app. One that has no text is shown as it is. */
+const inWords = (texts, value) => {
+  const key = texts + String(value ?? '').split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')
+  return i18n.global.te(key) ? translate(key) : value ?? ''
+}
+
+/** The specifications of a product that are filled in, as `{ length_m: '10 m' }` */
+function specTexts(product) {
+  const texts = {}
+  for (const { fields } of productSpecDisplayGroups(product?.specs, translate)) {
+    for (const { key, value } of fields) texts[key] = [value, PRODUCT_SPEC_FIELDS[key].unit].filter((part) => part != null).join(' ')
+  }
+  return texts
+}
+const specLine = (product) => productSpecDisplayGroups(product?.specs, translate)
+  .flatMap(({ fields }) => fields.map(({ label, value }) => `${label}: ${value}`))
+  .join(', ')
+const parts = (rows, name) => (rows ?? []).map((row) => `${row.quantity} × ${row[name] ?? ''}`).join(', ')
+const kilos = (value) => Math.round(value * 100) / 100
+
+const joinedWith = (between, values) => [...new Set(values.filter(Boolean))].join(between)
+const joined = (values) => joinedWith(', ', values)
 
 /** The product of a device, or of a row in a list of contents */
 const productFields = (product) => ({
@@ -37,6 +69,16 @@ const productFields = (product) => ({
   product_daily_rate: product?.daily_rate ?? '',
   product_replace_cost: product?.replace_cost ?? '',
   product_size: sizeOf(product),
+  product_width_cm: product?.width_cm ?? '',
+  product_depth_cm: product?.depth_cm ?? '',
+  product_height_cm: product?.height_cm ?? '',
+  product_type: product ? translateProductType(product.product_type, translate) : '',
+  product_barcode: product?.barcode ?? '',
+  // Worked out when a label asks for it (getNestedValue)
+  product_accessories: () => parts(product?.accessories, 'accessory_name'),
+  product_components: () => parts(product?.components, 'component_name'),
+  product_specs: () => specLine(product),
+  product_spec: () => specTexts(product),
 })
 
 /** Rows of the same product as one, with how many there are and their asset tags. */
@@ -65,10 +107,16 @@ function byProduct(entries) {
 // via dot-path sources like `product.sku` / `zone.name`).
 // What is in a location or a case is worked out when a label asks for it.
 export function buildRowsByEntityType() {
-  const { products = [], zones = [], devices = [], stockLevels = [] } = inventoryStore
-  const productById = new Map(products.map(item => [item.id, item]))
-  const zoneById = new Map(zones.map(item => [item.id, item]))
-  const deviceById = new Map(devices.map(item => [item.id, item]))
+  const { products = [], zones = [], devices = [], stockLevels = [], maintenances = [] } = inventoryStore
+  const byId = (rows) => new Map(rows.map((row) => [row.id, row]))
+  const jobById = byId(useJobsStore().jobs)
+  const projectById = byId(useProjectsStore().projects)
+  const venueById = byId(useVenuesStore().venues)
+  const companyById = byId(useCompaniesStore().companies)
+  const personById = byId(usePersonsStore().persons)
+  const productById = byId(products)
+  const zoneById = byId(zones)
+  const deviceById = byId(devices)
   const grouped = (rows, key) => {
     const groups = new Map()
     for (const row of rows) {
@@ -78,6 +126,8 @@ export function buildRowsByEntityType() {
     }
     return (id) => groups.get(id) ?? []
   }
+  const devicesOnJob = grouped(devices, 'current_job_id')
+  const maintenanceOf = grouped(maintenances, 'device_id')
   const zonesUnder = grouped(zones, 'parent_id')
   const devicesInZone = grouped(devices, 'location_zone_id')
   const devicesInCase = grouped(devices, 'case_device_id')
@@ -116,6 +166,49 @@ export function buildRowsByEntityType() {
     }
     return null
   }
+  /** The outermost location, such as the building */
+  const topOf = (zone) => {
+    const seen = new Set()
+    let top = zone
+    while (zoneById.has(top?.parent_id) && !seen.has(top.id)) {
+      seen.add(top.id)
+      top = zoneById.get(top.parent_id)
+    }
+    return top?.name ?? ''
+  }
+  const jobFields = (job) => {
+    const venue = venueById.get(job?.venue_id)
+    const person = personById.get(job?.contact_person_id)
+    const company = companyById.get(job?.company_id)
+    const project = projectById.get(job?.project_id)?.name ?? ''
+    return {
+      code: job?.job_code ?? '',
+      name: job?.description || project || job?.company_name || '',
+      project,
+      status: inWords('jobs.status', job?.status),
+      customer: job?.company_name || company?.name || '',
+      contact: person ? [person.first_name, person.last_name].filter(Boolean).join(' ') : venue?.contact_person ?? '',
+      phone: person?.phone || company?.phone || venue?.phone || '',
+      email: person?.email || company?.email || venue?.email || '',
+      venue: job?.venue_name || venue?.name || '',
+      address: venue?.address ?? '',
+      city: venue?.city ?? '',
+      country: venue?.country ?? '',
+      place: job?.location_in_venue ?? '',
+      start: job?.start_date ?? '',
+      end: job?.end_date ?? '',
+      dates: joinedWith(' – ', [job?.start_date, job?.end_date]),
+      notes: job?.notes ?? '',
+    }
+  }
+  const DONE = ['completed', 'cancelled']
+  const maintenanceFields = (device) => {
+    const all = maintenanceOf(device.id)
+    const last = all.filter((each) => each.completed_date).sort((a, b) => b.completed_date.localeCompare(a.completed_date))[0]
+    const next = all.filter((each) => each.scheduled_date && !DONE.includes(each.status)).sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0]
+    const type = (each) => inWords('inventory.maintenanceType', each?.maintenance_type)
+    return { last: last?.completed_date ?? '', last_type: type(last), next: next?.scheduled_date ?? '', next_type: type(next) }
+  }
   const enrichDevice = (device) => {
     const product = productById.get(device.product_id) || null
     const zone = zoneOf(device)
@@ -124,17 +217,26 @@ export function buildRowsByEntityType() {
       product,
       zone,
       ...productFields(product),
+      status: inWords('inventory.deviceStatus', device.status),
+      condition: inWords('inventory.condition', device.condition),
+      maintenance: () => maintenanceFields(device),
+      maintenance_interval_days: product?.maintenance_interval_days ?? '',
+      // The job may be one that isn't loaded. The device has its code.
+      job: () => ({ ...jobFields(jobById.get(device.current_job_id)), code: device.current_job_code ?? '' }),
       owner_name: device.effective_owner?.name ?? '',
       case_name: productById.get(deviceById.get(device.case_device_id)?.product_id)?.name ?? '',
       location_name: zone?.name ?? '',
       location_code: zone?.code ?? '',
       zone_tree: zonePath(zone),
+      location_top: topOf(zone),
+      location_type: inWords('inventory.zoneType', zone?.zone_type),
     }
   }
 
   const contents = (row, entries, inside) => {
     let found
     const get = () => (found ??= entries())
+    const sum = (value) => get().reduce((all, each) => all + each.quantity * (Number(each.product?.[value]) || 0), 0)
     return {
       ...row,
       get contents() { return byProduct(get()) },
@@ -142,7 +244,11 @@ export function buildRowsByEntityType() {
       get contents_text() { return byProduct(get()).map((each) => `${each.quantity} × ${each.product_name}`).join(', ') },
       get contents_names() { return byProduct(get()).map((each) => each.product_name).join(', ') },
       get contents_tags() { return byProduct(get()).map((each) => each.asset_tags).filter(Boolean).join(', ') },
-      get contents_count() { return get().reduce((sum, each) => sum + each.quantity, 0) },
+      get contents_count() { return get().reduce((all, each) => all + each.quantity, 0) },
+      get contents_products() { return byProduct(get()).length },
+      get contents_weight() { return kilos(sum('weight_kg')) },
+      get contents_value() { return kilos(sum('replace_cost')) },
+      get total_weight() { return kilos(sum('weight_kg') + (Number(row.product_weight_kg) || 0)) },
     }
   }
   const asEntry = (device) => ({ product: productById.get(device.product_id), quantity: 1, device, location_name: zoneOf(device)?.name })
@@ -158,15 +264,24 @@ export function buildRowsByEntityType() {
       location_name: each.name,
     })))
     const parent = zoneById.get(zone.parent_id)
-    const row = { ...zone, zone_tree: zonePath(zone), parent_name: parent?.name ?? '', parent_code: parent?.code ?? '' }
+    const row = { ...zone, zone_tree: zonePath(zone), parent_name: parent?.name ?? '', parent_code: parent?.code ?? '', location_top: topOf(zone), zone_type: inWords('inventory.zoneType', zone.zone_type) }
     return contents(row, () => [...inside().map(asEntry), ...counted()], inside)
   }
   const caseRow = (device) => {
     const inside = () => withAllBelow(device, devicesInCase).slice(1)
     return contents(enrichDevice(device), () => inside().map(asEntry), inside)
   }
+  const jobRow = (job) => {
+    const fields = jobFields(job)
+    const inside = () => [...new Set(devicesOnJob(job.id).flatMap((device) => withAllBelow(device, devicesInCase)))]
+    return contents({ id: job.id, name: fields.name, code: fields.code, job: fields }, () => inside().map(asEntry), inside)
+  }
   const productRow = (product) => ({
     ...product,
+    ...productFields(product),
+    product_type: translateProductType(product.product_type, translate),
+    out: product.tracking_mode === 'bulk' ? product.out_quantity : product.on_site_devices,
+    total: product.tracking_mode === 'bulk' ? product.on_hand_quantity + product.out_quantity : product.total_devices,
     size: sizeOf(product),
     owner_name: product.owner?.name ?? '',
     in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
@@ -182,7 +297,29 @@ export function buildRowsByEntityType() {
     product: products.map(productRow),
     location: zones.map(zoneRow),
     case: devices.filter((device) => productById.get(device.product_id)?.product_type === 'case').map(caseRow),
+    job: [...jobById.values()].map(jobRow),
   }
+}
+
+/** Loads what the labels show, beside the products, devices and locations. Without one of them its fields are empty. */
+export async function loadLabelData() {
+  await Promise.allSettled([
+    inventoryStore.fetchStockLevels(),
+    ...[useJobsStore, useProjectsStore, useVenuesStore, useCompaniesStore, usePersonsStore].map((useStore) => useStore().fetchAll()),
+  ])
+}
+
+/** The rows as they are printed together: each knows which label it is, and of how many. */
+export function numbered(rows) {
+  // What a row works out itself goes along, and is still only worked out when it is asked for.
+  return rows.map((row, index) => Object.create(row, { print: { value: { number: index + 1, count: rows.length } } }))
+}
+
+// About the label itself
+const PRINT = {
+  date: () => new Date().toLocaleDateString(displayLocale(), { dateStyle: 'short' }),
+  time: () => new Date().toLocaleTimeString(displayLocale(), { timeStyle: 'short' }),
+  user: () => useAuthStore().me?.full_name || useAuthStore().me?.username || '',
 }
 
 export function getNestedValue(obj, path) {
@@ -190,7 +327,7 @@ export function getNestedValue(obj, path) {
   let cur = obj
   for (const part of String(path).split('.')) {
     if (cur == null) return ''
-    cur = cur[part]
+    cur = typeof cur[part] === 'function' ? cur[part]() : cur[part]
   }
   return cur == null ? '' : cur
 }
@@ -208,6 +345,7 @@ export function resolveValue(row, source) {
     const customKey = key.slice('custom_fields.'.length)
     return row?.custom_fields?.[customKey] ?? ''
   }
+  if (key.startsWith('print.') && PRINT[key.slice('print.'.length)]) return PRINT[key.slice('print.'.length)]()
   return getNestedValue(row, key) ?? ''
 }
 
@@ -324,9 +462,11 @@ const LOCATION_IN_CASE = {
   code: 'asset_tag',
   parent_name: 'location_name',
   parent_code: 'location_code',
-  zone_type: 'zone.zone_type',
+  zone_type: 'location_type',
   effective_address: 'zone.effective_address',
   effective_city: 'zone.effective_city',
+  effective_postal_code: 'zone.effective_postal_code',
+  effective_country: 'zone.effective_country',
 }
 const TEMPLATES_FOR = { case: ['case', 'location', 'device'] }
 
@@ -370,7 +510,7 @@ export function presetOf({ widthMm, heightMm }) {
  */
 export async function printLabels({ target, rows, design, printPreset, cut = true }, notify, t) {
   const preset = getPreset(isInMm(design) ? presetOf(design) : printPreset)
-  const job = { design, items: rows, content: labelContent }
+  const job = { design, items: numbered(rows), content: labelContent }
   try {
     if (target === 'brother') tellPrinted(await printDesign({ ...job, cut }), notify, t)
     else await printOnPaper({ ...job, sheet: preset.mode === 'grid' ? preset : undefined, title: t('labels.printLabelsTitle') })

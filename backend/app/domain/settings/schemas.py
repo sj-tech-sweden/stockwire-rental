@@ -754,7 +754,7 @@ class LabelDesign(BaseModel):
 
 class LabelTemplateUpsert(BaseModel):
     name: str
-    entity_type: Literal["device", "product", "location", "case"]
+    entity_type: Literal["device", "product", "location", "case", "job"]
     # The four built-in sizes plus any `WxH` size detected from the printer
     # (e.g. `38x90` for a DK-11218 die-cut), which is registered as a preset at
     # runtime so device labels can be designed/saved for that media.

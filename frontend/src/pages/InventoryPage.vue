@@ -969,7 +969,7 @@ import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
 import { isOnline } from '../services/offline/orbitSync'
 import { connect, isConnected, isSupported, onDisconnect } from '@sj-tech-sweden/label-printing'
-import { buildRowsByEntityType, designFor, labelErrorText, printLabels, templatesFor } from '../utils/labelPrint'
+import { buildRowsByEntityType, designFor, labelErrorText, loadLabelData, printLabels, templatesFor } from '../utils/labelPrint'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
@@ -2240,8 +2240,7 @@ async function confirmPrintLabels() {
 
   printingLabels.value = true
   try {
-    // For what is in a location
-    await store.fetchStockLevels()
+    await loadLabelData()
     const allRows = buildRowsByEntityType()[entity] || []
     const idSet = new Set(ids.map(Number))
     const rows = allRows.filter(row => idSet.has(Number(row.id)))

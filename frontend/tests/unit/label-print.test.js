@@ -29,7 +29,8 @@ describe('printing labels', () => {
     await print({ cut: false })
     const { design, items, cut } = printDesign.mock.calls[0][0]
     expect([design.widthMm, design.heightMm]).toEqual([90, 38])
-    expect(items).toEqual(job.rows)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ ...job.rows[0], print: { number: 1, count: 1 } })
     expect(cut).toBe(false)
     expect(messages).toEqual([{ type: 'positive', message: 'labels.directPrintSuccess {"count":1}' }])
   })
