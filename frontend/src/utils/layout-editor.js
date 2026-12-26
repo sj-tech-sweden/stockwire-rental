@@ -113,20 +113,59 @@ export function applyLayout(zones, draft, id, next) {
   return out
 }
 
+// --- Where a new location starts ----------------------------------------------------------------
+
+const START_GAP_CM = 200 // between a new top-level location and what is already there
+
+// The floor area a location covers once turned.
+function floorArea(zone) {
+  const w = n(zone.map_width)
+  const d = n(zone.map_depth)
+  const c = centreOf(zone)
+  const sin = Math.abs(Math.sin(rad(n(zone.rotation))))
+  const cos = Math.abs(Math.cos(rad(n(zone.rotation))))
+  const fw = w * cos + d * sin
+  const fd = d * cos + w * sin
+  return { x0: c.x - fw / 2, y0: c.y - fd / 2, x1: c.x + fw / 2, y1: c.y + fd / 2 }
+}
+
+// Where a new location is put when nobody has said where. In another location: at its corner. On
+// the top level: to the right of everything at the same site, so two warehouses do not end up on
+// top of each other. `layout` is the size and rotation of the new location.
+export function startPosition(zones, { parentId = null, siteId = null, defaultSiteId = null, layout = {} } = {}) {
+  if (parentId != null) {
+    const parent = zones.find(zone => zone.id === parentId)
+    return { pos_x: n(parent?.pos_x), pos_y: n(parent?.pos_y), pos_z: n(parent?.pos_z) }
+  }
+  const siteOf = zone => zone.effective_site_id ?? zone.site_id ?? defaultSiteId
+  const site = siteId ?? defaultSiteId
+  const areas = zones
+    .filter(zone => siteOf(zone) === site && zone.pos_x != null && zone.pos_y != null && n(zone.map_width) > 0 && n(zone.map_depth) > 0)
+    .map(floorArea)
+  if (!areas.length) return { pos_x: 0, pos_y: 0, pos_z: 0 }
+  const own = floorArea({ ...layout, pos_x: 0, pos_y: 0 })
+  return {
+    pos_x: Math.ceil((Math.max(...areas.map(area => area.x1)) + START_GAP_CM - own.x0) / GRID_CM) * GRID_CM,
+    pos_y: Math.round(snap(Math.min(...areas.map(area => area.y0)) - own.y0, GRID_CM)),
+    pos_z: 0,
+  }
+}
+
 // --- Placing a location that has no layout yet ----------------------------------------------------
 
 // A location with no position or size (a top-level "warehouse" that only groups things, say) cannot
 // be drawn or have handles. This gives it one: the box round everything inside it that has a
 // position, with `margin` cm to spare, as high as the tallest thing inside; or, with nothing inside
-// to go by, the usual size of its type at the corner of the plan.
-export function placeZone(zones, draft, id, { margin = 100 } = {}) {
+// to go by, the usual size of its type where a new location starts.
+export function placeZone(zones, draft, id, { margin = 100, defaultSiteId = null } = {}) {
   const all = mergeDraft(zones, draft)
   const zone = all.find(z => z.id === id)
   if (!zone) return {}
   const boxes = descendantsOf(all, id).map(childId => all.find(z => z.id === childId)).filter(z => z && z.pos_x != null && z.pos_y != null && n(z.map_width) > 0 && n(z.map_depth) > 0)
   if (!boxes.length) {
     const sizes = NEW_ZONE_DEFAULTS[zone.zone_type] || NEW_ZONE_DEFAULTS.warehouse
-    return { pos_x: 0, pos_y: 0, pos_z: n(zone.pos_z), map_width: sizes.w, map_depth: sizes.d, map_height: sizes.h, rotation: 0 }
+    const start = startPosition(all, { parentId: zone.parent_id, siteId: zone.effective_site_id, defaultSiteId, layout: { map_width: sizes.w, map_depth: sizes.d } })
+    return { ...start, pos_z: zone.pos_z == null ? start.pos_z : n(zone.pos_z), map_width: sizes.w, map_depth: sizes.d, map_height: sizes.h, rotation: 0 }
   }
   let x0 = Infinity
   let y0 = Infinity

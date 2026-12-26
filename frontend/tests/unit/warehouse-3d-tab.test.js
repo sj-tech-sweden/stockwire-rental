@@ -975,3 +975,82 @@ describe('Warehouse3DTab modes and offline locations', () => {
     expect(state.editHandles).toEqual([])
   })
 })
+
+describe('Warehouse3DTab with several warehouses at one site', () => {
+  // Two warehouses on the same spot, each with a rack, as the location dialog used to make them.
+  const extra = (store) => {
+    const room = { zone_type: 'warehouse', map_width: 1000, map_depth: 800 }
+    store.zones = [
+      zone(1, { name: 'North', ...room }), zone(2, { name: 'South', ...room }),
+      zone(3, { name: 'Rack N', parent_id: 1, pos_x: 100 }), zone(4, { name: 'Rack S', parent_id: 2, pos_x: 500 }),
+    ]
+    store.devices = [{ id: 1, product_id: 1, location_zone_id: 3, status: 'available' }, { id: 2, product_id: 2, location_zone_id: 4, status: 'available' }]
+    store.saveZoneLayoutBatch = vi.fn()
+  }
+  const open = async () => {
+    const el = await mountTab({}, { role: 'admin', extra })
+    return { el, state: tabRef.value.$.setupState }
+  }
+  const shown = state => state.scene.boxes.map(box => box.zoneId).sort((a, b) => a - b)
+
+  it('shows them all until one is chosen, and then only that one', async () => {
+    const { el, state } = await open()
+    expect(el.querySelector('[data-test="root-select"]')).not.toBeNull()
+    expect(shown(state)).toEqual([1, 2, 3, 4])
+    state.showRoot(2)
+    await flush()
+    expect(shown(state)).toEqual([2, 4])
+    expect(state.scene.items.flatMap(item => item.deviceIds)).toEqual([2])
+    state.showRoot(null)
+    expect(shown(state)).toEqual([1, 2, 3, 4])
+  })
+
+  it('has no choice with one top-level location', async () => {
+    const el = await mountTab({}, { extra: (store) => { store.zones = [zone(1), zone(2, { parent_id: 1 })] } })
+    expect(el.querySelector('[data-test="root-select"]')).toBeNull()
+  })
+
+  it('still checks the whole site', async () => {
+    const { state } = await open()
+    state.showRoot(2)
+    expect(state.findings.some(f => f.code === 'zone_overlap' && f.zoneId === 1 && f.otherZoneId === 2)).toBe(true)
+  })
+
+  it('lets go of a selection that is no longer shown, and goes to a location found elsewhere', async () => {
+    const { state } = await open()
+    state.selectZone(3)
+    state.showRoot(1)
+    expect(state.selectedZoneId).toBe(3)
+    state.showRoot(2)
+    expect(state.selectedZoneId).toBeNull()
+    state.selectZone(3)
+    expect(state.activeRootId).toBe(1)
+  })
+
+  it('draws a new location in the warehouse that is shown, not in the hidden one on the same spot', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    for (const root of [2, 1]) {
+      state.showRoot(root)
+      state.startDraw('rack')
+      state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 700, y: 400, z: 0 } })
+      state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 800, y: 500, z: 0 } })
+      state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 800, y: 500, z: 0 } })
+      await flush()
+      expect(state.draft.get(state.selectedZoneId).parent_id).toBe(root)
+      expect(state.activeRootId).toBe(root)
+    }
+  })
+
+  it('keeps a new top-level location that is not saved yet in view', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showRoot(2)
+    state.startDraw('warehouse')
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 3000, y: 0, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 3000, y: 0, z: 0 } })
+    await flush()
+    expect(state.activeRootId).toBe(2)
+    expect(shown(state)).toEqual([state.selectedZoneId, 2, 4])
+  })
+})
