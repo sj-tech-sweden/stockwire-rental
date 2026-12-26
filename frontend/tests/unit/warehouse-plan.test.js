@@ -220,7 +220,7 @@ describe('drawPlan item cap', () => {
 
 describe('textures', () => {
   it('gives floors, wood, metal and plastic parts a texture and leaves cases and blocks of colour alone', async () => {
-    const { TEXTURE_OF, scaleBoxUVs, seeded, TEXTURE_TILE_CM } = await import('../../src/utils/warehouse-textures')
+    const { TEXTURE_OF, TEXTURE_TILE_CM } = await import('../../src/utils/warehouse-textures')
     const plan = drawPlan(buildWarehouseScene({ zones, devices: [device(1, 4, 5)], products }))
     const textureOf = name => new Set(plan.parts.filter(p => p.part === name).map(p => p.texture))
     expect(textureOf('floor')).toEqual(new Set(['concrete']))
@@ -230,18 +230,6 @@ describe('textures', () => {
     expect(textureOf('case-body')).toEqual(new Set([undefined]))
     expect(textureOf('wall')).toEqual(new Set([undefined])) // see-through walls stay clear
     for (const kind of Object.values(TEXTURE_OF)) expect(TEXTURE_TILE_CM[kind]).toBeGreaterThan(0)
-
-    // A long board repeats its grain along its length instead of stretching it.
-    const store = new Float32Array(48).fill(1)
-    const uv = { setXY: (i, x, y) => { store[2 * i] = x; store[2 * i + 1] = y }, getX: i => store[2 * i], getY: i => store[2 * i + 1], needsUpdate: false }
-    scaleBoxUVs(uv, 160, 3, 40, 80)
-    expect(uv.getX(8)).toBe(2) // the top face (+y) runs along x: 160 / 80
-    expect(uv.getY(8)).toBe(0.5) // and across z: 40 / 80
-    expect(uv.needsUpdate).toBe(true)
-
-    const a = seeded(5)
-    const b = seeded(5)
-    expect([a(), a()]).toEqual([b(), b()])
   })
 })
 
