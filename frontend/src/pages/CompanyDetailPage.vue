@@ -166,21 +166,21 @@
               <div class="text-subtitle2">{{ t('companies.linkedPersons') }}</div>
               <div class="text-caption text-grey-7">{{ info.persons?.length || 0 }} {{ t('companies.linkedPersons').toLowerCase() }}</div>
             </div>
-            <div class="col-auto" v-if="authStore.canEdit">
+            <div class="col-auto" v-if="authStore.canEdit && modulesStore.isOn('persons')">
               <q-btn flat dense no-caps color="primary" icon="add" :label="t('persons.addPerson')" @click="openNewPerson" />
             </div>
           </q-card-section>
           <q-card-section class="q-pt-none">
             <template v-if="info.persons?.length">
               <q-list bordered separator class="rounded-borders">
-                <q-item v-for="person in info.persons" :key="`person-${person.id}`" clickable @click="router.push(`/persons/${person.id}`)">
+                <q-item v-for="person in info.persons" :key="`person-${person.id}`" :clickable="modulesStore.isOn('persons')" @click="openPerson(person)">
                   <q-item-section>
                     <q-item-label>{{ person.first_name }} {{ person.last_name }}</q-item-label>
                     <q-item-label caption v-if="person.email">{{ person.email }}</q-item-label>
                     <q-item-label caption v-if="person.phone">{{ person.phone }}</q-item-label>
                   </q-item-section>
-                  <q-item-section side>
-                    <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" size="sm" color="primary" @click.stop="router.push(`/persons/${person.id}`)" />
+                  <q-item-section v-if="modulesStore.isOn('persons')" side>
+                    <q-btn flat round dense icon="open_in_new" :aria-label="t('app.actions.open')" size="sm" color="primary" @click.stop="openPerson(person)" />
                   </q-item-section>
                 </q-item>
               </q-list>
@@ -552,6 +552,10 @@ function confirmDelete() {
 function onCompanyDeleted() {
   deleteDialogOpen.value = false
   router.push('/companies')
+}
+
+function openPerson(person) {
+  if (modulesStore.isOn('persons')) router.push(`/persons/${person.id}`)
 }
 
 function openNewPerson() {

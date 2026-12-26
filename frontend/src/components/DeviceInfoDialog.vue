@@ -58,8 +58,8 @@
       </div>
 
       <div class="row q-gutter-xs q-mb-md">
-        <q-btn flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id, 'task')" />
-        <q-btn flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id, 'schedule')" />
+        <q-btn v-if="modulesStore.isOn('maintenance')" flat dense color="positive" icon="build" :label="t('inventory.infoDialogs.createMaintenanceTask')" @click="emit('create-maintenance', device?.id, 'task')" />
+        <q-btn v-if="modulesStore.isOn('maintenance')" flat dense color="positive" icon="event_repeat" :label="t('inventory.infoDialogs.createMaintenanceSchedule')" @click="emit('create-maintenance', device?.id, 'schedule')" />
         <q-btn
           color="warning"
           icon="warning"
@@ -324,57 +324,59 @@
         </q-item>
       </q-list>
 
-      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.maintenanceOverview') }}</div>
-      <q-list bordered separator class="rounded-borders q-mb-md">
-        <q-item v-if="deviceInfoNextMaintenance">
-          <q-item-section>
-            <q-item-label>{{ t('inventory.infoDialogs.nextScheduledTask') }} · {{ deviceInfoNextMaintenance.maintenance_type || '-' }}</q-item-label>
-            <q-item-label caption>
-              {{ t('inventory.infoDialogs.status') }}: {{ deviceInfoNextMaintenance.status || '-' }} · {{ maintenanceTimingLabel(deviceInfoNextMaintenance) }}
-            </q-item-label>
-            <q-item-label caption v-if="deviceInfoNextMaintenance.notes">{{ deviceInfoNextMaintenance.notes }}</q-item-label>
-          </q-item-section>
-          <q-item-section side top>
-            <div class="row no-wrap items-center q-gutter-xs">
-              <q-btn
-                v-if="deviceInfoNextMaintenance.status !== 'completed'"
-                flat
-                dense
-                color="positive"
-                icon="task_alt" :aria-label="t('inventory.complete')"
-                @click="emit('complete-maintenance', deviceInfoNextMaintenance)"
-              />
-              <q-btn flat dense color="primary" icon="edit" :aria-label="t('app.actions.edit')" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
-            </div>
-          </q-item-section>
-        </q-item>
-        <q-item v-else>
-          <q-item-section>
-            <q-item-label caption>{{ t('inventory.infoDialogs.noUpcomingMaintenance') }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
+      <template v-if="modulesStore.isOn('maintenance')">
+        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.maintenanceOverview') }}</div>
+        <q-list bordered separator class="rounded-borders q-mb-md">
+          <q-item v-if="deviceInfoNextMaintenance">
+            <q-item-section>
+              <q-item-label>{{ t('inventory.infoDialogs.nextScheduledTask') }} · {{ deviceInfoNextMaintenance.maintenance_type || '-' }}</q-item-label>
+              <q-item-label caption>
+                {{ t('inventory.infoDialogs.status') }}: {{ deviceInfoNextMaintenance.status || '-' }} · {{ maintenanceTimingLabel(deviceInfoNextMaintenance) }}
+              </q-item-label>
+              <q-item-label caption v-if="deviceInfoNextMaintenance.notes">{{ deviceInfoNextMaintenance.notes }}</q-item-label>
+            </q-item-section>
+            <q-item-section side top>
+              <div class="row no-wrap items-center q-gutter-xs">
+                <q-btn
+                  v-if="deviceInfoNextMaintenance.status !== 'completed'"
+                  flat
+                  dense
+                  color="positive"
+                  icon="task_alt" :aria-label="t('inventory.complete')"
+                  @click="emit('complete-maintenance', deviceInfoNextMaintenance)"
+                />
+                <q-btn flat dense color="primary" icon="edit" :aria-label="t('app.actions.edit')" @click="emit('edit-maintenance', deviceInfoNextMaintenance)" />
+              </div>
+            </q-item-section>
+          </q-item>
+          <q-item v-else>
+            <q-item-section>
+              <q-item-label caption>{{ t('inventory.infoDialogs.noUpcomingMaintenance') }}</q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
 
-      <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.previousMaintenanceTasks') }}</div>
-      <q-list bordered separator class="rounded-borders q-mb-md">
-        <q-item v-for="row in deviceInfoPreviousMaintenance" :key="`maint-prev-${row.id}`">
-          <q-item-section>
-            <q-item-label>{{ row.maintenance_type || '-' }}</q-item-label>
-            <q-item-label caption>
-              {{ t('inventory.infoDialogs.status') }}: {{ row.status || '-' }} · {{ maintenanceTimingLabel(row) }}
-            </q-item-label>
-            <q-item-label caption v-if="row.notes">{{ row.notes }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <EcStatusChip :label="row.status || '-'" :tone="maintenanceStatusTone(row.status)" />
-          </q-item-section>
-        </q-item>
-        <q-item v-if="!deviceInfoPreviousMaintenance.length">
-          <q-item-section>
-            <q-item-label caption>{{ t('inventory.infoDialogs.noPreviousMaintenance') }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
+        <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.previousMaintenanceTasks') }}</div>
+        <q-list bordered separator class="rounded-borders q-mb-md">
+          <q-item v-for="row in deviceInfoPreviousMaintenance" :key="`maint-prev-${row.id}`">
+            <q-item-section>
+              <q-item-label>{{ row.maintenance_type || '-' }}</q-item-label>
+              <q-item-label caption>
+                {{ t('inventory.infoDialogs.status') }}: {{ row.status || '-' }} · {{ maintenanceTimingLabel(row) }}
+              </q-item-label>
+              <q-item-label caption v-if="row.notes">{{ row.notes }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <EcStatusChip :label="row.status || '-'" :tone="maintenanceStatusTone(row.status)" />
+            </q-item-section>
+          </q-item>
+          <q-item v-if="!deviceInfoPreviousMaintenance.length">
+            <q-item-section>
+              <q-item-label caption>{{ t('inventory.infoDialogs.noPreviousMaintenance') }}</q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </template>
 
       <div class="text-subtitle2 q-mb-sm">{{ t('inventory.infoDialogs.jobsHistory') }}</div>
       <q-list bordered separator class="rounded-borders q-mb-md">
@@ -569,11 +571,13 @@ import EntityAttachmentsPanel from './EntityAttachmentsPanel.vue'
 import LocateDeviceMapDialog from './LocateDeviceMapDialog.vue'
 import ReportExportDialog from './ReportExportDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { confirm } from '../utils/confirm'
 import { ask } from '../utils/ask'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

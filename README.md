@@ -28,7 +28,7 @@ gear. It is free and open source, works on phones and computers, and is in Engli
 - **Follow the money.** Create quotes as PDF, and track costs and payments per job. In the app,
   only managers and administrators see prices.
 
-You can turn off the modules you don't need.
+You can turn off the modules you don't need, for everyone or for one role or user.
 
 | Pick list | Return check-in |
 |---|---|

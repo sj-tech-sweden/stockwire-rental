@@ -1,6 +1,6 @@
 <template>
   <div v-if="canShowMaintenanceActions" class="q-mt-md">
-    <div class="row q-gutter-sm q-mb-sm">
+    <div v-if="modulesStore.isOn('maintenance')" class="row q-gutter-sm q-mb-sm">
       <div class="col-12 col-sm-auto">
         <q-select
           v-model="scanMaintenanceType"
@@ -16,6 +16,7 @@
     </div>
     <div class="row q-gutter-sm">
       <q-btn
+        v-if="modulesStore.isOn('maintenance')"
         color="primary"
         unelevated
         icon="build_circle"
@@ -40,6 +41,7 @@
 import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../../stores/inventory'
+import { useModulesStore } from '../../stores/modules'
 import { SCAN_PAGE_KEY } from './scanPageContext'
 
 // Page state shared with the scan page (provided in ScanPage.vue).
@@ -57,6 +59,8 @@ const {
 } = inject(SCAN_PAGE_KEY)
 
 const store = useInventoryStore()
+// Without the module there are no maintenance tasks to make, but a defect can always be reported.
+const modulesStore = useModulesStore()
 
 const { t } = useI18n()
 
