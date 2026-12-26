@@ -1,8 +1,12 @@
 // What this app puts on its labels, and what it says when printing goes wrong. The printing itself is in the shared
 // package @sj-tech-sweden/label-printing, which Stagewire uses too.
 import {
+  PRESETS,
+  createDesign,
   designSize,
   getPreset,
+  isInMm,
+  normalizeElement,
   printDesign,
   printOnPaper,
 } from '@sj-tech-sweden/label-printing'
@@ -172,9 +176,32 @@ export function resolveLogoUrlForElement(item) {
 // A code without a value of its own shows what identifies the item.
 function labelValue(element, row) {
   const value = resolveValue(row, element.source)
-  if (element.kind === 'barcode') return value || row?.asset_tag || row?.sku || row?.code || ''
-  if (element.kind === 'qrcode') return value || row?.asset_tag || row?.sku || ''
-  return value
+  if (value || !['barcode', 'qrcode'].includes(element.kind)) return value
+  // In a design in mm a code can mix fields. One of them may be empty then.
+  if (element.text && element.text !== `{${element.source}}`) return value
+  return row?.asset_tag || row?.sku || row?.code || ''
+}
+
+/** What the elements of a design show, for the shared package and its editor. */
+export const labelContent = { value: labelValue, logo: resolveLogoUrlForElement }
+
+/** The design of a saved template. One from before the design in mm keeps its canvas, and prints as it always did. */
+export function designOf(template) {
+  if (template.design) return createDesign(template.design)
+  const canvas = { width: Number(template.canvas?.width || 420), height: Number(template.canvas?.height || 280) }
+  return {
+    elements: (template.elements || []).map(normalizeElement),
+    canvas,
+    ...designSize(canvas, getPreset(template.print_preset)),
+  }
+}
+
+const SHEET = PRESETS['a4-3x8']
+
+/** What is saved as the size of a design: `a4-3x8` for one that fits a sheet of labels, else such as `62x29`. */
+export function presetOf({ widthMm, heightMm }) {
+  if (widthMm === SHEET.labelW && heightMm === SHEET.labelH) return SHEET.key
+  return `${Math.round(widthMm)}x${Math.round(heightMm)}`
 }
 
 /**
@@ -182,20 +209,15 @@ function labelValue(element, row) {
  * @param {object} job
  * @param {'brother'|'system'} job.target The connected Brother printer, or the print window of the browser
  * @param {object[]} job.rows
- * @param {object[]} job.elements
- * @param {{ width: number, height: number }} job.canvas The size of the editor that the elements were placed in
- * @param {string} job.printPreset
+ * @param {object} job.design As `designOf` gives it
+ * @param {string} [job.printPreset] The saved size, for an older design. One in mm says itself if it goes on a sheet.
  * @param {boolean} [job.cut]
  * @param {(message: object) => void} notify
  * @param {(key: string, values?: object) => string} t
  */
-export async function printLabels({ target, rows, elements, canvas, printPreset, cut = true }, notify, t) {
-  const preset = getPreset(printPreset)
-  const job = {
-    design: { elements, canvas, ...designSize(canvas, preset) },
-    items: rows,
-    content: { value: labelValue, logo: resolveLogoUrlForElement },
-  }
+export async function printLabels({ target, rows, design, printPreset, cut = true }, notify, t) {
+  const preset = getPreset(isInMm(design) ? presetOf(design) : printPreset)
+  const job = { design, items: rows, content: labelContent }
   try {
     if (target === 'brother') tellPrinted(await printDesign({ ...job, cut }), notify, t)
     else await printOnPaper({ ...job, sheet: preset.mode === 'grid' ? preset : undefined, title: t('labels.printLabelsTitle') })
@@ -220,11 +242,12 @@ const ERROR_KEYS = {
   'not-connected': 'labels.brotherNotConnected',
   'unsupported-printer': 'labels.unsupportedPrinter',
   'unknown-media': 'labels.unknownRoll',
+  'wrong-media': 'labels.wrongRoll',
   'bad-barcode': 'labels.badBarcode',
   'popup-blocked': 'labels.popupBlocked',
 }
 
 export function labelErrorText(error, t) {
   const key = ERROR_KEYS[error?.code]
-  return key ? t(key, error.details) : `${t('labels.directPrintFailed')}: ${error?.message || error}`
+  return key ? t(key, { ...error.details, loaded: error.details?.loaded?.name }) : `${t('labels.directPrintFailed')}: ${error?.message || error}`
 }

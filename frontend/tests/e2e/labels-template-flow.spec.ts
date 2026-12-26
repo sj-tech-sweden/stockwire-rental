@@ -25,8 +25,27 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.getByRole('button', { name: /^Save$/i }).click()
   await expect(page.getByLabel('Template name')).toHaveValue(templateName)
 
-  // Keep product fixture referenced so scenario still covers template applicability scope.
-  expect(Number(product.id) > 0).toBeTruthy()
+  // The editor shows the label for a product, with the names of the fields and not their keys.
+  const editor = page.locator('.ec-label-editor')
+  await page.getByLabel('Entity').click()
+  await page.getByRole('option', { name: 'Products' }).click()
+  await page.getByLabel('Select one or many').fill(String(product.sku))
+  await page.getByRole('option', { name: String(product.name) }).click()
+  await page.keyboard.press('Escape')
+  await expect(editor.locator('svg')).toContainText(String(product.name))
+  await editor.getByRole('button', { name: 'Daily rate', exact: false }).first().click()
+  const shows = editor.getByLabel('Shows')
+  await expect(shows).toHaveValue('{Daily rate}')
+  await shows.fill('Rent: {Daily rate} · {Category}')
+  await expect(editor.locator('svg')).toContainText('Rent: 15.00 · audio')
+  await page.getByRole('button', { name: /^Save$/i }).click()
+  await expect(page.getByText('Template saved').first()).toBeVisible()
+
+  // Saved, and opened again from the list
+  await page.reload()
+  await page.getByLabel('Template', { exact: true }).click()
+  await page.getByRole('option', { name: templateName }).click()
+  await expect(editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' })).toBeVisible()
 })
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {
@@ -92,9 +111,21 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await takeLabels(page)
 
   await expect(page.getByText('Printed 1 label')).toHaveCount(0) // the messages of before are gone
-  await page.getByRole('button', { name: 'Print calibration' }).click()
+  await page.getByRole('button', { name: 'Printer', exact: true }).click()
+  await page.getByText('Print calibration').click()
   await expect(page.getByText('Printed 1 label')).toBeVisible()
   expect(await takeLabels(page)).toHaveLength(1)
+
+  // The size of the roll in the printer. The template from before the new editor becomes one in mm with that, and
+  // everything on it is still there.
+  await page.getByRole('button', { name: 'Printer', exact: true }).click()
+  await page.getByText('Load media from printer').click()
+  await expect(page.locator('.ec-label-editor__measure')).toHaveText('90 × 38 mm')
+  await print.click()
+  await expect(page.getByText('Printed 1 label').first()).toBeVisible()
+  const [converted] = await takeLabels(page)
+  expect(converted.length).toBe(991)
+  expect(hasBlack(converted)).toBe(true)
 
   // an unplugged printer can be connected again
   await unplugPrinter(page)

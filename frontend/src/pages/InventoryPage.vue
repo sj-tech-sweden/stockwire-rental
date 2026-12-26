@@ -968,8 +968,8 @@ import Warehouse3DTab from '../components/Warehouse3DTab.vue'
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
 import { isOnline } from '../services/offline/orbitSync'
-import { connect, isConnected, isSupported, normalizeElement, onDisconnect } from '@sj-tech-sweden/label-printing'
-import { buildRowsByEntityType, labelErrorText, printLabels } from '../utils/labelPrint'
+import { connect, isConnected, isSupported, onDisconnect } from '@sj-tech-sweden/label-printing'
+import { buildRowsByEntityType, designOf, labelErrorText, printLabels } from '../utils/labelPrint'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
@@ -2241,10 +2241,6 @@ async function confirmPrintLabels() {
   const template = (settingsStore.labelTemplates || []).find(item => item.id === templateId)
   if (!template) return
 
-  const elements = Array.isArray(template.elements)
-    ? template.elements.map(normalizeElement)
-    : []
-
   const allRows = buildRowsByEntityType()[entity] || []
   const idSet = new Set(ids.map(Number))
   const rows = allRows.filter(row => idSet.has(Number(row.id)))
@@ -2262,8 +2258,7 @@ async function confirmPrintLabels() {
     await printLabels({
       target: printDialogTarget.value,
       rows,
-      elements,
-      canvas: { width: Number(template.canvas?.width || 420), height: Number(template.canvas?.height || 280) },
+      design: designOf(template),
       printPreset: template.print_preset,
     }, notify, t)
   } finally {
