@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.51.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.50.0...0.51.0) (2026-12-26)
+
+
+### Features
+
+* **inventory:** add 18 3D models and an instruments group ([#1193](https://github.com/sj-tech-sweden/stockwire-rental/issues/1193)) ([ffa5150](https://github.com/sj-tech-sweden/stockwire-rental/commit/ffa51504800e7c7ce40017b6536b43645d75420f))
+* **settings:** turn modules on or off per role and user ([#1191](https://github.com/sj-tech-sweden/stockwire-rental/issues/1191)) ([1f00e8d](https://github.com/sj-tech-sweden/stockwire-rental/commit/1f00e8d15fcf3c39d07d438745c00ef75691d22a))
+
 ## [0.50.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.49.0...0.50.0) (2026-12-26)
 
 
