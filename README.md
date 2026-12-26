@@ -5,7 +5,7 @@ Run your rental company's warehouse, jobs and crew from one app, on your own ser
 Stockwire Rental is for companies that rent out equipment, such as sound, light, video and stage
 gear. It is free and open source, works on phones and computers, and is in English and Swedish.
 
-![A rack in the 3D warehouse, with the devices on its shelves](docs/screenshots/release-0.47.0/warehouse-3d-rack.png)
+![A rack in the 3D warehouse, with the devices on its shelves](docs/screenshots/readme/warehouse-3d-rack.png)
 
 ## What you can do with it
 
@@ -32,9 +32,9 @@ You can turn off the modules you don't need.
 
 | Pick list | Return check-in |
 |---|---|
-| ![A pick list in walking order](docs/screenshots/release-0.47.0/pick-list.png) | ![Return check-in with missing and damaged items](docs/screenshots/release-0.47.0/return-check-in.png) |
+| ![A pick list in walking order](docs/screenshots/readme/pick-list.png) | ![Return check-in with missing and damaged items](docs/screenshots/readme/return-check-in.png) |
 
-![Counting a shelf during a stocktake](docs/screenshots/release-0.47.0/stocktake.png)
+![Counting a shelf during a stocktake](docs/screenshots/readme/stocktake.png)
 
 ### What it doesn't do
 
