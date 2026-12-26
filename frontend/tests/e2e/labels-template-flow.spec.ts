@@ -32,20 +32,64 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.getByLabel('Select one or many').fill(String(product.sku))
   await page.getByRole('option', { name: String(product.name) }).click()
   await page.keyboard.press('Escape')
-  await expect(editor.locator('svg')).toContainText(String(product.name))
+  await expect(editor.locator('.ec-label-editor__image')).toContainText(String(product.sku))
   await editor.getByRole('button', { name: 'Daily rate', exact: false }).first().click()
   const shows = editor.getByLabel('Shows')
   await expect(shows).toHaveValue('{Daily rate}')
   await shows.fill('Rent: {Daily rate} · {Category}')
-  await expect(editor.locator('svg')).toContainText('Rent: 15.00 · audio')
+  await expect(editor.locator('.ec-label-editor__image')).toContainText('Rent: 15.00 · audio')
   await page.getByRole('button', { name: /^Save$/i }).click()
   await expect(page.getByText('Template saved').first()).toBeVisible()
 
   // Saved, and opened again from the list
   await page.reload()
+  await page.waitForLoadState('networkidle')
   await page.getByLabel('Template', { exact: true }).click()
   await page.getByRole('option', { name: templateName }).click()
   await expect(editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' })).toBeVisible()
+
+  // A new template from this one leaves it alone, and both are there to start from.
+  await editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' }).click()
+  await editor.getByLabel('Shows').fill('Only {Category}')
+  await page.getByRole('button', { name: 'Save as new' }).click()
+  await page.getByRole('dialog').getByLabel('Template name').fill(`${templateName} copy`)
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByLabel('Template name')).toHaveValue(`${templateName} copy`)
+  await editor.getByRole('button', { name: 'Ready-made' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`${templateName}$`) }).click()
+  await expect(editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' })).toBeVisible()
+})
+
+test('a label for a location lists what is in it, and fits another size', async ({ page, request }) => {
+  await ensureLoggedIn(page)
+  const token = String(await page.evaluate(() => localStorage.getItem('sw_token')))
+  const now = Date.now()
+  const post = (path: string, data: object) => apiPost(request, token, `/api/v1/inventory/${path}`, data)
+  const shelf = await post('zones', { code: `SH-${now}`, name: `Shelf ${now}`, zone_type: 'shelf' })
+  const bin = await post('zones', { code: `BIN-${now}`, name: 'Bin', zone_type: 'bin', parent_id: shelf.id })
+  const light = await post('products', { sku: `LST-${now}`, name: `Listed light ${now}`, category: 'lights' })
+  const cable = await post('products', { sku: `CNT-${now}`, name: `Counted cable ${now}`, category: 'cables', tracking_mode: 'bulk' })
+  await post('devices', { product_id: light.id, asset_tag: `TAG-${now}`, location_zone_id: shelf.id })
+  await post(`products/${cable.id}/stock/receive`, { zone_id: bin.id, quantity: 7 })
+
+  await page.goto(`${base}/labels?entity=location&ids=${shelf.id}`)
+  const editor = page.locator('.ec-label-editor')
+  await expect(editor.locator('.ec-label-editor__image')).toContainText(`Shelf ${now}`)
+  await editor.getByRole('button', { name: 'Ready-made' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('.q-select', { hasText: 'Label size' }).click()
+  await page.getByRole('option', { name: 'The size that each one is made for' }).click()
+  await dialog.getByRole('button', { name: /List of contents/ }).click()
+  const label = editor.locator('.ec-label-editor__image')
+  await expect(label).toContainText(`Listed light ${now}`)
+  await expect(label).toContainText(`Counted cable ${now}`)
+  await expect(label).toContainText('7')
+
+  await editor.locator('.q-select', { hasText: 'Label size' }).click()
+  await page.getByRole('option', { name: /^100 × 62 mm/ }).click()
+  await expect(editor.locator('.ec-label-editor__measure')).toContainText('62 × 100 mm')
+  await expect(label).toContainText(`Counted cable ${now}`)
 })
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {
@@ -111,16 +155,17 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await takeLabels(page)
 
   await expect(page.getByText('Printed 1 label')).toHaveCount(0) // the messages of before are gone
-  await page.getByRole('button', { name: 'Printer', exact: true }).click()
+  await page.getByRole('button', { name: 'Expand "Printer"' }).click()
   await page.getByText('Print calibration').click()
   await expect(page.getByText('Printed 1 label')).toBeVisible()
   expect(await takeLabels(page)).toHaveLength(1)
 
   // The size of the roll in the printer. The template from before the new editor becomes one in mm with that, and
   // everything on it is still there.
-  await page.getByRole('button', { name: 'Printer', exact: true }).click()
+  await page.getByRole('button', { name: 'Expand "Printer"' }).click()
   await page.getByText('Load media from printer').click()
   await expect(page.locator('.ec-label-editor__measure')).toHaveText('90 × 38 mm')
+  await expect(page.getByText('Printed 1 label')).toHaveCount(0)
   await print.click()
   await expect(page.getByText('Printed 1 label').first()).toBeVisible()
   const [converted] = await takeLabels(page)

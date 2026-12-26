@@ -1,6 +1,6 @@
 // What this app gives to the shared label editor (EcLabelEditor in @sj-tech-sweden/ui): the fields that a label can
 // show, the logos, the ready-made designs and the texts.
-import { PRESETS, createDesign, labelRolls } from '@sj-tech-sweden/label-printing'
+import { PRESETS, createDesign, labelRolls, readyDesigns } from '@sj-tech-sweden/label-printing'
 import { numberLabels } from './field-labels'
 
 const DEVICE = {
@@ -9,10 +9,12 @@ const DEVICE = {
   serial_number: 'inventory.deviceDialog.serialNumber',
   location_name: 'inventory.location',
   zone_tree: 'labels.fieldLocationPath',
+  location_code: 'labels.fieldLocationCode',
+  case_asset_tag: 'inventory.case',
   product_sku: 'inventory.sku',
   product_category: 'inventory.category',
   product_brand: 'inventory.brand',
-  product_description: 'projects.description',
+  product_manufacturer: 'inventory.manufacturer',
   barcode: 'inventory.barcode',
   qr_code: 'inventory.qrCode',
   rfid: 'inventory.deviceDialog.rfid',
@@ -20,12 +22,22 @@ const DEVICE = {
   status: 'common.status',
   purchase_date: 'inventory.deviceDialog.purchaseDate',
   warranty_end_date: 'inventory.deviceDialog.warrantyEnd',
+  owner_name: 'inventory.owner',
+  supplier_name: 'inventory.columnSupplier',
+  product_weight_kg: 'scan.weightKg',
+  product_size: 'labels.fieldSize',
+  product_power_watts: 'scan.powerWatts',
+  product_replace_cost: 'inventory.replacementCost',
   notes: 'common.notes',
   id: 'labels.fieldId',
 }
+const CONTENTS = {
+  contents_text: 'labels.fieldContents',
+  contents_count: 'labels.fieldContentsCount',
+}
 const FIELDS = {
   device: DEVICE,
-  case: DEVICE,
+  case: { ...DEVICE, ...CONTENTS },
   product: {
     name: 'inventory.product',
     sku: 'inventory.sku',
@@ -35,21 +47,52 @@ const FIELDS = {
     barcode: 'inventory.barcode',
     daily_rate: 'inventory.dailyRate',
     replace_cost: 'inventory.replacementCost',
+    supplier_name: 'inventory.columnSupplier',
+    owner_name: 'inventory.owner',
+    stored_in: 'labels.fieldStoredIn',
+    in_stock: 'labels.fieldInStock',
     weight_kg: 'scan.weightKg',
+    size: 'labels.fieldSize',
     power_consumption_watts: 'scan.powerWatts',
     id: 'labels.fieldId',
   },
   location: {
     name: 'inventory.location',
     code: 'inventory.code',
+    zone_tree: 'labels.fieldLocationPath',
+    parent_name: 'inventory.parentLocation',
+    ...CONTENTS,
     zone_type: 'inventory.zoneType',
     barcode: 'inventory.barcode',
     qr_code: 'inventory.qrCode',
     rfid: 'inventory.zoneRfid',
+    effective_address: 'customers.address',
     effective_city: 'settings.company.city',
     id: 'labels.fieldId',
   },
 }
+// What a part of a label can be repeated for, in a location or a case. Everything below it counts too.
+const REPEATS = [
+  ['contents', 'labels.repeatProducts', 'labels.repeatProductsFields', {
+    quantity: 'inventory.quantity',
+    product_name: 'inventory.product',
+    product_sku: 'inventory.sku',
+    product_manufacturer: 'inventory.manufacturer',
+    product_brand: 'inventory.brand',
+    product_category: 'inventory.category',
+    asset_tags: 'labels.fieldAssetTags',
+    location_name: 'labels.fieldWhere',
+  }],
+  ['content_devices', 'labels.repeatDevices', 'labels.repeatDevicesFields', {
+    asset_tag: 'inventory.deviceDialog.assetTag',
+    product_name: 'inventory.product',
+    serial_number: 'inventory.deviceDialog.serialNumber',
+    product_sku: 'inventory.sku',
+    product_manufacturer: 'inventory.manufacturer',
+    product_brand: 'inventory.brand',
+    location_name: 'labels.fieldWhere',
+  }],
+]
 const COMPANY = {
   company_name: 'customers.name',
   contact_phone: 'settings.company.phone',
@@ -79,6 +122,13 @@ export function labelFields(entity, rows, used, t) {
   return fields
 }
 
+export const labelRepeats = (entity, t) => (['location', 'case'].includes(entity) ? REPEATS : []).map(([key, label, title, fields]) => ({
+  key,
+  label: t(label),
+  fieldsTitle: t(title),
+  fields: Object.entries(fields).map(([field, name]) => ({ key: field, label: t(name), code: field === 'asset_tag' })),
+}))
+
 export const labelLogos = (t) => [
   { key: 'business.logo_url', label: t('labels.logoDefault') },
   { key: 'business.logo_light_wide_url', label: t('labels.logoLightWide') },
@@ -93,82 +143,88 @@ export const labelSizes = (t) => {
 }
 
 const text = (value, x, y, w, h, size, more) => ({ kind: 'text', text: value, x, y, w, h, size, ...more })
-const barcode = (value, x, y, w, h) => ({ kind: 'barcode', text: value, x, y, w, h })
 const qrcode = (value, x, y, side) => ({ kind: 'qrcode', text: value, x, y, w: side, h: side })
+const list = (source, x, y, w, h, elements) => ({ kind: 'repeat', source, direction: 'down', line: true, x, y, w, h, elements })
 const bold = { bold: true }
 
-const small = (elements) => ({ widthMm: 62, heightMm: 29, elements })
-const large = (elements) => ({ widthMm: 100, heightMm: 62, elements })
-const long = (name, code) => ({
-  widthMm: 40,
-  heightMm: 29,
-  grow: 'width',
+// The names of the ready-made designs that the shared package has
+const READY = {
+  standard: 'labels.readyStandard',
+  barcode: 'labels.readyBarcode',
+  qr: 'labels.readyQr',
+  text: 'labels.readyText',
+  owner: 'labels.readyOwner',
+  small: 'labels.readySmall',
+  large: 'labels.readyLarge',
+  largeBarcode: 'labels.readyLargeBarcode',
+  sign: 'labels.readySign',
+  upright: 'labels.readyUpright',
+  long: 'labels.readyLong',
+  strip: 'labels.readyStrip',
+  flag: 'labels.readyFlag',
+}
+const OWNER = { owner: '{business.company_name}', contact: '{business.contact_phone}', logo: 'business.logo_url' }
+const DEVICE_TEXTS = { ...OWNER, title: '{product_name}', code: '{asset_tag}', details: '{zone_tree}', more: '{product_manufacturer} · {serial_number}' }
+const TEXTS = {
+  device: DEVICE_TEXTS,
+  case: DEVICE_TEXTS,
+  product: { ...OWNER, title: '{name}', code: '{sku}', details: '{manufacturer}', more: '{category}' },
+  // A location doesn't leave the house, so it needs no owner.
+  location: { title: '{name}', code: '{code}', details: '{zone_tree}', logo: 'business.logo_url' },
+}
+
+/** What is in a location or a case, on a label as long as the list */
+const contents = (title, under, code) => ({
+  widthMm: 62,
+  heightMm: 40,
+  grow: 'height',
   elements: [
-    qrcode(`{${code}}`, 2.5, 3.5, 22),
-    text(`{${name}}`, 27, 4, 120, 10, 8, bold),
-    text(`{${code}}`, 27, 16, 120, 8, 6),
+    text(title, 3, 3, 38, 9, 5, { ...bold, lines: 2 }),
+    text(under, 3, 13, 38, 6, 3, { lines: 2 }),
+    qrcode(code, 43, 3, 16),
+    list('contents', 3, 22, 56, 6, [text('{quantity}', 0, 1, 9, 4, 3.6, bold), text('{product_name}', 10, 1, 46, 4, 3.4)]),
   ],
 })
-
-const deviceDesigns = () => [
-  ['labels.readyDevice', small([
-    text('{product_name}', 3, 3.5, 36, 5.5, 4.5, bold),
-    text('{asset_tag} · {location_name}', 3, 9.5, 36, 4, 3),
-    barcode('{asset_tag}', 3, 14.5, 36, 11),
-    qrcode('{asset_tag}', 41, 3.5, 18),
-    text('{business.company_name}', 41, 22, 18, 3.5, 2.5, { align: 'center' }),
-  ])],
-  ['labels.readyDeviceDetailed', large([
-    text('{product_name}', 5, 4, 62, 14, 7, { ...bold, lines: 2 }),
-    text('{asset_tag}', 5, 19, 62, 7, 6),
-    barcode('{asset_tag}', 5, 27, 62, 16),
-    text('{product_brand} · {serial_number}', 5, 45, 62, 5, 4),
-    text('{location_name}', 5, 51, 62, 5, 4),
-    qrcode('{asset_tag}', 70, 5, 25),
-    { kind: 'logo', source: 'business.logo_url', x: 70, y: 40, w: 25, h: 16 },
-  ])],
-  ['labels.readyLong', long('product_name', 'asset_tag')],
-]
-const DESIGNS = {
-  device: deviceDesigns,
-  case: deviceDesigns,
-  product: (t) => [
-    ['labels.readyProduct', small([
-      text('{name}', 3, 3.5, 56, 6, 5, bold),
-      text('{sku}', 3, 10, 56, 4, 3),
-      barcode('{sku}', 3, 14.5, 56, 11),
-    ])],
-    ['labels.readyProductPrice', large([
-      text('{name}', 5, 4, 90, 15, 7, { ...bold, lines: 2 }),
-      text('{brand} · {category}', 5, 20, 90, 6, 4.5),
-      barcode('{sku}', 5, 27, 60, 18),
-      text('{sku}', 5, 46, 60, 5, 4),
-      text(`${t('inventory.dailyRate')}: {daily_rate} {business.currency}`, 5, 52, 60, 6, 5, bold),
-      qrcode('{sku}', 70, 29, 25),
-    ])],
-    ['labels.readyLong', long('name', 'sku')],
+const devicesInside = (title, under, code) => ({
+  widthMm: 62,
+  heightMm: 40,
+  grow: 'height',
+  elements: [
+    text(title, 3, 3, 38, 9, 5, { ...bold, lines: 2 }),
+    text(under, 3, 13, 38, 6, 3, { lines: 2 }),
+    qrcode(code, 43, 3, 16),
+    list('content_devices', 3, 22, 56, 9, [text('{asset_tag}', 0, 0.7, 56, 4, 3.6, bold), text('{product_name}', 0, 4.8, 56, 3.5, 3)]),
   ],
+})
+const OWN = {
+  device: () => [],
+  product: (t) => [['labels.readyPrice', {
+    widthMm: 62,
+    heightMm: 29,
+    elements: [
+      text('{name}', 3, 3.5, 37, 10, 4.8, { ...bold, lines: 2 }),
+      text('{sku}', 3, 14, 37, 4, 3.2),
+      text(`${t('inventory.dailyRate')}: {daily_rate} {business.currency}`, 3, 19.5, 37, 6, 4.5, bold),
+      qrcode('{sku}', 42, 6, 17),
+    ],
+  }]],
   location: () => [
-    ['labels.readyLocation', small([
-      text('{name}', 3, 3.5, 36, 13, 6, { ...bold, lines: 2 }),
-      text('{code}', 3, 18, 36, 7, 5),
-      qrcode('{code}', 41, 5.5, 18),
-    ])],
-    ['labels.readyLocationSign', large([
-      text('{name}', 5, 5, 90, 24, 16, { ...bold, align: 'center', lines: 2 }),
-      text('{code}', 5, 33, 58, 10, 9, bold),
-      barcode('{code}', 5, 44, 58, 13),
-      qrcode('{code}', 68, 31, 26),
-    ])],
-    ['labels.readyLong', long('name', 'code')],
+    ['labels.readyContents', contents('{name}', '{zone_tree}', '{code}')],
+    ['labels.readyDevicesInside', devicesInside('{name}', '{zone_tree}', '{code}')],
+  ],
+  case: () => [
+    ['labels.readyContents', contents('{product_name}', '{asset_tag}', '{asset_tag}')],
+    ['labels.readyDevicesInside', devicesInside('{product_name}', '{asset_tag}', '{asset_tag}')],
   ],
 }
 
-/** The ready-made designs for a type of item. */
-export const readyMadeLabels = (entity, t) =>
-  DESIGNS[entity](t).map(([label, design]) => ({ label: t(label), design: createDesign(design) }))
+/** The ready-made designs for a type of item. The first one is what a new label starts with. */
+export function readyMadeLabels(entity, t) {
+  const [first, ...rest] = readyDesigns(TEXTS[entity]).map(({ key, design }) => ({ label: t(READY[key]), design }))
+  const own = OWN[entity](t).map(([label, design]) => ({ label: t(label), design: createDesign(design) }))
+  return [first, ...own, ...rest]
+}
 
-// Nothing in this app is repeated on a label, so the texts for that are left out.
 export const labelEditorTexts = (t) => {
   const own = (key, values) => t(`labels.editor.${key}`, values)
   return {
@@ -184,7 +240,20 @@ export const labelEditorTexts = (t) => {
       barcode: t('labels.kindBarcode'),
       logo: t('labels.logoName'),
       line: own('kindLine'),
+      repeat: own('kindRepeat'),
     },
+    addToRepeat: own('addToRepeat'),
+    inRepeat: own('inRepeat'),
+    oneForEach: own('oneForEach'),
+    direction: own('direction'),
+    toTheRight: own('toTheRight'),
+    downwards: own('downwards'),
+    spacing: own('spacing'),
+    lineBetween: own('lineBetween'),
+    severalLabels: (count) => own('severalLabels', { count }),
+    fitContent: own('fitContent'),
+    ownSize: own('ownSize'),
+    tight: own('tight'),
     newText: t('settings.customFields.valueType_text'),
     searchFields: own('searchFields'),
     stage: own('stage'),

@@ -82,6 +82,7 @@
         </div>
         <div class="col-12 col-lg-4 row q-gutter-sm">
           <q-btn v-if="canSaveTemplate" color="primary" icon="save" :label="t('labels.save')" :disable="!templateName.trim()" @click="saveTemplate" />
+          <q-btn v-if="selectedTemplateId && authStore.canEdit" outline color="primary" icon="save_as" :label="t('labels.saveAs')" @click="saveAsNew" />
           <q-btn outline color="primary" icon="add" :label="t('labels.new')" @click="resetTemplate" />
           <q-btn v-if="selectedTemplateId && canSaveTemplate" color="negative" icon="delete" :label="t('labels.delete')" data-tour="labels-delete-template" flat @click="deleteTemplate" />
         </div>
@@ -93,6 +94,7 @@
       class="labels-page__editor"
       :fields="fields"
       :fields-title="fieldsTitle"
+      :repeats="repeats"
       :logos="logos"
       :items="previewRows"
       :item-name="nameOfRow"
@@ -119,6 +121,7 @@ import {
   convertDesign,
   disconnect,
   fieldsIn,
+  fitDesign,
   isConnected,
   isInMm,
   isSupported,
@@ -135,7 +138,8 @@ import {
   printLabels,
   tellPrinted,
 } from '../utils/labelPrint'
-import { labelEditorTexts, labelFields, labelLogos, labelSizes, readyMadeLabels } from '../utils/labelEditor'
+import { labelEditorTexts, labelFields, labelLogos, labelRepeats, labelSizes, readyMadeLabels } from '../utils/labelEditor'
+import { ask } from '../utils/ask'
 import SearchSelect from '../components/SearchSelect.vue'
 
 const inventoryStore = useInventoryStore()
@@ -219,15 +223,23 @@ const fields = computed(() => {
   return labelFields(entityType.value, currentRows.value, used, t)
 })
 const fieldsTitle = computed(() => entityTypeOptions.value.find(option => option.value === entityType.value)?.label ?? '')
+const repeats = computed(() => labelRepeats(entityType.value, t))
 const logos = computed(() => labelLogos(t))
 const sizes = computed(() => labelSizes(t))
-const readyMade = computed(() => readyMadeLabels(entityType.value, t))
+// Designs that were saved are something to start from too.
+const savedDesigns = computed(() => (settingsStore.labelTemplates || [])
+  .filter(item => item.entity_type === entityType.value)
+  .map(item => ({ label: item.name, group: t('labels.savedDesigns'), design: designOf(item) })))
+const shippedDesigns = computed(() => readyMadeLabels(entityType.value, t))
+const readyMade = computed(() => (savedDesigns.value.length
+  ? [...savedDesigns.value, ...shippedDesigns.value.map(ready => ({ ...ready, group: t('labels.editor.readyMade') }))]
+  : shippedDesigns.value))
 const editorTexts = computed(() => labelEditorTexts(t))
 
 // The design that a new label starts with, until someone changes it
 let untouched = null
 function startDesign() {
-  untouched = readyMade.value[0].design
+  untouched = shippedDesigns.value[0].design
   design.value = untouched
 }
 startDesign()
@@ -288,6 +300,15 @@ async function saveTemplate() {
       : (detail || err?.message || err)
     $q.notify({ type: 'negative', message: `${t('labels.saveFailed')}: ${msg}`, timeout: 8000 })
   }
+}
+
+/** Saves the label as it is now as a new template, and leaves the one it was made from alone. */
+function saveAsNew() {
+  ask($q, t, { title: t('labels.saveAs'), label: t('labels.templateName'), okLabel: t('labels.save') }).onOk((name) => {
+    selectedTemplateId.value = null
+    templateName.value = name
+    saveTemplate()
+  })
 }
 
 async function deleteTemplate() {
@@ -407,13 +428,12 @@ async function loadPrinterMedia() {
   const upright = now.grow ? now.grow === 'height' : now.heightMm > now.widthMm
   const long = media.continuous ? (upright ? now.heightMm : now.widthMm) : Math.max(media.widthMm, media.heightMm)
   const short = media.continuous ? media.widthMm : Math.min(media.widthMm, media.heightMm)
-  design.value = {
-    ...now,
+  design.value = fitDesign(now, {
     widthMm: upright ? short : long,
     heightMm: upright ? long : short,
     // On a roll without an end a label is as long as it needs to be
     grow: media.continuous ? (upright ? 'height' : 'width') : '',
-  }
+  })
   $q.notify({
     type: 'positive',
     message: t('labels.mediaLoadedFromPrinter', { width: media.widthMm, length: media.heightMm }),
@@ -490,18 +510,22 @@ function clearAutoPrintFlag() {
 watch(entityType, () => {
   selectedEntityIds.value = []
   // A new label starts with a design for what it is about.
-  if (!selectedTemplateId.value && design.value === untouched) startDesign()
+  if (design.value === untouched) startDesign()
 })
 
 onMounted(async () => {
   await Promise.all([
     inventoryStore.fetchAll(),
+    inventoryStore.fetchStockLevels(),
     settingsStore.fetchCompanyProfile(),
     settingsStore.fetchLabelTemplates(),
   ])
   await applyIncomingSelectionFromQuery()
   await maybeAutoPrintFromQuery()
 })
+
+// The products are fetched again when someone changes the inventory.
+watch(() => inventoryStore.products, () => inventoryStore.fetchStockLevels())
 
 onBeforeUnmount(stopListening)
 

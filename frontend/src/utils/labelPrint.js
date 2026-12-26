@@ -18,12 +18,69 @@ const settings = useSettingsStore()
 const inventoryStore = useInventoryStore()
 const apiBaseUrl = getApiBaseUrl()
 
+const sizeOf = (product) => {
+  const sides = [product?.width_cm, product?.depth_cm, product?.height_cm].map(Number)
+  return sides.every((side) => side > 0) ? `${sides.join(' × ')} cm` : ''
+}
+const joined = (values) => [...new Set(values.filter(Boolean))].join(', ')
+
+/** Rows of the same product as one, with how many there are and their asset tags. */
+function byProduct(entries) {
+  const products = new Map()
+  for (const { product, quantity, device, location_name } of entries) {
+    const id = product?.id ?? `device ${device?.id}`
+    if (!products.has(id)) products.set(id, { product, quantity: 0, tags: [], places: [] })
+    const row = products.get(id)
+    row.quantity += quantity
+    row.tags.push(device?.asset_tag)
+    row.places.push(location_name)
+  }
+  return [...products.values()]
+    .map(({ product, quantity, tags, places }) => ({
+      quantity,
+      product_name: product?.name ?? '',
+      product_sku: product?.sku ?? '',
+      product_manufacturer: product?.manufacturer ?? '',
+      product_brand: product?.brand ?? '',
+      product_category: product?.category ?? '',
+      asset_tags: joined(tags),
+      location_name: joined(places),
+    }))
+    .sort((a, b) => a.product_name.localeCompare(b.product_name, undefined, { numeric: true }))
+}
+
 // Build the row objects for each entity type, enriching device/case rows with
 // their parent product and current zone (flat fields + nested objects reachable
 // via dot-path sources like `product.sku` / `zone.name`).
+// What is in a location or a case is worked out when a label asks for it.
 export function buildRowsByEntityType() {
-  const productById = new Map((inventoryStore.products || []).map(item => [item.id, item]))
-  const zoneById = new Map((inventoryStore.zones || []).map(item => [item.id, item]))
+  const { products = [], zones = [], devices = [], stockLevels = [] } = inventoryStore
+  const productById = new Map(products.map(item => [item.id, item]))
+  const zoneById = new Map(zones.map(item => [item.id, item]))
+  const grouped = (rows, key) => {
+    const groups = new Map()
+    for (const row of rows) {
+      if (row[key] == null) continue
+      if (!groups.has(row[key])) groups.set(row[key], [])
+      groups.get(row[key]).push(row)
+    }
+    return (id) => groups.get(id) ?? []
+  }
+  const zonesUnder = grouped(zones, 'parent_id')
+  const devicesInZone = grouped(devices, 'location_zone_id')
+  const devicesInCase = grouped(devices, 'case_device_id')
+  const levelsInZone = grouped(stockLevels, 'zone_id')
+  const levelsOfProduct = grouped(stockLevels, 'product_id')
+  const devicesOfProduct = grouped(devices, 'product_id')
+
+  /** The row and everything below it. A loop in the data doesn't stop it. */
+  const withAllBelow = (row, below) => {
+    const all = new Map([[row.id, row]])
+    for (const each of all.values()) {
+      for (const child of below(each.id)) if (!all.has(child.id)) all.set(child.id, child)
+    }
+    return [...all.values()]
+  }
 
   const zonePath = (zone) => {
     if (!zone) return ''
@@ -49,23 +106,62 @@ export function buildRowsByEntityType() {
       product_sku: product?.sku ?? '',
       product_category: product?.category ?? '',
       product_brand: product?.brand ?? '',
+      product_manufacturer: product?.manufacturer ?? '',
+      product_weight_kg: product?.weight_kg ?? '',
+      product_power_watts: product?.power_consumption_watts ?? '',
+      product_replace_cost: product?.replace_cost ?? '',
+      product_size: sizeOf(product),
       product_description: product?.description ?? '',
+      owner_name: device.effective_owner?.name ?? '',
       location_name: zone?.name ?? '',
+      location_code: zone?.code ?? '',
       zone_tree: zonePath(zone),
     }
   }
 
-  const devices = inventoryStore.devices || []
+  const contents = (row, entries, inside) => {
+    let found
+    const get = () => (found ??= entries())
+    return {
+      ...row,
+      get contents() { return byProduct(get()) },
+      get content_devices() { return inside().map(enrichDevice).sort((a, b) => a.asset_tag.localeCompare(b.asset_tag, undefined, { numeric: true })) },
+      get contents_text() { return byProduct(get()).map((each) => `${each.quantity} × ${each.product_name}`).join(', ') },
+      get contents_count() { return get().reduce((sum, each) => sum + each.quantity, 0) },
+    }
+  }
+  const asEntry = (device) => ({ product: productById.get(device.product_id), quantity: 1, device, location_name: zoneById.get(device.location_zone_id)?.name })
+
+  const zoneRow = (zone) => {
+    const inside = () => withAllBelow(zone, zonesUnder).flatMap((each) => devicesInZone(each.id))
+    const counted = () => withAllBelow(zone, zonesUnder).flatMap((each) => levelsInZone(each.id).map((level) => ({
+      product: productById.get(level.product_id),
+      quantity: level.on_hand,
+      location_name: each.name,
+    })))
+    const row = { ...zone, zone_tree: zonePath(zone), parent_name: zoneById.get(zone.parent_id)?.name ?? '' }
+    return contents(row, () => [...inside().map(asEntry), ...counted()], inside)
+  }
+  const caseRow = (device) => {
+    const inside = () => withAllBelow(device, devicesInCase).slice(1)
+    return contents(enrichDevice(device), () => inside().map(asEntry), inside)
+  }
+  const productRow = (product) => ({
+    ...product,
+    size: sizeOf(product),
+    owner_name: product.owner?.name ?? '',
+    in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
+    get stored_in() {
+      const places = [...devicesOfProduct(product.id).map((device) => device.location_zone_id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]
+      return joined(places.map((id) => zoneById.get(id)?.name))
+    },
+  })
+
   return {
     device: devices.map(enrichDevice),
-    product: inventoryStore.products || [],
-    location: inventoryStore.zones || [],
-    case: devices
-      .filter((device) => {
-        const product = productById.get(device.product_id)
-        return product?.product_type === 'case'
-      })
-      .map(enrichDevice),
+    product: products.map(productRow),
+    location: zones.map(zoneRow),
+    case: devices.filter((device) => productById.get(device.product_id)?.product_type === 'case').map(caseRow),
   }
 }
 
@@ -174,8 +270,10 @@ export function resolveLogoUrlForElement(item) {
 }
 
 // A code without a value of its own shows what identifies the item.
-function labelValue(element, row) {
-  const value = resolveValue(row, element.source)
+// In a repeated part `row` is one of what is repeated, and `whole` what the label is for.
+function labelValue(element, row, whole) {
+  const has = !whole || String(element.source).split('.')[0] in Object(row)
+  const value = resolveValue(has ? row : whole, element.source)
   if (value || !['barcode', 'qrcode'].includes(element.kind)) return value
   // In a design in mm a code can mix fields. One of them may be empty then.
   if (element.text && element.text !== `{${element.source}}`) return value
@@ -183,7 +281,11 @@ function labelValue(element, row) {
 }
 
 /** What the elements of a design show, for the shared package and its editor. */
-export const labelContent = { value: labelValue, logo: resolveLogoUrlForElement }
+export const labelContent = {
+  value: labelValue,
+  logo: resolveLogoUrlForElement,
+  items: (element, row) => row?.[element.source] ?? [],
+}
 
 /** The design of a saved template. One from before the design in mm keeps its canvas, and prints as it always did. */
 export function designOf(template) {

@@ -2241,16 +2241,17 @@ async function confirmPrintLabels() {
   const template = (settingsStore.labelTemplates || []).find(item => item.id === templateId)
   if (!template) return
 
-  const allRows = buildRowsByEntityType()[entity] || []
-  const idSet = new Set(ids.map(Number))
-  const rows = allRows.filter(row => idSet.has(Number(row.id)))
-  if (!rows.length) {
-    $q.notify({ type: 'warning', message: 'No matching rows to print' })
-    return
-  }
-
   printingLabels.value = true
   try {
+    // For what is in a location
+    await store.fetchStockLevels()
+    const allRows = buildRowsByEntityType()[entity] || []
+    const idSet = new Set(ids.map(Number))
+    const rows = allRows.filter(row => idSet.has(Number(row.id)))
+    if (!rows.length) {
+      $q.notify({ type: 'warning', message: 'No matching rows to print' })
+      return
+    }
     if (printDialogTarget.value === 'brother' && !printerConnected.value) {
       await connectDialogPrinter()
       if (!printerConnected.value) return

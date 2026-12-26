@@ -1223,6 +1223,12 @@ class ProductStockRead(BaseModel):
     out_on_jobs: list[BulkJobOutRead] = Field(default_factory=list)
 
 
+class StockLevelRead(BaseModel):
+    product_id: int
+    zone_id: int
+    on_hand: int
+
+
 class BulkReceiveRequest(BaseModel):
     zone_id: int
     quantity: int = Field(ge=1, le=1000000)

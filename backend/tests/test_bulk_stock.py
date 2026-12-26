@@ -532,3 +532,17 @@ def test_a_packing_scan_waiting_for_a_quantity_stays_listed(client, db_session, 
     packed = client.post(url, json={"scan_id": "wait-scan-bulk", "scan_code": "BK-WAIT", "quantity": 3})
     assert packed.json()["result"] == "packed", packed.text
     assert packed.json()["snapshot"]["waiting_for_quantity"] == []
+
+
+def test_the_levels_of_every_product_are_listed_per_location_without_empty_ones(client, db_session):
+    first, second = _zone(db_session, "LVL-A"), _zone(db_session, "LVL-B")
+    cable, tape = _bulk(db_session, "LVL-CABLE"), _bulk(db_session, "LVL-TAPE")
+    _receive(client, cable.id, first.id, 4)
+    _receive(client, cable.id, second.id, 6)
+    _receive(client, tape.id, second.id, 2)
+    client.post(f"{PRODUCTS_URL}/{tape.id}/stock/count", json={"zone_id": second.id, "counted": 0})
+    levels = client.get("/api/v1/inventory/stock-levels").json()
+    assert [level for level in levels if level["product_id"] in (cable.id, tape.id)] == [
+        {"product_id": cable.id, "zone_id": first.id, "on_hand": 4},
+        {"product_id": cable.id, "zone_id": second.id, "on_hand": 6},
+    ]
