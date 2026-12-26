@@ -31,6 +31,15 @@ test('labels template create and apply to selected entities', async ({ page, req
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {
   await plugInPrinter(page, { width: 38, length: 90 })
+  // the print dialog of Firefox stops the page that opened the window until someone closes it
+  await page.addInitScript(() => {
+    const open = window.open.bind(window)
+    window.open = (...args) => {
+      const opened = open(...args)
+      if (opened) opened.print = () => { opened.document.title = 'Print dialog' }
+      return opened
+    }
+  })
   await ensureLoggedIn(page)
   // signing in once more for a token would pass the limit of tries for a minute
   const token = String(await page.evaluate(() => localStorage.getItem('sw_token')))
@@ -72,6 +81,7 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Print', exact: true }).click()
   await expect((await popup).getByText(name)).toBeVisible()
+  await expect(await popup).toHaveTitle('Print dialog')
   await (await popup).close()
 
   // the printer's own complaint is shown
