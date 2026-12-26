@@ -122,6 +122,8 @@ export default {
     pickDate: 'Pick a date',
     invalidDate: 'Enter a date like 2027-01-31',
     invalidEndDate: 'Enter a date that is not before the start',
+    pickTime: 'Pick a time',
+    invalidTime: 'Enter a time like 18:30',
     wrongFileType: 'The file is the wrong type',
     fileTooLarge: 'The file is too large',
     noMatches: 'No matches',

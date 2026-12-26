@@ -1,9 +1,6 @@
 <template>
-  <EcDialog
+  <EcSidePanel
     :model-value="modelValue"
-    position="right"
-    :maximized="$q.screen.lt.sm"
-    size="sm"
     fill
     :title="t('autosave.historyTitle')"
     :close-label="t('app.actions.close')"
@@ -39,7 +36,7 @@
         </q-item-section>
       </q-item>
     </q-list>
-  </EcDialog>
+  </EcSidePanel>
 </template>
 
 <script setup>
@@ -48,8 +45,8 @@ import { useI18n } from 'vue-i18n'
 import { displayLocale } from '../utils/display-locale'
 
 import { useAutoSaveStore } from '../stores/autoSave'
-import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
+import EcSidePanel from '@sj-tech-sweden/ui/vue/EcSidePanel.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

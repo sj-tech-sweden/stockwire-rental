@@ -108,6 +108,20 @@ describe('backup settings', () => {
     expect(payload.server).toEqual({ encrypt: true, key: 'AAAAA-BBBBB' })
     expect(payload.s3.encrypt).toBe(false)
   })
+
+  it('saves a time that is typed in a short way, and nothing while it is not a time', async () => {
+    await mount(SettingsBackupTab)
+    find('schedule').click()
+    await flush()
+    await type('backup-time', '2560')
+    find('save').click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain(en.common.invalidTime))
+    expect(api.put).not.toHaveBeenCalled()
+    await type('backup-time', '430')
+    find('save').click()
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(api.put.mock.calls[0][1].schedule).toMatchObject({ enabled: true, time: '04:30' })
+  })
 })
 
 describe('restoring', () => {
