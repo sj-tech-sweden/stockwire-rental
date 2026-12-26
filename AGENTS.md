@@ -113,12 +113,13 @@ Stockwire Rental, Stagewire and HyperDeck Tools all use as the npm package `@sj-
 Use these instead of Quasar's own parts:
 
 - **A dialog:** `EcDialog` from the package, with the buttons in the `actions` slot.
+- **A panel at the side of the screen**, such as a history: `EcSidePanel` from the package. It works like `EcDialog`.
 - **A question before something is done:** `confirm($q, t, { title, message, okLabel, danger })` from
   `frontend/src/utils/confirm.js`.
 - **A question that is answered with a text, a number, a password or a choice:** `ask($q, t, { title, label, okLabel, type })`
   from `frontend/src/utils/ask.js`.
-- **A number, a date or a colour:** `CalcInput`, `DateField` and `ColorField` in `frontend/src/components/`, which
-  give the shared fields the texts of this app.
+- **A number, a date, a time of day or a colour:** `CalcInput`, `DateField`, `TimeField` and `ColorField` in
+  `frontend/src/components/`, which give the shared fields the texts of this app.
 - **Two dates that belong together:** `DateRange`, also there, with `v-model:from` and `v-model:to`. The end can't be before
   the start.
 - **A number with a name:** `EcMetricCard` from the package. `tone` gives the number a colour with a meaning.

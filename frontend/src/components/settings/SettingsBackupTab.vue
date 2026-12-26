@@ -96,7 +96,7 @@
             <q-select v-model="draft.schedule.weekday" :options="weekdays" :label="t('backup.schedule.weekday')" emit-value map-options outlined dense />
           </div>
           <div class="col-6 col-sm-3">
-            <q-input v-model="draft.schedule.time" type="time" :label="t('backup.schedule.time')" :hint="draft.schedule.timezone" outlined dense stack-label />
+            <TimeField v-model="draft.schedule.time" required :label="t('backup.schedule.time')" :hint="draft.schedule.timezone" data-test="backup-time" />
           </div>
           <div class="col-6 col-sm-3">
             <CalcInput v-model="draft.schedule.keep" live integer :min="1" :max="365" :label="t('backup.schedule.keep')" :hint="t('backup.schedule.keepHint')" outlined dense />
@@ -185,6 +185,7 @@ import BackupUploadButton from '../BackupUploadButton.vue'
 import CalcInput from '../CalcInput.vue'
 import { confirm } from '../../utils/confirm'
 import PasswordField from '../PasswordField.vue'
+import TimeField from '../TimeField.vue'
 import { ask } from '../../utils/ask'
 
 const FIRST_SHOWN = 10

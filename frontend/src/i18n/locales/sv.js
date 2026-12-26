@@ -122,6 +122,8 @@ export default {
     pickDate: 'Välj ett datum',
     invalidDate: 'Ange ett datum som 2027-01-31',
     invalidEndDate: 'Ange ett datum som inte är före startdatumet',
+    pickTime: 'Välj en tid',
+    invalidTime: 'Ange en tid som 18:30',
     wrongFileType: 'Filen har fel format',
     fileTooLarge: 'Filen är för stor',
     noMatches: 'Inga träffar',
