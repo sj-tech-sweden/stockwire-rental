@@ -4277,6 +4277,10 @@ export default {
     printing: 'Skriver ut…',
     noBrotherPrinter: 'Ingen Brother-skrivare ansluten',
     printTarget: 'Skriv ut till',
+    unsupportedPrinter: 'Det här är ingen etikettskrivare som appen känner till ({model})',
+    unknownRoll: 'Ingen etikettrulle passar {widthMm} × {heightMm} mm',
+    badBarcode: '"{value}" innehåller tecken som inte går att ha i en streckkod. Använd en QR-kod i stället.',
+    popupBlocked: 'Webbläsaren blockerade utskriftsfönstret. Tillåt popupfönster för sidan och försök igen.',
   },
   warehouseLeds: {
     title: 'Lager-LED',

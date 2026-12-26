@@ -908,7 +908,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -968,13 +968,8 @@ import Warehouse3DTab from '../components/Warehouse3DTab.vue'
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
 import { isOnline } from '../services/offline/orbitSync'
-import { connectPrinter, getPrinter, isWebUSBSupported } from '../utils/brother-print'
-import {
-  buildRowsByEntityType,
-  normalizeElement,
-  printRowsBrowser,
-  printRowsDirect,
-} from '../utils/labelPrint'
+import { connect, isConnected, isSupported, normalizeElement, onDisconnect } from '@sj-tech-sweden/label-printing'
+import { buildRowsByEntityType, labelErrorText, printLabels } from '../utils/labelPrint'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
@@ -2182,8 +2177,8 @@ async function openBulkPrintLabels(entity, rowsOrIds) {
   // Default to the first saved template for this entity type, if any.
   const templates = labelTemplatesForEntity.value
   printDialogTemplateId.value = templates.length ? templates[0].id : null
-  printDialogTarget.value = isWebUSBSupported() ? 'brother' : 'system'
-  printerConnected.value = !!getPrinter()?.connected
+  printDialogTarget.value = isSupported() ? 'brother' : 'system'
+  printerConnected.value = isConnected()
   printDialogOpen.value = true
 }
 
@@ -2196,13 +2191,12 @@ const printDialogTarget = ref('system')
 const connectingPrinter = ref(false)
 const printingLabels = ref(false)
 
-// `getPrinter()?.connected` lives on a plain module object, so a `computed`
-// reading it never re-evaluates after a connect. Track the state in a ref and
-// update it whenever we connect/disconnect.
+// `isConnected()` is not reactive, so the state is kept in a ref.
 const printerConnected = ref(false)
+onBeforeUnmount(onDisconnect(() => { printerConnected.value = false }))
 
 const printTargetOptions = computed(() => [
-  { label: t('labels.printerBrother'), value: 'brother', disable: !isWebUSBSupported() },
+  { label: t('labels.printerBrother'), value: 'brother', disable: !isSupported() },
   { label: t('labels.printerSystem'), value: 'system' },
 ])
 
@@ -2228,11 +2222,11 @@ async function closePrintDialog() {
 async function connectDialogPrinter() {
   connectingPrinter.value = true
   try {
-    await connectPrinter()
+    await connect()
     printerConnected.value = true
-  } catch {
+  } catch (err) {
     printerConnected.value = false
-    $q.notify({ type: 'warning', message: t('labels.brotherConnectFailed') })
+    $q.notify({ type: 'warning', message: err?.code === 'unsupported-printer' ? labelErrorText(err, t) : t('labels.brotherConnectFailed') })
   } finally {
     connectingPrinter.value = false
   }
@@ -2247,8 +2241,6 @@ async function confirmPrintLabels() {
   const template = (settingsStore.labelTemplates || []).find(item => item.id === templateId)
   if (!template) return
 
-  const designW = Number(template.canvas?.width || 420)
-  const designH = Number(template.canvas?.height || 280)
   const elements = Array.isArray(template.elements)
     ? template.elements.map(normalizeElement)
     : []
@@ -2263,33 +2255,17 @@ async function confirmPrintLabels() {
 
   printingLabels.value = true
   try {
-    if (printDialogTarget.value === 'brother') {
-      if (!printerConnected.value) {
-        await connectDialogPrinter()
-        if (!printerConnected.value) return
-      }
-      await printRowsDirect({
-        rows,
-        elements,
-        canvasWpx: designW,
-        canvasHpx: designH,
-        cutLabels: true,
-        calibration: false,
-        notify,
-      })
-    } else {
-      await printRowsBrowser({
-        rows,
-        elements,
-        printPreset: template.print_preset || '62x29',
-        profileKey: 'system',
-        canvasWpx: designW,
-        canvasHpx: designH,
-        notify,
-      })
+    if (printDialogTarget.value === 'brother' && !printerConnected.value) {
+      await connectDialogPrinter()
+      if (!printerConnected.value) return
     }
-  } catch (err) {
-    $q.notify({ type: 'negative', message: `${t('labels.directPrintFailed')}: ${err?.message || err}` })
+    await printLabels({
+      target: printDialogTarget.value,
+      rows,
+      elements,
+      canvas: { width: Number(template.canvas?.width || 420), height: Number(template.canvas?.height || 280) },
+      printPreset: template.print_preset,
+    }, notify, t)
   } finally {
     printingLabels.value = false
     printDialogOpen.value = false
