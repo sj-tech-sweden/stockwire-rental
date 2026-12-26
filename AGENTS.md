@@ -144,7 +144,8 @@ been moved yet and those that belong to this app.
 
 The built-in 3D models of equipment live in [sj-tech-sweden/3d-models](https://github.com/sj-tech-sweden/3d-models),
 which Stockwire Rental and Stagewire both use as the npm package `@sj-tech-sweden/3d-models`. Add and change models
-there, not here. Then take the new version, and add the model's name in `en.js` and `sv.js` (`inventory.models.base_<name>`).
+there, not here. The package also holds their names in English and Swedish, so a new version of it is all this app needs:
+Renovate opens the pull request.
 
 ## Internationalization (i18n)
 

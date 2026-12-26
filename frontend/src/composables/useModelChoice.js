@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { BASE_MODELS, PLAIN_BOX } from '@sj-tech-sweden/3d-models'
+import { modelName } from '@sj-tech-sweden/3d-models/names'
 import { assignedModel, modelToDraw } from '../utils/product-models'
 import { confirm } from '../utils/confirm'
 
@@ -17,7 +18,7 @@ const UPLOADED = ':file' // not a name a base model can have
  * `scope`, `refId` and, for a product, `product`. Every choice is saved on its own.
  */
 export function useModelChoice(props) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const $q = useQuasar()
   const store = useProductModelsStore()
   const inventoryStore = useInventoryStore()
@@ -38,7 +39,7 @@ export function useModelChoice(props) {
   })
   const draw = computed(() => modelToDraw(subject.value, store.index, categoriesById.value))
 
-  const nameOf = key => (BASE_MODELS.includes(key) ? t(`inventory.models.base_${key}`) : key)
+  const nameOf = key => modelName(key, locale.value)
   // What it is drawn with when nothing is chosen here.
   const inherited = computed(() => {
     const category = props.scope === 'category' ? categoriesById.value.get(Number(props.refId)) : null
