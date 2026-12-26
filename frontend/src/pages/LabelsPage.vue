@@ -31,29 +31,20 @@
         </q-list>
       </q-btn-dropdown>
       <q-btn
-        :color="printerConnected ? undefined : 'primary'"
-        :outline="printerConnected"
+        color="primary"
         icon="print"
         :label="t('labels.print')"
         data-tour="labels-print"
         :disable="!selectedRows.length"
-        @click="printOn('system')"
-      />
-      <q-btn
-        v-if="printerConnected"
-        color="primary"
-        icon="print"
-        :label="t('labels.directPrint')"
-        :disable="!selectedRows.length"
         :loading="directPrinting"
-        @click="directPrintLabels"
+        @click="printing = true"
       />
     </EcPageHeader>
 
     <q-card class="ec-card q-mb-md">
       <q-card-section class="row q-col-gutter-sm items-start">
         <div class="col-12 col-sm-6 col-lg-3">
-          <q-select v-model="selectedTemplateId" :options="templateOptions" :label="t('labels.template')" data-tour="labels-template" outlined dense emit-value map-options clearable @update:model-value="loadTemplate" />
+          <q-select :model-value="selectedTemplateId" :options="templateOptions" :label="t('labels.template')" data-tour="labels-template" outlined dense emit-value map-options clearable @update:model-value="chooseTemplate" />
         </div>
         <div class="col-12 col-sm-6 col-lg-2">
           <q-select v-model="entityType" :options="entityTypeOptions" :label="t('labels.entity')" outlined dense emit-value map-options />
@@ -83,7 +74,7 @@
         <div class="col-12 col-lg-4 row q-gutter-sm">
           <q-btn v-if="canSaveTemplate" color="primary" icon="save" :label="t('labels.save')" :disable="!templateName.trim()" @click="saveTemplate" />
           <q-btn v-if="selectedTemplateId && authStore.canEdit" outline color="primary" icon="save_as" :label="t('labels.saveAs')" @click="saveAsNew" />
-          <q-btn outline color="primary" icon="add" :label="t('labels.new')" @click="resetTemplate" />
+          <q-btn outline color="primary" icon="add" :label="t('labels.new')" @click="unlessChanged(resetTemplate)" />
           <q-btn v-if="selectedTemplateId && canSaveTemplate" color="negative" icon="delete" :label="t('labels.delete')" data-tour="labels-delete-template" flat @click="deleteTemplate" />
         </div>
       </q-card-section>
@@ -97,18 +88,29 @@
       :repeats="repeats"
       :logos="logos"
       :items="previewRows"
-      :item-name="nameOfRow"
+      :item-name="nameOfLabelRow"
       :content="labelContent"
       :sizes="sizes"
       :ready-made="readyMade"
       :labels="editorTexts"
+    />
+
+    <LabelPrintDialog
+      v-model="printing"
+      :entity="entityType"
+      :entity-name="fieldsTitle"
+      :rows="selectedRows"
+      :design="design"
+      :print-preset="printPreset"
+      :cut="cutLabels"
+      :name-of="nameOfLabelRow"
     />
   </q-page>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
@@ -136,6 +138,7 @@ import {
   labelContent,
   labelErrorText,
   loadLabelData,
+  nameOfLabelRow,
   numbered,
   presetOf,
   printLabels,
@@ -144,6 +147,8 @@ import {
 } from '../utils/labelPrint'
 import { labelEditorTexts, labelFields, labelLogos, labelRepeats, labelSizes, readyMadeLabels } from '../utils/labelEditor'
 import { ask } from '../utils/ask'
+import { confirm } from '../utils/confirm'
+import LabelPrintDialog from '../components/LabelPrintDialog.vue'
 import SearchSelect from '../components/SearchSelect.vue'
 
 const inventoryStore = useInventoryStore()
@@ -169,6 +174,7 @@ const webUSBSupported = isSupported()
 const printerConnected = ref(isConnected())
 const connectingPrinter = ref(false)
 const directPrinting = ref(false)
+const printing = ref(false)
 const cutLabels = ref(true)
 const detectedMedia = ref(null)
 
@@ -210,7 +216,6 @@ const selectedRows = computed(() => {
   const ids = new Set((selectedEntityIds.value || []).map(Number))
   return currentRows.value.filter(item => ids.has(Number(item.id)))
 })
-const nameOfRow = row => (row.job && row.name ? `${row.code} ${row.name}` : row.asset_tag) || row.name || row.code || row.sku || `#${row.id}`
 // Searched here and not in the field, because a code finds a row whose name doesn't show it.
 const entityOptions = computed(() => {
   const needle = entitySearch.value.toLowerCase()
@@ -218,7 +223,7 @@ const entityOptions = computed(() => {
     .filter(row => !needle || [row.id, row.asset_tag, row.name, row.code, row.sku, row.barcode, row.qr_code, row.rfid]
       .some(value => String(value || '').toLowerCase().includes(needle)))
     .slice(0, 400)
-    .map(row => ({ label: nameOfRow(row), value: row.id }))
+    .map(row => ({ label: nameOfLabelRow(row), value: row.id }))
 })
 
 // ── What the editor needs ──
@@ -249,8 +254,26 @@ let untouched = null
 function startDesign() {
   untouched = shippedDesigns.value[0].design
   design.value = untouched
+  saved.value = untouched
 }
+// The design as it was opened or saved. The editor gives a new one with every change.
+const saved = shallowRef(null)
 startDesign()
+
+/** Asks first when there are changes that would be lost. */
+function unlessChanged(next, stay = () => {}) {
+  if (design.value === saved.value) return next()
+  return confirm($q, t, {
+    title: t('labels.leaveTitle'),
+    message: t('labels.leaveQuestion'),
+    okLabel: t('labels.leave'),
+    danger: true,
+  }).onOk(next).onCancel(stay)
+}
+onBeforeRouteLeave(() => new Promise((resolve) => {
+  unlessChanged(() => resolve(true), () => resolve(false))
+}))
+const chooseTemplate = (id) => (id ? unlessChanged(() => loadTemplate(id)) : (selectedTemplateId.value = null))
 
 function resetTemplate() {
   selectedTemplateId.value = null
@@ -270,6 +293,7 @@ function loadTemplate(templateId) {
   templateVisibility.value = selected.visibility || 'all'
   templateEditRoles.value = Array.isArray(selected.edit_roles) && selected.edit_roles.length ? [...selected.edit_roles] : ['admin', 'manager']
   design.value = designOf(selected)
+  saved.value = design.value
 }
 
 /** The design as the server saves it. One that nobody has changed stays as it was. */
@@ -291,14 +315,16 @@ async function saveTemplate() {
     ...savedDesign(),
   }
 
+  const sent = design.value
   try {
     if (selectedTemplateId.value) {
-      const saved = await settingsStore.updateLabelTemplate(selectedTemplateId.value, payload)
-      selectedTemplateId.value = saved?.id || selectedTemplateId.value
+      const updated = await settingsStore.updateLabelTemplate(selectedTemplateId.value, payload)
+      selectedTemplateId.value = updated?.id || selectedTemplateId.value
     } else {
       const created = await settingsStore.createLabelTemplate(payload)
       selectedTemplateId.value = created?.id || null
     }
+    saved.value = sent
     await settingsStore.fetchLabelTemplates()
     $q.notify({ type: 'positive', message: t('labels.saveSuccess'), timeout: 2500 })
   } catch (err) {
@@ -319,10 +345,22 @@ function saveAsNew() {
   })
 }
 
-async function deleteTemplate() {
-  if (!selectedTemplateId.value) return
-  await settingsStore.deleteLabelTemplate(selectedTemplateId.value)
-  resetTemplate()
+function deleteTemplate() {
+  const { id, name } = settingsStore.labelTemplates.find(item => item.id === selectedTemplateId.value) ?? {}
+  if (!id) return
+  confirm($q, t, {
+    title: t('labels.delete'),
+    message: t('labels.deleteQuestion', { name }),
+    okLabel: t('labels.delete'),
+    danger: true,
+  }).onOk(async () => {
+    try {
+      await settingsStore.deleteLabelTemplate(id)
+      resetTemplate()
+    } catch (err) {
+      $q.notify({ type: 'negative', message: String(err?.response?.data?.detail || err?.message || err) })
+    }
+  })
 }
 
 function parseIdsFromQuery(value) {
@@ -359,33 +397,29 @@ async function applyIncomingSelectionFromQuery() {
     if (match?.entity_type === entity) loadTemplate(match.id)
     // One for a location that is used for a case is something to start from, and stays as it is.
     else if (match) design.value = designFor(match, entity)
+    saved.value = design.value
   }
+  const ready = shippedDesigns.value[Number(route.query.ready ?? NaN)]
+  if (ready) design.value = saved.value = ready.design
 
   const nextQuery = { ...route.query }
   delete nextQuery.entity
   delete nextQuery.ids
   delete nextQuery.templateId
+  delete nextQuery.ready
   await router.replace({ path: '/labels', query: nextQuery })
 }
 
 // ── Printing ──
-function printOn(target) {
+function directPrintLabels() {
+  directPrinting.value = true
   return printLabels({
-    target,
+    target: 'brother',
     rows: selectedRows.value,
     design: design.value,
     printPreset: printPreset.value,
     cut: cutLabels.value,
-  }, m => $q.notify(m), t)
-}
-
-async function directPrintLabels() {
-  directPrinting.value = true
-  try {
-    await printOn('brother')
-  } finally {
-    directPrinting.value = false
-  }
+  }, m => $q.notify(m), t).finally(() => { directPrinting.value = false })
 }
 
 const printerTools = computed(() => [

@@ -758,7 +758,7 @@ class LabelTemplateUpsert(BaseModel):
     # The four built-in sizes plus any `WxH` size detected from the printer
     # (e.g. `38x90` for a DK-11218 die-cut), which is registered as a preset at
     # runtime so device labels can be designed/saved for that media.
-    print_preset: str = Field(default="62x29", pattern=r"^(\d+x\d+|a4-3x8)$")
+    print_preset: str = Field(default="62x29", pattern=r"^(a4-)?\d+x\d+$")
     # Whether the design canvas is in wide/portrait orientation (swaps the
     # preset's width/height). Persisted so the orientation survives a reload
     # instead of defaulting back to landscape and forcing a manual toggle.

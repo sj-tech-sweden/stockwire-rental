@@ -6,7 +6,7 @@ const printOnPaper = vi.fn()
 vi.mock('@sj-tech-sweden/label-printing', async (original) => ({ ...(await original()), printDesign, printOnPaper }))
 
 setActivePinia(createPinia())
-const { designOf, presetOf, printLabels } = await import('../../src/utils/labelPrint')
+const { designOf, labelWarnings, presetOf, printLabels } = await import('../../src/utils/labelPrint')
 
 const t = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
 const job = {
@@ -65,6 +65,31 @@ describe('printing labels', () => {
     printDesign.mockRejectedValueOnce(new Error('The device was lost'))
     await print()
     expect(messages[3].message).toBe('labels.directPrintFailed: The device was lost')
+  })
+})
+
+describe('before and while labels are printed', () => {
+  const design = { version: 2, widthMm: 62, heightMm: 29, grow: '', elements: [{ id: 'bar', kind: 'barcode', text: '{name}', x: 3, y: 5, w: 56, h: 15 }] }
+  const nameOf = (row) => row.sku
+
+  it('warns with the names of the rows that a problem is about', () => {
+    const rows = ['1', '2', '3', '4', '5'].map((sku) => ({ sku, name: sku === '1' ? 'A' : 'å' }))
+    expect(labelWarnings(design, rows, 'brother', nameOf, t)).toEqual(['labels.kindBarcode labels.editor.problemBadBarcode (2, 3, 4 labels.andMore {"count":1})'])
+  })
+
+  it('counts the edge only for a label printer', () => {
+    const atTheEdge = { ...design, elements: [{ ...design.elements[0], x: 0, w: 62 }] }
+    const rows = [{ sku: '1', name: 'A' }]
+    expect(labelWarnings(atTheEdge, rows, 'brother', nameOf, t)).toEqual(['labels.kindBarcode labels.editor.problemOutside (1)'])
+    expect(labelWarnings(atTheEdge, rows, 'system', nameOf, t)).toEqual([])
+  })
+
+  it('says whether it was printed, and passes on the copies', async () => {
+    expect(await print({ copies: 3 })).toBe(true)
+    expect(printDesign.mock.calls[0][0].copies).toBe(3)
+    printDesign.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'stopped', details: { sent: 1, count: 3 } }))
+    expect(await print()).toBe(false)
+    expect(messages.at(-1)).toMatchObject({ type: 'info', message: 'labels.stopped {"sent":1,"count":3}' })
   })
 })
 

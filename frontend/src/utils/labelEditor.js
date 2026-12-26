@@ -266,9 +266,12 @@ export const labelLogos = (t) => [
   { key: 'business.logo_dark_small_url', label: t('labels.logoDarkSmall') },
 ]
 
+/** The sheets of labels that a design can be printed on. */
+export const SHEETS = Object.values(PRESETS).filter(({ mode }) => mode === 'grid')
+
 export const labelSizes = (t) => {
-  const { labelW: widthMm, labelH: heightMm } = PRESETS['a4-3x8']
-  return [...labelRolls(), { widthMm, heightMm, name: t('labels.sheetName') }]
+  const sheets = SHEETS.map(({ labelW, labelH, cols, rows }) => ({ widthMm: labelW, heightMm: labelH, name: t('labels.sheetName', { cols, rows }) }))
+  return [...labelRolls(), ...sheets]
 }
 
 const text = (value, x, y, w, h, size, more) => ({ kind: 'text', text: value, x, y, w, h, size, ...more })
@@ -523,6 +526,8 @@ export const labelEditorTexts = (t) => {
     downwards: own('downwards'),
     spacing: own('spacing'),
     lineBetween: own('lineBetween'),
+    previousLabel: own('previousLabel'),
+    nextLabel: own('nextLabel'),
     severalLabels: (count) => own('severalLabels', { count }),
     fitContent: own('fitContent'),
     ownSize: own('ownSize'),
@@ -550,6 +555,9 @@ export const labelEditorTexts = (t) => {
     left: t('reports.alignLeft'),
     center: t('reports.alignCenter'),
     right: t('reports.alignRight'),
+    top: own('top'),
+    middle: own('middle'),
+    bottom: own('bottom'),
     fit: own('fit'),
     lines: own('lines'),
     whichLogo: own('whichLogo'),
@@ -563,6 +571,9 @@ export const labelEditorTexts = (t) => {
     remove: t('app.actions.remove'),
     problems: {
       'bad-barcode': own('problemBadBarcode'),
+      'bad-qrcode': own('problemBadQrcode'),
+      'close-code': own('problemCloseCode'),
+      'no-value': own('problemNoValue'),
       'small-code': own('problemSmallCode'),
       'text-cut': own('problemTextCut'),
       outside: own('problemOutside'),

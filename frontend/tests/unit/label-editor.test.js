@@ -172,7 +172,7 @@ it('custom fields and fields of an older design can be chosen too', () => {
 it('the texts exist in both languages', () => {
   for (const each of Object.values(languages)) {
     expect(labelEditorTexts(each).problems['small-code']).toBeTruthy()
-    expect(labelSizes(each).at(-1)).toMatchObject({ widthMm: 63.5, heightMm: 33.9 })
+    expect(labelSizes(each)).toContainEqual(expect.objectContaining({ widthMm: 63.5, heightMm: 33.9 }))
   }
 })
 

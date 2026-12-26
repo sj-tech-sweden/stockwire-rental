@@ -1,7 +1,8 @@
 // What this app puts on its labels, and what it says when printing goes wrong. The printing itself is in the shared
 // package @sj-tech-sweden/label-printing, which Stagewire uses too.
 import {
-  PRESETS,
+  checkItems,
+  convertDesign,
   createDesign,
   designSize,
   getPreset,
@@ -10,6 +11,7 @@ import {
   printDesign,
   printOnPaper,
 } from '@sj-tech-sweden/label-printing'
+import { SHEETS } from './labelEditor'
 import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import { useCompaniesStore } from '../stores/companies'
@@ -301,6 +303,9 @@ export function buildRowsByEntityType() {
   }
 }
 
+/** What a row is called in a list. */
+export const nameOfLabelRow = (row) => (row.job && row.name ? `${row.code} ${row.name}` : row.asset_tag) || row.name || row.code || row.sku || `#${row.id}`
+
 /** Loads what the labels show, beside the products, devices and locations. Without one of them its fields are empty. */
 export async function loadLabelData() {
   await Promise.allSettled([
@@ -489,12 +494,42 @@ export function designFor(template, entity) {
   return { ...design, elements: design.elements.map(inCase) }
 }
 
-const SHEET = PRESETS['a4-3x8']
-
-/** What is saved as the size of a design: `a4-3x8` for one that fits a sheet of labels, else such as `62x29`. */
+/** What is saved as the size of a design: such as `a4-3x8` for one that fits a sheet of labels, else such as `62x29`. */
 export function presetOf({ widthMm, heightMm }) {
-  if (widthMm === SHEET.labelW && heightMm === SHEET.labelH) return SHEET.key
+  const sheet = SHEETS.find(({ labelW, labelH }) => widthMm === labelW && heightMm === labelH)
+  if (sheet) return sheet.key
   return `${Math.round(widthMm)}x${Math.round(heightMm)}`
+}
+
+/** The sheet of labels that a design goes on, or null. An older design has its saved size beside it. */
+export function sheetFor(design, printPreset) {
+  const preset = getPreset(isInMm(design) ? presetOf(design) : printPreset)
+  return preset.mode === 'grid' ? preset : null
+}
+
+const KINDS = { barcode: 'labels.kindBarcode', qrcode: 'labels.kindQrCode', text: 'settings.customFields.valueType_text', logo: 'labels.logoName' }
+const PROBLEMS = {
+  'bad-barcode': 'labels.editor.problemBadBarcode',
+  'bad-qrcode': 'labels.editor.problemBadQrcode',
+  'small-code': 'labels.editor.problemSmallCode',
+  'close-code': 'labels.editor.problemCloseCode',
+  'no-value': 'labels.editor.problemNoValue',
+  'text-cut': 'labels.editor.problemTextCut',
+  outside: 'labels.editor.problemOutside',
+}
+const MOST_NAMES = 3
+
+/** What the user should know before labels are printed, one sentence for each problem, with the names of the first rows. */
+export function labelWarnings(design, rows, target, nameOf, t) {
+  const inMm = convertDesign(design)
+  const kindOf = new Map(inMm.elements.flatMap((element) => [element, ...(element.elements ?? [])]).map(({ id, kind }) => [id, kind]))
+  // Another printer reaches the edges, or says itself that it doesn't
+  const margin = target === 'brother' ? undefined : { x: 0, y: 0 }
+  return checkItems(inMm, numbered(rows), labelContent, margin).map(({ id, code, items }) => {
+    const names = items.slice(0, MOST_NAMES).map((index) => nameOf(rows[index])).join(', ')
+    const more = items.length > MOST_NAMES ? ` ${t('labels.andMore', { count: items.length - MOST_NAMES })}` : ''
+    return `${t(KINDS[kindOf.get(id)] ?? 'labels.editor.kindLine')} ${t(PROBLEMS[code])} (${names}${more})`
+  })
 }
 
 /**
@@ -505,17 +540,23 @@ export function presetOf({ widthMm, heightMm }) {
  * @param {object} job.design As `designOf` gives it
  * @param {string} [job.printPreset] The saved size, for an older design. One in mm says itself if it goes on a sheet.
  * @param {boolean} [job.cut]
+ * @param {number} [job.copies] How many of each label
+ * @param {number} [job.skip] How many labels are gone already on the first sheet
+ * @param {(sent: number, count: number) => void} [job.onProgress] Only for the Brother printer, as is `signal`, which stops it
+ * @param {AbortSignal} [job.signal]
  * @param {(message: object) => void} notify
  * @param {(key: string, values?: object) => string} t
+ * @returns {Promise<boolean>} Whether it was printed
  */
-export async function printLabels({ target, rows, design, printPreset, cut = true }, notify, t) {
-  const preset = getPreset(isInMm(design) ? presetOf(design) : printPreset)
-  const job = { design, items: numbered(rows), content: labelContent }
+export async function printLabels({ target, rows, design, printPreset, cut = true, copies = 1, skip = 0, onProgress, signal }, notify, t) {
+  const job = { design, items: numbered(rows), content: labelContent, copies }
   try {
-    if (target === 'brother') tellPrinted(await printDesign({ ...job, cut }), notify, t)
-    else await printOnPaper({ ...job, sheet: preset.mode === 'grid' ? preset : undefined, title: t('labels.printLabelsTitle') })
+    if (target === 'brother') tellPrinted(await printDesign({ ...job, cut, onProgress, signal }), notify, t)
+    else await printOnPaper({ ...job, sheet: sheetFor(design, printPreset) ?? undefined, skip, title: t('labels.printLabelsTitle') })
+    return true
   } catch (error) {
-    notify({ type: 'negative', timeout: 8000, message: labelErrorText(error, t) })
+    notify({ type: error?.code === 'stopped' ? 'info' : 'negative', timeout: 8000, message: labelErrorText(error, t) })
+    return false
   }
 }
 
@@ -536,7 +577,10 @@ const ERROR_KEYS = {
   'unsupported-printer': 'labels.unsupportedPrinter',
   'unknown-media': 'labels.unknownRoll',
   'wrong-media': 'labels.wrongRoll',
+  'too-large': 'labels.tooLarge',
   'bad-barcode': 'labels.badBarcode',
+  'bad-qrcode': 'labels.badQrcode',
+  stopped: 'labels.stopped',
   'popup-blocked': 'labels.popupBlocked',
 }
 

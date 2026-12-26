@@ -835,80 +835,20 @@
       :entity-id="deviceExportTarget.id"
     />
 
-    <EcDialog v-model="printDialogOpen" persistent :title="t('labels.printLabelsTitle')" size="sm">
-      <div class="text-body2 q-mb-sm">
-        {{ t('labels.printLabelsCount', { count: printDialogCount, entity: printDialogEntity }) }}
-      </div>
-      <q-select
-        v-model="printDialogTemplateId"
-        :options="labelTemplatesForEntity"
-        :label="t('labels.chooseTemplate')"
-        outlined
-        dense
-        emit-value
-        map-options
-        :option-label="opt => opt.name"
-        :option-value="opt => opt.id"
-      >
-        <template v-slot:no-option>
-          <q-item>
-            <q-item-section class="text-grey-7">
-              {{ t('labels.noTemplatesForEntity') }}
-            </q-item-section>
-          </q-item>
-        </template>
-      </q-select>
-      <div class="text-caption q-mt-sm q-mb-xs">{{ t('labels.printTarget') }}</div>
-      <q-btn-toggle
-        v-model="printDialogTarget"
-        spread
-        unelevated
-        toggle-color="primary"
-        :options="printTargetOptions"
-        :disable="printingLabels"
-      />
-      <div v-if="printDialogTarget === 'brother'" class="q-mt-sm">
-        <div v-if="printerConnected" class="text-positive text-caption">
-          <q-icon name="check_circle" /> {{ t('labels.brotherConnected') }}
-        </div>
-        <div v-else class="row items-center q-gutter-sm">
-          <div class="text-warning text-caption">
-            <q-icon name="warning" /> {{ t('labels.noBrotherPrinter') }}
-          </div>
-          <q-btn
-            dense
-            flat
-            color="primary"
-            :label="t('labels.connectPrinter')"
-            :loading="connectingPrinter"
-            @click="connectDialogPrinter"
-          />
-        </div>
-      </div>
-      <template #actions>
-        <q-btn flat :label="t('labels.cancel')" color="primary" @click="closePrintDialog" />
-        <q-btn
-          flat
-          :label="t('labels.openEditor')"
-          color="primary"
-          @click="customizePrintLabels"
-        />
-        <q-btn
-          unelevated
-          :label="printingLabels ? t('labels.printing') : t('labels.print')"
-          color="positive"
-          icon="print"
-          :disable="!canPrintFromDialog"
-          :loading="printingLabels"
-          @click="confirmPrintLabels"
-        />
-      </template>
-    </EcDialog>
+    <LabelPrintDialog
+      v-model="printDialogOpen"
+      :entity="printDialogEntity"
+      :entity-name="printDialogEntityName"
+      :rows="printDialogRows"
+      :loading="printDialogLoading"
+      :name-of="nameOfLabelRow"
+      @edit="customizePrintLabels"
+    />
   </q-page>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -916,7 +856,6 @@ import { useI18n } from 'vue-i18n'
 import EcMetricCard from '@sj-tech-sweden/ui/vue/EcMetricCard.vue'
 import EcFilters from '@sj-tech-sweden/ui/vue/EcFilters.vue'
 import EcPageHeader from '@sj-tech-sweden/ui/vue/EcPageHeader.vue'
-import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
@@ -968,8 +907,8 @@ import Warehouse3DTab from '../components/Warehouse3DTab.vue'
 import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
 import { isOnline } from '../services/offline/orbitSync'
-import { connect, isConnected, isSupported, onDisconnect } from '@sj-tech-sweden/label-printing'
-import { buildRowsByEntityType, designFor, labelErrorText, loadLabelData, printLabels, templatesFor } from '../utils/labelPrint'
+import { buildRowsByEntityType, loadLabelData, nameOfLabelRow } from '../utils/labelPrint'
+import LabelPrintDialog from '../components/LabelPrintDialog.vue'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
@@ -2148,136 +2087,45 @@ function exportDevices(format, scope = 'all') {
   runDataExport('devices', rows, format)
 }
 
-async function openBulkPrintLabels(entity, rowsOrIds) {
-  const normalizedEntity = String(entity || '').trim().toLowerCase()
-  if (!['product', 'device', 'location'].includes(normalizedEntity)) return
-
-  const ids = Array.isArray(rowsOrIds)
-    ? rowsOrIds.map(item => Number(typeof item === 'object' ? item?.id : item)).filter(Boolean)
-    : []
-
-  if (!ids.length) {
-    $q.notify({ type: 'warning', message: 'Select at least one item to print labels' })
-    return
-  }
-
-  try {
-    if (!settingsStore.labelTemplates || !settingsStore.labelTemplates.length) {
-      await settingsStore.fetchLabelTemplates()
-    }
-  } catch {
-    // Ignore — dialog will simply show "no templates" and the user can create one.
-  }
-
-  const uniqueIds = [...new Set(ids)]
-  printDialogEntity.value = normalizedEntity
-  printDialogIds.value = uniqueIds
-  printDialogCount.value = uniqueIds.length
-
-  // Default to the first saved template for this entity type, if any.
-  const templates = labelTemplatesForEntity.value
-  printDialogTemplateId.value = templates.length ? templates[0].id : null
-  printDialogTarget.value = isSupported() ? 'brother' : 'system'
-  printerConnected.value = isConnected()
-  printDialogOpen.value = true
-}
-
 const printDialogOpen = ref(false)
 const printDialogEntity = ref('device')
-const printDialogIds = ref([])
-const printDialogTemplateId = ref(null)
-const printDialogCount = ref(0)
-const printDialogTarget = ref('system')
-const connectingPrinter = ref(false)
-const printingLabels = ref(false)
+const printDialogIds = ref(new Set())
+const printDialogLoading = ref(false)
+const printDialogRows = computed(() => (printDialogOpen.value
+  ? buildRowsByEntityType()[printDialogEntity.value].filter(row => printDialogIds.value.has(Number(row.id)))
+  : []))
+const printDialogEntityName = computed(() => ({
+  device: t('labels.entitiesDevices'),
+  product: t('labels.entitiesProducts'),
+  location: t('labels.entitiesLocations'),
+})[printDialogEntity.value])
 
-// `isConnected()` is not reactive, so the state is kept in a ref.
-const printerConnected = ref(false)
-onBeforeUnmount(onDisconnect(() => { printerConnected.value = false }))
-
-const printTargetOptions = computed(() => [
-  { label: t('labels.printerBrother'), value: 'brother', disable: !isSupported() },
-  { label: t('labels.printerSystem'), value: 'system' },
-])
-
-const canPrintFromDialog = computed(() => {
-  if (!printDialogTemplateId.value) return false
-  if (printDialogTarget.value === 'brother' && !printerConnected.value) return false
-  return true
-})
-
-const labelTemplatesForEntity = computed(() => templatesFor(settingsStore.labelTemplates, printDialogEntity.value))
-
-function notify(msg) {
-  $q.notify(msg)
-}
-
-async function closePrintDialog() {
-  printDialogOpen.value = false
-}
-
-async function connectDialogPrinter() {
-  connectingPrinter.value = true
-  try {
-    await connect()
-    printerConnected.value = true
-  } catch (err) {
-    printerConnected.value = false
-    $q.notify({ type: 'warning', message: err?.code === 'unsupported-printer' ? labelErrorText(err, t) : t('labels.brotherConnectFailed') })
-  } finally {
-    connectingPrinter.value = false
+async function openBulkPrintLabels(entity, rowsOrIds) {
+  const ids = new Set((rowsOrIds ?? []).map(item => Number(typeof item === 'object' ? item?.id : item)).filter(Boolean))
+  if (!ids.size) {
+    $q.notify({ type: 'warning', message: t('labels.selectOneOrMany') })
+    return
   }
+  printDialogEntity.value = entity
+  printDialogIds.value = ids
+  printDialogOpen.value = true
+  printDialogLoading.value = true
+  // Without the saved templates, the ready-made labels can still be printed.
+  await Promise.allSettled([loadLabelData(), settingsStore.fetchLabelTemplates(), settingsStore.fetchCompanyProfile()])
+  printDialogLoading.value = false
 }
 
-async function confirmPrintLabels() {
-  const ids = printDialogIds.value
-  const entity = printDialogEntity.value
-  const templateId = printDialogTemplateId.value
-  if (!ids.length || !entity || !templateId) return
-
-  const template = (settingsStore.labelTemplates || []).find(item => item.id === templateId)
-  if (!template) return
-
-  printingLabels.value = true
-  try {
-    await loadLabelData()
-    const allRows = buildRowsByEntityType()[entity] || []
-    const idSet = new Set(ids.map(Number))
-    const rows = allRows.filter(row => idSet.has(Number(row.id)))
-    if (!rows.length) {
-      $q.notify({ type: 'warning', message: 'No matching rows to print' })
-      return
-    }
-    if (printDialogTarget.value === 'brother' && !printerConnected.value) {
-      await connectDialogPrinter()
-      if (!printerConnected.value) return
-    }
-    await printLabels({
-      target: printDialogTarget.value,
-      rows,
-      design: designFor(template, entity),
-      printPreset: template.print_preset,
-    }, notify, t)
-  } finally {
-    printingLabels.value = false
-    printDialogOpen.value = false
-  }
-}
-
-function customizePrintLabels() {
-  const ids = printDialogIds.value
-  const entity = printDialogEntity.value
-  const templateId = printDialogTemplateId.value
-  if (!ids.length || !entity) return
-  printDialogOpen.value = false
+function customizePrintLabels(choice) {
+  const [from, id] = String(choice ?? '').split(':')
   router.push({
     path: '/labels',
     query: {
-      entity,
-      ids: ids.join(','),
-      templateId: templateId || '',
+      entity: printDialogEntity.value,
+      ids: [...printDialogIds.value].join(','),
+      ...(id && { [from === 'ready' ? 'ready' : 'templateId']: id }),
     },
   })
+  printDialogOpen.value = false
 }
 
 function openBulkEditProducts() {

@@ -58,8 +58,16 @@ test('labels template create and apply to selected entities', async ({ page, req
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByLabel('Template name')).toHaveValue(`${templateName} copy`)
   await editor.getByRole('button', { name: 'Ready-made' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`${templateName}$`) }).click()
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`${templateName}(?! copy)`) }).click()
   await expect(editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' })).toBeVisible()
+
+  // a change that isn't saved is not lost without a question
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' })).toBeVisible()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave without saving' }).click()
+  await expect(page.getByLabel('Template name')).toHaveValue('')
 })
 
 test('a label for a location lists what is in it, and fits another size', async ({ page, request }) => {
@@ -96,7 +104,7 @@ test('a label for a location lists what is in it, and fits another size', async 
   await editor.getByRole('button', { name: 'Ready-made' }).click()
   await dialog.getByRole('button', { name: /List of contents, without quantity/ }).click()
   await expect(label).toContainText(`Listed light ${now}`)
-  await expect(label).not.toContainText('7Counted')
+  await expect(label).not.toContainText(`${now}7Counted`)
   await editor.getByRole('button', { name: 'Parent location' }).click()
   await expect(editor.getByRole('button', { name: 'Name', exact: true })).toBeVisible()
 
@@ -166,8 +174,15 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await page.goto(`${base}/labels?entity=product&ids=${product.id}&templateId=${template.id}`)
   await expect(page.getByLabel('Template name')).toHaveValue(`Printed ${now}`, { timeout: 20_000 })
   await page.getByRole('button', { name: 'Connect Printer' }).click()
-  const print = page.getByRole('button', { name: 'Direct Print' })
-  await print.click()
+  await expect(page.getByRole('button', { name: 'Expand "Printer"' })).toBeVisible()
+  const dialog = page.getByRole('dialog')
+  // It goes to the Brother printer when that is connected
+  const print = async () => {
+    await page.getByRole('button', { name: 'Print', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Print', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await print()
   await expect(page.getByText('Printed 1 label')).toBeVisible()
   const [label, ...others] = await takeLabels(page)
   expect(others).toEqual([])
@@ -178,13 +193,16 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   // any other printer gets the same label in a window of the browser
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Print', exact: true }).click()
+  await dialog.getByRole('button', { name: 'System printer' }).click()
+  await dialog.getByRole('button', { name: 'Print', exact: true }).click()
   await expect((await popup).getByText(name)).toBeVisible()
   await expect(await popup).toHaveTitle('Print dialog')
   await (await popup).close()
+  await expect(dialog).toHaveCount(0)
 
   // the printer's own complaint is shown
   await changePrinter(page, { error: 0x10 })
-  await print.click()
+  await print()
   await expect(page.getByText(/^Errors: /).first()).toBeVisible()
   await changePrinter(page, { error: 0 })
   await takeLabels(page)
@@ -201,7 +219,7 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await page.getByText('Load media from printer').click()
   await expect(page.locator('.ec-label-editor__measure')).toHaveText('90 × 38 mm')
   await expect(page.getByText('Printed 1 label')).toHaveCount(0)
-  await print.click()
+  await print()
   await expect(page.getByText('Printed 1 label').first()).toBeVisible()
   const [converted] = await takeLabels(page)
   expect(converted.length).toBe(991)
@@ -209,7 +227,6 @@ test('labels are printed on a Brother printer, from the editor and from the inve
 
   // an unplugged printer can be connected again
   await unplugPrinter(page)
-  await expect(print).toBeHidden()
   await expect(page.getByRole('button', { name: 'Connect Printer' })).toBeVisible()
 
   // the same label from the list of products
@@ -217,11 +234,28 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await page.getByPlaceholder('Search products').fill(name)
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('checkbox').click()
   await page.getByRole('button', { name: 'Bulk print labels' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Template').click()
+  await expect(dialog.getByLabel('Template')).not.toHaveValue('')
+  await dialog.getByLabel('Template').fill(`Printed ${now}`)
   await page.getByRole('option', { name: `Printed ${now}` }).click()
   await dialog.getByRole('button', { name: 'Connect printer' }).click()
   await dialog.getByRole('button', { name: 'Print', exact: true }).click()
   await expect(dialog).toBeHidden()
   expect(await takeLabels(page)).toEqual([label])
+
+  // a ready-made label can be printed without saving it first, and more than once
+  await page.getByRole('button', { name: 'Bulk print labels' }).click()
+  await dialog.getByLabel('Template').fill('Large sign')
+  await page.getByRole('option', { name: /^Large sign/ }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByLabel('Copies of each label').fill('2')
+  await dialog.getByRole('button', { name: 'Print', exact: true }).click()
+  // It is larger than the label in the printer
+  await expect(page.getByText(/^The label is 100 × 62 mm, and does not fit/)).toBeVisible()
+  expect(await takeLabels(page)).toEqual([])
+  await changePrinter(page, { roll: { width: 62, length: 100 } })
+  await dialog.getByRole('button', { name: 'Print', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const [first, second, ...rest] = await takeLabels(page)
+  expect(rest).toEqual([])
+  expect(second).toEqual(first)
 })
