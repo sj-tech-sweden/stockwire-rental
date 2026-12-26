@@ -6066,7 +6066,7 @@ export default {
             heading: 'Vad en etikett kan visa',
             body: [
               'Fälten för det som hör till något finns bakom dess namn: öppna Produkt, Plats eller Case för att välja ett av dem. Sökningen letar i alla. En enhet kan visa tillverkaren av sin produkt, och sin plats med allt ovanför. En produkt kan visa var den förvaras och hur många som finns.',
-              'En plats eller ett case kan visa vad som finns i den: på en rad, eller som en lista med en rad för varje produkt eller enhet, med eller utan antal. Platserna under den räknas också. Börja med Innehållslista under Färdiga.',
+              'En plats eller ett case kan visa vad som finns i den: på en rad, eller som en lista med en rad för varje produkt eller enhet, med eller utan antal. Platserna under den räknas också. Börja med Innehållslista under Färdiga. Ett case kan också använda mallarna som du har sparat för platser och enheter.',
               'En färdig etikett kan användas på en annan etikettstorlek: välj storleken ovanför dem. När du ändrar storleken på en etikett anpassas innehållet till den nya storleken.',
             ],
           },

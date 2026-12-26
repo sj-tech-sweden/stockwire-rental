@@ -6066,7 +6066,7 @@ export default {
             heading: 'What a label can show',
             body: [
               'The fields of what belongs to an item are behind its name: open Product, Location or Case to choose one of them. The search looks in all of them. A device can show the manufacturer of its product, and its location with everything above it. A product can show where it is stored and how many there are.',
-              'A location or a case can show what is in it: on one line, or as a list with a row for each product or device, with or without the quantity. The locations below it count too. Start from List of contents under Ready-made.',
+              'A location or a case can show what is in it: on one line, or as a list with a row for each product or device, with or without the quantity. The locations below it count too. Start from List of contents under Ready-made. A case can also use the templates that you have saved for locations and devices.',
               'A ready-made design can be put on another size of label: choose the size above the designs. When you change the size of a label, what is on it is fitted to the new size.',
             ],
           },

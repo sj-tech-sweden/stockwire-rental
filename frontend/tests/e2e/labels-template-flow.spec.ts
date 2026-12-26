@@ -99,6 +99,20 @@ test('a label for a location lists what is in it, and fits another size', async 
   await expect(label).not.toContainText('7Counted')
   await editor.getByRole('button', { name: 'Parent location' }).click()
   await expect(editor.getByRole('button', { name: 'Name', exact: true })).toBeVisible()
+
+  // saved for locations, it can be used for a case too, with the name and the contents of the case
+  await page.getByLabel('Template Name').fill(`Shelf list ${now}`)
+  await page.getByRole('button', { name: /^Save$/i }).click()
+  await expect(page.getByText('Template saved')).toBeVisible()
+  const caseProduct = await post('products', { sku: `FC-${now}`, name: `Flight case ${now}`, category: 'cases', product_type: 'case' })
+  const flightCase = await post('devices', { product_id: caseProduct.id, asset_tag: `FC-${now}` })
+  await post('devices', { product_id: light.id, asset_tag: `IN-${now}`, case_device_id: flightCase.id })
+  await page.goto(`${base}/labels?entity=case&ids=${flightCase.id}`)
+  await expect(label).toContainText(`FC-${now}`)
+  await editor.getByRole('button', { name: 'Ready-made' }).click()
+  await dialog.getByRole('button', { name: new RegExp(`Shelf list ${now}`) }).click()
+  await expect(label).toContainText(`Flight case ${now}`)
+  await expect(label).toContainText(`Listed light ${now}`)
 })
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {

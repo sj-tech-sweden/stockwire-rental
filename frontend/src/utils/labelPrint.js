@@ -107,9 +107,18 @@ export function buildRowsByEntityType() {
     return parts.filter(Boolean).join(' / ')
   }
 
+  /** Where a device is. One in a case can be without a location of its own: then it is where the case is. */
+  const zoneOf = (device) => {
+    const seen = new Set()
+    for (let each = device; each && !seen.has(each); each = deviceById.get(each.case_device_id)) {
+      if (zoneById.has(each.location_zone_id)) return zoneById.get(each.location_zone_id)
+      seen.add(each)
+    }
+    return null
+  }
   const enrichDevice = (device) => {
     const product = productById.get(device.product_id) || null
-    const zone = device.location_zone_id != null ? (zoneById.get(device.location_zone_id) || null) : null
+    const zone = zoneOf(device)
     return {
       ...device,
       product,
@@ -136,10 +145,13 @@ export function buildRowsByEntityType() {
       get contents_count() { return get().reduce((sum, each) => sum + each.quantity, 0) },
     }
   }
-  const asEntry = (device) => ({ product: productById.get(device.product_id), quantity: 1, device, location_name: zoneById.get(device.location_zone_id)?.name })
+  const asEntry = (device) => ({ product: productById.get(device.product_id), quantity: 1, device, location_name: zoneOf(device)?.name })
 
   const zoneRow = (zone) => {
-    const inside = () => withAllBelow(zone, zonesUnder).flatMap((each) => devicesInZone(each.id))
+    // What is packed in a case that stands there is there too.
+    const inside = () => [...new Set(withAllBelow(zone, zonesUnder)
+      .flatMap((each) => devicesInZone(each.id))
+      .flatMap((device) => withAllBelow(device, devicesInCase)))]
     const counted = () => withAllBelow(zone, zonesUnder).flatMap((each) => levelsInZone(each.id).map((level) => ({
       product: productById.get(level.product_id),
       quantity: level.on_hand,
@@ -160,7 +172,7 @@ export function buildRowsByEntityType() {
     in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
     get asset_tags() { return joined(devicesOfProduct(product.id).map((device) => device.asset_tag)) },
     get stored_in() {
-      const places = [...devicesOfProduct(product.id).map((device) => device.location_zone_id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]
+      const places = [...devicesOfProduct(product.id).map((device) => zoneOf(device)?.id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]
       return joined(places.map((id) => zoneById.get(id)?.name))
     },
   })
@@ -304,6 +316,37 @@ export function designOf(template) {
     canvas,
     ...designSize(canvas, getPreset(template.print_preset)),
   }
+}
+
+// A case is a device that holds things, as a location does. What a location calls its name, a case calls otherwise.
+const LOCATION_IN_CASE = {
+  name: 'product_name',
+  code: 'asset_tag',
+  parent_name: 'location_name',
+  parent_code: 'location_code',
+  zone_type: 'zone.zone_type',
+  effective_address: 'zone.effective_address',
+  effective_city: 'zone.effective_city',
+}
+const TEMPLATES_FOR = { case: ['case', 'location', 'device'] }
+
+/** The templates that work for a type of item. Those that were made for it come first. */
+export function templatesFor(templates, entity) {
+  return (TEMPLATES_FOR[entity] ?? [entity]).flatMap((type) => (templates || []).filter((template) => template.entity_type === type))
+}
+
+/** As `designOf`, for a type of item that can be another than the one that the template was made for. */
+export function designFor(template, entity) {
+  const design = designOf(template)
+  if (entity !== 'case' || template.entity_type !== 'location') return design
+  const other = (key) => LOCATION_IN_CASE[key] ?? key
+  const inCase = (element) => ({
+    ...element,
+    ...(element.text && { text: element.text.replace(/\{([^{}]+)\}/g, (_, key) => `{${other(key)}}`) }),
+    ...(element.source && { source: other(element.source) }),
+    ...(element.elements && { elements: element.elements.map(inCase) }),
+  })
+  return { ...design, elements: design.elements.map(inCase) }
 }
 
 const SHEET = PRESETS['a4-3x8']

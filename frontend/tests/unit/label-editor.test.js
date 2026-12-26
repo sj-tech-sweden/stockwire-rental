@@ -6,7 +6,7 @@ import sv from '../../src/i18n/locales/sv.js'
 import { labelEditorTexts, labelFields, labelRepeats, labelSizes, readyMadeLabels } from '../../src/utils/labelEditor'
 
 setActivePinia(createPinia())
-const { buildRowsByEntityType, labelContent } = await import('../../src/utils/labelPrint')
+const { buildRowsByEntityType, designFor, labelContent, templatesFor } = await import('../../src/utils/labelPrint')
 const { useInventoryStore } = await import('../../src/stores/inventory')
 
 const translate = (messages) => (path, values = {}) => {
@@ -27,12 +27,14 @@ Object.assign(useInventoryStore(), {
     { id: 3, sku: 'CAB-10', name: 'Cable 10 m', tracking_mode: 'bulk', on_hand_quantity: 25 },
     { id: 4, sku: 'CASE-1', name: 'Flight case', product_type: 'case' },
   ],
-  zones: [{ id: 1, code: 'A', name: 'Hall A' }, { id: 2, code: 'B3', name: 'Shelf B3', parent_id: 1 }, { id: 3, code: 'X', name: 'Loop', parent_id: 4 }, { id: 4, code: 'Y', name: 'Loop 2', parent_id: 3 }],
+  zones: [{ id: 1, code: 'A', name: 'Hall A' }, { id: 2, code: 'B3', name: 'Shelf B3', parent_id: 1 }, { id: 3, code: 'X', name: 'Loop', parent_id: 4 }, { id: 4, code: 'Y', name: 'Loop 2', parent_id: 3 }, { id: 5, code: 'V', name: 'Van' }],
   devices: [
     { id: 11, product_id: 1, asset_tag: 'LGT-0010', serial_number: 'A81-2207', location_zone_id: 2 },
     { id: 12, product_id: 1, asset_tag: 'LGT-0009', serial_number: '', location_zone_id: 1, case_device_id: 14 },
     { id: 13, product_id: 2, asset_tag: 'SPK-1', location_zone_id: 2, effective_owner: { id: 5, name: 'Kim' } },
     { id: 14, product_id: 4, asset_tag: 'CASE-7', serial_number: 'C-1' },
+    { id: 15, product_id: 4, asset_tag: 'CASE-8', location_zone_id: 5 },
+    { id: 16, product_id: 1, asset_tag: 'LGT-0011', case_device_id: 15 }, // where the case is
   ],
   stockLevels: [{ product_id: 3, zone_id: 2, on_hand: 20 }, { product_id: 3, zone_id: 1, on_hand: 5 }],
 })
@@ -82,7 +84,7 @@ describe('what a label can show', () => {
   })
 
   it('of a product: where it is, and how many there are', () => {
-    expect(show('product', 1, 'stored_in')).toBe('Shelf B3, Hall A')
+    expect(show('product', 1, 'stored_in')).toBe('Shelf B3, Hall A, Van')
     expect(show('product', 1, 'in_stock')).toBe(2)
     expect(show('product', 3, 'stored_in')).toBe('Shelf B3, Hall A')
     expect(show('product', 3, 'in_stock')).toBe(25)
@@ -122,4 +124,39 @@ it('the texts exist in both languages', () => {
     expect(labelEditorTexts(each).problems['small-code']).toBeTruthy()
     expect(labelSizes(each).at(-1)).toMatchObject({ widthMm: 63.5, heightMm: 33.9 })
   }
+})
+
+describe('a case, which is a device and holds things as a location does', () => {
+  const [flightCase] = built.case
+  const location = {
+    entity_type: 'location',
+    design: { version: 2, widthMm: 62, heightMm: 40, grow: 'height', elements: [
+      { kind: 'text', text: '{name} · {code} · {contents_names}', x: 3, y: 3, w: 56, h: 6 },
+      { kind: 'repeat', source: 'contents', direction: 'down', x: 3, y: 12, w: 56, h: 6, elements: [{ kind: 'text', text: '{quantity} {product_name} in {code}', x: 0, y: 0, w: 50, h: 5 }] },
+    ] },
+  }
+
+  it('can use the templates for cases, locations and devices', () => {
+    const templates = ['device', 'location', 'product', 'case'].map((entity_type) => ({ entity_type }))
+    expect(templatesFor(templates, 'case').map((each) => each.entity_type)).toEqual(['case', 'location', 'device'])
+    expect(templatesFor(templates, 'location')).toHaveLength(1)
+    expect(templatesFor(undefined, 'case')).toEqual([])
+  })
+
+  it('shows its own name, asset tag and contents on a label that was made for a location', () => {
+    const design = designFor(location, 'case')
+    expect(design.elements[0].text).toBe('{product_name} · {asset_tag} · {contents_names}')
+    const shown = JSON.stringify(labelPages(design, flightCase, labelContent))
+    expect(shown).toContain('Flight case · CASE-7 · Moving light 300 W')
+    expect(shown).toContain('1 Moving light 300 W in CASE-7')
+    const known = labelFields('case', [], [], t).map((field) => field.key)
+    expect(known).toEqual(expect.arrayContaining(['product_name', 'asset_tag', 'location_name', 'location_code', 'zone.zone_type', 'zone.effective_address']))
+    expect(designFor(location, 'location').elements[0].text).toBe('{name} · {code} · {contents_names}')
+  })
+
+  it('takes what is packed in it along to its location', () => {
+    const show = (entity, id, source) => labelContent.value({ kind: 'text', source }, built[entity].find((row) => row.id === id))
+    expect(show('location', 5, 'contents_tags')).toBe('CASE-8, LGT-0011')
+    expect(show('device', 16, 'location_name')).toBe('Van')
+  })
 })

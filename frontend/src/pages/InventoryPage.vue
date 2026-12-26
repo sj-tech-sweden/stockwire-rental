@@ -969,7 +969,7 @@ import BulkZoneDialog from '../components/BulkZoneDialog.vue'
 import GenerateShelvesDialog from '../components/GenerateShelvesDialog.vue'
 import { isOnline } from '../services/offline/orbitSync'
 import { connect, isConnected, isSupported, onDisconnect } from '@sj-tech-sweden/label-printing'
-import { buildRowsByEntityType, designOf, labelErrorText, printLabels } from '../utils/labelPrint'
+import { buildRowsByEntityType, designFor, labelErrorText, printLabels, templatesFor } from '../utils/labelPrint'
 import { newScanId } from '../utils/packing'
 import { columnsFor } from '../utils/finance-access'
 import { confirm } from '../utils/confirm'
@@ -2206,10 +2206,7 @@ const canPrintFromDialog = computed(() => {
   return true
 })
 
-const labelTemplatesForEntity = computed(() => {
-  const entity = printDialogEntity.value
-  return (settingsStore.labelTemplates || []).filter(item => item.entity_type === entity)
-})
+const labelTemplatesForEntity = computed(() => templatesFor(settingsStore.labelTemplates, printDialogEntity.value))
 
 function notify(msg) {
   $q.notify(msg)
@@ -2259,7 +2256,7 @@ async function confirmPrintLabels() {
     await printLabels({
       target: printDialogTarget.value,
       rows,
-      design: designOf(template),
+      design: designFor(template, entity),
       printPreset: template.print_preset,
     }, notify, t)
   } finally {

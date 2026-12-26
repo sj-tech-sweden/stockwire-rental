@@ -131,12 +131,14 @@ import {
 } from '@sj-tech-sweden/label-printing'
 import {
   buildRowsByEntityType,
+  designFor,
   designOf,
   labelContent,
   labelErrorText,
   presetOf,
   printLabels,
   tellPrinted,
+  templatesFor,
 } from '../utils/labelPrint'
 import { labelEditorTexts, labelFields, labelLogos, labelRepeats, labelSizes, readyMadeLabels } from '../utils/labelEditor'
 import { ask } from '../utils/ask'
@@ -227,9 +229,12 @@ const repeats = computed(() => labelRepeats(entityType.value, t))
 const logos = computed(() => labelLogos(t))
 const sizes = computed(() => labelSizes(t))
 // Designs that were saved are something to start from too.
-const savedDesigns = computed(() => (settingsStore.labelTemplates || [])
-  .filter(item => item.entity_type === entityType.value)
-  .map(item => ({ label: item.name, group: t('labels.savedDesigns'), design: designOf(item) })))
+const savedDesigns = computed(() => templatesFor(settingsStore.labelTemplates, entityType.value).map(item => ({
+  label: item.name,
+  caption: item.entity_type === entityType.value ? '' : entityTypeOptions.value.find(option => option.value === item.entity_type)?.label,
+  group: t('labels.savedDesigns'),
+  design: designFor(item, entityType.value),
+})))
 const shippedDesigns = computed(() => readyMadeLabels(entityType.value, t))
 const readyMade = computed(() => (savedDesigns.value.length
   ? [...savedDesigns.value, ...shippedDesigns.value.map(ready => ({ ...ready, group: t('labels.editor.readyMade') }))]
@@ -347,11 +352,10 @@ async function applyIncomingSelectionFromQuery() {
   // of the blank default.
   const requestedTemplateId = String(route.query.templateId || '').trim()
   if (requestedTemplateId) {
-    const match = (settingsStore.labelTemplates || []).find(item => item.id === requestedTemplateId)
-    if (match && match.entity_type === entity) {
-      selectedTemplateId.value = match.id
-      loadTemplate(match.id)
-    }
+    const match = templatesFor(settingsStore.labelTemplates, entity).find(item => item.id === requestedTemplateId)
+    if (match?.entity_type === entity) loadTemplate(match.id)
+    // One for a location that is used for a case is something to start from, and stays as it is.
+    else if (match) design.value = designFor(match, entity)
   }
 
   const nextQuery = { ...route.query }
