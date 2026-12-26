@@ -39,6 +39,9 @@ Object.assign(useInventoryStore(), {
 const built = buildRowsByEntityType()
 const rows = Object.fromEntries(Object.entries(built).map(([entity, [first]]) => [entity, first]))
 
+// Fields that only the server fills in, which the devices below don't have
+const ofTheServer = ['barcode', 'qr_code', 'rfid', 'condition', 'status', 'purchase_date', 'warranty_end_date', 'supplier_name', 'notes', 'case_asset_tag']
+
 describe.each(Object.keys(rows))('labels for a %s', (entity) => {
   it('have ready-made designs that show something, are whole on the label and can be scanned', () => {
     for (const { label, design } of readyMadeLabels(entity, t)) {
@@ -51,14 +54,15 @@ describe.each(Object.keys(rows))('labels for a %s', (entity) => {
 
   it.each(Object.keys(languages))('name every field that a ready-made design uses, without two of the same name (%s)', (language) => {
     const fields = labelFields(entity, [], [], languages[language])
-    const names = fields.map((field) => field.label.toLowerCase())
+    const fullName = ({ group, label }) => `${group}: ${label}`.toLowerCase()
+    const names = fields.map(fullName)
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
     const keys = fields.map((field) => field.key)
     const repeats = labelRepeats(entity, languages[language])
     for (const repeat of repeats) {
-      const labels = repeat.fields.map((field) => field.label)
+      const labels = repeat.fields.map(fullName)
       expect(new Set(labels).size).toBe(labels.length)
-      expect(repeat.fields.map((field) => field.key).filter((key) => !(key in rows[entity][repeat.key][0]))).toEqual([])
+      expect(repeat.fields.map((field) => field.key.split('.')[0]).filter((key) => !ofTheServer.includes(key) && !(key in rows[entity][repeat.key][0]))).toEqual([])
     }
     const used = readyMadeLabels(entity, t).flatMap(({ design }) => design.elements.flatMap((element) => [...(element.text ?? '').matchAll(/\{([^}]+)\}/g)].map(([, key]) => key)))
     expect(used.filter((key) => !keys.includes(key))).toEqual([])
@@ -73,6 +77,7 @@ describe('what a label can show', () => {
     expect(show('device', 11, 'zone_tree')).toBe('Hall A / Shelf B3')
     expect(show('device', 11, 'location_code')).toBe('B3')
     expect(show('device', 11, 'product_size')).toBe('40 × 30 × 60.5 cm')
+    expect(show('device', 12, 'case_name')).toBe('Flight case')
     expect(show('device', 13, 'owner_name')).toBe('Kim')
   })
 
@@ -85,6 +90,8 @@ describe('what a label can show', () => {
 
   it('of a location: what is in it and in the locations below, counted products too', () => {
     expect(show('location', 1, 'contents_text')).toBe('25 × Cable 10 m, 2 × Moving light 300 W, 1 × Speaker 12 inch')
+    expect(show('location', 1, 'contents_names')).toBe('Cable 10 m, Moving light 300 W, Speaker 12 inch')
+    expect(show('location', 1, 'contents_tags')).toBe('LGT-0009, LGT-0010, SPK-1')
     expect(show('location', 1, 'contents_count')).toBe(28)
     expect(show('location', 2, 'contents_text')).toBe('20 × Cable 10 m, 1 × Moving light 300 W, 1 × Speaker 12 inch')
     expect(show('location', 2, 'parent_name')).toBe('Hall A')
@@ -105,7 +112,7 @@ describe('what a label can show', () => {
 
 it('custom fields and fields of an older design can be chosen too', () => {
   const fields = labelFields('device', [{ custom_fields: { Owner: 'Kim' } }], ['product.name', 'asset_tag'], t)
-  expect(fields).toContainEqual({ key: 'custom_fields.Owner', label: 'Owner' })
+  expect(fields).toContainEqual({ key: 'custom_fields.Owner', label: 'Owner', group: 'Custom fields' })
   expect(fields).toContainEqual({ key: 'product.name', label: 'product.name' })
   expect(fields.filter((field) => field.key === 'asset_tag')).toHaveLength(1)
 })

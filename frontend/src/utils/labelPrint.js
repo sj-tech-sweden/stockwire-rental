@@ -24,6 +24,21 @@ const sizeOf = (product) => {
 }
 const joined = (values) => [...new Set(values.filter(Boolean))].join(', ')
 
+/** The product of a device, or of a row in a list of contents */
+const productFields = (product) => ({
+  product_name: product?.name ?? '',
+  product_sku: product?.sku ?? '',
+  product_category: product?.category ?? '',
+  product_brand: product?.brand ?? '',
+  product_manufacturer: product?.manufacturer ?? '',
+  product_description: product?.description ?? '',
+  product_weight_kg: product?.weight_kg ?? '',
+  product_power_watts: product?.power_consumption_watts ?? '',
+  product_daily_rate: product?.daily_rate ?? '',
+  product_replace_cost: product?.replace_cost ?? '',
+  product_size: sizeOf(product),
+})
+
 /** Rows of the same product as one, with how many there are and their asset tags. */
 function byProduct(entries) {
   const products = new Map()
@@ -38,11 +53,7 @@ function byProduct(entries) {
   return [...products.values()]
     .map(({ product, quantity, tags, places }) => ({
       quantity,
-      product_name: product?.name ?? '',
-      product_sku: product?.sku ?? '',
-      product_manufacturer: product?.manufacturer ?? '',
-      product_brand: product?.brand ?? '',
-      product_category: product?.category ?? '',
+      ...productFields(product),
       asset_tags: joined(tags),
       location_name: joined(places),
     }))
@@ -57,6 +68,7 @@ export function buildRowsByEntityType() {
   const { products = [], zones = [], devices = [], stockLevels = [] } = inventoryStore
   const productById = new Map(products.map(item => [item.id, item]))
   const zoneById = new Map(zones.map(item => [item.id, item]))
+  const deviceById = new Map(devices.map(item => [item.id, item]))
   const grouped = (rows, key) => {
     const groups = new Map()
     for (const row of rows) {
@@ -102,17 +114,9 @@ export function buildRowsByEntityType() {
       ...device,
       product,
       zone,
-      product_name: product?.name ?? '',
-      product_sku: product?.sku ?? '',
-      product_category: product?.category ?? '',
-      product_brand: product?.brand ?? '',
-      product_manufacturer: product?.manufacturer ?? '',
-      product_weight_kg: product?.weight_kg ?? '',
-      product_power_watts: product?.power_consumption_watts ?? '',
-      product_replace_cost: product?.replace_cost ?? '',
-      product_size: sizeOf(product),
-      product_description: product?.description ?? '',
+      ...productFields(product),
       owner_name: device.effective_owner?.name ?? '',
+      case_name: productById.get(deviceById.get(device.case_device_id)?.product_id)?.name ?? '',
       location_name: zone?.name ?? '',
       location_code: zone?.code ?? '',
       zone_tree: zonePath(zone),
@@ -127,6 +131,8 @@ export function buildRowsByEntityType() {
       get contents() { return byProduct(get()) },
       get content_devices() { return inside().map(enrichDevice).sort((a, b) => a.asset_tag.localeCompare(b.asset_tag, undefined, { numeric: true })) },
       get contents_text() { return byProduct(get()).map((each) => `${each.quantity} × ${each.product_name}`).join(', ') },
+      get contents_names() { return byProduct(get()).map((each) => each.product_name).join(', ') },
+      get contents_tags() { return byProduct(get()).map((each) => each.asset_tags).filter(Boolean).join(', ') },
       get contents_count() { return get().reduce((sum, each) => sum + each.quantity, 0) },
     }
   }
@@ -139,7 +145,8 @@ export function buildRowsByEntityType() {
       quantity: level.on_hand,
       location_name: each.name,
     })))
-    const row = { ...zone, zone_tree: zonePath(zone), parent_name: zoneById.get(zone.parent_id)?.name ?? '' }
+    const parent = zoneById.get(zone.parent_id)
+    const row = { ...zone, zone_tree: zonePath(zone), parent_name: parent?.name ?? '', parent_code: parent?.code ?? '' }
     return contents(row, () => [...inside().map(asEntry), ...counted()], inside)
   }
   const caseRow = (device) => {
@@ -151,6 +158,7 @@ export function buildRowsByEntityType() {
     size: sizeOf(product),
     owner_name: product.owner?.name ?? '',
     in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
+    get asset_tags() { return joined(devicesOfProduct(product.id).map((device) => device.asset_tag)) },
     get stored_in() {
       const places = [...devicesOfProduct(product.id).map((device) => device.location_zone_id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]
       return joined(places.map((id) => zoneById.get(id)?.name))

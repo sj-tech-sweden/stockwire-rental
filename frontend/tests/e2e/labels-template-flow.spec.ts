@@ -33,10 +33,11 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.getByRole('option', { name: String(product.name) }).click()
   await page.keyboard.press('Escape')
   await expect(editor.locator('.ec-label-editor__image')).toContainText(String(product.sku))
-  await editor.getByRole('button', { name: 'Daily rate', exact: false }).first().click()
+  await editor.getByRole('button', { name: 'Prices' }).click()
+  await editor.getByRole('button', { name: /^Daily rate/ }).click()
   const shows = editor.getByLabel('Shows')
-  await expect(shows).toHaveValue('{Daily rate}')
-  await shows.fill('Rent: {Daily rate} · {Category}')
+  await expect(shows).toHaveValue('{Prices: Daily rate}')
+  await shows.fill('Rent: {Prices: Daily rate} · {Category}')
   await expect(editor.locator('.ec-label-editor__image')).toContainText('Rent: 15.00 · audio')
   await page.getByRole('button', { name: /^Save$/i }).click()
   await expect(page.getByText('Template saved').first()).toBeVisible()
@@ -46,10 +47,10 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Template', { exact: true }).click()
   await page.getByRole('option', { name: templateName }).click()
-  await expect(editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' })).toBeVisible()
+  await expect(editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' })).toBeVisible()
 
   // A new template from this one leaves it alone, and both are there to start from.
-  await editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' }).click()
+  await editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' }).click()
   await editor.getByLabel('Shows').fill('Only {Category}')
   await page.getByRole('button', { name: 'Save as new' }).click()
   await page.getByRole('dialog').getByLabel('Template name').fill(`${templateName} copy`)
@@ -58,7 +59,7 @@ test('labels template create and apply to selected entities', async ({ page, req
   await expect(page.getByLabel('Template name')).toHaveValue(`${templateName} copy`)
   await editor.getByRole('button', { name: 'Ready-made' }).click()
   await page.getByRole('dialog').getByRole('button', { name: new RegExp(`${templateName}$`) }).click()
-  await expect(editor.getByRole('button', { name: 'Rent: {Daily rate} · {Category}' })).toBeVisible()
+  await expect(editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' })).toBeVisible()
 })
 
 test('a label for a location lists what is in it, and fits another size', async ({ page, request }) => {
@@ -80,7 +81,7 @@ test('a label for a location lists what is in it, and fits another size', async 
   const dialog = page.getByRole('dialog')
   await dialog.locator('.q-select', { hasText: 'Label size' }).click()
   await page.getByRole('option', { name: 'The size that each one is made for' }).click()
-  await dialog.getByRole('button', { name: /List of contents/ }).click()
+  await dialog.getByRole('button', { name: /62 mm, any length$/ }).filter({ hasText: /List of contents(?!,)/ }).click()
   const label = editor.locator('.ec-label-editor__image')
   await expect(label).toContainText(`Listed light ${now}`)
   await expect(label).toContainText(`Counted cable ${now}`)
@@ -90,6 +91,14 @@ test('a label for a location lists what is in it, and fits another size', async 
   await page.getByRole('option', { name: /^100 × 62 mm/ }).click()
   await expect(editor.locator('.ec-label-editor__measure')).toContainText('62 × 100 mm')
   await expect(label).toContainText(`Counted cable ${now}`)
+
+  // the same without the quantities
+  await editor.getByRole('button', { name: 'Ready-made' }).click()
+  await dialog.getByRole('button', { name: /List of contents, without quantity/ }).click()
+  await expect(label).toContainText(`Listed light ${now}`)
+  await expect(label).not.toContainText('7Counted')
+  await editor.getByRole('button', { name: 'Parent location' }).click()
+  await expect(editor.getByRole('button', { name: 'Name', exact: true })).toBeVisible()
 })
 
 test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {

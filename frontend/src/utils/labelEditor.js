@@ -3,95 +3,120 @@
 import { PRESETS, createDesign, labelRolls, readyDesigns } from '@sj-tech-sweden/label-printing'
 import { numberLabels } from './field-labels'
 
-const DEVICE = {
-  product_name: 'inventory.product',
-  asset_tag: 'inventory.deviceDialog.assetTag',
-  serial_number: 'inventory.deviceDialog.serialNumber',
-  location_name: 'inventory.location',
-  zone_tree: 'labels.fieldLocationPath',
-  location_code: 'labels.fieldLocationCode',
-  case_asset_tag: 'inventory.case',
+// Fields as [key, label, group]. Those of something that belongs to the item are in a group with its name.
+const group = (name, fields) => Object.entries(fields).map(([key, label]) => [key, label, name])
+const own = (fields) => group(undefined, fields)
+
+const PRODUCT = group('inventory.product', {
+  product_name: 'customers.name',
   product_sku: 'inventory.sku',
-  product_category: 'inventory.category',
-  product_brand: 'inventory.brand',
   product_manufacturer: 'inventory.manufacturer',
-  barcode: 'inventory.barcode',
-  qr_code: 'inventory.qrCode',
-  rfid: 'inventory.deviceDialog.rfid',
-  condition: 'inventory.condition',
-  status: 'common.status',
-  purchase_date: 'inventory.deviceDialog.purchaseDate',
-  warranty_end_date: 'inventory.deviceDialog.warrantyEnd',
-  owner_name: 'inventory.owner',
-  supplier_name: 'inventory.columnSupplier',
-  product_weight_kg: 'scan.weightKg',
+  product_brand: 'inventory.brand',
+  product_category: 'inventory.category',
+  product_description: 'jobs.description',
   product_size: 'labels.fieldSize',
+  product_weight_kg: 'scan.weightKg',
   product_power_watts: 'scan.powerWatts',
+  product_daily_rate: 'inventory.dailyRate',
   product_replace_cost: 'inventory.replacementCost',
-  notes: 'common.notes',
-  id: 'labels.fieldId',
-}
-const CONTENTS = {
-  contents_text: 'labels.fieldContents',
-  contents_count: 'labels.fieldContentsCount',
-}
-const FIELDS = {
-  device: DEVICE,
-  case: { ...DEVICE, ...CONTENTS },
-  product: {
-    name: 'inventory.product',
-    sku: 'inventory.sku',
-    category: 'inventory.category',
-    brand: 'inventory.brand',
-    manufacturer: 'inventory.manufacturer',
-    barcode: 'inventory.barcode',
-    daily_rate: 'inventory.dailyRate',
-    replace_cost: 'inventory.replacementCost',
-    supplier_name: 'inventory.columnSupplier',
-    owner_name: 'inventory.owner',
-    stored_in: 'labels.fieldStoredIn',
-    in_stock: 'labels.fieldInStock',
-    weight_kg: 'scan.weightKg',
-    size: 'labels.fieldSize',
-    power_consumption_watts: 'scan.powerWatts',
-    id: 'labels.fieldId',
-  },
-  location: {
-    name: 'inventory.location',
-    code: 'inventory.code',
-    zone_tree: 'labels.fieldLocationPath',
-    parent_name: 'inventory.parentLocation',
-    ...CONTENTS,
-    zone_type: 'inventory.zoneType',
+})
+const LOCATION = group('inventory.location', {
+  location_name: 'customers.name',
+  zone_tree: 'labels.fieldLocationPath',
+  location_code: 'inventory.code',
+  'zone.zone_type': 'inventory.zoneType',
+  'zone.effective_address': 'customers.address',
+  'zone.effective_city': 'settings.company.city',
+})
+const DEVICE = [
+  ...own({
+    asset_tag: 'inventory.deviceDialog.assetTag',
+    serial_number: 'inventory.deviceDialog.serialNumber',
     barcode: 'inventory.barcode',
     qr_code: 'inventory.qrCode',
-    rfid: 'inventory.zoneRfid',
-    effective_address: 'customers.address',
-    effective_city: 'settings.company.city',
+    rfid: 'inventory.deviceDialog.rfid',
+    condition: 'inventory.condition',
+    status: 'common.status',
+    purchase_date: 'inventory.deviceDialog.purchaseDate',
+    warranty_end_date: 'inventory.deviceDialog.warrantyEnd',
+    owner_name: 'inventory.owner',
+    supplier_name: 'inventory.columnSupplier',
+    notes: 'common.notes',
     id: 'labels.fieldId',
-  },
+  }),
+  ...PRODUCT,
+  ...LOCATION,
+  ...group('inventory.case', {
+    case_name: 'customers.name',
+    case_asset_tag: 'inventory.deviceDialog.assetTag',
+  }),
+]
+const CONTENTS = group('labels.fieldContents', {
+  contents_names: 'labels.fieldContentsNames',
+  contents_text: 'labels.fieldContentsText',
+  contents_tags: 'labels.fieldAssetTags',
+  contents_count: 'labels.fieldContentsCount',
+})
+const FIELDS = {
+  device: DEVICE,
+  case: [...DEVICE, ...CONTENTS],
+  product: [
+    ...own({
+      name: 'customers.name',
+      sku: 'inventory.sku',
+      category: 'inventory.category',
+      brand: 'inventory.brand',
+      manufacturer: 'inventory.manufacturer',
+      description: 'jobs.description',
+      barcode: 'inventory.barcode',
+      supplier_name: 'inventory.columnSupplier',
+      owner_name: 'inventory.owner',
+      weight_kg: 'scan.weightKg',
+      size: 'labels.fieldSize',
+      power_consumption_watts: 'scan.powerWatts',
+      id: 'labels.fieldId',
+    }),
+    ...group('labels.fieldStock', {
+      stored_in: 'labels.fieldStoredIn',
+      in_stock: 'labels.fieldInStock',
+      asset_tags: 'labels.fieldAssetTags',
+    }),
+    ...group('labels.fieldPrices', {
+      daily_rate: 'inventory.dailyRate',
+      replace_cost: 'inventory.replacementCost',
+    }),
+  ],
+  location: [
+    ...own({
+      name: 'customers.name',
+      code: 'inventory.code',
+      zone_tree: 'labels.fieldLocationPath',
+      zone_type: 'inventory.zoneType',
+      barcode: 'inventory.barcode',
+      qr_code: 'inventory.qrCode',
+      rfid: 'inventory.zoneRfid',
+      effective_address: 'customers.address',
+      effective_city: 'settings.company.city',
+      id: 'labels.fieldId',
+    }),
+    ...group('inventory.parentLocation', {
+      parent_name: 'customers.name',
+      parent_code: 'inventory.code',
+    }),
+    ...CONTENTS,
+  ],
 }
 // What a part of a label can be repeated for, in a location or a case. Everything below it counts too.
 const REPEATS = [
-  ['contents', 'labels.repeatProducts', 'labels.repeatProductsFields', {
-    quantity: 'inventory.quantity',
-    product_name: 'inventory.product',
-    product_sku: 'inventory.sku',
-    product_manufacturer: 'inventory.manufacturer',
-    product_brand: 'inventory.brand',
-    product_category: 'inventory.category',
-    asset_tags: 'labels.fieldAssetTags',
-    location_name: 'labels.fieldWhere',
-  }],
-  ['content_devices', 'labels.repeatDevices', 'labels.repeatDevicesFields', {
-    asset_tag: 'inventory.deviceDialog.assetTag',
-    product_name: 'inventory.product',
-    serial_number: 'inventory.deviceDialog.serialNumber',
-    product_sku: 'inventory.sku',
-    product_manufacturer: 'inventory.manufacturer',
-    product_brand: 'inventory.brand',
-    location_name: 'labels.fieldWhere',
-  }],
+  ['contents', 'labels.repeatProducts', 'labels.repeatProductsFields', [
+    ...own({
+      quantity: 'inventory.quantity',
+      asset_tags: 'labels.fieldAssetTags',
+      location_name: 'labels.fieldWhere',
+    }),
+    ...PRODUCT,
+  ]],
+  ['content_devices', 'labels.repeatDevices', 'labels.repeatDevicesFields', DEVICE],
 ]
 const COMPANY = {
   company_name: 'customers.name',
@@ -112,21 +137,29 @@ const CODES = ['asset_tag', 'sku', 'code']
  * an older one may show something that is not in the list.
  */
 export function labelFields(entity, rows, used, t) {
-  const fields = Object.entries(FIELDS[entity]).map(([key, label]) => ({ key, label: t(label), code: CODES.includes(key) }))
-  const add = (key, label) => { if (!fields.some((field) => field.key === key)) fields.push({ key, label }) }
-  for (const row of rows.slice(0, 120)) {
-    for (const key of Object.keys(row.custom_fields || {})) add(`custom_fields.${key}`, key)
+  const fields = named(FIELDS[entity], t)
+  const add = (key, label, inGroup) => {
+    if (!fields.some((field) => field.key === key)) fields.push({ key, label, ...(inGroup && { group: inGroup }) })
   }
-  for (const [key, label] of Object.entries(COMPANY)) add(`business.${key}`, t('labels.companyField', { field: t(label) }))
+  for (const row of rows.slice(0, 120)) {
+    for (const key of Object.keys(row.custom_fields || {})) add(`custom_fields.${key}`, key, t('inventory.customFields'))
+  }
+  for (const [key, label] of Object.entries(COMPANY)) add(`business.${key}`, t(label), t('jobs.company'))
   for (const key of used) add(key, key)
   return fields
 }
+const named = (fields, t) => fields.map(([key, label, inGroup]) => ({
+  key,
+  label: t(label),
+  ...(inGroup && { group: t(inGroup) }),
+  code: CODES.includes(key),
+}))
 
 export const labelRepeats = (entity, t) => (['location', 'case'].includes(entity) ? REPEATS : []).map(([key, label, title, fields]) => ({
   key,
   label: t(label),
   fieldsTitle: t(title),
-  fields: Object.entries(fields).map(([field, name]) => ({ key: field, label: t(name), code: field === 'asset_tag' })),
+  fields: named(fields, t),
 }))
 
 export const labelLogos = (t) => [
@@ -174,7 +207,7 @@ const TEXTS = {
 }
 
 /** What is in a location or a case, on a label as long as the list */
-const contents = (title, under, code) => ({
+const contents = (title, under, code, quantity = true) => ({
   widthMm: 62,
   heightMm: 40,
   grow: 'height',
@@ -182,7 +215,9 @@ const contents = (title, under, code) => ({
     text(title, 3, 3, 38, 9, 5, { ...bold, lines: 2 }),
     text(under, 3, 13, 38, 6, 3, { lines: 2 }),
     qrcode(code, 43, 3, 16),
-    list('contents', 3, 22, 56, 6, [text('{quantity}', 0, 1, 9, 4, 3.6, bold), text('{product_name}', 10, 1, 46, 4, 3.4)]),
+    list('contents', 3, 22, 56, 6, quantity
+      ? [text('{quantity}', 0, 1, 9, 4, 3.6, bold), text('{product_name}', 10, 1, 46, 4, 3.4)]
+      : [text('{product_name}', 0, 1, 56, 4, 3.4)]),
   ],
 })
 const devicesInside = (title, under, code) => ({
@@ -210,10 +245,12 @@ const OWN = {
   }]],
   location: () => [
     ['labels.readyContents', contents('{name}', '{zone_tree}', '{code}')],
+    ['labels.readyContentsNames', contents('{name}', '{zone_tree}', '{code}', false)],
     ['labels.readyDevicesInside', devicesInside('{name}', '{zone_tree}', '{code}')],
   ],
   case: () => [
     ['labels.readyContents', contents('{product_name}', '{asset_tag}', '{asset_tag}')],
+    ['labels.readyContentsNames', contents('{product_name}', '{asset_tag}', '{asset_tag}', false)],
     ['labels.readyDevicesInside', devicesInside('{product_name}', '{asset_tag}', '{asset_tag}')],
   ],
 }
