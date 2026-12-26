@@ -1332,6 +1332,19 @@ def test_settings_modules_crud(client):
     assert (text["text"], text["size"], text["rotate"]) == ("{name}", 4, 270)
     assert repeat["elements"][0]["h"] == 0.3
 
+    # A picture is a part of the design. An address would be loaded from somewhere else.
+    picture = {"id": "d", "kind": "picture", "w": 9, "h": 9, "src": "data:image/webp;base64,UklGRg==", "photo": True}
+    box = {"id": "e", "kind": "box", "w": 30, "h": 9, "stroke": 0.5, "radius": 2, "fill": False}
+    design["elements"] += [picture, box]
+    design["elements"][0]["invert"] = True
+    saved = client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).json()["design"]["elements"]
+    assert saved[0]["invert"] is True
+    assert (saved[2]["src"], saved[2]["photo"], saved[3]["radius"]) == (picture["src"], True, 2)
+    for src in ("https://example.com/a.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64," + "A" * 400_000):
+        picture["src"] = src
+        assert client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).status_code == 422
+    design["elements"] = design["elements"][:2]
+
     design["elements"][0]["rotate"] = 45
     assert client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).status_code == 422
 

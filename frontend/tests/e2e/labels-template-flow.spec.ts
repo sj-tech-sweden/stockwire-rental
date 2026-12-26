@@ -39,6 +39,15 @@ test('labels template create and apply to selected entities', async ({ page, req
   await expect(shows).toHaveValue('{Prices: Daily rate}')
   await shows.fill('Rent: {Prices: Daily rate} · {Category}')
   await expect(editor.locator('.ec-label-editor__image')).toContainText('Rent: 15.00 · audio')
+  // White letters, a frame and a picture from the computer
+  await editor.getByRole('button', { name: 'White on black' }).click()
+  await editor.getByRole('button', { name: 'Box', exact: true }).click()
+  await editor.locator('input[type="file"]').setInputFiles({
+    name: 'hill.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><path d="M0 40L40 0l40 40z"/></svg>'),
+  })
+  await expect(editor.locator('.ec-label-editor__image image')).toHaveAttribute('href', /^data:image/)
   await page.getByRole('button', { name: /^Save$/i }).click()
   await expect(page.getByText('Template saved').first()).toBeVisible()
 
@@ -49,8 +58,11 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.getByRole('option', { name: templateName }).click()
   await expect(editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' })).toBeVisible()
 
-  // A new template from this one leaves it alone, and both are there to start from.
-  await editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' }).click()
+  await expect(editor.locator('.ec-label-editor__image image')).toHaveAttribute('href', /^data:image/)
+  await expect(editor.getByRole('button', { name: 'Box', exact: true })).toHaveCount(2)
+
+  // A new template from this one leaves it alone, and both are there to start from. The picture lies on the text.
+  await editor.getByRole('button', { name: 'Rent: {Prices: Daily rate} · {Category}' }).focus()
   await editor.getByLabel('Shows').fill('Only {Category}')
   await page.getByRole('button', { name: 'Save as new' }).click()
   await page.getByRole('dialog').getByLabel('Template name').fill(`${templateName} copy`)

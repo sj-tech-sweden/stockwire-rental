@@ -721,7 +721,7 @@ class LabelDesignElement(BaseModel):
     """An element of a design in mm. What a kind doesn't use is left out."""
 
     id: str
-    kind: Literal["text", "barcode", "qrcode", "logo", "line", "repeat"]
+    kind: Literal["text", "barcode", "qrcode", "logo", "picture", "line", "box", "repeat"]
     x: float = Field(default=0, ge=-1000, le=1000)
     y: float = Field(default=0, ge=-1000, le=1000)
     w: float = Field(gt=0, le=1000)
@@ -735,6 +735,13 @@ class LabelDesignElement(BaseModel):
     fit: bool | None = None
     lines: int | None = Field(default=None, ge=1, le=50)
     source: str | None = None
+    invert: bool | None = None
+    # A picture is a part of the design, made small by the editor. An address would be loaded from somewhere else.
+    src: str | None = Field(default=None, max_length=400_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
+    photo: bool | None = None
+    stroke: float | None = Field(default=None, ge=0, le=1000)
+    fill: bool | None = None
+    radius: float | None = Field(default=None, ge=0, le=1000)
     direction: Literal["right", "down"] | None = None
     line: bool | None = None
     onlyUsed: bool | None = None

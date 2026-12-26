@@ -507,13 +507,21 @@ export function sheetFor(design, printPreset) {
   return preset.mode === 'grid' ? preset : null
 }
 
-const KINDS = { barcode: 'labels.kindBarcode', qrcode: 'labels.kindQrCode', text: 'settings.customFields.valueType_text', logo: 'labels.logoName' }
+const KINDS = {
+  barcode: 'labels.kindBarcode',
+  qrcode: 'labels.kindQrCode',
+  text: 'settings.customFields.valueType_text',
+  logo: 'labels.logoName',
+  picture: 'labels.editor.kindPicture',
+  box: 'labels.editor.kindBox',
+}
 const PROBLEMS = {
   'bad-barcode': 'labels.editor.problemBadBarcode',
   'bad-qrcode': 'labels.editor.problemBadQrcode',
   'small-code': 'labels.editor.problemSmallCode',
   'close-code': 'labels.editor.problemCloseCode',
   'no-value': 'labels.editor.problemNoValue',
+  hidden: 'labels.editor.problemHidden',
   'text-cut': 'labels.editor.problemTextCut',
   outside: 'labels.editor.problemOutside',
 }
