@@ -240,6 +240,7 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
+import { startPosition } from '../utils/layout-editor'
 import { slugify } from '../utils/slugify'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
@@ -333,9 +334,29 @@ watch(() => props.modelValue, (open) => {
       form.value = { ...emptyForm(), zone_type: locationTypeOptions.value[0]?.value || 'rack', site_id: sitesStore.currentSiteId }
       codeEdited.value = false
       autoGenerateCode.value = true
+      suggested = { pos_x: 0, pos_y: 0, pos_z: 0 }
+      suggestPosition()
     }
   }
 })
+
+// A new location gets a place of its own: beside the others at the site, or in its parent. A
+// number that somebody has changed is left alone.
+let suggested = {}
+function suggestPosition() {
+  if (props.zone || !props.modelValue) return
+  const next = startPosition(store.zones, {
+    parentId: form.value.parent_id,
+    siteId: form.value.site_id,
+    defaultSiteId: sitesStore.defaultSite?.id ?? null,
+    layout: { map_width: form.value.map_width, map_depth: form.value.map_depth, rotation: form.value.rotation },
+  })
+  for (const [field, value] of Object.entries(next)) {
+    if (form.value[field] === suggested[field]) form.value[field] = value
+  }
+  suggested = next
+}
+watch(() => [form.value.parent_id, form.value.site_id, form.value.map_width, form.value.map_depth, form.value.rotation, sitesStore.defaultSite?.id], suggestPosition)
 
 watch(() => form.value.name, (newName) => {
   if (!autoGenerateCode.value) return

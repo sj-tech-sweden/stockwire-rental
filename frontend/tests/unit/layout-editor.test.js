@@ -143,7 +143,7 @@ describe('changesFrom and the history', () => {
 })
 
 import {
-  placeZone, addLevels, codeProblems, createsFrom, createZone, duplicateZone, isNew, nextCodeLike, parentFor, removeNewZone, uniqueCode,
+  startPosition, placeZone, addLevels, codeProblems, createsFrom, createZone, duplicateZone, isNew, nextCodeLike, parentFor, removeNewZone, uniqueCode,
 } from '../../src/utils/layout-editor'
 
 describe('codes', () => {
@@ -264,5 +264,35 @@ describe('placing a location that has no layout', () => {
     const next = applyLayout([bare, inside], new Map(), 10, placeZone([bare, inside], new Map(), 10))
     expect(next.get(10)).toMatchObject({ pos_x: 100, map_width: 300 })
     expect(next.has(11)).toBe(false)
+  })
+})
+
+describe('where a new location starts', () => {
+  const room = (id, over = {}) => zone(id, { parent_id: null, zone_type: 'warehouse', pos_x: 0, pos_y: 0, map_width: 1000, map_depth: 800, ...over })
+  const layout = { map_width: 500, map_depth: 400 }
+  it('is the corner of the plan when there is nothing else', () => {
+    expect(startPosition([], { layout })).toEqual({ pos_x: 0, pos_y: 0, pos_z: 0 })
+    expect(startPosition([room(1, { pos_x: null })], { layout })).toEqual({ pos_x: 0, pos_y: 0, pos_z: 0 })
+  })
+  it('is beside everything at the same site, also when that is turned', () => {
+    expect(startPosition([room(1), room(2, { pos_x: 1500, pos_y: -100 })], { layout })).toEqual({ pos_x: 2700, pos_y: -100, pos_z: 0 })
+    // Turned a quarter, 1000 x 800 covers x 100 to 900 and y -100 to 900.
+    expect(startPosition([room(1, { rotation: 90 })], { layout })).toEqual({ pos_x: 1100, pos_y: -100, pos_z: 0 })
+  })
+  it('makes room for a new location that is turned itself', () => {
+    // 200 x 1000 turned a quarter reaches 400 to the left of its corner.
+    expect(startPosition([room(1)], { layout: { map_width: 200, map_depth: 1000, rotation: 90 } })).toEqual({ pos_x: 1600, pos_y: -400, pos_z: 0 })
+  })
+  it('does not look at other sites, and counts a location without one as the default site', () => {
+    const rooms = [room(1, { effective_site_id: 1 }), room(2, { effective_site_id: 2, pos_x: 5000 }), room(3, { pos_x: 1200 })]
+    expect(startPosition(rooms, { siteId: 1, defaultSiteId: 1, layout }).pos_x).toBe(2400)
+    expect(startPosition(rooms, { siteId: 2, defaultSiteId: 1, layout }).pos_x).toBe(6200)
+  })
+  it('is the corner of its parent in another location', () => {
+    expect(startPosition([room(1), room(2, { pos_x: 1200, pos_y: 50, pos_z: 10 })], { parentId: 2, layout })).toEqual({ pos_x: 1200, pos_y: 50, pos_z: 10 })
+  })
+  it('is used for an empty location that is placed in the editor', () => {
+    const bare = room(2, { pos_x: null, pos_y: null, map_width: null, map_depth: null })
+    expect(placeZone([room(1), bare], new Map(), 2)).toMatchObject({ pos_x: 1200, pos_y: 0 })
   })
 })

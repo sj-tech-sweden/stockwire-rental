@@ -7,6 +7,12 @@
           data-test="site-select"
         />
       </div>
+      <div v-if="rootOptions.length > 1" class="col-12 col-sm-4 col-md-3">
+        <q-select
+          :model-value="activeRootId" :options="[{ label: t('common.all'), value: null }, ...rootOptions]" :label="t('inventory.warehouse3d.topLocation')"
+          outlined dense emit-value map-options data-test="root-select" @update:model-value="showRoot"
+        />
+      </div>
       <div class="col">
         <SearchSelect
           :model-value="selectedZoneId"
@@ -44,9 +50,9 @@
           <EcBanner v-if="unsupported" data-test="unsupported" tone="warning" :text="t('inventory.warehouse3d.unsupportedTab')" />
           <Warehouse3DView
             v-else
-            :zones="viewZones" :devices="viewDevices" :products="store.products"
+            :zones="shownZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
+            :site-id="activeSiteId" :root-id="activeRootId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -125,7 +131,7 @@
           />
           </template>
           <WarehouseDataCheck
-            v-else :findings="findings" :stats="scene.stats" :coverage="coverage"
+            v-else :findings="findings" :stats="siteScene.stats" :coverage="coverage"
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
@@ -199,7 +205,7 @@ import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
-import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zonePath } from '../utils/warehouse-devices'
+import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
@@ -211,7 +217,7 @@ import DxfImportDialog from './DxfImportDialog.vue'
 import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, isPending, duplicateZone,
-  handlesFor, isNew, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
+  handlesFor, isNew, parentFor, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
   addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
@@ -308,7 +314,7 @@ const editUnplaced = computed(() => editing.value && editZone.value != null && e
 function onPlace() {
   if (saving.value) return // the draft is being saved: nothing may change under it
   if (selectedZoneId.value == null) return
-  onPatch(placeZone(store.zones, draft.value, selectedZoneId.value))
+  onPatch(placeZone(store.zones, draft.value, selectedZoneId.value, { defaultSiteId: sitesStore.defaultSite?.id ?? null }))
 }
 // Where the plan's axes run on screen, for arrow buttons that go the way they point, and the turn of the location the first selected device stands in.
 const viewAxes = ref(null)
@@ -358,7 +364,7 @@ const editHandles = computed(() => {
 })
 const vertexPicked = ref(null) // the corner last grabbed: { key, index }
 const editBaseZ = computed(() => (editDeviceItem.value ? editDeviceItem.value.z : (editLayout.value?.pos_z ?? 0)))
-const editFindings = computed(() => scene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
+const editFindings = computed(() => siteScene.value.findings.filter(f => f.zoneId === selectedZoneId.value || f.otherZoneId === selectedZoneId.value))
 const newSiteId = computed(() => activeSiteId.value ?? sitesStore.defaultSite?.id ?? null)
 const problemsByZone = computed(() => new Map(codeProblems(store.zones, draft.value).map(p => [p.id, p.problem])))
 const editCodeProblem = computed(() => problemsByZone.value.get(selectedZoneId.value) || null)
@@ -402,7 +408,8 @@ let drag = null
 let drawDrag = null
 function onDrawDrag(event) {
   if (event.phase === 'start') {
-    drawDrag = event.point ? { baseDraft: new Map(draft.value), start: event.point, result: null } : null
+    // What it is drawn in is looked for among the locations that are shown, not in a hidden warehouse on the same spot.
+    drawDrag = event.point ? { baseDraft: new Map(draft.value), start: event.point, shown: shownZones.value, result: null } : null
     return
   }
   if (!drawDrag) return
@@ -415,7 +422,7 @@ function onDrawDrag(event) {
     : null
   if (event.phase === 'end') {
     const made = createZone(store.zones, drawDrag.baseDraft, {
-      type: drawType.value, siteId: newSiteId.value,
+      type: drawType.value, siteId: newSiteId.value, parentId: drawParent(rect),
       rect: rect || { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) },
     })
     history.push(drawDrag.baseDraft)
@@ -427,7 +434,11 @@ function onDrawDrag(event) {
     return
   }
   // Moving: show the rectangle so far.
-  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, rect }).draft)
+  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, parentId: drawParent(rect), rect }).draft)
+}
+function drawParent(rect) {
+  const at = rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.d / 2 } : { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) }
+  return parentFor(drawDrag.shown, at)?.id ?? null
 }
 function startDraw(type, kind = 'rect') {
   if (saving.value) return // the draft is being saved: nothing may change under it
@@ -1004,26 +1015,48 @@ watch(editing, (on) => {
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // The same scene the view builds, for the data check (cheap: it is memoised by the inputs).
-const scene = computed(() => buildWarehouseScene({
-  zones: viewZones.value, devices: viewDevices.value, products: store.products,
+const sceneOf = zones => buildWarehouseScene({
+  zones, devices: viewDevices.value, products: store.products,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
-}))
+})
+const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
+
+// --- One warehouse at a time ------------------------------------------------------------------
+// A site can hold several top-level locations. All of them are shown until one is chosen.
+const rootId = ref(null)
+const rootOptions = computed(() => siteZones.value.filter(z => z.parent_id == null && !isNew(z.id)).map(z => ({ label: z.name || z.code, value: z.id })))
+const activeRootId = computed(() => (rootOptions.value.length > 1 && rootOptions.value.some(o => o.value === rootId.value) ? rootId.value : null))
+const rootOf = id => zonePath(viewZones.value, id)[0]?.id ?? null
+const shownZones = computed(() => {
+  if (activeRootId.value == null) return siteZones.value
+  // New top-level locations that are not saved yet stay in view, so none is forgotten in the draft.
+  const roots = [activeRootId.value, ...viewZones.value.filter(z => z.parent_id == null && isNew(z.id)).map(z => z.id)]
+  const ids = new Set(roots.flatMap(id => [...zoneAndDescendants(viewZones.value, id)]))
+  return viewZones.value.filter(z => ids.has(z.id))
+})
+function showRoot(id) {
+  stopModes()
+  rootId.value = id
+  if (id != null && selectedZoneId.value != null && !shownZones.value.some(z => z.id === selectedZoneId.value)) selectZone(null)
+}
+const scene = computed(() => sceneOf(shownZones.value))
+// The data check is about the whole site, also when one warehouse is shown.
+const siteScene = computed(() => (activeRootId.value == null ? scene.value : sceneOf(viewZones.value)))
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
 // Uploaded 3D models the view could not load, by the products that are drawn with them.
 const failedModels = ref([])
 const findings = computed(() => {
-  if (!failedModels.value.length) return scene.value.findings
+  if (!failedModels.value.length) return siteScene.value.findings
   const failed = new Set(failedModels.value)
   const categoriesById = new Map(store.categories.map(category => [category.id, category]))
   const drawnProducts = new Set(scene.value.items.map(item => item.productId))
   const broken = store.products
     .filter(product => drawnProducts.has(product.id) && failed.has(modelToDraw(product, modelsStore.index, categoriesById)?.fileId))
     .map(product => ({ code: 'model_not_loaded', severity: 'warning', productId: product.id, name: product.name }))
-  return [...scene.value.findings, ...broken]
+  return [...siteScene.value.findings, ...broken]
 })
 const warningCount = computed(() => findings.value.filter(f => f.severity === 'warning').length)
 
-const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
 const zoneOptions = computed(() => siteZones.value
   .map(z => ({ label: zonePath(viewZones.value, z.id).map(p => p.name).join(' / '), value: z.id })))
 // The selection can come from a click in the view, so it must be an option even at another site.
@@ -1113,6 +1146,8 @@ function selectZone(id) {
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
   anchorId.value = null
+  // A location in another warehouse than the one shown: go to that warehouse.
+  if (id != null && activeRootId.value != null && !shownZones.value.some(z => z.id === id)) rootId.value = rootOf(id)
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))

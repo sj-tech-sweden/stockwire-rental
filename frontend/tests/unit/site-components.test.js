@@ -117,6 +117,40 @@ describe('zone dialog site choice', () => {
   })
 })
 
+describe('zone dialog position of a new location', () => {
+  const room = (id, over = {}) => ({ id, code: `W${id}`, name: `W${id}`, zone_type: 'warehouse', parent_id: null, site_id: 1, effective_site_id: 1, pos_x: 0, pos_y: 0, pos_z: 0, map_width: 1000, map_depth: 800, map_height: 300, rotation: 0, ...over })
+  const open = async () => {
+    const { default: ZoneDialog } = await import('../../src/components/ZoneDialog.vue')
+    const state = reactive({ open: false })
+    let dialog
+    await mountComponent({ render: () => h(ZoneDialog, { ref: (el) => { dialog = el }, modelValue: state.open, zone: null }) }, {}, { sites: ONE })
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    useInventoryStore().zones = [room(1), room(2, { pos_x: 1200, pos_y: 40 })]
+    state.open = true
+    await flush()
+    return dialog.$.setupState.form
+  }
+
+  it('is beside the others, or in the parent once one is chosen', async () => {
+    const form = await open()
+    expect([form.pos_x, form.pos_y]).toEqual([2400, 0])
+    form.parent_id = 2
+    await flush()
+    expect([form.pos_x, form.pos_y]).toEqual([1200, 40])
+    form.parent_id = null
+    await flush()
+    expect([form.pos_x, form.pos_y]).toEqual([2400, 0])
+  })
+
+  it('keeps a number that was typed', async () => {
+    const form = await open()
+    form.pos_x = 5000
+    form.parent_id = 2
+    await flush()
+    expect([form.pos_x, form.pos_y]).toEqual([5000, 40])
+  })
+})
+
 describe('job site picker', () => {
   const pick = async (modelValue, sites, onUpdate = vi.fn()) => {
     const { default: JobSiteSelect } = await import('../../src/components/JobSiteSelect.vue')
