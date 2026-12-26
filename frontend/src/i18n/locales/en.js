@@ -4304,6 +4304,10 @@ export default {
     printing: 'Printing…',
     noBrotherPrinter: 'No Brother printer connected',
     printTarget: 'Print to',
+    unsupportedPrinter: 'This is not a label printer that the app knows ({model})',
+    unknownRoll: 'No label roll fits {widthMm} × {heightMm} mm',
+    badBarcode: '"{value}" has characters that a barcode cannot hold. Use a QR code instead.',
+    popupBlocked: 'The browser blocked the print window. Allow pop-ups for this site and try again.',
   },
   warehouseLeds: {
     title: 'Warehouse LEDs',

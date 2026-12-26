@@ -56,7 +56,7 @@
       <div class="col-auto" v-if="printerConnected">
         <q-btn
           color="positive"
-          icon="printer"
+          icon="print"
           :label="t('labels.directPrint')"
           unelevated
           :disable="!selectedRows.length"
@@ -71,7 +71,7 @@
           icon="straighten"
           :label="t('labels.calibrationPrint')"
           :loading="directPrinting"
-          @click="directPrintLabels({ calibration: true })"
+          @click="calibratePrinter"
         />
       </div>
       <div class="col-auto" v-if="printerConnected">
@@ -218,11 +218,8 @@
                     <img v-if="resolveLogoUrlForElement(item)" :src="resolveLogoUrlForElement(item)" alt="Logo" class="preview-logo" />
                     <div v-else class="text-caption text-grey-7">{{ t('labels.logo') }}</div>
                   </div>
-                  <div v-else-if="item.kind === 'barcode'" class="preview-barcode" v-html="barcodePreviewById[item.id] || ''"></div>
-                  <div v-else-if="item.kind === 'qrcode'" class="preview-qrcode-wrap">
-                    <img v-if="qrcodePreviewById[item.id]" :src="qrcodePreviewById[item.id]" alt="QR" class="preview-qrcode" />
-                    <div v-else class="text-caption text-grey-7 truncate">{{ t('labels.qrShort') }} {{ previewValue(item) }}</div>
-                  </div>
+                  <div v-else-if="item.kind === 'barcode'" class="preview-barcode" v-html="barcodePreview(item)"></div>
+                  <div v-else-if="item.kind === 'qrcode'" class="preview-qrcode-wrap" v-html="qrSvg(previewValue(item), `${Math.min(item.w, item.h)}px`)"></div>
                   <div v-else class="truncate">{{ previewValue(item) }}</div>
                 </template>
                 <template v-else>
@@ -313,27 +310,27 @@ import { useInventoryStore } from '../stores/inventory'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
 import {
-  isWebUSBSupported,
-  connectPrinter,
-  disconnectPrinter,
-  getPrinter,
-  getDetectedMedia,
-  readDetectedMedia,
-  getPrinterStatus,
-} from '../utils/brother-print'
-import {
-  PRINT_PRESETS,
-  buildRowsByEntityType,
+  PRESETS,
+  barcodeSvg,
+  connect,
+  disconnect,
   getPreset,
+  isConnected,
+  isSupported,
   normalizeElement,
-  orientedDims,
-  printRowsBrowser,
-  printRowsDirect,
+  onDisconnect,
+  printCalibration,
+  qrSvg,
+  readStatus,
+} from '@sj-tech-sweden/label-printing'
+import {
+  buildRowsByEntityType,
+  labelErrorText,
+  printLabels as printLabelRows,
   resolveLogoUrlBySource,
   resolveLogoUrlForElement,
   resolveValue,
-  barcodeSvg,
-  qrDataUrl,
+  tellPrinted,
 } from '../utils/labelPrint'
 import SearchSelect from '../components/SearchSelect.vue'
 
@@ -369,34 +366,29 @@ const snapToGrid = ref(true)
 const gridSize = ref(8)
 const guideState = ref({ vertical: [], horizontal: [] })
 const customCanvasMm = ref({ width: 62, height: 29 })
-const qrcodePreviewById = ref({})
-const barcodePreviewById = ref({})
 
-const webUSBSupported = isWebUSBSupported()
-const printerConnected = ref(false)
+const webUSBSupported = isSupported()
+const printerConnected = ref(isConnected())
 const connectingPrinter = ref(false)
 const directPrinting = ref(false)
 const cutLabels = ref(true)
 const detectedMedia = ref(null)
-const printerPreset = ref(null)
+// A size that was read from the printer, such as `38x90`
+const printerSize = ref(null)
 const wideLabel = ref(false)
 
-  const printPresetOptions = computed(() => {
+const printPresetOptions = computed(() => {
   const options = [
     { label: t('labels.preset62x29'), value: '62x29' },
     { label: t('labels.preset62x100'), value: '62x100' },
     { label: t('labels.preset50x25'), value: '50x25' },
     { label: t('labels.presetA43x8'), value: 'a4-3x8' },
   ]
-  // Include any size preset registered at runtime (e.g. a size detected from
-  // the printer), so it can be selected and saved like a built-in preset.
-  for (const preset of Object.values(PRINT_PRESETS)) {
-    if (!options.some(o => o.value === preset.key)) {
-      options.push({
-        label: `${Math.round(preset.labelW)}×${Math.round(preset.labelH)} mm`,
-        value: preset.key,
-      })
-    }
+  // Another size, read from the printer or saved in the template, can be chosen like the others.
+  for (const key of new Set([printerSize.value, printPreset.value])) {
+    if (!key || options.some(o => o.value === key)) continue
+    const { labelW, labelH } = getPreset(key)
+    options.push({ label: `${Math.round(labelW)}×${Math.round(labelH)} mm`, value: key })
   }
   return options
 })
@@ -735,8 +727,8 @@ function applyCanvasSizeMm(widthMm, heightMm) {
   */
   function applyCanvasFromPreset() {
     const preset = getPreset(printPreset.value)
-    const { w, h } = orientedDims(preset.labelW, preset.labelH, wideLabel.value)
-    applyCanvasSizeMm(w, h)
+    if (wideLabel.value) applyCanvasSizeMm(preset.labelH, preset.labelW)
+    else applyCanvasSizeMm(preset.labelW, preset.labelH)
   }
 
 function applyCanvasFromCustomMm() {
@@ -842,6 +834,7 @@ async function applyIncomingSelectionFromQuery() {
   if (!['product', 'device', 'location', 'case'].includes(entity)) return
 
   entityType.value = entity
+  await nextTick() // another entity type first clears what was selected
   const validIds = new Set((rowsByEntityType.value[entity] || []).map(item => Number(item.id || 0)))
   selectedEntityIds.value = ids.filter(id => validIds.has(id))
   if (!selectedEntityIds.value.length) return
@@ -1099,133 +1092,111 @@ async function printLabels() {
   if (printerProfile.value === 'brother_ql560') {
     $q.notify({ type: 'info', timeout: 7000, message: BROTHER_QL560_HINT.value })
   }
-  await printRowsBrowser({
+  await printOn('system')
+}
+
+function printOn(target) {
+  return printLabelRows({
+    target,
     rows: selectedRows.value,
     elements: templateElements.value,
+    canvas: canvas.value,
     printPreset: printPreset.value,
-    profileKey: printerProfile.value,
-    canvasWpx: canvas.value.width,
-    canvasHpx: canvas.value.height,
-    brotherHint: BROTHER_QL560_HINT.value,
-    notify: (m) => $q.notify(m),
-  })
+    cut: cutLabels.value,
+  }, m => $q.notify(m), t)
 }
 
 async function togglePrinterConnection() {
   if (printerConnected.value) {
-    await disconnectPrinter()
+    await disconnect()
     printerConnected.value = false
     $q.notify({ type: 'info', message: t('labels.brotherDisconnected') })
     return
   }
   connectingPrinter.value = true
   try {
-    await connectPrinter()
+    const status = await connect()
     printerConnected.value = true
-    detectedMedia.value = getDetectedMedia()
+    detectedMedia.value = status?.media ?? null
     $q.notify({ type: 'positive', message: t('labels.brotherConnected') })
   } catch (err) {
     if (err?.name !== 'NotFoundError') {
-      $q.notify({ type: 'negative', message: t('labels.brotherConnectFailed') })
+      $q.notify({ type: 'negative', message: err?.code ? labelErrorText(err, t) : t('labels.brotherConnectFailed') })
     }
   } finally {
     connectingPrinter.value = false
   }
 }
 
+const stopListening = onDisconnect(() => {
+  printerConnected.value = false
+  detectedMedia.value = null
+  $q.notify({ type: 'warning', message: t('labels.brotherDisconnected') })
+})
+
 async function loadPrinterMedia() {
-  try {
-    const media = await readDetectedMedia()
-    if (media && media.widthMm) {
-      detectedMedia.value = media
-      // Prefer an existing preset that already matches the detected size;
-      // otherwise register the detected size as a dynamic preset option so
-      // the label can be resized to match the printer media.
-      const match = Object.values(PRINT_PRESETS).find(
-        (p) => p.labelW === media.widthMm && (media.heightMm === 0 || p.labelH === media.heightMm),
-      )
-      if (match) {
-        printerPreset.value = null
-        printPreset.value = match.key
-        applyCanvasFromPreset()
-      } else {
-        const labelH = media.heightMm || customCanvasMm.value.height || 29
-        // Register the detected size as a `WxH` preset (e.g. `38x90`) so it can
-        // be selected and saved like a built-in preset.
-        const sizeKey = `${Math.round(media.widthMm)}x${Math.round(labelH)}`
-        if (!PRINT_PRESETS[sizeKey]) {
-          PRINT_PRESETS[sizeKey] = {
-            key: sizeKey,
-            mode: 'single',
-            labelW: media.widthMm,
-            labelH,
-          }
-        }
-        printerPreset.value = null
-        printPreset.value = sizeKey
-        // Resize the design canvas so the label matches the printer media,
-        // honouring the current portrait/wide orientation.
-        const { w, h } = orientedDims(PRINT_PRESETS[sizeKey].labelW, PRINT_PRESETS[sizeKey].labelH, wideLabel.value)
-        applyCanvasSizeMm(w, h)
-      }
-      $q.notify({
-        type: 'positive',
-        message: t('labels.mediaLoadedFromPrinter', { width: media.widthMm, length: media.heightMm }),
-      })
-    } else {
-      $q.notify({ type: 'warning', message: t('labels.noMediaDetected') })
-    }
-  } catch (err) {
-    $q.notify({ type: 'negative', message: t('labels.directPrintFailed') + ': ' + (err?.message || err) })
+  const media = (await readStatus())?.media
+  if (!media) {
+    $q.notify({ type: 'warning', message: t('labels.noMediaDetected') })
+    return
   }
+  detectedMedia.value = media
+  // A continuous roll has no length of its own, so it fits every size of its width.
+  const match = Object.values(PRESETS).find(
+    p => p.mode === 'single' && p.labelW === media.widthMm && (media.continuous || p.labelH === media.heightMm),
+  )
+  const length = media.heightMm || customCanvasMm.value.height || 29
+  printerSize.value = match ? null : `${Math.round(media.widthMm)}x${Math.round(length)}`
+  printPreset.value = match?.key ?? printerSize.value
+  applyCanvasFromPreset()
+  $q.notify({
+    type: 'positive',
+    message: t('labels.mediaLoadedFromPrinter', { width: media.widthMm, length: media.heightMm }),
+  })
 }
 
 async function diagnosePrinter() {
-  const printer = getPrinter()
-  if (!printer?.connected) {
+  if (!isConnected()) {
     $q.notify({ type: 'warning', message: t('labels.brotherNotConnected') })
     return
   }
+  const status = await readStatus()
+  const errs = status?.errors || []
+  const lines = [
+    status?.model,
+    status?.ready ? t('labels.printerReady') : t('labels.printerNotReady'),
+    status?.mediaLoaded ? t('labels.printerMediaLoaded') : t('labels.printerMediaNotLoaded'),
+    errs.length
+      ? `${t('labels.printerStatusErrors')}: ${errs.map((e) => `${e.message} [${e.code}]`).join(', ')}`
+      : t('labels.printerNoErrors'),
+  ].filter(Boolean)
+  $q.notify({
+    type: status?.ready && !errs.length ? 'positive' : 'warning',
+    message: lines.join(' — '),
+    timeout: 8000,
+  })
+}
+
+async function directPrintLabels() {
+  if (!selectedRows.value.length || !templateElements.value.length) return
+  directPrinting.value = true
   try {
-    const status = await getPrinterStatus()
-    const printer = getPrinter()
-    const lines = []
-    if (printer?.model) lines.push(`Model: ${printer.model}`)
-    lines.push(status?.ready ? t('labels.printerReady') : t('labels.printerNotReady'))
-    lines.push(status?.mediaLoaded ? t('labels.printerMediaLoaded') : t('labels.printerMediaNotLoaded'))
-    const errs = status?.errors || []
-    if (errs.length) {
-      lines.push(
-        `${t('labels.printerStatusErrors')}: ${errs.map((e) => `${e.message} [${e.code}]`).join(', ')}`,
-      )
-    } else {
-      lines.push(t('labels.printerNoErrors'))
-    }
-    $q.notify({
-      type: status?.ready && !errs.length ? 'positive' : 'warning',
-      message: lines.join(' — '),
-      timeout: 8000,
-    })
-  } catch (err) {
-    $q.notify({ type: 'negative', message: t('labels.directPrintFailed') + ': ' + (err?.message || err) })
+    await printOn('brother')
+  } finally {
+    directPrinting.value = false
   }
 }
 
-async function directPrintLabels({ calibration = false } = {}) {
-  if (!calibration && (!selectedRows.value.length || !templateElements.value.length)) return
-  if (!calibration && !getPrinter()?.connected) {
-    $q.notify({ type: 'warning', message: t('labels.brotherNotConnected') })
-    return
+async function calibratePrinter() {
+  directPrinting.value = true
+  try {
+    const { width, height } = customCanvasMm.value
+    tellPrinted(await printCalibration({ widthMm: width, heightMm: height, cut: cutLabels.value }), m => $q.notify(m), t)
+  } catch (err) {
+    $q.notify({ type: 'negative', timeout: 8000, message: labelErrorText(err, t) })
+  } finally {
+    directPrinting.value = false
   }
-  await printRowsDirect({
-    rows: selectedRows.value,
-    elements: templateElements.value,
-    canvasWpx: canvas.value.width,
-    canvasHpx: canvas.value.height,
-    cutLabels: cutLabels.value,
-    calibration,
-    notify: (m) => $q.notify(m),
-  })
 }
 
 let autoPrintConsumed = false
@@ -1241,7 +1212,7 @@ async function maybeAutoPrintFromQuery() {
   // Direct-print via the connected Brother printer (no browser print window).
   // If no printer is connected, leave the user on the editor (template + rows
   // already loaded) so they can connect and print manually.
-  if (!getPrinter()?.connected) {
+  if (!isConnected()) {
     $q.notify({
       type: 'warning',
       message: t('labels.connectPrinterToPrint'),
@@ -1282,6 +1253,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  stopListening()
   stopDragElement()
   stopResizeElement()
   clearGuides()
@@ -1298,31 +1270,13 @@ watch(templateElements, () => {
   }
 }, { deep: true })
 
-watch(
-  [templateElements, activePreviewRow, previewMode],
-  async () => {
-    if (!previewMode.value) {
-      qrcodePreviewById.value = {}
-      barcodePreviewById.value = {}
-      return
-    }
-
-    const nextBarcode = {}
-    const nextQrcode = {}
-    for (const item of templateElements.value) {
-      const value = previewValue(item)
-      if (item.kind === 'barcode') {
-        nextBarcode[item.id] = value ? barcodeSvg(value, item.w, item.h) : ''
-      }
-      if (item.kind === 'qrcode') {
-        nextQrcode[item.id] = value ? await qrDataUrl(value, Math.min(item.w, item.h)) : ''
-      }
-    }
-    barcodePreviewById.value = nextBarcode
-    qrcodePreviewById.value = nextQrcode
-  },
-  { deep: true, immediate: true }
-)
+function barcodePreview(item) {
+  try {
+    return barcodeSvg(previewValue(item))
+  } catch {
+    return '' // a value that a barcode can't hold
+  }
+}
 
 const logoImageFields = computed(() => {
   const list = [
@@ -1423,8 +1377,7 @@ const logoImageFields = computed(() => {
   overflow: hidden;
 }
 
-.preview-logo,
-.preview-qrcode {
+.preview-logo {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { changePrinter, hasBlack, plugInPrinter, takeLabels, unplugPrinter } from './helpers/label-printer'
 import { apiPost, base, ensureLoggedIn, getAccessToken } from './helpers/session'
 
 test('labels template create and apply to selected entities', async ({ page, request }) => {
@@ -26,4 +27,80 @@ test('labels template create and apply to selected entities', async ({ page, req
 
   // Keep product fixture referenced so scenario still covers template applicability scope.
   expect(Number(product.id) > 0).toBeTruthy()
+})
+
+test('labels are printed on a Brother printer, from the editor and from the inventory', async ({ page, request }) => {
+  await plugInPrinter(page, { width: 38, length: 90 })
+  await ensureLoggedIn(page)
+  // signing in once more for a token would pass the limit of tries for a minute
+  const token = String(await page.evaluate(() => localStorage.getItem('sw_token')))
+  const now = Date.now()
+  const name = `Printed Product ${now}`
+  const product = await apiPost(request, token, '/api/v1/inventory/products', {
+    sku: `PRN-${now}`,
+    name,
+    category: 'audio',
+    daily_rate: '15.00',
+  })
+  const template = await apiPost(request, token, '/api/v1/settings/label-templates', {
+    name: `Printed ${now}`,
+    entity_type: 'product',
+    print_preset: '38x90',
+    wide_label: true,
+    canvas: { width: 1063, height: 449 },
+    elements: [
+      { id: 'name', kind: 'field', source: 'name', x: 24, y: 24, w: 660, h: 80, fontSize: 48 },
+      { id: 'text', kind: 'text', text: 'Test label', x: 24, y: 120, w: 660, h: 60, fontSize: 36 },
+      { id: 'bar', kind: 'barcode', source: 'sku', x: 24, y: 220, w: 660, h: 180 },
+      { id: 'qr', kind: 'qrcode', source: 'sku', x: 740, y: 80, w: 290, h: 290 },
+    ],
+  })
+
+  await page.goto(`${base}/labels?entity=product&ids=${product.id}&templateId=${template.id}`)
+  await expect(page.getByLabel('Template name')).toHaveValue(`Printed ${now}`, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Connect Printer' }).click()
+  const print = page.getByRole('button', { name: 'Direct Print' })
+  await print.click()
+  await expect(page.getByText('Printed 1 label')).toBeVisible()
+  const [label, ...others] = await takeLabels(page)
+  expect(others).toEqual([])
+  expect(label.length).toBe(991) // the printable length of a DK-11218
+  expect(label.every((row) => row.length === 90)).toBe(true)
+  expect(hasBlack(label)).toBe(true)
+
+  // any other printer gets the same label in a window of the browser
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Print', exact: true }).click()
+  await expect((await popup).getByText(name)).toBeVisible()
+  await (await popup).close()
+
+  // the printer's own complaint is shown
+  await changePrinter(page, { error: 0x10 })
+  await print.click()
+  await expect(page.getByText(/^Errors: /).first()).toBeVisible()
+  await changePrinter(page, { error: 0 })
+  await takeLabels(page)
+
+  await expect(page.getByText('Printed 1 label')).toHaveCount(0) // the messages of before are gone
+  await page.getByRole('button', { name: 'Print calibration' }).click()
+  await expect(page.getByText('Printed 1 label')).toBeVisible()
+  expect(await takeLabels(page)).toHaveLength(1)
+
+  // an unplugged printer can be connected again
+  await unplugPrinter(page)
+  await expect(print).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Connect Printer' })).toBeVisible()
+
+  // the same label from the list of products
+  await page.goto(`${base}/inventory`)
+  await page.getByPlaceholder('Search products').fill(name)
+  await page.getByRole('row', { name: new RegExp(name) }).getByRole('checkbox').click()
+  await page.getByRole('button', { name: 'Bulk print labels' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Template').click()
+  await page.getByRole('option', { name: `Printed ${now}` }).click()
+  await dialog.getByRole('button', { name: 'Connect printer' }).click()
+  await dialog.getByRole('button', { name: 'Print', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(await takeLabels(page)).toEqual([label])
 })
