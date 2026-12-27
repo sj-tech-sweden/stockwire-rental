@@ -58,6 +58,7 @@ def choose_for_products(db: Session, product_ids: Iterable[int], base_model: str
             row.base_model = base_model
             row.fit = "contain"
             row.turn = 0
+            row.color = None
     return keys
 
 

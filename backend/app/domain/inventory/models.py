@@ -527,6 +527,8 @@ class ProductModel(Base):
     # "contain" keeps the model's shape inside the product's size, "stretch" fills the size.
     fit: Mapped[str] = mapped_column(String(10), default="contain", server_default="contain")
     turn: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # degrees about the vertical
+    # Of the cloth or lacquer of a model that comes with the app (#rrggbb). Empty is the model's own.
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=func.now()
     )

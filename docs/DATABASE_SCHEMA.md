@@ -266,6 +266,7 @@ The 3D model a product, category or product type is drawn with in the 3D warehou
 | `triangles` | INT | Triangles in the uploaded model |
 | `fit` | VARCHAR | `contain` (keep the shape) or `stretch` (fill the product's size) |
 | `turn` | INT | 0, 90, 180 or 270 degrees |
+| `color` | VARCHAR | `#rrggbb` for the cloth or lacquer of a model that comes with the app, or empty for its usual color |
 | `updated_at` | TIMESTAMP | Last update time |
 
 #### `zones`

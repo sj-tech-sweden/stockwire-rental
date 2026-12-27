@@ -60,18 +60,43 @@ describe('ProductModelField', () => {
     const { store, state } = await mount({ scope: 'product', refId: 5, product }, { models: [file] })
     state.adjust({ turn: 0 })
     await flush()
-    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: null, fit: 'contain', turn: 0 })
+    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: null, fit: 'contain', turn: 0, color: null })
     state.choose('speaker')
     await flush()
     expect(store.setModel).toHaveBeenCalledTimes(1)
     dialogs[0]()
     await flush()
-    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: 'speaker', fit: 'contain', turn: 0 })
+    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: 'speaker', fit: 'contain', turn: 0, color: null })
     store.models = [base('product', 5, 'speaker')]
     await flush()
     state.choose('')
     await flush()
     expect(store.removeModel).toHaveBeenCalledWith('product', 5)
+  })
+
+  it('has a colour for cloth and lacquer only, and goes back to the usual one', async () => {
+    const { el, store, state } = await mount({ scope: 'product', refId: 5, product }, { models: [{ ...base('category', 2, 'sofa'), turn: 90 }] })
+    const field = () => el.querySelector('[data-test="model-color"]')
+    expect(field()).not.toBe(null)
+    const usual = state.color
+    // the model of its category becomes its own, with the colour
+    state.paint('#7a2633')
+    await flush()
+    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: 'sofa', fit: 'contain', turn: 90, color: '#7a2633' })
+    store.models = [{ ...base('product', 5, 'sofa'), color: '#7a2633' }]
+    await flush()
+    expect(state.color).toBe('#7a2633')
+    state.paint(null)
+    await flush()
+    expect(store.setModel).toHaveBeenLastCalledWith('product', 5, { base_model: 'sofa', fit: 'contain', turn: 0, color: null })
+    store.models = [base('product', 5, 'sofa')]
+    await flush()
+    state.paint(usual) // it has that already
+    await flush()
+    expect(store.setModel).toHaveBeenCalledTimes(2)
+    store.models = [base('product', 5, 'speaker')]
+    await flush()
+    expect(field()).toBe(null)
   })
 
   it('explains why the server refused a file', async () => {

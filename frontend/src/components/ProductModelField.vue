@@ -26,6 +26,10 @@
           <q-tooltip>{{ t('inventory.models.stretchHint') }}</q-tooltip>
         </q-toggle>
       </div>
+      <ColorField
+        v-if="usualColor" class="q-mt-sm" :model-value="color" :label="t('inventory.models.color')" :hint="t('inventory.models.colorHint')"
+        :clearable="color !== usualColor" :disable="!canEdit || busy" data-test="model-color" @update:model-value="paint"
+      />
       <div class="q-mt-sm">
         <q-btn
           dense outline no-caps color="primary" icon="upload_file" :label="t('inventory.models.upload')"
@@ -48,6 +52,7 @@ import { useModelChoice } from '../composables/useModelChoice'
 import { isOnline } from '../services/offline/orbitSync'
 import { PLAIN_BOX, typicalSize } from '@sj-tech-sweden/3d-models'
 import { productDims } from '../utils/warehouse-scene'
+import ColorField from './ColorField.vue'
 import ModelSelect from './ModelSelect.vue'
 import ProductModelPreview from './ProductModelPreview.vue'
 
@@ -61,7 +66,7 @@ const props = defineProps({
 })
 const { t } = useI18n()
 const $q = useQuasar()
-const { store, canEdit, busy, own, draw, choice, options, run, choose, adjust } = useModelChoice(props)
+const { store, canEdit, busy, own, draw, choice, options, run, choose, adjust, usualColor, color, paint } = useModelChoice(props)
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const input = ref(null)
