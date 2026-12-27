@@ -1,0 +1,91 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { createApp, h, nextTick } from 'vue'
+import { createI18n } from 'vue-i18n'
+import * as QuasarClient from 'quasar/dist/quasar.client.js'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('quasar', async () => await import('quasar/dist/quasar.client.js'))
+vi.mock('../../src/boot/axios', () => ({ api: { get: vi.fn(), put: vi.fn() } }))
+
+import { api } from '../../src/boot/axios'
+import SettingsLlmTab from '../../src/components/settings/SettingsLlmTab.vue'
+import en from '../../src/i18n/locales/en'
+import { useSettingsStore } from '../../src/stores/settings'
+
+const LLM = { base_url: 'https://api.openai.com/v1', model: 'gpt-4o', has_api_key: true }
+let app
+let el
+let resource
+const button = text => [...el.querySelectorAll('button')].find(item => item.textContent.trim().endsWith(text))
+const dropped = () => el.querySelector('[data-test="key-dropped"]')
+
+beforeEach(async () => {
+  resource = 'https://stockwire.example/mcp'
+  api.get.mockImplementation(async url => {
+    if (url.startsWith('/.well-known')) {
+      if (!resource) throw new Error('Not found')
+      return { data: { resource } }
+    }
+    return { data: { llm: LLM } }
+  })
+  api.put.mockImplementation(async (url, data) => ({ data }))
+})
+async function mount() {
+  el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp({ render: () => h(SettingsLlmTab) })
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  app.use(pinia)
+  app.use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
+  app.use(QuasarClient.Quasar, {
+    components: Object.fromEntries(Object.entries(QuasarClient).filter(([name]) => /^Q[A-Z]/.test(name))),
+    plugins: { Notify: QuasarClient.Notify },
+  })
+  app.mount(el)
+  await vi.waitFor(() => expect(el.querySelector('input[placeholder="http://localhost:11434/v1"]').value).toBe(LLM.base_url))
+}
+afterEach(() => {
+  app?.unmount()
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+it('says that the saved key is not used for another provider', async () => {
+  await mount()
+  expect(dropped()).toBeNull()
+  button('Google Gemini').click()
+  await nextTick()
+  expect(dropped()).not.toBeNull()
+  button('OpenAI').click()
+  await nextTick()
+  expect(dropped()).toBeNull()
+})
+
+it('shows the address for the Claude app, and warns when the app cannot reach it', async () => {
+  await mount()
+  const card = () => el.querySelector('[data-test="mcp-card"]')
+  await vi.waitFor(() => expect(card().querySelector('input').value).toBe(resource))
+  expect(card().textContent).not.toContain('can only connect')
+  app.unmount()
+  el.remove()
+  resource = 'http://localhost:9000/mcp'
+  await mount()
+  await vi.waitFor(() => expect(card().textContent).toContain('can only connect'))
+})
+
+it('does not show the address when there is no MCP server', async () => {
+  resource = null
+  await mount()
+  await nextTick()
+  expect(el.querySelector('[data-test="mcp-card"]')).toBeNull()
+})
+
+it('leaves the assistant out when other integrations are saved', async () => {
+  await mount()
+  await useSettingsStore().updateIntegrations({ stockwire_instances: [] })
+  expect(api.put.mock.calls[0][1]).not.toHaveProperty('llm')
+  button('Save LLM Settings').click()
+  await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2))
+  expect(api.put.mock.calls[1][1].llm).toMatchObject({ base_url: LLM.base_url, model: LLM.model, api_key: '' })
+})

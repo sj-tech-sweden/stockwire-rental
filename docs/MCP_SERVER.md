@@ -42,7 +42,7 @@ Authorization model:
 | Capability | Who |
 | --- | --- |
 | Read tools (inventory, rates, search, listings, …) | Any **active** user |
-| Write tools (`update_product_manufacturer`, `update_product_category`, `batch_update_manufacturers`) | **Admin** only |
+| Write tools (`WRITE_TOOLS` in `tools.py`: job equipment lists, customers, manufacturers, categories, damage reports and device status) | **Admin** only |
 
 Deactivated users lose MCP access immediately, even with a still-valid token
 (the verifier re-checks `is_active` on every request).
@@ -55,7 +55,7 @@ sub-app), so they reuse the app's login/session machinery:
 | Endpoint | Purpose |
 | --- | --- |
 | `/.well-known/oauth-authorization-server` | OAuth server metadata (discovery) |
-| `/.well-known/oauth-protected-resource` | Protected-resource metadata (the `/mcp` resource) |
+| `/.well-known/oauth-protected-resource` (also with `/mcp` after it) | Protected-resource metadata (the `/mcp` resource) |
 | `/oauth/register` | Dynamic client registration (RFC 7591) |
 | `/oauth/authorize` | Authorization endpoint (Authorization Code + PKCE, S256) |
 | `/oauth/login` | Minimal backend login page that issues the `mcp_session` cookie |
@@ -93,31 +93,52 @@ on write tools.
 | --- | --- |
 | `mcp_issuer_url` | Public base URL the MCP/OAuth endpoints are served from. Used to build the issuer and metadata. Defaults to `effective_api_base_url` when empty. |
 
-### Connecting an agent (OAuth-capable clients)
+### Connect the Claude app
 
-OAuth-capable MCP clients (e.g. recent Claude Desktop / OpenCode builds) can
-typically **discover** the server from its issuer URL and walk the login flow
-themselves. Point the client at the issuer (`mcp_issuer_url`) and let it read
-the metadata; it will register, open the browser, and obtain a token
-automatically.
+Works on the web, on a computer and on a phone, with the user's own Claude plan. No API key is needed.
 
-For clients that only support a static config, register the client once via
-`/oauth/register` and supply the resulting `client_id` plus the token the flow
-produces.
+1. In Claude, open **Settings > Connectors**, add a custom connector and enter
+   `https://<your Stockwire address>/mcp`. Admins find the exact address under
+   **Settings > AI Assistant** in Stockwire.
+2. Choose **Connect**, sign in with your Stockwire account and choose **Allow**.
+3. Turn the connector on in a chat.
+
+On a Team or Enterprise plan, an owner adds the connector first, and then everyone connects with their
+own account.
+
+Claude connects from Anthropic's servers, so Stockwire must be reachable from the internet with
+`https`. The proxy in front must pass on `/mcp`, `/oauth/` and `/.well-known/`. The address you
+enter must be the one in `MCP_ISSUER_URL` (or the public address of the app, when that is empty), with
+`/mcp` at the end.
+
+### Connect Claude Code
+
+```bash
+claude mcp add --transport http stockwire https://<your Stockwire address>/mcp
+```
+
+Then run `/mcp` in Claude Code to sign in. This also works on a local network.
+
+### Connect another app
+
+OAuth-capable MCP clients find the sign-in from the address of the server, register themselves and open
+the browser. Give them the same address. For clients that only support a static config, register the
+client once via `/oauth/register` and supply the resulting `client_id`.
+
+Every request is answered on its own, without a session, so more than one copy of the backend can run.
 
 ## Read-only mode
 
-Set `STOCKWIRE_MCP_READONLY=true` to expose **only** the read tools
-(`check_inventory_stock`, `get_rental_rates`, `list_customers`, `search_products`,
-`list_jobs`, `list_categories`) and disable the manufacturer/category write
-tools. Useful when the agent should be able to query but not mutate data.
+Set `STOCKWIRE_MCP_READONLY=true` to leave out every tool in `WRITE_TOOLS`. Useful when the agent
+should be able to look things up but not change them. Otherwise each tool tells the app whether it
+only reads, so that the app can ask its user before a change.
 
 ## Available tools
 
-The tool catalogue is identical to the in-app assistant (see `tools.TOOLS`):
-inventory stock checks, rental rates, customer/product search, job listing,
-category browsing, and (unless read-only) manufacturer/category updates. The
-write tools additionally require an admin-authenticated token.
+The tools are the same as in the in-app assistant (see `tools.TOOLS`): stock and availability, prices,
+products, categories, customers, jobs and their equipment lists, and (unless read-only) changes to
+equipment lists, customers, manufacturers, categories, damage reports and device status. The write tools
+need an admin.
 
 ## Database
 

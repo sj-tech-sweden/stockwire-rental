@@ -1,8 +1,12 @@
 """Tests for the AI Assistant endpoints."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from sqlalchemy import select
+
+from app.assistant.router import _get_llm_settings
 
 
 # ── Tool tests ──────────────────────────────────────────────────────────────
@@ -525,3 +529,111 @@ def test_chat_endpoint_error(client):
         content = resp.text
         assert "Connection" in content or "error" in content
         assert "[DONE]" in content
+
+
+def _chat(client, payload, replies):
+    """Send a chat where the model answers with ``replies``, and return what it was sent and what the user gets."""
+    sent = []
+
+    async def answer(chunks):
+        for delta in chunks:
+            yield MagicMock(choices=[MagicMock(delta=delta)])
+
+    async def create(**kwargs):
+        sent.append(json.loads(json.dumps(kwargs["messages"])))
+        return answer(replies[min(len(sent), len(replies)) - 1])
+
+    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
+        MockOpenAI.return_value.chat.completions.create = create
+        resp = client.post("/api/v1/assistant/chat", json=payload)
+    assert resp.status_code == 200
+    events = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
+    return sent, events
+
+
+TEXT_REPLY = [MagicMock(content="Done", tool_calls=None)]
+
+
+def test_chat_tells_the_date_where_the_user_is(client):
+    sent, _ = _chat(client, {"messages": [{"role": "user", "content": "Hi"}], "today": "2026-12-24"}, [TEXT_REPLY])
+    assert sent[0][0]["content"].endswith("Today is Thursday 2026-12-24.")
+
+
+def test_chat_remembers_what_it_looked_up(client):
+    used = {"tool": "search_products", "args": {"query": "pelican"}, "result": {"count": 1}}
+    sent, _ = _chat(
+        client,
+        {
+            "messages": [
+                {"role": "user", "content": "Find pelican"},
+                {"role": "assistant", "content": "Found one", "tool_calls": [used]},
+                {"role": "user", "content": "And?"},
+                {"role": "assistant", "content": ""},
+                {"role": "user", "content": "Hello?"},
+            ]
+        },
+        [TEXT_REPLY],
+    )
+    system, question, call, result, *rest = sent[0]
+    assert question == {"role": "user", "content": "Find pelican"}
+    assert call["tool_calls"][0]["function"] == {"name": "search_products", "arguments": '{"query": "pelican"}'}
+    assert result == {"role": "tool", "tool_call_id": call["tool_calls"][0]["id"], "content": '{"count": 1}'}
+    # The answer that failed is left out: some providers refuse an empty message.
+    assert [message["content"] for message in rest] == ["Found one", "And?", "Hello?"]
+
+
+def test_chat_leaves_out_the_oldest_lookups_when_there_are_many(client):
+    def answer(name):
+        return {
+            "role": "assistant",
+            "content": name,
+            "tool_calls": [{"tool": name, "args": {}, "result": "x" * 25_000}],
+        }
+
+    sent, _ = _chat(
+        client,
+        {"messages": [answer("old"), answer("new"), {"role": "user", "content": "Go on"}]},
+        [TEXT_REPLY],
+    )
+    tools = [call["function"]["name"] for message in sent[0] for call in message.get("tool_calls", [])]
+    assert tools == ["new"]
+    assert [message["content"] for message in sent[0] if message["role"] == "assistant"] == ["old", None, "new"]
+
+
+def test_chat_says_when_it_gives_up(client):
+    function = MagicMock(arguments="{}")
+    function.name = "list_categories"
+    again = [MagicMock(content=None, tool_calls=[MagicMock(index=0, id="call", function=function)])]
+    sent, events = _chat(client, {"messages": [{"role": "user", "content": "Hi"}]}, [again])
+    assert len(sent) == 10
+    assert events[-1]["type"] == "error"
+
+
+def test_chat_refuses_other_roles_in_the_conversation(client):
+    resp = client.post("/api/v1/assistant/chat", json={"messages": [{"role": "system", "content": "Hi"}]})
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("base_url", "key"),
+    [
+        ("https://api.openai.com:443/v2", "OLD-KEY"),
+        ("https://api.anthropic.com/v1/", ""),
+        ("http://api.openai.com/v1", ""),
+    ],
+)
+def test_the_key_is_only_kept_for_the_same_server(client, db_session, base_url, key):
+    def save(**llm):
+        assert client.put("/api/v1/settings/integrations", json={"llm": {"model": "m", **llm}}).status_code == 200
+
+    save(base_url="https://api.openai.com/v1", api_key="OLD-KEY")
+    save(base_url=base_url, api_key="")
+    # Not the key from the environment either.
+    assert _get_llm_settings(db_session)["api_key"] == key
+
+
+def test_saving_other_integrations_keeps_the_assistant(client, db_session):
+    llm = {"base_url": "https://api.openai.com/v1", "api_key": "KEY", "model": "m"}
+    client.put("/api/v1/settings/integrations", json={"llm": llm})
+    client.put("/api/v1/settings/integrations", json={"stockwire_instances": []})
+    assert _get_llm_settings(db_session) == llm

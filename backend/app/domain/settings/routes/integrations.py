@@ -48,6 +48,7 @@ from app.domain.settings.store import (
     _normalize_plugin_config,
     _normalize_stagewire_instances,
     _parse_integrations,
+    same_server,
 )
 
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(get_current_user)])
@@ -195,15 +196,26 @@ def update_integrations(
     else:
         normalized_stagewire = persisted_stagewire
 
+    persisted_llm = persisted.get("llm") if isinstance(persisted.get("llm"), dict) else {}
+    llm = {
+        "base_url": persisted_llm.get("base_url") or "http://localhost:11434/v1",
+        "api_key": persisted_llm.get("api_key", "ollama"),
+        "model": persisted_llm.get("model") or "qwen2.5-coder",
+    }
+    if payload.llm:
+        base_url = str(payload.llm.base_url or "").strip() or llm["base_url"]
+        # Blank keeps the stored key: it is not sent to clients. But never send it to another server.
+        kept_key = llm["api_key"] if same_server(base_url, llm["base_url"]) else ""
+        llm = {
+            "base_url": base_url,
+            "api_key": str(payload.llm.api_key or "").strip() or kept_key,
+            "model": str(payload.llm.model or "").strip() or llm["model"],
+        }
+
     data = {
         "eventory_instances": normalized_instances,
         "productionplanner": productionplanner,
-        "llm": {
-            "base_url": str(payload.llm.base_url).strip() if payload.llm and payload.llm.base_url else persisted.get("llm", {}).get("base_url", "http://localhost:11434/v1"),
-            # Blank keeps the stored key: it is not sent to clients.
-            "api_key": str(payload.llm.api_key).strip() if payload.llm and str(payload.llm.api_key or "").strip() else persisted.get("llm", {}).get("api_key", "ollama"),
-            "model": str(payload.llm.model).strip() if payload.llm and payload.llm.model else persisted.get("llm", {}).get("model", "qwen2.5-coder"),
-        } if payload.llm else persisted.get("llm", {"base_url": "http://localhost:11434/v1", "api_key": "ollama", "model": "qwen2.5-coder"}),
+        "llm": llm,
         "stockwire_instances": normalized_stockwire,
         "stagewire_instances": normalized_stagewire,
     }

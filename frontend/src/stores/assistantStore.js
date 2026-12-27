@@ -3,6 +3,9 @@ import { ref, nextTick } from 'vue'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useAuthStore } from './auth'
 
+// The date where the user is, as YYYY-MM-DD: that is how Swedish writes it.
+const localToday = () => new Date().toLocaleDateString('sv-SE')
+
 export const useAssistantStore = defineStore('assistant', () => {
   const isOpen = ref(false)
   const messages = ref([])
@@ -30,15 +33,17 @@ export const useAssistantStore = defineStore('assistant', () => {
       timestamp: new Date(),
     })
 
-    const assistantMsg = {
+    messages.value.push({
       id: Date.now() + 1,
       role: 'assistant',
       text: '',
       timestamp: new Date(),
       isStreaming: true,
       toolCalls: [],
-    }
-    messages.value.push(assistantMsg)
+      error: '',
+    })
+    // Not the object that was pushed: only changes through the list show on the screen.
+    const assistantMsg = messages.value.at(-1)
     isStreaming.value = true
 
     await nextTick()
@@ -49,7 +54,14 @@ export const useAssistantStore = defineStore('assistant', () => {
       const payload = {
         messages: messages.value
           .filter(m => !m.isStreaming)
-          .map(m => ({ role: m.role, content: m.text })),
+          .map(m => ({
+            role: m.role,
+            content: m.text,
+            tool_calls: (m.toolCalls || [])
+              .filter(call => call.status === 'done')
+              .map(({ tool, args, result }) => ({ tool, args, result })),
+          })),
+        today: localToday(),
       }
 
       const response = await fetch(`${getApiBaseUrl()}/api/v1/assistant/chat`, {
@@ -96,14 +108,14 @@ export const useAssistantStore = defineStore('assistant', () => {
               })
             } else if (parsed.type === 'tool_result') {
               const tc = assistantMsg.toolCalls.find(
-                t => t.tool === parsed.tool
+                t => t.tool === parsed.tool && t.status === 'running'
               )
               if (tc) {
                 tc.result = parsed.result
                 tc.status = 'done'
               }
             } else if (parsed.type === 'error') {
-              assistantMsg.text += `\n\nError: ${parsed.content}`
+              assistantMsg.error = parsed.content
             }
           } catch {
             // Skip malformed JSON
@@ -114,7 +126,7 @@ export const useAssistantStore = defineStore('assistant', () => {
         scrollToBottom()
       }
     } catch (err) {
-      assistantMsg.text += `\n\n${err.message || 'Connection failed'}`
+      assistantMsg.error = err.message || 'Connection failed'
     } finally {
       assistantMsg.isStreaming = false
       isStreaming.value = false

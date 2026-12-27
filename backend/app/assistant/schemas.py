@@ -1,10 +1,24 @@
-from pydantic import BaseModel
+from datetime import date
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class ToolUse(BaseModel):
+    """A tool that was used for an earlier answer, and what it returned."""
+
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict)
+    result: Any = None
 
 
 class ChatMessage(BaseModel):
-    role: str
+    role: Literal["user", "assistant"]
     content: str
+    tool_calls: list[ToolUse] = Field(default_factory=list)
 
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
+    # The date where the user is. The server may be in another time zone.
+    today: date | None = None

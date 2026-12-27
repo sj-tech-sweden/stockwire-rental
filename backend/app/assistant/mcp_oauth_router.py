@@ -99,6 +99,8 @@ async def oauth_authorization_server_metadata() -> JSONResponse:
     return JSONResponse(mcp_authorization_server_metadata())
 
 
+# Clients look for the first path: the address of the MCP server after the well-known part (RFC 9728).
+@router.get("/.well-known/oauth-protected-resource/mcp")
 @router.get("/.well-known/oauth-protected-resource")
 async def oauth_protected_resource_metadata() -> JSONResponse:
     return JSONResponse(mcp_protected_resource_metadata())
@@ -128,7 +130,8 @@ async def oauth_register(
     if not redirect_uris:
         raise HTTPException(status_code=400, detail="redirect_uris are required")
 
-    auth_method = str(body.get("token_endpoint_auth_method") or "none")
+    # No client gets a secret: PKCE protects the exchange. A client that asked for one is told here.
+    auth_method = "none"
     scope = str(body.get("scope") or SCOPE)
 
     client = register_oauth_client(
@@ -180,7 +183,26 @@ def _validate_redirect_uri(client: McpOAuthClient, redirect_uri: str | None) -> 
             if parsed.scheme in ("http", "https") and "@" not in (parsed.netloc or ""):
                 return registered
             return None
+        loopback = _loopback_on_other_port(registered, redirect_uri)
+        if loopback:
+            return loopback
     return None
+
+
+def _loopback_on_other_port(registered: str, asked: str) -> str | None:
+    """The registered address with the port that was asked for, when both are the same on this computer.
+
+    Apps such as Claude Code listen on a new port each time they connect (RFC 8252, section 7.3).
+    """
+    try:
+        ours, theirs = urlparse(registered), urlparse(asked)
+        port = theirs.port
+    except ValueError:
+        return None
+    if ours.scheme != "http" or ours.hostname not in ("localhost", "127.0.0.1") or "@" in ours.netloc:
+        return None
+    rebuilt = ours._replace(netloc=f"{ours.hostname}:{port}" if port else ours.hostname).geturl()
+    return rebuilt if rebuilt == asked else None
 
 
 def _safe_next(next_url: str | None) -> str:
@@ -329,7 +351,12 @@ async def oauth_token(request: Request, db: Session = Depends(get_db)) -> JSONRe
         return await _token_from_code(body, db)
     if grant_type == "refresh_token":
         return await _token_from_refresh(body, db)
-    raise HTTPException(status_code=400, detail="unsupported_grant_type")
+    return _token_error("unsupported_grant_type")
+
+
+def _token_error(code: str) -> JSONResponse:
+    """RFC 6749 section 5.2: apps read ``error`` to know that they must ask the user to sign in again."""
+    return JSONResponse({"error": code}, status_code=400)
 
 
 async def _token_from_code(body: dict, db: Session) -> JSONResponse:
@@ -340,21 +367,21 @@ async def _token_from_code(body: dict, db: Session) -> JSONResponse:
 
     client = get_oauth_client(db, client_id) if client_id else None
     if client is None:
-        raise HTTPException(status_code=400, detail="invalid_client")
+        return _token_error("invalid_client")
 
     record = consume_auth_code(db, code, client_id)
     if record is None:
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     if record.code_challenge != pkce_challenge(code_verifier or ""):
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     if redirect_uri and redirect_uri != record.redirect_uri:
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     user = db.get(User, record.user_id)
     if user is None or not user.is_active:
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     scopes = record.scopes.split() or [SCOPE]
     access_token = create_access_token(user.id, user.email, user.role, mcp_only=True)
@@ -369,11 +396,11 @@ async def _token_from_refresh(body: dict, db: Session) -> JSONResponse:
 
     record = consume_refresh_token(db, raw_refresh, body.get("client_id"))
     if record is None:
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     user = db.get(User, record.user_id)
     if user is None or not user.is_active:
-        raise HTTPException(status_code=400, detail="invalid_grant")
+        return _token_error("invalid_grant")
 
     scopes = record.scopes.split() or [SCOPE]
     access_token = create_access_token(user.id, user.email, user.role, mcp_only=True)
