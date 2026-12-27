@@ -143,7 +143,9 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
         except SQLAlchemyError as exc:  # pragma: no cover - depends on live DB
             return json.dumps({"error": f"Database connection failed: {exc}"})
         try:
-            result = execute_tool(tool_name, kwargs, db)
+            # What the caller left out arrives as None. Passed on, it would empty that field.
+            given = {key: value for key, value in kwargs.items() if value is not None}
+            result = execute_tool(tool_name, given, db)
             if not trusted and (get_mcp_claims() or {}).get("role") not in FINANCE_ROLES:
                 result = redact(result)
         except SQLAlchemyError as exc:  # execute_tool normally catches, but be safe

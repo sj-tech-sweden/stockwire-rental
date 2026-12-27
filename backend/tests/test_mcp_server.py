@@ -5,6 +5,9 @@ database: they verify that ``iter_mcp_specs`` mirrors the single source of truth
 in ``app.assistant.tools`` (so the SSE chat and the MCP server never drift).
 """
 
+import asyncio
+from unittest.mock import MagicMock
+
 from app.assistant import mcp_server
 from app.assistant.mcp_server import WRITE_TOOLS
 from app.assistant.tools import TOOLS
@@ -56,3 +59,13 @@ def test_handler_signature_matches_parameters():
     assert set(sig.parameters) == {"item_name"}
     # ``item_name`` is required (no default).
     assert sig.parameters["item_name"].default is inspect.Parameter.empty
+
+
+def test_a_change_leaves_out_what_was_not_given(monkeypatch):
+    monkeypatch.setattr(mcp_server, "get_mcp_claims", lambda: {"role": "admin"})
+    monkeypatch.setattr(mcp_server.db_session, "SessionLocal", MagicMock())
+    execute = MagicMock(return_value={})
+    monkeypatch.setattr(mcp_server, "execute_tool", execute)
+    given = {"customer_id": 1, "name": "Acme"}
+    asyncio.run(mcp_server.build_server().call_tool("update_customer", given))
+    assert execute.call_args.args[1] == given
