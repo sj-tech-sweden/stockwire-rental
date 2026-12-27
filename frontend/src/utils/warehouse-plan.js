@@ -119,7 +119,7 @@ const CASE_COLOR = '#33373d'
 function modelOf(item, draw, extra) {
   return boxOf(item, {
     turn: 0, fileId: null, fit: 'contain', ...extra, kind: 'model', base: draw.base || null,
-    ...(draw.turn ? { turn: draw.turn } : {}), ...(draw.fileId ? { fileId: draw.fileId, fit: draw.fit } : {}),
+    ...(draw.paint ? { paint: draw.paint } : {}), ...(draw.turn ? { turn: draw.turn } : {}), ...(draw.fileId ? { fileId: draw.fileId, fit: draw.fit } : {}),
   })
 }
 

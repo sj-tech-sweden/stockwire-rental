@@ -143,7 +143,8 @@ file first (`backend/app/domain/inventory/model_files.py`): one self-contained `
 5 MB and 50,000 triangles, with PNG or JPEG pictures of at most 2048 pixels.
 
 - `GET /api/v1/inventory/models`: every choice
-- `PUT /api/v1/inventory/models/{scope}/{ref}`: choose a base model, or change how the uploaded one is fitted
+- `PUT /api/v1/inventory/models/{scope}/{ref}`: choose a base model, with `color`
+  (`#rrggbb`) for its cloth or lacquer, or change how the uploaded one is fitted
 - `POST /api/v1/inventory/models/{scope}/{ref}/file`: upload a `.glb`
 - `DELETE /api/v1/inventory/models/{scope}/{ref}`: back to what applies without it
 - `POST /api/v1/inventory/products/bulk-update` with `product_model: {"base_model": ...}`: one base model for many

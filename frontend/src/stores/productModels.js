@@ -66,12 +66,12 @@ export const useProductModelsStore = defineStore('productModels', () => {
     connections.value += 1
   }
 
-  // settings: { base_model, fit, turn }. Without a base_model it changes how the uploaded model is drawn.
+  // settings: { base_model, fit, turn, color }. Without a base_model it changes how the uploaded model is drawn.
   async function setModel(scope, id, settings) {
     if (!isOnline()) {
       const before = find(scope, id)
       put({
-        scope, ref: String(id), fit: 'contain', turn: 0, file_id: null, file_name: null, triangles: null,
+        scope, ref: String(id), fit: 'contain', turn: 0, color: null, file_id: null, file_name: null, triangles: null,
         ...(settings.base_model ? {} : before), ...settings,
         source: settings.base_model ? 'base' : 'file', base_model: settings.base_model || null, _offline_queued: true,
       })
@@ -102,7 +102,7 @@ export const useProductModelsStore = defineStore('productModels', () => {
     const have = new Set(kept.filter(model => model.scope === 'product').map(model => model.ref))
     const added = baseModel ? [...refs].filter(id => !have.has(id)) : []
     models.value = [...kept, ...added.map(id => ({
-      scope: 'product', ref: id, source: 'base', base_model: baseModel, file_id: null, file_name: null, triangles: null, fit: 'contain', turn: 0,
+      scope: 'product', ref: id, source: 'base', base_model: baseModel, file_id: null, file_name: null, triangles: null, fit: 'contain', turn: 0, color: null,
     }))]
     await persist()
   }

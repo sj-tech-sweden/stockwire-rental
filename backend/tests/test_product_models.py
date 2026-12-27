@@ -151,7 +151,7 @@ def test_choosing_a_base_model_for_each_scope(client, product, realtime_events):
         assert response.status_code == 200, response.text
         assert response.json() | {"updated_at": None} == {
             "scope": scope, "ref": str(ref), "source": "base", "base_model": "speaker", "file_id": None, "file_name": None,
-            "size_bytes": None, "triangles": None, "fit": "contain", "turn": 90, "updated_at": None,
+            "size_bytes": None, "triangles": None, "fit": "contain", "turn": 90, "color": None, "updated_at": None,
         }
         assert realtime_events[-1] == ("inventory.updated", {"entity": "product_model", "action": "set", "scope": scope, "ref": str(ref)})
     assert len(client.get(URL).json()) == 3
@@ -164,6 +164,22 @@ def test_choosing_a_base_model_for_each_scope(client, product, realtime_events):
     assert again.status_code == 204
     assert len(realtime_events) == count
     assert len(client.get(URL).json()) == 2
+
+
+def test_the_colour_belongs_to_the_model_it_was_chosen_for(client, product):
+    def put(**settings):
+        return client.put(f"{URL}/product/{product.id}", json=settings)
+
+    assert put(base_model="sofa", color="#7a2633").json()["color"] == "#7a2633"
+    # An older app that turns the model doesn't know about the colour.
+    assert put(base_model="sofa", turn=90).json()["color"] == "#7a2633"
+    assert put(base_model="sofa", color=None).json()["color"] is None
+    put(base_model="sofa", color="#7a2633")
+    assert put(base_model="chair").json()["color"] is None
+    put(base_model="sofa", color="#7a2633")
+    assert upload(client, "product", product.id).json()["color"] is None
+    for wrong in ("red", "#7A2633", "#fff"):
+        assert put(base_model="sofa", color=wrong).status_code == 422
 
 
 def test_uploading_replacing_and_removing_a_file(client, product, db_session, local_storage, realtime_events):

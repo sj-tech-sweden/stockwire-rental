@@ -33,6 +33,8 @@ class ProductModelWrite(BaseModel):
     base_model: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
     fit: Fit = "contain"
     turn: Turn = 0
+    # Of the model's cloth or lacquer. Left out, the same model keeps the one it has.
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-f]{6}$")
 
 
 class ProductModelRead(BaseModel):
@@ -46,6 +48,7 @@ class ProductModelRead(BaseModel):
     triangles: int | None = None
     fit: Fit
     turn: Turn
+    color: str | None = None
     updated_at: datetime | None = None
 
 
@@ -61,6 +64,7 @@ def _read(row: ProductModel, file: AssetFile | None) -> ProductModelRead:
         triangles=row.triangles,
         fit=row.fit,
         turn=row.turn,
+        color=row.color,
         updated_at=row.updated_at,
     )
 
@@ -131,6 +135,8 @@ def set_product_model(
             row = ProductModel(scope=scope, ref=ref)
             db.add(row)
         retired = retire_file(db, row)
+        if "color" in payload.model_fields_set or row.base_model != payload.base_model:
+            row.color = payload.color
         row.base_model = payload.base_model
     row.fit = payload.fit
     row.turn = payload.turn
@@ -183,6 +189,7 @@ async def upload_product_model(
         db.add(asset)
         _save(db, commit=False)  # for its id
         row.base_model = None
+        row.color = None
         row.file_id = asset.id
         row.triangles = info.triangles
         _save(db)

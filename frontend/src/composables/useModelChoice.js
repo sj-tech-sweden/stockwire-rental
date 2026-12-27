@@ -4,7 +4,7 @@ import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
-import { BASE_MODELS, PLAIN_BOX } from '@sj-tech-sweden/3d-models'
+import { BASE_MODELS, PLAIN_BOX, modelColor } from '@sj-tech-sweden/3d-models'
 import { modelName } from '@sj-tech-sweden/3d-models/names'
 import { assignedModel, modelToDraw } from '../utils/product-models'
 import { confirm } from '../utils/confirm'
@@ -77,7 +77,7 @@ export function useModelChoice(props) {
     if (value === choice.value) return
     const change = () => run(() => (value === INHERIT
       ? store.removeModel(props.scope, props.refId)
-      : store.setModel(props.scope, props.refId, { base_model: value, fit: 'contain', turn: 0 })))
+      : store.setModel(props.scope, props.refId, { base_model: value, fit: 'contain', turn: 0, color: null })))
     if (own.value?.source !== 'file') { change(); return }
     // The uploaded file is deleted with this, so ask.
     confirm($q, t, {
@@ -88,9 +88,20 @@ export function useModelChoice(props) {
     }).onOk(change)
   }
   function adjust(patch) {
-    const { base_model: base, fit, turn } = own.value
-    run(() => store.setModel(props.scope, props.refId, { base_model: base || null, fit, turn, ...patch }))
+    const { base_model: base, fit, turn, color = null } = own.value
+    run(() => store.setModel(props.scope, props.refId, { base_model: base || null, fit, turn, color, ...patch }))
   }
 
-  return { store, canEdit, busy, own, draw, choice, options, run, choose, adjust }
+  // The colour of the cloth or lacquer. Null for a model without any, such as a speaker or an uploaded file.
+  const usualColor = computed(() => (draw.value?.base && !draw.value.fileId ? modelColor(draw.value.base) : null))
+  const color = computed(() => draw.value?.paint || usualColor.value)
+  function paint(value) {
+    const chosen = value && value !== usualColor.value ? value : null
+    if (chosen === (draw.value?.paint || null)) return
+    // With nothing chosen here, the model that applies is chosen here together with its colour.
+    if (own.value) adjust({ color: chosen })
+    else run(() => store.setModel(props.scope, props.refId, { base_model: draw.value.base, fit: 'contain', turn: draw.value.turn || 0, color: chosen || usualColor.value }))
+  }
+
+  return { store, canEdit, busy, own, draw, choice, options, run, choose, adjust, usualColor, color, paint }
 }

@@ -38,6 +38,11 @@ describe('which model a product is drawn with', () => {
     expect(drawn([file]).base).toBe(null)
   })
 
+  it('draws it in the colour chosen for it', () => {
+    expect(drawn([{ ...base('category', 2, 'sofa'), color: '#7a2633' }])).toEqual({ base: 'sofa', turn: 0, paint: '#7a2633' })
+    expect(drawn([{ ...base('product', 10, 'sofa'), color: null }])).toEqual({ base: 'sofa', turn: 0 })
+  })
+
   it('does not draw a case as what its category is for', () => {
     const box = { ...product, product_type: 'case' }
     expect(drawn([base('category', 2, 'microphone')], box).base).toBe('flight_case')
