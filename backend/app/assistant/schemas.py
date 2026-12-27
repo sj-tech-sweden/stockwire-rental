@@ -22,3 +22,11 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     # The date where the user is. The server may be in another time zone.
     today: date | None = None
+
+
+class LlmDraft(BaseModel):
+    """The model settings as they are on the settings page. Blank means what is saved."""
+
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
