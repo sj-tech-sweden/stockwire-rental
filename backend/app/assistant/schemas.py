@@ -5,11 +5,15 @@ from pydantic import BaseModel, Field
 
 
 class ToolUse(BaseModel):
-    """A tool that was used for an earlier answer, and what it returned."""
+    """A tool that was used for an earlier answer, and what it returned.
+
+    In the last message it can be a change without a result: ``approved`` is then what the user chose.
+    """
 
     tool: str
     args: dict[str, Any] = Field(default_factory=dict)
     result: Any = None
+    approved: bool | None = None
 
 
 class ChatMessage(BaseModel):

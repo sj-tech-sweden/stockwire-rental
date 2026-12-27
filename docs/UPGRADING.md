@@ -70,6 +70,11 @@ earlier may have to be connected again. The address, also for the Claude app, is
 the new one. If the assistant uses `LLM_API_KEY` with an address from the settings page that isn't
 `LLM_BASE_URL`, enter that key on the settings page too.
 
+**The chat is now for every role**, not only admins, and it uses your AI provider. To hide it from a role or
+a user, turn off the assistant under **Settings → Modules**. Managers can now also make changes through the
+chat and MCP, and the Warehouse role can report damage, as they can in the app. The chat asks before it
+saves anything.
+
 ### From 0.49.0 or earlier
 
 The suggested categories, such as Audio > Speakers, now have a 3D model for the warehouse view. The

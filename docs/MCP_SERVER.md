@@ -12,7 +12,7 @@ same definitions and execution handlers as the in-app SSE chat endpoint:
 | Shared code | Role |
 | --- | --- |
 | `app/assistant/tools.py` → `TOOLS` | OpenAI-style tool schemas (the catalogue) |
-| `app/assistant/tools.py` → `execute_tool(name, args, db)` | The actual DB logic |
+| `app/assistant/tools.py` → `execute_tool(name, args, db, user)` | The actual DB logic, partly in `lookups.py` and `job_actions.py` |
 
 The MCP server (`app/assistant/mcp_server.py`) reads `TOOLS`, maps each entry to
 an MCP tool (name + description + JSON-Schema arguments), and wires each call to
@@ -42,7 +42,11 @@ Authorization model:
 | Capability | Who |
 | --- | --- |
 | Read tools (inventory, rates, search, listings, …) | Any **active** user |
-| Write tools (`WRITE_TOOLS` in `tools.py`: job equipment lists, customers, manufacturers, categories, damage reports and device status) | **Admin** only |
+| Write tools (`WRITE_TOOLS` in `tools.py`: jobs and their equipment lists, customers, manufacturers, categories and device status) | **Admin** and **Manager**, as for the same change in the app |
+| Damage reports | The same, and **Warehouse** |
+| The payback report | **Admin** and **Manager** |
+
+Who may use a tool is in `TOOL_ROLES` in `tools.py`. Amounts are empty for users who may not see money.
 
 Deactivated users lose MCP access immediately, even with a still-valid token
 (the verifier re-checks `is_active` on every request).
@@ -69,8 +73,8 @@ sub-app), so they reuse the app's login/session machinery:
 
 The `/mcp` endpoint is protected by `StockwireTokenVerifier`
 (`app/assistant/mcp_oauth.py`), which validates the JWT and stores the decoded
-claims in a contextvar that the tool handlers consult to enforce the admin gate
-on write tools.
+claims in a contextvar that the tool handlers consult to see what
+the user's role may do.
 
 ### How the flow works
 
@@ -136,9 +140,12 @@ only reads, so that the app can ask its user before a change.
 ## Available tools
 
 The tools are the same as in the in-app assistant (see `tools.TOOLS`): stock and availability, prices,
-products, categories, customers, jobs and their equipment lists, and (unless read-only) changes to
-equipment lists, customers, manufacturers, categories, damage reports and device status. The write tools
-need an admin.
+products, categories, customers, jobs and their equipment lists, packing, where a device is, defects,
+maintenance, purchase orders, crew, warehouse reports and replacements for what is short. Unless
+read-only, also new draft jobs and changes to equipment lists, customers, manufacturers, categories,
+damage reports and device status.
+
+The in-app chat asks its user before every change. Over MCP, the app that is connected does that.
 
 ## Database
 

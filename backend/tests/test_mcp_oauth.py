@@ -432,7 +432,7 @@ def test_write_tools_rejected_for_non_admin(test_engine):
     try:
         assert get_mcp_claims()["role"] == "user"
         result = json.loads(handler(**_dummy_kwargs(spec)))
-        assert "Admin privileges required" in result.get("error", "")
+        assert "Your role may not use this tool" in result.get("error", "")
     finally:
         MCP_AUTH_CLAIMS.reset(token)
 
@@ -446,7 +446,7 @@ def test_write_tools_allowed_for_admin(test_engine):
         # The gate passes; the handler proceeds (it will open a DB session and may
         # return a real result or a DB error, but it must not be the admin error).
         result = json.loads(handler(**_dummy_kwargs(spec)))
-        assert "Admin privileges required" not in result.get("error", "")
+        assert "Your role may not use this tool" not in result.get("error", "")
     finally:
         MCP_AUTH_CLAIMS.reset(token)
 
@@ -687,7 +687,7 @@ def test_signed_in_app_can_connect_and_list_the_tools(client, path):
 def test_tools_follow_the_role_of_the_one_who_signed_in(client):
     call = {"name": "create_customer", "arguments": {"name": "Acme"}}
     refused = _rpc(client, _user_token(client, "viewer"), "tools/call", call)
-    assert "Admin privileges required" in refused["content"][0]["text"]
+    assert "Your role may not use this tool" in refused["content"][0]["text"]
     allowed = _rpc(client, _user_token(client, "admin"), "tools/call", call)
     assert json.loads(allowed["content"][0]["text"])["success"] is True
 

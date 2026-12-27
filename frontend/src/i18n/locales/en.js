@@ -507,6 +507,24 @@ export default {
     you: 'You',
     assistant: 'Assistant',
     clearChat: 'Clear chat',
+    allow: 'Allow',
+    allowAll: 'Allow all',
+    allowed: 'Allowed',
+    decline: 'Don\'t allow',
+    declined: 'Not allowed',
+    maybeSaved: 'The connection was lost. Check whether the change was saved before you try again.',
+    changes: {
+      manufacturer: 'Change manufacturer',
+      category: 'Change category',
+      addToJob: 'Add to job',
+      changeJobLine: 'Change line on job',
+      removeJobLine: 'Remove from job',
+      createJob: 'Create job',
+      createCustomer: 'Create customer',
+      updateCustomer: 'Change customer',
+      reportDamage: 'Report damage',
+      deviceStatus: 'Change device status',
+    },
   },
   customers: {
     title: 'Companies',
@@ -7338,11 +7356,20 @@ export default {
         parent: 'settings',
         sections: [
           {
+            heading: 'Asking and changing',
+            body: [
+              'You can ask about stock, prices, jobs, packing, customers, purchase orders, crew, defects, maintenance and the warehouse reports, or where a device is.',
+              'Ask it to create a job with its equipment. It becomes a draft, and the answer says what is short on those dates. It can also suggest a replacement from the same category.',
+              'Nothing is changed until you choose Allow. You first see what will be saved.',
+              'Everyone can use the chat. Admins and managers can change things, and the Warehouse role can report damage. Prices are hidden from those who may not see them. To hide the chat from a role or a user, use Modules in Settings.',
+            ],
+          },
+          {
             heading: 'Using Stockwire from the Claude app',
             body: [
               'You can ask about Stockwire in the Claude app, on the web, a computer or a phone, with your own Claude plan (such as Pro or Max). No API key is needed.',
               'In Claude, open Settings > Connectors, add a custom connector and paste the address from Settings > AI Assistant. It is the address of your Stockwire followed by /mcp.',
-              'Sign in with your Stockwire account and choose Allow. Claude then sees what your role may see, and only admins can change something.',
+              'Sign in with your Stockwire account and choose Allow. Claude then sees and changes only what your role may, and prices stay hidden from those who may not see them.',
               'Stockwire must be reachable from the internet with https.',
             ],
           },
