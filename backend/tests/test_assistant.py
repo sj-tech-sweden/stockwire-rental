@@ -1,12 +1,18 @@
 """Tests for the AI Assistant endpoints."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import anthropic
+import httpx2
+import openai
 import pytest
 from sqlalchemy import select
 
+from app.assistant import llm
 from app.assistant.router import _get_llm_settings
+from app.assistant.tools import TOOLS
 
 
 # ── Tool tests ──────────────────────────────────────────────────────────────
@@ -393,101 +399,191 @@ def test_tool_failure_rolls_back_session(db_session, client, monkeypatch):
 # ── Endpoint tests ──────────────────────────────────────────────────────────
 
 
-def test_models_endpoint(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_models = MagicMock()
-        mock_models.data = [MagicMock(id="gpt-4o"), MagicMock(id="gpt-3.5-turbo")]
-        mock_instance.models.list = AsyncMock(return_value=mock_models)
-        MockOpenAI.return_value = mock_instance
-
-        resp = client.get("/api/v1/assistant/models")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["count"] == 2
-        assert data["models"][0]["id"] == "gpt-4o"
+OPENAI = {"base_url": "https://api.openai.com/v1", "api_key": "KEY", "model": "gpt-4o"}
+CLAUDE = {"base_url": "https://api.anthropic.com/v1/", "api_key": "KEY", "model": "claude-opus-5-6"}
 
 
-def test_models_endpoint_error(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_instance.models.list = AsyncMock(side_effect=Exception("Connection refused"))
-        MockOpenAI.return_value = mock_instance
+@pytest.fixture
+def provider(monkeypatch):
+    """Stands in for the servers of the providers: ``provider(answer, ...)`` gives the answers, in order.
 
-        resp = client.get("/api/v1/assistant/models")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["count"] == 0
-        assert "error" in data
+    The real libraries make the requests, so the tests show what is sent. Returns the list of requests.
+    """
 
+    def start(*answers):
+        requests, left = [], list(answers)
 
-def test_test_connection_success(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_models = MagicMock()
-        mock_models.data = [MagicMock(id="model-a"), MagicMock(id="model-b")]
-        mock_instance.models.list = AsyncMock(return_value=mock_models)
-        MockOpenAI.return_value = mock_instance
+        def respond(request):
+            requests.append(SimpleNamespace(
+                url=str(request.url),
+                headers=request.headers,
+                json=json.loads(request.content) if request.content else None,
+            ))
+            status, body = left.pop(0) if len(left) > 1 else left[0]
+            if isinstance(body, list):
+                text = "".join(f"event: {event.get('type')}\ndata: {json.dumps(event)}\n\n" for event in body)
+                return httpx2.Response(status, text=text, headers={"content-type": "text/event-stream"})
+            return httpx2.Response(status, json=body)
 
-        resp = client.get("/api/v1/assistant/test-connection")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is True
-        assert data["models_available"] == 2
+        def use(library, name):
+            real = getattr(library, name)
+            monkeypatch.setattr(llm, name, lambda **options: real(
+                **options,
+                max_retries=0,
+                http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+            ))
 
+        use(openai, "AsyncOpenAI")
+        use(anthropic, "AsyncAnthropic")
+        return requests
 
-def test_test_connection_failure(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_instance.models.list = AsyncMock(side_effect=Exception("Connection refused"))
-        MockOpenAI.return_value = mock_instance
-
-        resp = client.get("/api/v1/assistant/test-connection")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is False
-        assert "message" in data
+    return start
 
 
-def test_test_model_success(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock(message=MagicMock(content="Hello! I am working."))]
-        mock_instance.chat.completions.create = AsyncMock(return_value=mock_response)
-        MockOpenAI.return_value = mock_instance
+@pytest.mark.parametrize(
+    ("settings", "answer"),
+    [
+        (OPENAI, {"object": "list", "data": [{"id": "gpt-4o", "object": "model"}]}),
+        (CLAUDE, {"data": [{"id": "claude-opus-5-6", "display_name": "Claude Opus 5.6"}], "has_more": False}),
+    ],
+)
+def test_models_of_what_is_on_the_page(client, provider, settings, answer):
+    requests = provider((200, answer))
+    result = client.post("/api/v1/assistant/models", json=settings).json()
+    assert result["ok"] is True
+    assert [model["id"] for model in result["models"]] == [settings["model"]]
+    assert requests[0].url.startswith(settings["base_url"].rstrip("/") + "/models")
+    assert requests[0].headers["authorization"] == "Bearer KEY"
 
-        resp = client.post("/api/v1/assistant/test-model", json={"model": "gpt-4o"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is True
-        assert "Hello" in data["response"]
+
+def test_a_blank_key_is_the_saved_one_but_only_for_its_server(client, provider):
+    client.put("/api/v1/settings/integrations", json={"llm": OPENAI})
+    requests = provider((200, {"object": "list", "data": []}))
+    assert client.post("/api/v1/assistant/models", json={**OPENAI, "api_key": ""}).json()["ok"] is True
+    assert requests[0].headers["authorization"] == "Bearer KEY"
+    refused = client.post("/api/v1/assistant/models", json={**CLAUDE, "api_key": ""}).json()
+    assert "Enter an API key" in refused["error"]
+    assert len(requests) == 1
 
 
-def test_test_model_no_model(client):
-    resp = client.post("/api/v1/assistant/test-model", json={})
+@pytest.mark.parametrize("settings", [OPENAI, CLAUDE])
+@pytest.mark.parametrize(
+    ("status", "message", "shown"),
+    [
+        (400, "Your credit balance is too low", "Your credit balance is too low"),
+        (401, "invalid x-api-key", "Check your API key"),
+        (403, "Not allowed for this key", "Not allowed for this key"),
+        (404, "model: x", "not found"),
+        (429, "Too many", "Rate limited"),
+        (529, "Overloaded", "too busy"),
+    ],
+)
+def test_errors_say_what_to_do(client, provider, settings, status, message, shown):
+    provider((status, {"type": "error", "error": {"type": "some_error", "message": message}}))
+    result = client.post("/api/v1/assistant/test-model", json=settings).json()
+    assert result["ok"] is False
+    assert shown in result["error"]
+
+
+def test_a_server_that_does_not_answer(client):
+    result = client.post("/api/v1/assistant/models", json={**OPENAI, "base_url": "http://127.0.0.1:1/v1"}).json()
+    assert "Cannot connect" in result["error"]
+
+
+@pytest.mark.parametrize(
+    ("settings", "answer"),
+    [
+        (OPENAI, {"id": "1", "object": "chat.completion", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Hello!"}}]}),
+        (CLAUDE, {"id": "1", "type": "message", "role": "assistant", "content": [{"type": "thinking", "thinking": "", "signature": "s"}, {"type": "text", "text": "Hello!"}]}),
+    ],
+)
+def test_test_model(client, provider, settings, answer):
+    provider((200, answer))
+    result = client.post("/api/v1/assistant/test-model", json=settings).json()
+    assert result == {"ok": True, "model": settings["model"], "response": "Hello!"}
+
+
+def _claude_stream(*blocks, stop_reason="end_turn"):
+    """The events that Claude sends for an answer with these blocks."""
+    events = [{"type": "message_start", "message": {
+        "id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [],
+        "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
+    }}]
+    for index, block in enumerate(blocks):
+        if block["type"] == "text":
+            start, delta = {**block, "text": ""}, {"type": "text_delta", "text": block["text"]}
+        elif block["type"] == "tool_use":
+            start, delta = {**block, "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
+        else:
+            start, delta = {**block, "signature": ""}, {"type": "signature_delta", "signature": block["signature"]}
+        events += [
+            {"type": "content_block_start", "index": index, "content_block": start},
+            {"type": "content_block_delta", "index": index, "delta": delta},
+            {"type": "content_block_stop", "index": index},
+        ]
+    return (200, [
+        *events,
+        {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None}, "usage": {"output_tokens": 5}},
+        {"type": "message_stop"},
+    ])
+
+
+def _events(resp):
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["ok"] is False
-    assert "No model" in data["error"]
+    return [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
 
 
-def test_test_model_unavailable(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
-        mock_instance = AsyncMock()
-        mock_instance.chat.completions.create = AsyncMock(
-            side_effect=Exception("403 Forbidden: Model not available")
-        )
-        MockOpenAI.return_value = mock_instance
+def test_claude_uses_a_tool_and_answers(client, provider):
+    client.put("/api/v1/settings/integrations", json={"llm": CLAUDE})
+    thinking = {"type": "thinking", "thinking": "", "signature": "signed"}
+    call = {"type": "tool_use", "id": "toolu_1", "name": "search_products", "input": {"query": "pelican"}}
+    requests = provider(
+        _claude_stream(thinking, call, stop_reason="tool_use"),
+        _claude_stream({"type": "text", "text": "None found"}),
+    )
+    earlier = {"tool": "list_categories", "args": {}, "result": {"count": 0}}
+    events = _events(client.post("/api/v1/assistant/chat", json={
+        "today": "2026-12-24",
+        "messages": [
+            {"role": "user", "content": "Which categories?"},
+            {"role": "assistant", "content": "None", "tool_calls": [earlier]},
+            {"role": "user", "content": "Find pelican"},
+        ],
+    }))
+    assert [event["type"] for event in events] == ["tool_call", "tool_result", "text"]
+    assert events[2]["content"] == "None found"
 
-        resp = client.post("/api/v1/assistant/test-model", json={"model": "restricted-model"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is False
+    first, second = (request.json for request in requests)
+    assert requests[0].url == "https://api.anthropic.com/v1/messages"
+    assert first["model"] == "claude-opus-5-6"
+    assert {tool["name"] for tool in first["tools"]} == {tool["function"]["name"] for tool in TOOLS}
+    # The date comes after the part that is cached.
+    assert "cache_control" in first["system"][0]
+    assert first["system"][1]["text"] == "Today is Thursday 2026-12-24."
+    assert [message["role"] for message in first["messages"]] == ["user", "assistant", "user", "assistant", "user"]
+    used, result = first["messages"][1]["content"][0], first["messages"][2]["content"][0]
+    assert (used["type"], result["type"]) == ("tool_use", "tool_result")
+    assert used["id"] == result["tool_use_id"]
+
+    # Claude gets its own thinking back unchanged, and then the result.
+    *_, answer, results = second["messages"]
+    assert answer["content"][0] == thinking
+    assert results["content"][0]["tool_use_id"] == "toolu_1"
+    assert json.loads(results["content"][0]["content"])["count"] == 0
+
+
+@pytest.mark.parametrize(("stop_reason", "shown"), [("refusal", "declined"), ("max_tokens", "cut off")])
+def test_claude_does_not_run_a_tool_when_it_was_stopped(client, provider, stop_reason, shown):
+    client.put("/api/v1/settings/integrations", json={"llm": CLAUDE})
+    call = {"type": "tool_use", "id": "toolu_1", "name": "create_customer", "input": {"name": "Acme"}}
+    provider(_claude_stream(call, stop_reason=stop_reason))
+    events = _events(client.post("/api/v1/assistant/chat", json={"messages": [{"role": "user", "content": "Hi"}]}))
+    assert [event["type"] for event in events] == ["error"]
+    assert shown in events[0]["content"]
 
 
 def test_chat_endpoint(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
+    with patch("app.assistant.llm.AsyncOpenAI") as MockOpenAI:
         mock_instance = AsyncMock()
 
         chunk1 = MagicMock()
@@ -514,7 +610,7 @@ def test_chat_endpoint(client):
 
 
 def test_chat_endpoint_error(client):
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
+    with patch("app.assistant.llm.AsyncOpenAI") as MockOpenAI:
         mock_instance = AsyncMock()
         mock_instance.chat.completions.create = AsyncMock(
             side_effect=Exception("Connection refused")
@@ -543,7 +639,7 @@ def _chat(client, payload, replies):
         sent.append(json.loads(json.dumps(kwargs["messages"])))
         return answer(replies[min(len(sent), len(replies)) - 1])
 
-    with patch("app.assistant.router.AsyncOpenAI") as MockOpenAI:
+    with patch("app.assistant.llm.AsyncOpenAI") as MockOpenAI:
         MockOpenAI.return_value.chat.completions.create = create
         resp = client.post("/api/v1/assistant/chat", json=payload)
     assert resp.status_code == 200
@@ -629,11 +725,11 @@ def test_the_key_is_only_kept_for_the_same_server(client, db_session, base_url, 
     save(base_url="https://api.openai.com/v1", api_key="OLD-KEY")
     save(base_url=base_url, api_key="")
     # Not the key from the environment either.
-    assert _get_llm_settings(db_session)["api_key"] == key
+    assert _get_llm_settings(db_session).api_key == key
 
 
 def test_saving_other_integrations_keeps_the_assistant(client, db_session):
-    llm = {"base_url": "https://api.openai.com/v1", "api_key": "KEY", "model": "m"}
-    client.put("/api/v1/settings/integrations", json={"llm": llm})
+    saved = {"base_url": "https://api.openai.com/v1", "api_key": "KEY", "model": "m"}
+    client.put("/api/v1/settings/integrations", json={"llm": saved})
     client.put("/api/v1/settings/integrations", json={"stockwire_instances": []})
-    assert _get_llm_settings(db_session) == llm
+    assert _get_llm_settings(db_session) == llm.LlmSettings(**saved)

@@ -28,6 +28,7 @@ SKIP = {
     ("POST", "/oauth/revoke"): AUTH,
     ("POST", "/oauth/sso/saml/callback"): AUTH,
     ("POST", "/assistant/chat"): "chat request; any writes go through the regular endpoints' helpers",
+    ("POST", "/assistant/models"): TEST,
     ("POST", "/assistant/test-model"): TEST,
     ("POST", "/auth/sso/oidc/exchange"): AUTH,
     ("POST", "/auth/sso/saml/login"): AUTH,

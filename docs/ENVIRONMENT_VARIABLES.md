@@ -246,9 +246,9 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL`, `STORAGE_LOCAL_PATH` and `
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `LLM_BASE_URL` | `http://localhost:11434/v1` | LLM API base URL (Ollama default) |
-| `LLM_API_KEY` | `ollama` | LLM API key |
-| `LLM_MODEL` | `qwen2.5-coder` | LLM model name |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | LLM API base URL (Ollama default). For Claude: `https://api.anthropic.com/v1/` |
+| `LLM_API_KEY` | `ollama` | LLM API key. For Claude: a key from the [Claude Console](https://platform.claude.com/keys/api-keys) |
+| `LLM_MODEL` | `qwen2.5-coder` | LLM model name, such as `claude-opus-5-6` |
 | `MCP_ISSUER_URL` | *(`API_BASE_URL`)* | Public address of the backend for apps that connect through [MCP](MCP_SERVER.md), without `/mcp`. Only needed when it is another address |
 
 ---

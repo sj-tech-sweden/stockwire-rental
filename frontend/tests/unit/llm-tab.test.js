@@ -5,7 +5,7 @@ import * as QuasarClient from 'quasar/dist/quasar.client.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('quasar', async () => await import('quasar/dist/quasar.client.js'))
-vi.mock('../../src/boot/axios', () => ({ api: { get: vi.fn(), put: vi.fn() } }))
+vi.mock('../../src/boot/axios', () => ({ api: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 
 import { api } from '../../src/boot/axios'
 import SettingsLlmTab from '../../src/components/settings/SettingsLlmTab.vue'
@@ -85,7 +85,30 @@ it('leaves the assistant out when other integrations are saved', async () => {
   await mount()
   await useSettingsStore().updateIntegrations({ stockwire_instances: [] })
   expect(api.put.mock.calls[0][1]).not.toHaveProperty('llm')
-  button('Save LLM Settings').click()
+  button('Save').click()
   await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2))
   expect(api.put.mock.calls[1][1].llm).toMatchObject({ base_url: LLM.base_url, model: LLM.model, api_key: '' })
+})
+
+it('sets up Claude with only a key, and tries it before it is saved', async () => {
+  await mount()
+  button('Claude').click()
+  await nextTick()
+  expect(button('Claude').getAttribute('aria-pressed')).toBe('true')
+  expect(el.querySelector('[data-test="claude-help"] a').href).toBe('https://platform.claude.com/keys/api-keys')
+  const key = el.querySelector('input[type="password"]')
+  key.value = 'KEY'
+  key.dispatchEvent(new Event('input'))
+  await nextTick()
+
+  api.post.mockResolvedValueOnce({ data: { ok: true, models: [{ id: 'claude-opus-5-6', name: 'Claude Opus 5.6' }] } })
+  button('Test Connection').click()
+  await vi.waitFor(() => expect(el.querySelector('[data-test="test-result"]').textContent).toContain('It works'))
+  const claude = { base_url: 'https://api.anthropic.com/v1/', api_key: 'KEY', model: 'claude-opus-5-6' }
+  expect(api.post).toHaveBeenCalledWith('/api/v1/assistant/models', claude)
+  expect(api.put).not.toHaveBeenCalled()
+
+  button('Save').click()
+  await vi.waitFor(() => expect(api.put).toHaveBeenCalled())
+  expect(api.put.mock.calls[0][1].llm).toMatchObject(claude)
 })
