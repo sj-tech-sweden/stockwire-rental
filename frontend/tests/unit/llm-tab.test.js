@@ -10,6 +10,7 @@ vi.mock('../../src/boot/axios', () => ({ api: { get: vi.fn(), put: vi.fn(), post
 import { api } from '../../src/boot/axios'
 import SettingsLlmTab from '../../src/components/settings/SettingsLlmTab.vue'
 import en from '../../src/i18n/locales/en'
+import sv from '../../src/i18n/locales/sv'
 import { useSettingsStore } from '../../src/stores/settings'
 
 const LLM = { base_url: 'https://api.openai.com/v1', model: 'gpt-4o', has_api_key: true }
@@ -72,6 +73,16 @@ it('shows the address for the Claude app, and warns when the app cannot reach it
   resource = 'http://localhost:9000/mcp'
   await mount()
   await vi.waitFor(() => expect(card().textContent).toContain('can only connect'))
+})
+
+it('links to the help article with the steps', async () => {
+  await mount()
+  await vi.waitFor(() => expect(el.querySelector('[data-test="mcp-card"]').textContent).toContain(en.settings.llm.mcp.guide))
+  for (const { help } of [en, sv]) {
+    const article = help.articles.claudeApp
+    expect(help.articles[article.parent].group).toBe(article.group)
+    expect(article.sections.flatMap(section => section.body).join(' ')).toContain('Customize > Connectors')
+  }
 })
 
 it('does not show the address when there is no MCP server', async () => {

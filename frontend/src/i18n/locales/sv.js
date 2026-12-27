@@ -1451,9 +1451,11 @@ export default {
         title: 'Använd Stockwire från Claude-appen',
         description: 'Fråga om lager, jobb och kunder i Claude eller en annan AI-app. Då används ditt eget abonnemang i den appen, till exempel Claude Pro eller Max, så ingen API-nyckel behövs här.',
         address: 'Adress till appen',
-        stepAdd: 'Öppna Settings > Connectors i Claude, lägg till en egen connector (custom connector) och klistra in adressen.',
+        stepAdd: 'Öppna Customize > Connectors i Claude, välj Add custom connector och klistra in adressen.',
         stepSignIn: 'Välj Connect, logga in med ditt Stockwire-konto och välj Allow.',
-        stepAsk: 'Slå på connectorn i en chatt och fråga till exempel vad som är ledigt nästa helg.',
+        stepAsk: 'Tryck på + i en chatt, välj Connectors och slå på den. Fråga till exempel vad som är ledigt nästa helg.',
+        organization: 'Med abonnemanget Team eller Enterprise lägger en ägare av organisationen till adressen först.',
+        guide: 'Steg för steg och hjälp',
         needsHttps: 'Claude-appen kan bara ansluta till en adress på internet som börjar med https://. Claude Code kan även använda den här.',
       },
     },
@@ -5496,6 +5498,62 @@ export default {
           },
         ],
       },
+      claudeApp: {
+        title: 'Använd Stockwire från Claude-appen',
+        summary: 'Anslut Claude till Stockwire med ditt eget abonnemang, steg för steg.',
+        group: 'gettingStarted',
+        parent: 'gettingStarted',
+        sections: [
+          {
+            heading: 'Det här behöver du',
+            body: [
+              'Ett Claude-konto. Alla abonnemang fungerar, även Free, som kan ha en egen connector. Ingen API-nyckel behövs.',
+              'Adressen till appen. Kopiera den under Min profil. Det är adressen till ditt Stockwire följt av /mcp.',
+              'Stockwire måste gå att nå från internet med https, eftersom Claude ansluter från internet och inte från din enhet.',
+            ],
+          },
+          {
+            heading: 'Anslut Claude',
+            body: [
+              '1. Öppna Claude i en webbläsare eller på en dator och gå till Customize > Connectors.',
+              '2. Välj Add custom connector, klistra in adressen och välj Add. Om Claude frågar hur du loggar in väljer du Sign in now och Register automatically.',
+              '3. Välj Connect på den nya connectorn. Logga in med ditt Stockwire-konto och välj Allow.',
+              '4. Tryck på + i en chatt, välj Connectors och slå på Stockwire. Connectorn fungerar sedan även i Claude-appen på telefonen.',
+            ],
+          },
+          {
+            heading: 'Med abonnemanget Team eller Enterprise',
+            body: [
+              'En ägare av Claude-organisationen lägger till adressen en gång, under Organization settings > Connectors.',
+              'Alla andra hittar den sedan under Customize > Connectors och ansluter med sitt eget Stockwire-konto.',
+            ],
+          },
+          {
+            heading: 'Det här kan du fråga',
+            body: [
+              'Vad är ledigt nästa helg? Vilka jobb packar vi i morgon? Var finns den här enheten? Skapa ett utkast till ett jobb med den här utrustningen.',
+              'Claude kan bara göra det som din roll får. Alla kan fråga, administratörer och chefer kan ändra saker, och rollen Lager kan rapportera skador. Priser är dolda för dem som inte får se dem.',
+              'Läs vad Claude tänker spara innan du godkänner det.',
+            ],
+          },
+          {
+            heading: 'Om det inte fungerar',
+            body: [
+              'Om Claude inte kan ansluta kontrollerar du att adressen är exakt den som står under Min profil och att den börjar med https://. En administratör kan behöva släppa fram /mcp, /oauth/ och /.well-known/ till Stockwire.',
+              'Om du inte kan lägga till en connector är det din organisation som hanterar dem. Fråga en ägare av Claude-organisationen.',
+              'Om Claude inte använder Stockwire kontrollerar du att connectorn är på i den chatten.',
+              'Ta bort connectorn under Customize > Connectors för att koppla från.',
+            ],
+          },
+          {
+            heading: 'Claude Code och andra appar',
+            body: [
+              'Kör det här i Claude Code med din adress: claude mcp add --transport http stockwire <adress>. Skriv sedan /mcp för att logga in. Det fungerar även på ett lokalt nätverk.',
+              'Andra appar som stöder MCP använder samma adress och samma inloggning.',
+            ],
+          },
+        ],
+      },
       gettingStartedFields: {
         title: 'Viktiga fält förklarade',
         summary: 'Vad de viktiga fälten på produkter, enheter, jobb och mer faktiskt betyder.',
@@ -7367,10 +7425,8 @@ export default {
           {
             heading: 'Använda Stockwire från Claude-appen',
             body: [
-              'Du kan fråga om Stockwire i Claude-appen, på webben, en dator eller en telefon, med ditt eget Claude-abonnemang (till exempel Pro eller Max). Ingen API-nyckel behövs.',
-              'Öppna Settings > Connectors i Claude, lägg till en egen connector (custom connector) och klistra in adressen från Inställningar > AI-assistent. Det är adressen till ditt Stockwire följt av /mcp.',
-              'Logga in med ditt Stockwire-konto och välj Allow.Claude ser och ändrar då bara det som din roll får, och priser är dolda för dem som inte får se dem.',
-              'Stockwire måste gå att nå från internet med https.',
+              'Alla kan ansluta sitt eget Claude-konto till Stockwire, och ingen API-nyckel behövs. Adressen finns i Inställningar > AI-assistent och under Min profil.',
+              'Hjälpartikeln Använd Stockwire från Claude-appen visar stegen.',
             ],
           },
           {
