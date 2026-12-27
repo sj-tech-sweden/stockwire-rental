@@ -1425,6 +1425,16 @@ export default {
       fetchModels: 'Hämta modeller',
       availableModels: 'Tillgängliga modeller',
       testModel: 'Testa modell',
+      newServerNeedsKey: 'Den sparade nyckeln hör till en annan server och används inte. Ange en nyckel för den här.',
+      mcp: {
+        title: 'Använd Stockwire från Claude-appen',
+        description: 'Fråga om lager, jobb och kunder i Claude eller en annan AI-app. Då används ditt eget abonnemang i den appen, till exempel Claude Pro eller Max, så ingen API-nyckel behövs här.',
+        address: 'Adress till appen',
+        stepAdd: 'Öppna Settings > Connectors i Claude, lägg till en egen connector (custom connector) och klistra in adressen.',
+        stepSignIn: 'Välj Connect, logga in med ditt Stockwire-konto och välj Allow.',
+        stepAsk: 'Slå på connectorn i en chatt och fråga till exempel vad som är ledigt nästa helg.',
+        needsHttps: 'Claude-appen kan bara ansluta till en adress på internet som börjar med https://. Claude Code kan även använda den här.',
+      },
     },
     auth: {
       title: 'Autentisering och åtkomst',
@@ -7324,6 +7334,15 @@ export default {
         group: 'settings',
         parent: 'settings',
         sections: [
+          {
+            heading: 'Använda Stockwire från Claude-appen',
+            body: [
+              'Du kan fråga om Stockwire i Claude-appen, på webben, en dator eller en telefon, med ditt eget Claude-abonnemang (till exempel Pro eller Max). Ingen API-nyckel behövs.',
+              'Öppna Settings > Connectors i Claude, lägg till en egen connector (custom connector) och klistra in adressen från Inställningar > AI-assistent. Det är adressen till ditt Stockwire följt av /mcp.',
+              'Logga in med ditt Stockwire-konto och välj Allow. Claude ser då det som din roll får se, och bara administratörer kan ändra något.',
+              'Stockwire måste gå att nå från internet med https.',
+            ],
+          },
           {
             heading: 'Välja en backend',
             body: [

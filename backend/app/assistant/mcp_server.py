@@ -29,13 +29,14 @@ only (disabling all registered write tools).
 import inspect
 import json
 import os
-from typing import Any
+from typing import Annotated, Any
 
+from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.assistant.mcp_oauth import get_mcp_claims
 from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool
-from app.db.session import SessionLocal
+from app.db import session as db_session
 from app.domain.auth.finance_access import FINANCE_ROLES, redact
 
 # MCPServer (the v2 high-level API; the old ``FastMCP`` was renamed) is imported
@@ -43,6 +44,7 @@ from app.domain.auth.finance_access import FINANCE_ROLES, redact
 # tests even when the optional ``mcp`` dependency is absent.
 try:  # pragma: no cover - exercised only when mcp is installed
     from mcp.server.mcpserver import MCPServer
+    from mcp.types import ToolAnnotations
 
     _MCP_AVAILABLE = True
 except ImportError:  # pragma: no cover
@@ -110,13 +112,16 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
     sig_params: list[inspect.Parameter] = []
     annotations: dict[str, Any] = {}
     for pname, pschema in properties.items():
-        ptype = _JSON_TYPE_TO_PY.get(pschema.get("type", "string"), str)
+        ptype: Any = _JSON_TYPE_TO_PY.get(pschema.get("type", "string"), str)
         if pname in required:
-            annotations[pname] = ptype
             default = inspect.Parameter.empty
         else:
-            annotations[pname] = ptype | None
+            ptype = ptype | None
             default = None
+        # The rest of the schema (enum, items, minimum, ...) tells the model which values work.
+        extra = {key: value for key, value in pschema.items() if key not in ("type", "description")}
+        ptype = Annotated[ptype, Field(description=pschema.get("description"), json_schema_extra=extra)]
+        annotations[pname] = ptype
         sig_params.append(
             inspect.Parameter(
                 pname,
@@ -134,7 +139,7 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
             if not claims or claims.get("role") != "admin":
                 return json.dumps({"error": "Admin privileges required for this tool"})
         try:
-            db = SessionLocal()
+            db = db_session.SessionLocal()
         except SQLAlchemyError as exc:  # pragma: no cover - depends on live DB
             return json.dumps({"error": f"Database connection failed: {exc}"})
         try:
@@ -176,9 +181,12 @@ def build_server(
         )
     server = MCPServer(name, token_verifier=token_verifier, auth=auth)
     for spec in iter_mcp_specs():
-        server.tool(name=spec["name"], description=spec.get("description", ""))(
-            _build_handler(spec, trusted=trusted)
-        )
+        server.tool(
+            name=spec["name"],
+            description=spec.get("description", ""),
+            # Lets an app ask its user before a tool that changes something.
+            annotations=ToolAnnotations(read_only_hint=spec["name"] not in WRITE_TOOLS, open_world_hint=False),
+        )(_build_handler(spec, trusted=trusted))
     return server
 
 

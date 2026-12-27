@@ -249,6 +249,7 @@ themselves (for example `POSTGRES_HOST`, `REDIS_URL`, `STORAGE_LOCAL_PATH` and `
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | LLM API base URL (Ollama default) |
 | `LLM_API_KEY` | `ollama` | LLM API key |
 | `LLM_MODEL` | `qwen2.5-coder` | LLM model name |
+| `MCP_ISSUER_URL` | *(`API_BASE_URL`)* | Public address of the backend for apps that connect through [MCP](MCP_SERVER.md), without `/mcp`. Only needed when it is another address |
 
 ---
 

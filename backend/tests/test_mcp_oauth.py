@@ -204,7 +204,7 @@ def test_token_exchange_rejects_bad_pkce(client):
         },
     )
     assert bad.status_code == 400
-    assert bad.json()["detail"] == "invalid_grant"
+    assert bad.json()["error"] == "invalid_grant"
 
 
 def test_app_gets_no_code_without_a_yes(client):
@@ -343,12 +343,7 @@ def test_mcp_requires_bearer_token(client):
 
 
 def test_mcp_accepts_valid_token(client):
-    # The full bearer-middleware "accept" path can't be exercised through the
-    # streamable-HTTP transport under TestClient (its session manager requires a
-    # running task group). Instead verify the verifier the middleware delegates
-    # to accepts a real app JWT and rejects garbage — the 401 cases above prove
-    # the middleware itself runs and rejects invalid tokens. The ``client``
-    # fixture seeds the admin user the token refers to.
+    # The ``client`` fixture seeds the admin user the token refers to.
     from app.assistant.mcp_oauth import StockwireTokenVerifier
     from app.domain.auth.security import create_access_token
 
@@ -630,3 +625,106 @@ def test_saml_start_redirects_to_idp(client, monkeypatch):
     # The provider gets a request that says where the answer goes.
     request = zlib.decompress(base64.b64decode(query["SAMLRequest"][0]), -15).decode()
     assert "/oauth/sso/saml/callback" in request
+
+
+# ---------------------------------------------------------------------------
+# A signed-in app that uses the server
+# ---------------------------------------------------------------------------
+
+
+def _user_token(client, role="admin"):
+    from app.domain.auth.security import create_access_token
+
+    email = f"{role}-mcp@example.com"
+    created = client.post(
+        "/api/v1/auth/users",
+        json={"email": email, "password": "secret123", "full_name": role, "role": role, "is_active": True},
+    )
+    assert created.status_code in (200, 201), created.text
+    return create_access_token(created.json()["id"], email, role, mcp_only=True)
+
+
+def _rpc(client, token, method, params=None, path="/mcp"):
+    resp = client.post(
+        path,
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json, text/event-stream",
+            # Not localhost: the address that an install has on the internet.
+            "Host": "stockwire.example.com",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 200, resp.text
+    data = next(line for line in resp.text.splitlines() if line.startswith("data: "))
+    return json.loads(data.removeprefix("data: "))["result"]
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/"])
+def test_signed_in_app_can_connect_and_list_the_tools(client, path):
+    token = _user_token(client)
+    hello = _rpc(
+        client,
+        token,
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
+        path,
+    )
+    assert hello["serverInfo"]["name"] == "stockwire-assistant"
+
+    tools = {tool["name"]: tool for tool in _rpc(client, token, "tools/list", path=path)["tools"]}
+    assert set(tools) == {spec["name"] for spec in iter_mcp_specs(readonly=False)}
+    # The app knows which tools change something, and which values they take.
+    assert tools["search_products"]["annotations"]["readOnlyHint"] is True
+    assert tools["create_customer"]["annotations"]["readOnlyHint"] is False
+    severity = tools["flag_damaged_device"]["inputSchema"]["properties"]["severity"]
+    assert "critical" in json.dumps(severity)
+    item_name = tools["check_inventory_stock"]["inputSchema"]["properties"]["item_name"]
+    assert item_name["description"].startswith("Full product name")
+
+
+def test_tools_follow_the_role_of_the_one_who_signed_in(client):
+    call = {"name": "create_customer", "arguments": {"name": "Acme"}}
+    refused = _rpc(client, _user_token(client, "viewer"), "tools/call", call)
+    assert "Admin privileges required" in refused["content"][0]["text"]
+    allowed = _rpc(client, _user_token(client, "admin"), "tools/call", call)
+    assert json.loads(allowed["content"][0]["text"])["success"] is True
+
+
+def test_metadata_is_found_from_the_address_of_the_server(client):
+    refused = client.post("/mcp", headers={"Authorization": "Bearer nope"}, json={})
+    assert refused.status_code == 401
+    pointer = re.search(r'resource_metadata="([^"]+)"', refused.headers["www-authenticate"]).group(1)
+    found = client.get(urlparse(pointer).path)
+    assert found.status_code == 200
+    assert found.json()["resource"].endswith("/mcp")
+
+
+@pytest.mark.parametrize(
+    ("asked", "status"),
+    [
+        ("http://localhost:3118/callback", 200),
+        ("http://localhost:3118/other", 400),
+        ("http://evil.example:3118/callback", 400),
+        ("http://localhost:3118@evil.example/callback", 400),
+        ("https://localhost:3118/callback", 400),
+    ],
+)
+def test_app_on_this_computer_may_use_another_port(client, asked, status):
+    registered = client.post("/oauth/register", json={"redirect_uris": [REDIRECT_URI]}).json()
+    page = client.get(
+        "/oauth/authorize",
+        params={"client_id": registered["client_id"], "redirect_uri": asked, "code_challenge": "x"},
+        follow_redirects=False,
+    )
+    assert page.status_code == status
+
+
+def test_other_addresses_must_match_with_the_port(client):
+    registered = client.post("/oauth/register", json={"redirect_uris": ["https://app.example/cb"]}).json()
+    page = client.get(
+        "/oauth/authorize",
+        params={"client_id": registered["client_id"], "redirect_uri": "https://app.example:8443/cb", "code_challenge": "x"},
+    )
+    assert page.status_code == 400

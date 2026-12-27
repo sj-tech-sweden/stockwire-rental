@@ -6,6 +6,7 @@ Supports OpenAI-compatible APIs (Ollama, Gemini, OpenAI, OpenCode).
 
 import json
 import logging
+from datetime import date
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -16,8 +17,8 @@ from app.config import settings
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.settings.models import AppSetting
-from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations
-from app.assistant.schemas import ChatRequest
+from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations, same_server
+from app.assistant.schemas import ChatMessage, ChatRequest
 from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,48 @@ IMPORTANT RULES:
 Be concise and helpful. Always ask clarifying questions when the user's request is ambiguous."""
 
 
+MAX_TOOL_ROUNDS = 10
+# What the model gets to see of earlier lookups, newest first.
+MAX_HISTORY_CHARS = 40_000
+
+
+def _system_prompt(today: date | None) -> str:
+    day = today or date.today()
+    return f"{SYSTEM_PROMPT}\n\nToday is {day:%A} {day.isoformat()}."
+
+
+def _history(messages: list[ChatMessage]) -> list[dict]:
+    """The conversation for the model, with what was looked up for the earlier answers."""
+    history: list[dict] = []
+    chars_left = MAX_HISTORY_CHARS
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        used = []
+        for number, call in reversed(list(enumerate(message.tool_calls))):
+            arguments = json.dumps(call.args, default=str)
+            result = json.dumps(call.result, default=str)
+            chars_left -= len(arguments) + len(result)
+            if chars_left < 0:
+                break
+            used.insert(0, (f"call_{index}_{number}", call.tool, arguments, result))
+        entries: list[dict] = []
+        if used:
+            entries.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {"id": call_id, "type": "function", "function": {"name": tool, "arguments": arguments}}
+                    for call_id, tool, arguments, _ in used
+                ],
+            })
+            entries.extend({"role": "tool", "tool_call_id": call_id, "content": result} for call_id, _, _, result in used)
+        # Some providers refuse an empty message, which is what a failed answer leaves.
+        if message.content.strip():
+            entries.append({"role": message.role, "content": message.content})
+        history = entries + history
+    return history
+
+
 def _get_llm_settings(db) -> dict:
     """Load LLM settings from the database (integrations config)."""
     default = {
@@ -65,9 +108,12 @@ def _get_llm_settings(db) -> dict:
         integrations = _parse_integrations(setting.value_json)
         llm = integrations.get("llm")
         if isinstance(llm, dict) and llm.get("base_url"):
+            base_url = str(llm["base_url"]).strip() or default["base_url"]
+            # The key from the environment belongs to the server from the environment.
+            fallback_key = default["api_key"] if same_server(base_url, default["base_url"]) else ""
             result = {
-                "base_url": str(llm.get("base_url", "")).strip() or default["base_url"],
-                "api_key": str(llm.get("api_key", "")).strip() or default["api_key"],
+                "base_url": base_url,
+                "api_key": str(llm.get("api_key") or "").strip() or fallback_key,
                 "model": str(llm.get("model", "")).strip() or default["model"],
             }
             logger.info("Resolved LLM: base_url=%s model=%s", result["base_url"], result["model"])
@@ -114,12 +160,9 @@ async def chat(request: ChatRequest, db=Depends(get_db), _user=Depends(require_a
     async def event_stream():
         model = llm.get("model") or settings.llm_model
         try:
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-            for m in request.messages:
-                messages.append({"role": m.role, "content": m.content})
+            messages = [{"role": "system", "content": _system_prompt(request.today)}, *_history(request.messages)]
 
-            max_iterations = 5
-            for _ in range(max_iterations):
+            for _ in range(MAX_TOOL_ROUNDS):
                 full_response = ""
                 tool_calls_raw = []
 
@@ -194,7 +237,10 @@ async def chat(request: ChatRequest, db=Depends(get_db), _user=Depends(require_a
                         "content": result_str,
                     })
 
-                    yield f"data: {json.dumps({'type': 'tool_result', 'tool': tc['function']['name'], 'result': result})}\n\n"
+                    yield f"data: {json.dumps({'type': 'tool_result', 'tool': tc['function']['name'], 'result': result}, default=str)}\n\n"
+            else:
+                too_long = "I stopped because this took too many steps. Try a smaller question."
+                yield f"data: {json.dumps({'type': 'error', 'content': too_long})}\n\n"
 
             yield "data: [DONE]\n\n"
 

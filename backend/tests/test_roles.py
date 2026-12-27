@@ -347,7 +347,7 @@ def test_warehouse_can_edit_a_label_template_shared_with_the_role(as_role):
 
 
 def test_mcp_shows_amounts_only_to_a_trusted_or_finance_caller(monkeypatch):
-    monkeypatch.setattr(mcp_server, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(mcp_server.db_session, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
     monkeypatch.setattr(mcp_server, "execute_tool", lambda *_: {"daily_rate": 222})
     spec = {"name": "get_rental_rates", "parameters": None}
     assert "222" in mcp_server._build_handler(spec, trusted=True)()

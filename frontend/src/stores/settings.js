@@ -581,19 +581,21 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function updateIntegrations(payload) {
     try {
-      const normalized = normalizeIntegrations(payload)
+      const { llm, ...others } = normalizeIntegrations(payload)
+      // Left out when it wasn't given, or the defaults would replace the saved AI assistant.
+      const changes = payload?.llm ? { ...others, llm } : others
       if (!isOnline()) {
-        integrations.value = normalized
+        integrations.value = normalizeIntegrations({ llm: integrations.value?.llm, ...changes })
         await queueMutation({
           method: 'put',
           url: '/api/v1/settings/integrations',
-          data: normalized,
+          data: changes,
           conflictPolicy: 'guarded',
         })
         return integrations.value
       }
 
-      const { data } = await api.put('/api/v1/settings/integrations', normalized)
+      const { data } = await api.put('/api/v1/settings/integrations', changes)
       integrations.value = normalizeIntegrations(data)
       return integrations.value
     } catch (error) {

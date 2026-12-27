@@ -520,6 +520,20 @@ def _normalize_stagewire_instances(
     return out
 
 
+def same_server(first: str, second: str) -> bool:
+    """Whether two addresses are the same server, so that a key for one may be sent to the other."""
+
+    def server(url: str) -> tuple:
+        parsed = urlparse(url.strip())
+        try:
+            port = parsed.port
+        except ValueError:
+            return ()
+        return parsed.scheme, parsed.hostname, port or {"http": 80, "https": 443}.get(parsed.scheme)
+
+    return bool(server(first)) and server(first) == server(second)
+
+
 def _normalize_instance_identifier(raw_value: object) -> str:
     value = str(raw_value or "").strip().lower()
     if not value:

@@ -1,4 +1,16 @@
 <template>
+  <q-card v-if="mcpUrl" class="ec-card q-pa-md q-mb-md" data-test="mcp-card">
+    <div class="ec-card-title q-mb-sm">{{ t('settings.llm.mcp.title') }}</div>
+    <div class="text-caption ec-text-muted q-mb-md">{{ t('settings.llm.mcp.description') }}</div>
+    <CopyField :value="mcpUrl" :label="t('settings.llm.mcp.address')" />
+    <ol class="q-pl-md q-mt-md q-mb-none">
+      <li>{{ t('settings.llm.mcp.stepAdd') }}</li>
+      <li>{{ t('settings.llm.mcp.stepSignIn') }}</li>
+      <li>{{ t('settings.llm.mcp.stepAsk') }}</li>
+    </ol>
+    <EcBanner v-if="!mcpUrl.startsWith('https://')" tone="warning" :text="t('settings.llm.mcp.needsHttps')" class="q-mt-md" />
+  </q-card>
+
   <q-card class="ec-card q-pa-md">
      <div class="ec-card-title q-mb-sm">{{ t('settings.llm.title') }}</div>
     <div class="text-caption ec-text-muted q-mb-md">{{ t('settings.llm.description') }}</div>
@@ -8,7 +20,8 @@
         <q-input v-model="llmDraft.base_url" :label="t('settings.llm.baseUrl')" outlined dense :placeholder="t('settings.llm.baseUrlPlaceholder')" />
       </div>
       <div class="col-12 col-md-6">
-        <PasswordField v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" :placeholder="llmDraft.has_api_key && !llmDraft.api_key ? t('settings.secretSaved') : ''" />
+        <PasswordField v-model="llmDraft.api_key" :label="t('settings.llm.apiKey')" :placeholder="keyIsKept && !llmDraft.api_key ? t('settings.secretSaved') : ''" />
+        <div v-if="keyIsDropped" class="text-caption ec-text-muted q-mt-xs" data-test="key-dropped">{{ t('settings.llm.newServerNeedsKey') }}</div>
        </div>
      </div>
    </q-card>
@@ -73,13 +86,14 @@
 
 <script setup>
 // Settings > AI assistant: the language model connection.
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import { api } from '../../boot/axios'
-import { DEFAULT_INTEGRATIONS, useSettingsStore } from '../../stores/settings'
+import { useSettingsStore } from '../../stores/settings'
 import SearchSelect from '../SearchSelect.vue'
+import CopyField from '../CopyField.vue'
 import PasswordField from '../PasswordField.vue'
 
 const $q = useQuasar()
@@ -101,6 +115,17 @@ const llmTestResult = ref(null)
 const llmModels = ref([])
 const testingModel = ref(false)
 const modelTestResult = ref(null)
+const mcpUrl = ref('')
+
+function origin(url) {
+  return URL.canParse(url) ? new URL(url).origin : null
+}
+
+// A saved key is only used for the server that it was saved for.
+const saved = computed(() => settingsStore.integrations?.llm)
+const sameServer = computed(() => origin(llmDraft.value.base_url) === origin(saved.value?.base_url))
+const keyIsKept = computed(() => Boolean(saved.value?.has_api_key) && sameServer.value)
+const keyIsDropped = computed(() => Boolean(saved.value?.has_api_key) && !sameServer.value && !llmDraft.value.api_key)
 
 function applyLlmPreset(preset) {
   const presets = {
@@ -117,17 +142,9 @@ async function saveLlmSettings() {
   try {
     // The integrations endpoint replaces the whole config: send what is stored,
     // so unsaved edits on the Integrations tab are not saved from here.
-    const stored = settingsStore.integrations || {}
-    await api.put('/api/v1/settings/integrations', {
-      eventory_instances: stored.eventory_instances || DEFAULT_INTEGRATIONS.eventory_instances,
-      productionplanner: stored.productionplanner || DEFAULT_INTEGRATIONS.productionplanner,
-      stockwire_instances: stored.stockwire_instances || [],
-      llm: {
-        base_url: llmDraft.value.base_url,
-        api_key: llmDraft.value.api_key,
-        model: llmDraft.value.model,
-      },
-    })
+    const { base_url, api_key, model } = llmDraft.value
+    await settingsStore.updateIntegrations({ ...settingsStore.integrations, llm: { base_url, api_key, model } })
+    llmDraft.value = { ...settingsStore.integrations.llm }
     $q.notify({ type: 'positive', message: t('settings.llm.saved') })
   } catch (err) {
     $q.notify({ type: 'negative', message: err?.response?.data?.detail || t('settings.llm.saveFailed') })
@@ -184,7 +201,18 @@ async function testModel() {
   }
 }
 
+// The server knows the address that apps must use. Without it (offline, or no MCP server) the card is not shown.
+async function loadMcpUrl() {
+  try {
+    const { data } = await api.get('/.well-known/oauth-protected-resource')
+    mcpUrl.value = String(data?.resource || '')
+  } catch {
+    mcpUrl.value = ''
+  }
+}
+
 onMounted(async () => {
+  loadMcpUrl()
   await settingsStore.fetchIntegrations()
   if (settingsStore.integrations?.llm) {
     llmDraft.value = { ...settingsStore.integrations.llm }

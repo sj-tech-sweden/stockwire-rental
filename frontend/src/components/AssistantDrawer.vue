@@ -36,6 +36,7 @@
               </div>
             </div>
             <div v-if="msg.text" class="assistant-text" v-html="formatText(msg.text)" />
+            <EcBanner v-if="msg.error" tone="danger" :text="msg.error" class="q-mt-xs" />
             <q-spinner v-if="msg.isStreaming && !msg.text" size="16px" color="primary" class="q-mt-xs" />
           </div>
         </div>
@@ -70,6 +71,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { displayLocale } from '../utils/display-locale'
 import { useAssistantStore } from '../stores/assistantStore'

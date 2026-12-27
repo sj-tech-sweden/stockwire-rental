@@ -1425,6 +1425,16 @@ export default {
       fetchModels: 'Fetch Models',
       availableModels: 'Available Models',
       testModel: 'Test Model',
+      newServerNeedsKey: 'The saved key belongs to another server and won\'t be used. Enter a key for this one.',
+      mcp: {
+        title: 'Use Stockwire from the Claude app',
+        description: 'Ask about stock, jobs and customers in Claude or another AI app. It uses your own plan in that app, such as Claude Pro or Max, so no API key is needed here.',
+        address: 'Address for the app',
+        stepAdd: 'In Claude, open Settings > Connectors, add a custom connector and paste the address.',
+        stepSignIn: 'Choose Connect, sign in with your Stockwire account and choose Allow.',
+        stepAsk: 'Turn the connector on in a chat and ask, for example, what is free next weekend.',
+        needsHttps: 'The Claude app can only connect to an address on the internet that starts with https://. Claude Code can also use this one.',
+      },
     },
     auth: {
       title: 'Authentication and Access',
@@ -7324,6 +7334,15 @@ export default {
         group: 'settings',
         parent: 'settings',
         sections: [
+          {
+            heading: 'Using Stockwire from the Claude app',
+            body: [
+              'You can ask about Stockwire in the Claude app, on the web, a computer or a phone, with your own Claude plan (such as Pro or Max). No API key is needed.',
+              'In Claude, open Settings > Connectors, add a custom connector and paste the address from Settings > AI Assistant. It is the address of your Stockwire followed by /mcp.',
+              'Sign in with your Stockwire account and choose Allow. Claude then sees what your role may see, and only admins can change something.',
+              'Stockwire must be reachable from the internet with https.',
+            ],
+          },
           {
             heading: 'Choosing a backend',
             body: [
