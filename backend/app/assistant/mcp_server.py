@@ -35,9 +35,10 @@ from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.assistant.mcp_oauth import get_mcp_claims
-from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool
+from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool, hide_amounts, may_use
 from app.db import session as db_session
-from app.domain.auth.finance_access import FINANCE_ROLES, redact
+from app.domain.auth.finance_access import FINANCE_ROLES
+from app.domain.auth.models import User
 
 # MCPServer (the v2 high-level API; the old ``FastMCP`` was renamed) is imported
 # lazily so the shared tool specs (``iter_mcp_specs``) stay importable for unit
@@ -130,14 +131,16 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
                 annotation=ptype,
             )
         )
+    # Python wants the required ones first. The order means nothing to the caller, who gives names.
+    sig_params.sort(key=lambda param: param.default is not inspect.Parameter.empty)
     signature = inspect.Signature(sig_params)
 
     def handler(**kwargs: Any) -> str:
-        # Gate write tools to admins (matches the SSE chat's existing policy).
-        if tool_name in WRITE_TOOLS:
-            claims = get_mcp_claims()
-            if not claims or claims.get("role") != "admin":
-                return json.dumps({"error": "Admin privileges required for this tool"})
+        claims = get_mcp_claims() or {}
+        # What only reads is open to ``trusted``. A change always needs someone who signed in.
+        allowed = may_use(claims.get("role"), tool_name) or (trusted and tool_name not in WRITE_TOOLS)
+        if not allowed:
+            return json.dumps({"error": "Your role may not use this tool"})
         try:
             db = db_session.SessionLocal()
         except SQLAlchemyError as exc:  # pragma: no cover - depends on live DB
@@ -145,9 +148,10 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
         try:
             # What the caller left out arrives as None. Passed on, it would empty that field.
             given = {key: value for key, value in kwargs.items() if value is not None}
-            result = execute_tool(tool_name, given, db)
-            if not trusted and (get_mcp_claims() or {}).get("role") not in FINANCE_ROLES:
-                result = redact(result)
+            user = db.get(User, int(claims["sub"])) if claims.get("sub") else None
+            result = execute_tool(tool_name, given, db, user)
+            if not trusted and claims.get("role") not in FINANCE_ROLES:
+                result = hide_amounts(tool_name, result)
         except SQLAlchemyError as exc:  # execute_tool normally catches, but be safe
             result = {"error": f"Database error: {exc}"}
         finally:

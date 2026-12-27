@@ -27,15 +27,22 @@
               {{ msg.role === 'user' ? t('assistant.you') : t('assistant.assistant') }} · {{ formatTime(msg.timestamp) }}
             </div>
             <div v-if="msg.toolCalls?.length" class="q-mb-xs">
-              <div v-for="(tc, idx) in msg.toolCalls" :key="idx" class="row items-center q-gutter-xs q-mb-xs">
-                <EcStatusChip
-                  icon="build"
-                  :label="`${tc.tool}(${formatToolArgs(tc.args)})`"
-                  :tone="tc.status === 'done' ? 'success' : tc.status === 'running' ? 'warning' : 'neutral'"
-                />
-              </div>
+              <template v-for="(tc, idx) in msg.toolCalls" :key="idx">
+                <div v-if="!isAsked(tc)" class="row items-center q-gutter-xs q-mb-xs">
+                  <EcStatusChip icon="build" :label="toolLabel(tc)" :tone="toolTone(tc)" />
+                </div>
+              </template>
             </div>
             <div v-if="msg.text" class="assistant-text" v-html="formatText(msg.text)" />
+            <template v-if="msg.toolCalls?.some(isAsked)">
+              <template v-for="(tc, idx) in msg.toolCalls" :key="idx">
+                <AssistantChange v-if="isAsked(tc)" :call="tc" class="q-mt-xs" @answer="approved => assistantStore.answerChanges([tc], approved)" />
+              </template>
+              <div v-if="msg.toolCalls.filter(tc => tc.status === 'waiting').length > 1" class="row justify-end">
+                <q-btn flat dense no-caps color="primary" :label="t('assistant.allowAll')" @click="assistantStore.answerChanges(msg.toolCalls, true)" />
+              </div>
+            </template>
+            <EcBanner v-if="msg.toolCalls?.some(tc => tc.approved && tc.status === 'unknown')" tone="warning" :text="t('assistant.maybeSaved')" class="q-mt-xs" />
             <EcBanner v-if="msg.error" tone="danger" :text="msg.error" class="q-mt-xs" />
             <q-spinner v-if="msg.isStreaming && !msg.text" size="16px" color="primary" class="q-mt-xs" />
           </div>
@@ -73,6 +80,8 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import AssistantChange from './AssistantChange.vue'
+import { changeTitle } from '../utils/assistant-changes'
 import { displayLocale } from '../utils/display-locale'
 import { useAssistantStore } from '../stores/assistantStore'
 
@@ -109,6 +118,20 @@ function formatText(text) {
     .replace(/\n/g, '<br>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/`(.*?)`/g, '<code>$1</code>')
+}
+
+const isAsked = call => ['waiting', 'answered'].includes(call.status)
+
+function toolLabel(call) {
+  const change = changeTitle(t, call)
+  if (!change) return `${call.tool}(${formatToolArgs(call.args)})`
+  const label = [change, call.subject?.join(', ')].filter(Boolean).join(': ')
+  return call.status === 'declined' ? `${label} (${t('assistant.declined')})` : label
+}
+
+function toolTone(call) {
+  if (call.status === 'done') return call.result?.error ? 'danger' : 'success'
+  return call.status === 'declined' ? 'neutral' : 'warning'
 }
 
 function formatToolArgs(args) {

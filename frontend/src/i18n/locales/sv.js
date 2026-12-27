@@ -507,6 +507,24 @@ export default {
     you: 'Du',
     assistant: 'Assistent',
     clearChat: 'Rensa chat',
+    allow: 'Tillåt',
+    allowAll: 'Tillåt alla',
+    allowed: 'Tillåten',
+    decline: 'Tillåt inte',
+    declined: 'Inte tillåten',
+    maybeSaved: 'Anslutningen bröts. Kontrollera om ändringen sparades innan du försöker igen.',
+    changes: {
+      manufacturer: 'Ändra tillverkare',
+      category: 'Ändra kategori',
+      addToJob: 'Lägg till i jobb',
+      changeJobLine: 'Ändra rad i jobb',
+      removeJobLine: 'Ta bort från jobb',
+      createJob: 'Skapa jobb',
+      createCustomer: 'Skapa kund',
+      updateCustomer: 'Ändra kund',
+      reportDamage: 'Rapportera skada',
+      deviceStatus: 'Ändra enhetens status',
+    },
   },
   customers: {
     title: 'Företag',
@@ -7338,11 +7356,20 @@ export default {
         parent: 'settings',
         sections: [
           {
+            heading: 'Fråga och ändra',
+            body: [
+              'Du kan fråga om lager, priser, jobb, packning, kunder, inköpsorder, personal, defekter, underhåll och lagerrapporterna, eller var en enhet finns.',
+              'Be den skapa ett jobb med utrustning. Det blir ett utkast, och svaret säger vad som saknas de dagarna. Den kan också föreslå en ersättare från samma kategori.',
+              'Inget ändras förrän du väljer Tillåt. Du ser först vad som kommer att sparas.',
+              'Alla kan använda chatten. Administratörer och chefer kan ändra saker, och rollen Lager kan rapportera skador. Priser är dolda för dem som inte får se dem. Använd Moduler i Inställningar för att dölja chatten för en roll eller en användare.',
+            ],
+          },
+          {
             heading: 'Använda Stockwire från Claude-appen',
             body: [
               'Du kan fråga om Stockwire i Claude-appen, på webben, en dator eller en telefon, med ditt eget Claude-abonnemang (till exempel Pro eller Max). Ingen API-nyckel behövs.',
               'Öppna Settings > Connectors i Claude, lägg till en egen connector (custom connector) och klistra in adressen från Inställningar > AI-assistent. Det är adressen till ditt Stockwire följt av /mcp.',
-              'Logga in med ditt Stockwire-konto och välj Allow. Claude ser då det som din roll får se, och bara administratörer kan ändra något.',
+              'Logga in med ditt Stockwire-konto och välj Allow.Claude ser och ändrar då bara det som din roll får, och priser är dolda för dem som inte får se dem.',
               'Stockwire måste gå att nå från internet med https.',
             ],
           },
