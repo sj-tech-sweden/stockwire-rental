@@ -15,13 +15,12 @@ from app.domain.customers.models import Company
 from app.domain.offline import saved_changes
 from app.domain.offline.models import SavedChange
 from app.main import app
-from test_roles import as_role  # noqa: F401 - a fixture
 
 ID = {"X-Change-Id": "1798037173000-abc"}
 
 
 @pytest.fixture()
-def signed_in(client, as_role):  # noqa: F811
+def signed_in(client, as_role):
     """``client`` signs in like the app does, instead of acting as a fixed admin."""
     as_role("viewer", "GET", "/health/live")  # removes the overrides
     return client
