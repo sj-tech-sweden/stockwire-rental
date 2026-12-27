@@ -14,7 +14,6 @@ from app.domain.customers.models import Company, Person
 from app.domain.inventory.models import DefectReport, Device, DeviceMaintenance, Product, Site, Zone
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.purchasing.models import PurchaseOrder, PurchaseOrderLine
-from tests.test_roles import as_role  # noqa: F401 - a fixture
 
 START, END = date(2027, 3, 1), date(2027, 3, 3)
 DATES = {"start_date": "2027-03-01", "end_date": "2027-03-03"}
@@ -61,7 +60,7 @@ class Model:
 
 
 @pytest.fixture
-def ask(as_role):  # noqa: F811
+def ask(as_role):
     def send(role, model, *messages):
         with patch("app.assistant.router.start_conversation", model.start):
             answer = as_role(role, "POST", "/assistant/chat", json={"messages": list(messages)})

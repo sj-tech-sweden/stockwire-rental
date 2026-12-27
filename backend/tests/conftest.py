@@ -23,6 +23,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin
 from app.domain.auth.models import User
+from app.domain.auth.security import create_access_token, hash_password
 from app.main import app
 
 # Python 3.12 deprecated sqlite3's built-in datetime and date adapters. These are what they did
@@ -137,6 +138,33 @@ def client(test_engine) -> Generator[TestClient, None, None]:
             conn.execute(insert(User).values(**mock_admin_values))
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def as_role(client, db_session):
+    """Makes a request as a user with that role: ``as_role("viewer", "GET", "/jobs")``."""
+    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(require_admin, None)
+
+    def call(role, method, path, **kwargs):
+        user = db_session.query(User).filter_by(email=f"{role}@example.com").first()
+        if user is None:
+            user = User(
+                email=f"{role}@example.com",
+                password_hash=hash_password("long-enough"),
+                full_name=role,
+                role=role,
+                is_active=True,
+                is_admin=role == "admin",
+            )
+            db_session.add(user)
+            db_session.commit()
+        token = create_access_token(user.id, user.email, role)
+        return client.request(
+            method, f"/api/v1{path}", headers={"Authorization": f"Bearer {token}"}, **kwargs
+        )
+
+    return call
 
 
 @pytest.fixture()

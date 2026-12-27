@@ -19,7 +19,7 @@ from app.domain.auth.finance_access import (
     require_finance,
 )
 from app.domain.auth.models import User
-from app.domain.auth.security import create_access_token, hash_password
+from app.domain.auth.security import create_access_token
 from app.domain.customers.models import Company
 from app.domain.inventory.models import Device, Product, VendorProduct, Zone
 from app.domain.jobs.models import Job
@@ -31,32 +31,6 @@ from app.main import app
 from app.services.pdf_service import PDFService, _render_jinja
 
 HIDDEN = ("viewer", "warehouse")
-
-
-@pytest.fixture()
-def as_role(client, db_session):
-    app.dependency_overrides.pop(get_current_user, None)
-    app.dependency_overrides.pop(require_admin, None)
-
-    def call(role, method, path, **kwargs):
-        user = db_session.query(User).filter_by(email=f"{role}@example.com").first()
-        if user is None:
-            user = User(
-                email=f"{role}@example.com",
-                password_hash=hash_password("long-enough"),
-                full_name=role,
-                role=role,
-                is_active=True,
-                is_admin=role == "admin",
-            )
-            db_session.add(user)
-            db_session.commit()
-        token = create_access_token(user.id, user.email, role)
-        return client.request(
-            method, f"/api/v1{path}", headers={"Authorization": f"Bearer {token}"}, **kwargs
-        )
-
-    return call
 
 
 @pytest.fixture()
