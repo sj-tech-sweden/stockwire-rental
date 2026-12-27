@@ -29,7 +29,8 @@ export function assignedModel(product, index, categoriesById, { above = false } 
   return index.get(modelKey('product_type', product.product_type || 'equipment')) || null
 }
 
-// What to draw: { base } for a model that comes with the app, { fileId, fit, turn, triangles } for
+// What to draw: { base, turn, paint } for a model that comes with the app, with the colour chosen for its
+// cloth or lacquer, { fileId, fit, turn, triangles } for
 // an uploaded one, or null for a box.
 export function modelToDraw(product, index, categoriesById) {
   const isCase = product?.product_type === 'case'
@@ -41,5 +42,7 @@ export function modelToDraw(product, index, categoriesById) {
       base: isCase ? DEFAULT_CASE : null, // drawn until the file is there, or when it cannot be read
     }
   }
-  return assigned.base_model === PLAIN_BOX ? null : { base: assigned.base_model, turn: assigned.turn || 0 }
+  return assigned.base_model === PLAIN_BOX ? null : {
+    base: assigned.base_model, turn: assigned.turn || 0, ...(assigned.color ? { paint: assigned.color } : {}),
+  }
 }
