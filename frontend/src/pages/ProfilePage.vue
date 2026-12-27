@@ -126,6 +126,9 @@
       <MyCertifications />
     </q-card>
 
+    <!-- Hidden together with the chat, which has the same tools -->
+    <ClaudeAppCard v-if="modulesStore.isOn('assistant')" class="q-mt-md" style="max-width: 720px; margin: 0 auto;" />
+
     <!-- Per-user notification preferences (start from company defaults) -->
     <q-card class="ec-card q-pa-md q-mt-md" style="max-width: 720px; margin: 0 auto;">
       <div class="text-subtitle1 q-mb-sm">{{ t('profile.myNotificationPreferences') }}</div>
@@ -201,6 +204,7 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import { useAuthStore } from '../stores/auth'
+import { useModulesStore } from '../stores/modules'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSitesStore } from '../stores/sites'
 import { api } from '../boot/axios'
@@ -210,9 +214,11 @@ import MySkills from '../components/MySkills.vue'
 import MyCertifications from '../components/MyCertifications.vue'
 import PasswordField from '../components/PasswordField.vue'
 import CopyField from '../components/CopyField.vue'
+import ClaudeAppCard from '../components/ClaudeAppCard.vue'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
+const modulesStore = useModulesStore()
 const notificationsStore = useNotificationsStore()
 const { t } = useI18n()
 

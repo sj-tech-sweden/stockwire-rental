@@ -85,7 +85,7 @@ the user's role may do.
    page and authenticate with their Stockwire credentials. On success a short-
    lived, httpOnly `mcp_session` cookie is set.
 3. `/oauth/authorize` shows which app asks for access and where the answer is
-   sent. The user chooses **Allow** or **Deny** every time. After **Allow** it
+   sent. The user chooses **Allow** or **Cancel** every time. After **Allow** it
    issues a single-use authorization code bound to the PKCE challenge.
 4. The client exchanges the code (plus `code_verifier`) at `/oauth/token` for an
    access token and a refresh token.
@@ -101,14 +101,17 @@ the user's role may do.
 
 Works on the web, on a computer and on a phone, with the user's own Claude plan. No API key is needed.
 
-1. In Claude, open **Settings > Connectors**, add a custom connector and enter
-   `https://<your Stockwire address>/mcp`. Admins find the exact address under
-   **Settings > AI Assistant** in Stockwire.
-2. Choose **Connect**, sign in with your Stockwire account and choose **Allow**.
-3. Turn the connector on in a chat.
+1. In Claude, open **Customize > Connectors**, choose **Add custom connector** and enter
+   `https://<your Stockwire address>/mcp`. Everyone finds the exact address under **My Profile** in
+   Stockwire, and it is also under **Settings > AI Assistant**.
+2. If Claude asks for authentication settings, choose **Sign in now** and **Register automatically**.
+3. Choose **Connect**, sign in with your Stockwire account and choose **Allow**.
+4. In a chat, press **+**, choose **Connectors** and turn it on.
 
-On a Team or Enterprise plan, an owner adds the connector first, and then everyone connects with their
-own account.
+On a Team or Enterprise plan, an owner adds the connector first under **Organization settings >
+Connectors**, and then everyone connects with their own account. A Free plan can have one custom
+connector. The Help center in the app has the same steps, and
+[Anthropic's guide](https://claude.com/docs/connectors/custom/remote-mcp) has the details.
 
 Claude connects from Anthropic's servers, so Stockwire must be reachable from the internet with
 `https`. The proxy in front must pass on `/mcp`, `/oauth/` and `/.well-known/`. The address you

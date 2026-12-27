@@ -1451,9 +1451,11 @@ export default {
         title: 'Use Stockwire from the Claude app',
         description: 'Ask about stock, jobs and customers in Claude or another AI app. It uses your own plan in that app, such as Claude Pro or Max, so no API key is needed here.',
         address: 'Address for the app',
-        stepAdd: 'In Claude, open Settings > Connectors, add a custom connector and paste the address.',
+        stepAdd: 'In Claude, open Customize > Connectors, choose Add custom connector and paste the address.',
         stepSignIn: 'Choose Connect, sign in with your Stockwire account and choose Allow.',
-        stepAsk: 'Turn the connector on in a chat and ask, for example, what is free next weekend.',
+        stepAsk: 'In a chat, press +, choose Connectors and turn it on. Ask, for example, what is free next weekend.',
+        organization: 'With a Team or Enterprise plan, an owner of the organization adds the address first.',
+        guide: 'Step by step and help',
         needsHttps: 'The Claude app can only connect to an address on the internet that starts with https://. Claude Code can also use this one.',
       },
     },
@@ -5496,6 +5498,62 @@ export default {
           },
         ],
       },
+      claudeApp: {
+        title: 'Use Stockwire from the Claude app',
+        summary: 'Connect Claude to Stockwire with your own plan, step by step.',
+        group: 'gettingStarted',
+        parent: 'gettingStarted',
+        sections: [
+          {
+            heading: 'What you need',
+            body: [
+              'A Claude account. Every plan works, also Free, which can have one custom connector. No API key is needed.',
+              'The address for the app. Copy it under My Profile. It is the address of your Stockwire followed by /mcp.',
+              'Stockwire must be reachable from the internet with https, because Claude connects from the internet and not from your device.',
+            ],
+          },
+          {
+            heading: 'Connect Claude',
+            body: [
+              '1. Open Claude in a web browser or on a computer and go to Customize > Connectors.',
+              '2. Choose Add custom connector, paste the address and choose Add. If Claude asks how to sign in, choose Sign in now and Register automatically.',
+              '3. Choose Connect on the new connector. Sign in with your Stockwire account and choose Allow.',
+              '4. In a chat, press +, choose Connectors and turn Stockwire on. The connector then also works in the Claude app on your phone.',
+            ],
+          },
+          {
+            heading: 'With a Team or Enterprise plan',
+            body: [
+              'An owner of the Claude organization adds the address once, under Organization settings > Connectors.',
+              'Everyone else then finds it under Customize > Connectors, and connects with their own Stockwire account.',
+            ],
+          },
+          {
+            heading: 'What you can ask',
+            body: [
+              'What is free next weekend? Which jobs do we pack tomorrow? Where is this device? Create a draft job with this equipment.',
+              'Claude can do only what your role may. Everyone can ask, Admins and Managers can change things, and the Warehouse role can report damage. Prices are hidden from those who may not see them.',
+              'Read what Claude is about to save before you approve it.',
+            ],
+          },
+          {
+            heading: 'If it does not work',
+            body: [
+              'If Claude can\'t connect, check that the address is exactly the one under My Profile and starts with https://. An Admin may have to let /mcp, /oauth/ and /.well-known/ through to Stockwire.',
+              'If you can\'t add a connector, your organization manages them. Ask an owner of the Claude organization.',
+              'If Claude does not use Stockwire, check that the connector is on in that chat.',
+              'To disconnect, remove the connector under Customize > Connectors.',
+            ],
+          },
+          {
+            heading: 'Claude Code and other apps',
+            body: [
+              'In Claude Code, run this with your address: claude mcp add --transport http stockwire <address>. Then type /mcp to sign in. This also works on a local network.',
+              'Other apps that support MCP use the same address and the same sign-in.',
+            ],
+          },
+        ],
+      },
       gettingStartedFields: {
         title: 'Key fields explained',
         summary: 'What the important fields on products, devices, jobs, and more actually mean.',
@@ -7367,10 +7425,8 @@ export default {
           {
             heading: 'Using Stockwire from the Claude app',
             body: [
-              'You can ask about Stockwire in the Claude app, on the web, a computer or a phone, with your own Claude plan (such as Pro or Max). No API key is needed.',
-              'In Claude, open Settings > Connectors, add a custom connector and paste the address from Settings > AI Assistant. It is the address of your Stockwire followed by /mcp.',
-              'Sign in with your Stockwire account and choose Allow. Claude then sees and changes only what your role may, and prices stay hidden from those who may not see them.',
-              'Stockwire must be reachable from the internet with https.',
+              'Everyone can connect their own Claude account to Stockwire, and no API key is needed. The address is in Settings > AI Assistant and under My Profile.',
+              'The help article Use Stockwire from the Claude app shows the steps.',
             ],
           },
           {
