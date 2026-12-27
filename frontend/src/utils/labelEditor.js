@@ -499,7 +499,9 @@ const NOT_FOR = { location: ['flag'], job: ['owner', 'flag'], case: ['flag'] }
 export function readyMadeLabels(entity, t, products = []) {
   const cables = products.some(({ specs }) => specs?.length_m)
   const [first, ...rest] = readyDesigns(TEXTS[entity]).filter(({ key }) => !NOT_FOR[entity]?.includes(key)).map(({ key, design }) => ({ label: t(READY[key]), design }))
-  const own = OWN[entity](t).filter(([label]) => cables || label !== 'labels.readyCable').map(([label, design]) => ({ label: t(label), design: createDesign(design) }))
+  const make = Object.hasOwn(OWN, entity) ? OWN[entity] : null
+  const designs = typeof make === 'function' ? make(t) : []
+  const own = designs.filter(([label]) => cables || label !== 'labels.readyCable').map(([label, design]) => ({ label: t(label), design: createDesign(design) }))
   return [first, ...own, ...rest]
 }
 
