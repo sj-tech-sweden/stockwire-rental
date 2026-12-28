@@ -9,6 +9,10 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_profile, require_warehouse
 from app.domain.auth.models import User
+from app.domain.inventory import bulk_stock
+from app.domain.inventory.models import Device
+from app.domain.inventory.scan_errors import ScanError
+from app.domain.jobs import case_packing
 from app.domain.jobs.models import Job
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse.packing import (
@@ -27,6 +31,8 @@ from app.domain.warehouse.models import PackingSession
 from app.domain.warehouse.pick_list import build_pick_list, light_next_items
 from app.domain.warehouse.schemas import (
     ActivePackingSession,
+    CaseMoveRequest,
+    JobCasesRead,
     PackingPresenceRequest,
     PackingScanRequest,
     PackingScanResult,
@@ -126,6 +132,56 @@ def light_pick_list(
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return light_next_items(db, build_pick_list(db, job), payload.count, payload.previous_mapping_ids)
+
+
+@router.get("/packing/jobs/{job_id}/cases", response_model=JobCasesRead)
+def read_job_cases(job_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> dict:
+    """What is in which case on the job, and what is loose."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return case_packing.job_cases_view(db, job)
+
+
+@router.post("/packing/jobs/{job_id}/cases/move", response_model=JobCasesRead)
+def move_between_cases(
+    job_id: int,
+    payload: CaseMoveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_warehouse),
+) -> dict:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if (payload.device_id is None) == (payload.product_id is None):
+        raise HTTPException(status_code=400, detail="Give either device_id or product_id")
+    case = None
+    if payload.to_case_id is not None:
+        case = db.get(Device, payload.to_case_id)
+        if case is None:
+            raise ScanError(404, "Case device not found", "case_not_found")
+        if not case_packing.is_case(db, case):
+            raise ScanError(400, "Target device is not a case", "target_not_a_case")
+        if case.current_job_id != job.id:
+            raise ScanError(409, f"{case.asset_tag} is not out on this job", "case_not_on_job", {"case": case.asset_tag})
+    if payload.device_id is not None:
+        # Locked, so that a scan of the same device at the same time waits.
+        device = db.scalar(select(Device).where(Device.id == payload.device_id).with_for_update())
+        if device is None or device.current_job_id != job.id:
+            label = device.asset_tag if device is not None else f"#{payload.device_id}"
+            raise ScanError(
+                409, f"{label} is not out on job {job.job_code}", "device_not_on_job", {"device": label, "job": job.job_code}
+            )
+        case_packing.move_to_case(db, job, device, case, current_user.id)
+    else:
+        if bulk_stock.lock_product(db, payload.product_id) is None:
+            raise HTTPException(status_code=404, detail="Product not found")
+        case_packing.move_units(
+            db, job, payload.product_id, payload.quantity, payload.from_case_id, case, current_user.id
+        )
+    db.commit()
+    emit_realtime_event("jobs.updated", {"entity": "job_case", "action": "move", "id": job.id})
+    return case_packing.job_cases_view(db, job)
 
 
 @router.get("/packing/sessions/{session_id}", response_model=PackingSnapshot)

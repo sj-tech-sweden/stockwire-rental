@@ -2,7 +2,7 @@ from datetime import date, datetime, UTC
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, event, func
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, event, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.orm import Session
 
@@ -269,6 +269,44 @@ class ReturnException(Base):
     )
 
     job: Mapped["Job"] = relationship()
+
+
+class JobCaseItem(Base):
+    """Which case something was packed in for a job (see jobs/case_packing.py).
+
+    One row for each device scanned out on the job; an empty ``case_device_id`` means that it
+    is packed loose. Units without device rows (bulk and sub-rental) have a row for each case
+    they are in, with a quantity. What a case normally holds is ``Device.case_device_id``, and
+    packing for a job never changes that.
+    """
+
+    __tablename__ = "job_case_items"
+    __table_args__ = (
+        UniqueConstraint("job_id", "device_id", name="uq_job_case_items_job_device"),
+        Index(
+            "uq_job_case_items_job_case_product",
+            "job_id",
+            "case_device_id",
+            "product_id",
+            unique=True,
+            postgresql_where=text("device_id IS NULL"),
+            sqlite_where=text("device_id IS NULL"),
+        ),
+        CheckConstraint("quantity > 0", name="ck_job_case_items_quantity"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False)
+    case_device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    packed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    packed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 @event.listens_for(Session, "before_flush")

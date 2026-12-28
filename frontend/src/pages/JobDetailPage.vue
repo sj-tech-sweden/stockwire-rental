@@ -478,6 +478,8 @@
         </q-card-section>
       </q-card>
 
+      <JobCasesCard v-if="currentJob?.id && !isNewJob" :job-id="currentJob.id" />
+
       <JobBulkStockCard v-if="currentJob?.id" :job-id="currentJob.id" />
 
       <JobCloseDialog
@@ -791,6 +793,7 @@
 <script setup>
 import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
 import JobBulkStockCard from '../components/JobBulkStockCard.vue'
 import JobCloseDialog from '../components/JobCloseDialog.vue'
 import { useRoute, useRouter } from 'vue-router'

@@ -17,6 +17,7 @@ from app.domain.inventory.movements import (
 )
 from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.schemas import (
+    InventoryScanRequest,
     InventoryScanResponse,
 )
 from app.domain.inventory.serializers import _build_lookup_details
@@ -141,6 +142,22 @@ def _ensure_job_requirement(db: Session, job_id: int, product_id: int) -> None:
     if existing is None:
         db.add(JobRequirement(job_id=job_id, product_id=product_id, quantity_required=0, quantity_picked=0))
         db.flush()
+
+
+def named_open_case(
+    db: Session, payload: InventoryScanRequest, message: str, message_params: dict
+) -> tuple[Device | None, str]:
+    """The case the client has open, if any, and the message with where the scan went in it."""
+    from app.domain.jobs.case_packing import find_open_case
+
+    if not payload.into_case:
+        return None, message
+    case = find_open_case(db, payload.into_case)
+    if case is None:
+        message_params["case_not_used"] = payload.into_case
+        return None, f"{message} (loose: {payload.into_case} is not a case)"
+    message_params["into_case"] = case.asset_tag
+    return case, f"{message}, in {case.asset_tag}"
 
 
 def _scan_response(

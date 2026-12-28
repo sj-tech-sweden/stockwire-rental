@@ -390,6 +390,7 @@ def submit_scan(
             session_id=session.id,
             user_id=user.id,
             scan_code=payload.scan_code.strip(),
+            into_case=(payload.into_case or "").strip() or None,
             result=RESULT_PENDING,
             message="",
         )
@@ -406,6 +407,7 @@ def submit_scan(
 
     row_id = row.id
     row_scan_code = row.scan_code
+    row_into_case = row.into_case
     result = RESULT_REJECTED
     message = ""
     message_code: str | None = None
@@ -416,6 +418,7 @@ def submit_scan(
     warnings: list[str] = []
     candidates: list = []
     suggested_quantity: int | None = None
+    scanned_case = None
     try:
         response = process_scan(
             db,
@@ -424,6 +427,8 @@ def submit_scan(
                 action="job_in" if session.mode == MODE_RETURN else "job_out",
                 job_code=job.job_code,
                 quantity=payload.quantity,
+                into_case=None if session.mode == MODE_RETURN else row_into_case,
+                open_case=payload.open_case and session.mode != MODE_RETURN,
             ),
             user,
             background_tasks,
@@ -435,7 +440,15 @@ def submit_scan(
             device_id = response.device_id
             device_ids = list(response.affected_device_ids or ([device_id] if device_id else []))
             product_id = response.product_id
-            warnings = _over_pack_warning(db, job, product_id) if session.mode != MODE_RETURN else []
+            scanned_case = response.scanned_case
+            # Moving something to another case packs nothing new, and a case that gear is packed in is
+            # rarely on the list of what the job needs.
+            packs_more = (
+                session.mode != MODE_RETURN
+                and message_code not in {"packed_in_case", "case_opened"}
+                and not payload.open_case
+            )
+            warnings = _over_pack_warning(db, job, product_id) if packs_more else []
         elif response.message_code == "bulk_quantity_required":
             result = RESULT_NEEDS_QUANTITY
             message = response.message
@@ -481,6 +494,7 @@ def submit_scan(
         warnings=warnings,
         device_ids=device_ids,
         candidates=candidates,
+        scanned_case=scanned_case,
         product_id=product_id,
         suggested_quantity=suggested_quantity,
         snapshot=build_snapshot(db, session, job),

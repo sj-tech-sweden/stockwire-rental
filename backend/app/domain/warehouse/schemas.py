@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.domain.inventory.schemas import ScanCandidate
+from app.domain.inventory.schemas import ScanCandidate, ScannedCase
 
 WIDGET_IDS = (
     "packing_today",
@@ -173,6 +173,52 @@ class PackingScanRequest(BaseModel):
     # Units of a bulk product. Left out, a bulk scan comes back as
     # "needs_quantity"; send the same scan_id again with the quantity.
     quantity: int | None = Field(default=None, ge=1, le=100000)
+    # The case that is open on this client, and whether this scan opens one (see InventoryScanRequest).
+    into_case: str | None = Field(default=None, max_length=255)
+    open_case: bool = False
+
+
+class CaseContentLine(BaseModel):
+    """A device, or a number of units of a product without devices."""
+
+    device_id: int | None = None
+    asset_tag: str | None = None
+    product_id: int
+    product_name: str
+    quantity: int = 1
+    is_case: bool = False
+    # "out", "returned" or "missing". Units are "out" as long as any of the product is out on the job.
+    state: str = "out"
+
+
+class PackedCase(BaseModel):
+    case_device_id: int
+    asset_tag: str
+    product_name: str
+    # The case this one is packed in.
+    parent_case_device_id: int | None = None
+    # As on a line, or "not_out" when things were packed in a case that isn't scanned out to the job.
+    state: str
+    # What is directly in it. Cases in it are here too, and have an entry of their own.
+    lines: list[CaseContentLine]
+
+
+class JobCasesRead(BaseModel):
+    job_id: int
+    cases: list[PackedCase]
+    loose: list[CaseContentLine]
+
+
+class CaseMoveRequest(BaseModel):
+    """Put something that is out on the job in another case, or take it out (no ``to_case_id``).
+
+    Give ``device_id``, or ``product_id`` with a quantity and the case the units are in now."""
+
+    device_id: int | None = None
+    product_id: int | None = None
+    quantity: int | None = Field(default=None, ge=1, le=100000)
+    from_case_id: int | None = None
+    to_case_id: int | None = None
 
 
 class PackingPresenceRequest(BaseModel):
@@ -299,6 +345,8 @@ class PackingScanResult(BaseModel):
     device_ids: list[int] = Field(default_factory=list)
     # Devices an ambiguous code matched; pack again with one's asset tag.
     candidates: list[ScanCandidate] = Field(default_factory=list)
+    # Set when a case was packed, so that the client can offer to pack in it.
+    scanned_case: ScannedCase | None = None
     # Set when result is "needs_quantity": the bulk product, and how many are still needed.
     product_id: int | None = None
     suggested_quantity: int | None = None

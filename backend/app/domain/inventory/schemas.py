@@ -714,6 +714,18 @@ class InventoryScanRequest(BaseModel):
     # a move or job_out, the zone to take them from.
     quantity: int | None = Field(default=None, ge=1, le=100000)
     from_zone_id: int | None = None
+    # Scans out to a job: the code of the case that is being packed. What is scanned goes in it,
+    # for this job only.
+    into_case: str | None = Field(default=None, max_length=255)
+    # The scan is for a case that is about to be packed: fine when it is already out on the job,
+    # refused when it isn't a case.
+    open_case: bool = False
+
+
+class ScannedCase(BaseModel):
+    device_id: int
+    asset_tag: str
+    product_name: str | None = None
 
 
 class ScanCandidate(BaseModel):
@@ -751,6 +763,8 @@ class InventoryScanResponse(BaseModel):
     affected_job_ids: list[int] = Field(default_factory=list)
     # Set when the code matched several devices: scan again with one's asset tag.
     candidates: list[ScanCandidate] = Field(default_factory=list)
+    # Set when a case was scanned out to a job, so that the client can offer to pack in it.
+    scanned_case: ScannedCase | None = None
     # Bulk products. A scan without a quantity comes back with
     # message_code "bulk_quantity_required" and a suggested quantity to confirm.
     tracking_mode: str | None = None
