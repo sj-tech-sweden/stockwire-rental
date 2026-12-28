@@ -274,6 +274,18 @@
           </div>
         </div>
 
+        <OpenCaseBar
+          v-if="packsInCases"
+          class="q-mb-md"
+          :job-id="activeJobId"
+          :stack="openCases.stack.value"
+          :offered="openCases.offered.value"
+          :opening="openCases.opening.value"
+          :disable="saving"
+          @open="openCases.open"
+          @close="openCases.close"
+        />
+
         <q-form @submit.prevent="runScanAction">
           <div class="row q-col-gutter-sm items-end">
             <div class="col-12 col-md-10">
@@ -432,7 +444,9 @@ import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
 import { useModulesStore } from '../stores/modules'
+import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
 import PickList from '../components/warehouse/PickList.vue'
+import { useOpenCase } from '../composables/useOpenCase'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { SCAN_PAGE_KEY } from '../components/scan/scanPageContext'
 import ScanWorkflowCard from '../components/scan/ScanWorkflowCard.vue'
@@ -1333,14 +1347,14 @@ async function refreshAfterPackingScan(jobCode, deviceIds = []) {
   ])
 }
 
-async function submitThroughPacking(code) {
+async function submitThroughPacking(code, caseFields = caseScanFields()) {
   saving.value = true
   let outcome = null
   // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    outcome = await packing.submitScan(packingLink.value.sessionId, code)
+    outcome = await packing.submitScan(packingLink.value.sessionId, code, { caseFields })
     if (!outcome.queued && needsBulkQuantity(outcome.result)) {
       // A bulk product: ask how many and send the same scan again with the quantity.
       const answer = await askBulkQuantity(outcome.result, { action: 'job_out' })
@@ -1352,6 +1366,7 @@ async function submitThroughPacking(code) {
       outcome = await packing.submitScan(packingLink.value.sessionId, code, {
         scanId: outcome.result.scan_id,
         quantity: answer.quantity,
+        caseFields,
       })
     }
     if (outcome.queued) {
@@ -1367,6 +1382,7 @@ async function submitThroughPacking(code) {
       }
       else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: translateScanMessage(result) })
       else scanResultMessage.value = t('scan.packingPacked', { message: translateScanMessage(result) })
+      openCases.noteScanned(result.scanned_case)
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
@@ -1394,6 +1410,48 @@ function isPackingJobOut() {
   return Boolean(packingLink.value)
     && scanAction.value === (packingLink.value.mode === 'return' ? 'job_in' : 'job_out')
     && activeJobCode.value === packingLink.value.jobCode
+}
+
+// Scans out to the chosen job go in the case that is open on this device.
+const packsInCases = computed(() => ['job_out', 'rental_job_out'].includes(scanAction.value) && Number(activeJobId.value) > 0)
+const openCases = useOpenCase(computed(() => (packsInCases.value ? activeJobId.value : null)), { scan: scanToOpenCase })
+
+function caseScanFields() {
+  return packsInCases.value ? openCases.scanFields() : {}
+}
+
+// After a scan out that was sent or saved: show it in its case, and offer to pack in a scanned case.
+function noteCaseScan(payload, response) {
+  if (!packsInCases.value || !response?.success) return
+  openCases.noteScanned(response.scanned_case)
+  if (response.queued) void packing.noteQueuedScan(activeJobId.value, payload)
+}
+
+// Opens a case: a normal scan out of the case, that is fine when it is out on the job already.
+async function scanToOpenCase(code, caseFields) {
+  if (saving.value) return null
+  // A linked packing session shows the scan on its other screens too.
+  if (packingLink.value && packingLink.value.mode !== 'return' && activeJobCode.value === packingLink.value.jobCode) {
+    return submitThroughPacking(code, caseFields)
+  }
+  saving.value = true
+  scanResultMessage.value = ''
+  scanResultSuccess.value = false
+  try {
+    const payload = { scan_code: code, action: 'job_out', job_code: activeJobCode.value, ...caseFields }
+    const response = await store.processScan(payload)
+    noteCaseScan(payload, response)
+    if (!response.queued) void refreshJobsQuietly(response.affected_job_ids)
+    scanResultMessage.value = response.success ? scanResponseMessage(response, 'scan.scanProcessed') : translateScanMessage(response)
+    scanResultSuccess.value = !!response.success
+    return { queued: Boolean(response.queued), result: response }
+  } catch (error) {
+    scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
+    return null
+  } finally {
+    saving.value = false
+    focusScanCodeInput()
+  }
 }
 
 async function runScanAction() {
@@ -1578,12 +1636,14 @@ async function runScanAction() {
       job_code: scanAction.value === 'job_in' && globalCheckin.value
         ? null
         : activeJobCode.value,
+      ...caseScanFields(),
     }
     // Offline, the server can't ask how many: ask first for a known bulk product.
     const offlineBulk = !isOnline() && BULK_SCAN_ACTIONS.includes(scanAction.value) ? findBulkProductByCode(store.products, code) : null
     let response = offlineBulk
       ? { success: false, message_code: 'bulk_quantity_required', product_id: offlineBulk.id, product_name: offlineBulk.name, on_hand: offlineBulk.on_hand_quantity ?? null }
       : await store.processScan(payload)
+    let bulkQuantity = null
     if (needsBulkQuantity(response)) {
       const answer = await askBulkQuantity(response, {
         action: scanAction.value,
@@ -1596,6 +1656,7 @@ async function runScanAction() {
         scanCode.value = ''
         return
       }
+      bulkQuantity = answer.quantity
       response = await store.processScan({
         ...payload,
         quantity: answer.quantity,
@@ -1604,6 +1665,7 @@ async function runScanAction() {
       })
     }
     if (!response.success) offerScanCandidates(code, response.candidates)
+    noteCaseScan({ ...payload, quantity: bulkQuantity }, response)
     if (response.success) {
       lastLookupCode.value = response.asset_tag || code
       lastLookupResult.value = response
@@ -1830,6 +1892,7 @@ provide(SCAN_PAGE_KEY, {
   activeJobId,
   activeWorkflowJob,
   caseLocationLabel,
+  caseScanFields,
   checkedOutDeviceRows,
   checkedOutLocateDevice,
   checkedOutLocateOpen,
@@ -1849,6 +1912,7 @@ provide(SCAN_PAGE_KEY, {
   lookupMapOpen,
   lookupProductImageUrl,
   maybeSetPendingLocation,
+  noteCaseScan,
   packingCompact,
   pendingLocationForDevice,
   productById,

@@ -17,6 +17,8 @@ export const SCAN_MESSAGE_KEYS = {
   defect_reported: 'settings.notifications.eventDefectReported',
   scanned_out: 'scan.scannedOutToJob',
   case_scanned_out: 'scan.caseScannedOutToJob',
+  packed_in_case: 'scan.alreadyOutNowInCase',
+  case_opened: 'scan.caseOpened',
   scanned_in: 'scan.scannedInFromJob',
   case_scanned_in: 'scan.caseScannedInFromJob',
   scanned_in_global: 'scan.scannedInGlobal',
@@ -26,6 +28,9 @@ export const SCAN_MESSAGE_KEYS = {
   case_not_found: 'scan.caseNotFound',
   move_into_itself: 'scan.moveIntoItself',
   target_not_a_case: 'scan.targetNotACase',
+  case_not_on_job: 'warehouse.packing.errorCaseNotOnJob',
+  case_units_too_many: 'warehouse.packing.errorUnitsTooMany',
+  device_not_on_job: 'warehouse.packing.errorDeviceNotOnJob',
   location_not_found: 'scan.locationNotFound',
   parent_device_not_found: 'scan.parentDeviceNotFound',
   component_of_itself: 'scan.componentOfItself',
@@ -128,6 +133,8 @@ export function translateScanMessage(t, response) {
   const params = response.message_params || {}
   let text = t(key, params)
   if (params.skipped) text += ` (${t('scan.caseContentsSkipped', { count: params.skipped })})`
+  if (params.into_case) text += ` (${t('scan.inOpenCase', { case: params.into_case })})`
+  if (params.case_not_used) text += ` (${t('scan.openCaseNotUsed', { case: params.case_not_used })})`
   return text
 }
 

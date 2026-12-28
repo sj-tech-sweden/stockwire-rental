@@ -141,6 +141,12 @@ def _device_ids_for_job(db: Session, job_id: int) -> list[int]:
     return sorted({int(i) for i in (*out_ids, *current_ids, *exception_ids)})
 
 
+def devices_for_job(db: Session, job_id: int) -> list[Device]:
+    """Every device that went out on the job, also the ones that are back."""
+    device_ids = _device_ids_for_job(db, job_id)
+    return list(db.scalars(select(Device).where(Device.id.in_(device_ids))).all()) if device_ids else []
+
+
 def product_balances(db: Session, job_id: int) -> dict[int, dict[str, int]]:
     """Units of each product without device rows (bulk or sub-rental) that went
     out on the job, and where they went: back in, used, missing or to the partner."""
@@ -168,6 +174,9 @@ def _outstanding_quantity(balance: dict[str, int]) -> int:
     return max(balance["scan_out"] - taken_off, 0)
 
 
+outstanding_quantity = _outstanding_quantity
+
+
 def product_outstanding(db: Session, job_id: int, product_id: int) -> int:
     balance = product_balances(db, job_id).get(product_id)
     return _outstanding_quantity(balance) if balance else 0
@@ -181,6 +190,22 @@ def _device_state(device: Device, job_id: int, lost_devices: set[int]) -> str:
     return "returned"
 
 
+def _lost_device_ids(rows: list[ReturnException]) -> set[int]:
+    """Missing from the job and not found again (still open, or written off)."""
+    return {
+        row.device_id
+        for row in rows
+        if row.kind == "missing" and row.device_id is not None and row.resolution != "found"
+    }
+
+
+def device_states(db: Session, job_id: int, devices: list[Device]) -> dict[int, str]:
+    """``out``, ``returned`` or ``missing`` for each of the job's devices."""
+    rows = list(db.scalars(select(ReturnException).where(ReturnException.job_id == job_id)).all())
+    lost = _lost_device_ids(rows)
+    return {device.id: _device_state(device, job_id, lost) for device in devices}
+
+
 def check_in_view(db: Session, job: Job) -> dict:
     """Expected against returned for a job, grouped by case, with its exceptions."""
     open_rows = _open_rows(db, job.id)
@@ -192,16 +217,13 @@ def check_in_view(db: Session, job: Job) -> dict:
         db.scalars(select(ReturnException).where(ReturnException.job_id == job.id).order_by(ReturnException.id)).all()
     )
     damaged_devices = {row.device_id for row in all_rows if row.kind == "damaged" and row.device_id is not None}
-    # Missing from this job and not found again (still open, or written off).
-    lost_devices = {
-        row.device_id
-        for row in all_rows
-        if row.kind == "missing" and row.device_id is not None and row.resolution != "found"
-    }
+    lost_devices = _lost_device_ids(all_rows)
 
-    device_ids = _device_ids_for_job(db, job.id)
-    devices = list(db.scalars(select(Device).where(Device.id.in_(device_ids))).all()) if device_ids else []
-    case_ids = {device.case_device_id for device in devices if device.case_device_id is not None}
+    from app.domain.jobs.case_packing import case_links
+
+    devices = devices_for_job(db, job.id)
+    links = case_links(db, job.id, devices)
+    case_ids = {case_id for case_id in links.values() if case_id is not None}
     product_ids = {device.product_id for device in devices}
     balances = product_balances(db, job.id)
     product_ids |= set(balances)
@@ -220,7 +242,7 @@ def check_in_view(db: Session, job: Job) -> dict:
         product = products.get(device.product_id)
         # A case is its own group: it holds the devices packed in it.
         is_case = product is not None and product.product_type == "case"
-        group_key = device.id if is_case else device.case_device_id
+        group_key = device.id if is_case else links[device.id]
         if group_key not in groups:
             case_device = device if is_case else cases.get(group_key)
             case_product = products.get(case_device.product_id) if case_device is not None else None

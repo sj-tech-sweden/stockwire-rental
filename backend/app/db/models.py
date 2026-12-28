@@ -50,6 +50,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.jobs.models import (
     Job,
+    JobCaseItem,
     JobRequirement,
     PartnerSubrentalItem,
     PartnerSubrentalRequest,

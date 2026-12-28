@@ -18,6 +18,7 @@ from app.domain.inventory.scan_support import (
     _ensure_job_requirement,
     _resolve_job_for_scan,
     _start_job_on_scan_out,
+    named_open_case,
 )
 from app.domain.inventory.schemas import (
     BulkZoneLevelRead,
@@ -25,6 +26,7 @@ from app.domain.inventory.schemas import (
     InventoryScanResponse,
 )
 from app.domain.inventory.serializers import _bulk_levels_read
+from app.domain.jobs import case_packing
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
@@ -141,6 +143,8 @@ def _process_bulk_scan(
         db.commit()
         return response
 
+    if action == "job_out" and payload.open_case:
+        raise ScanError(400, f"{product.name} is not a case", "target_not_a_case")
     job = _bulk_scan_job(db, action, payload, product)
     if payload.quantity is None:
         # Not an error and not a stock change: the client asks how many and scans again.
@@ -172,6 +176,9 @@ def _process_bulk_scan(
             req.quantity_picked = int(req.quantity_picked or 0) + quantity
         message = f"{quantity} × {product.name} scanned out to job {job.job_code}"
         code, params = "bulk_scanned_out", {"quantity": quantity, "product": product.name, "job": job.job_code}
+        open_case, message = named_open_case(db, payload, message, params)
+        if open_case is not None:
+            case_packing.add_units(db, job.id, product.id, open_case.id, quantity, current_user.id)
         job_started = _start_job_on_scan_out(job)
     elif action == "job_in":
         movement = bulk_stock.bring_back(

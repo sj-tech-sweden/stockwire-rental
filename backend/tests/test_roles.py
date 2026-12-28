@@ -224,6 +224,7 @@ def test_warehouse_endpoints():
         "POST /transfers/{transfer_id}/ship",
         "POST /transfers/{transfer_id}/receive",
         "POST /warehouse/packing/jobs/{job_id}/pick-list/light",
+        "POST /warehouse/packing/jobs/{job_id}/cases/move",
         "POST /stocktakes",
         "POST /stocktakes/{session_id}/scan",
         "PUT /stocktakes/{session_id}/devices",

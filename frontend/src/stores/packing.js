@@ -4,12 +4,15 @@ import { ref, watch } from 'vue'
 import { api } from '../boot/axios'
 import {
   cacheSnapshot,
+  changeHeaders,
   isOnline,
   listQueuedMutations,
+  newChangeId,
   queueMutation,
   readSnapshot,
 } from '../services/offline/orbitSync'
 import { isNewerSnapshot, newScanId, packingClientId, packingScansUrl } from '../utils/packing'
+import { addQueuedScan, moveInView } from '../utils/job-cases'
 import { useModulesStore } from './modules'
 
 const WAREHOUSE = '/api/v1/warehouse/packing'
@@ -36,6 +39,13 @@ export const usePackingStore = defineStore('packing', () => {
   const LIT_BINS_KEY = 'sw_pick_lit_bins'
   const modulesStore = useModulesStore()
   const lightCount = ref(Number(window.localStorage.getItem(LIGHT_COUNT_KEY)) || 0)
+  // What is in which case, by job id. Kept fresh while a page follows the job.
+  const jobCases = ref({})
+  const caseFollowers = new Map()
+  // The cases this device is packing in, by job id: [{ code, name }], each inside the one before.
+  // Only this device knows: every scan says which case it goes in.
+  const OPEN_CASES_KEY = 'sw_open_cases'
+  const openCases = ref(readStoredJson(OPEN_CASES_KEY))
   // Bins this device lit, per job. Only these are switched off again.
   const litBins = ref(readStoredJson(LIT_BINS_KEY))
   const lightFollowers = new Map()
@@ -150,6 +160,102 @@ export const usePackingStore = defineStore('packing', () => {
     if (pickFollowers.has(id)) void refreshOnePickList(id)
   }
 
+  function setOpenCases(jobId, stack) {
+    const next = { ...openCases.value, [jobId]: stack }
+    if (!stack.length) delete next[jobId]
+    openCases.value = next
+    window.localStorage.setItem(OPEN_CASES_KEY, JSON.stringify(next))
+  }
+
+  function openCase(jobId, { code, name = '' }) {
+    const stack = openCases.value[jobId] || []
+    // Opening one that is open already goes back to it.
+    const index = stack.findIndex(item => item.code === code)
+    setOpenCases(jobId, index < 0 ? [...stack, { code, name }] : stack.slice(0, index + 1))
+  }
+
+  // Closes the case being packed. When that one is inside another, that is the open one again.
+  function closeCase(jobId) {
+    setOpenCases(jobId, (openCases.value[jobId] || []).slice(0, -1))
+  }
+
+  function jobCasesCacheKey(jobId) {
+    return `packing.jobCases.${jobId}`
+  }
+
+  async function setJobCases(jobId, view) {
+    jobCases.value = { ...jobCases.value, [jobId]: view }
+    await cacheSnapshot(jobCasesCacheKey(jobId), view)
+  }
+
+  // Never an error for the page: offline or failed, it keeps what it had.
+  async function refreshJobCases(jobId) {
+    const id = Number(jobId)
+    if (!id) return
+    if (isOnline()) {
+      try {
+        const response = await api.get(`${WAREHOUSE}/jobs/${id}/cases`)
+        await setJobCases(id, response.data)
+        return
+      } catch {
+        // Fall through to the cached view below.
+      }
+    }
+    if (!jobCases.value[id]) {
+      const cached = await readSnapshot(jobCasesCacheKey(id))
+      if (cached && !jobCases.value[id]) jobCases.value = { ...jobCases.value, [id]: cached }
+    }
+  }
+
+  // Refresh the jobs a page follows, or only one of them.
+  async function refreshFollowedCases(jobId = null) {
+    const ids = [...caseFollowers.keys()].filter(id => !jobId || id === Number(jobId))
+    await Promise.all(ids.map(refreshJobCases))
+  }
+
+  function followJobCases(jobId) {
+    const id = Number(jobId)
+    if (!id) return () => {}
+    caseFollowers.set(id, (caseFollowers.get(id) || 0) + 1)
+    void refreshJobCases(id)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const left = (caseFollowers.get(id) || 1) - 1
+      if (left > 0) caseFollowers.set(id, left)
+      else caseFollowers.delete(id)
+    }
+  }
+
+  // A scan out that is saved offline shows in its case right away.
+  async function noteQueuedScan(jobId, payload) {
+    const id = Number(jobId)
+    if (!id) return
+    if (!jobCases.value[id]) await refreshJobCases(id)
+    await setJobCases(id, addQueuedScan(jobCases.value[id], payload))
+  }
+
+  // Put something in another case, or take it out. See CaseMoveRequest in the backend.
+  async function moveBetweenCases(jobId, payload) {
+    const url = `${WAREHOUSE}/jobs/${jobId}/cases/move`
+    const saveOffline = async id => {
+      await queueMutation({ ...(id ? { id } : {}), method: 'post', url, data: payload, conflictPolicy: 'guarded' })
+      await setJobCases(jobId, moveInView(jobCases.value[jobId], payload))
+      return { queued: true }
+    }
+    if (!isOnline()) return saveOffline()
+    const id = newChangeId()
+    try {
+      const response = await api.post(url, payload, { headers: changeHeaders(id) })
+      await setJobCases(jobId, response.data)
+      return { queued: false }
+    } catch (error) {
+      if (error?.response) throw error
+      return saveOffline(id)
+    }
+  }
+
   // A scan taken offline is not on the server yet, so take its unit off the
   // cached lists right away. The next online refresh is authoritative.
   function applyOfflinePick(scanCode) {
@@ -168,10 +274,11 @@ export const usePackingStore = defineStore('packing', () => {
   }
 
   // Only a pack session takes units out of a pick list; a check-in does not.
-  function markQueuedScan(sessionId, scanCode) {
+  function markQueuedScan(sessionId, payload) {
     const session = snapshot.value?.session
     if (session && session.id === sessionId && session.mode === 'return') return
-    applyOfflinePick(scanCode)
+    applyOfflinePick(payload.scan_code)
+    if (session?.id === sessionId) void noteQueuedScan(session.job_id, payload)
   }
 
   function setLightCount(count) {
@@ -266,7 +373,7 @@ export const usePackingStore = defineStore('packing', () => {
 
   // After a reconnect the bins may have reset on the controllers: re-send them.
   async function reconnectPickLists() {
-    await refreshPickList()
+    await Promise.all([refreshPickList(), refreshFollowedCases()])
     for (const id of lightFollowers.keys()) await syncLights(id, { force: true })
   }
 
@@ -288,18 +395,20 @@ export const usePackingStore = defineStore('packing', () => {
   // the order they were taken and stops at the first failure.
   // `quantity` answers a bulk-product scan that came back "needs_quantity":
   // send it with that scan's `scanId`.
-  async function submitScan(sessionId, scanCode, { scanId = null, quantity = null } = {}) {
+  // `caseFields` say which case is open, or that this scan opens one (see useOpenCase).
+  async function submitScan(sessionId, scanCode, { scanId = null, quantity = null, caseFields = {} } = {}) {
     const payload = {
       scan_id: scanId || newScanId(),
       scan_code: String(scanCode || '').trim(),
       client_id: packingClientId(),
+      ...caseFields,
     }
     if (quantity) payload.quantity = Number(quantity)
     if (!payload.scan_code) return { queued: false, result: null }
 
     if (!isOnline()) {
       await queueScan(sessionId, payload)
-      markQueuedScan(sessionId, payload.scan_code)
+      markQueuedScan(sessionId, payload)
       return { queued: true, result: null }
     }
 
@@ -310,7 +419,7 @@ export const usePackingStore = defineStore('packing', () => {
     } catch (error) {
       if (error?.response) throw error
       await queueScan(sessionId, payload)
-      markQueuedScan(sessionId, payload.scan_code)
+      markQueuedScan(sessionId, payload)
       return { queued: true, result: null }
     }
   }
@@ -338,12 +447,22 @@ export const usePackingStore = defineStore('packing', () => {
   async function closeSession(sessionId) {
     const response = await api.post(`${WAREHOUSE}/sessions/${sessionId}/close`)
     applySnapshot(response.data)
+    if (response.data.session.mode !== 'return') setOpenCases(response.data.session.job_id, [])
     return response.data
   }
 
   return {
     snapshot,
     pickLists,
+    jobCases,
+    openCases,
+    openCase,
+    closeCase,
+    followJobCases,
+    refreshJobCases,
+    refreshFollowedCases,
+    noteQueuedScan,
+    moveBetweenCases,
     lightCount,
     activeSessions,
     sessionsLoaded,

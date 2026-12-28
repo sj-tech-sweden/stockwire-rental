@@ -27,6 +27,8 @@
       />
     </q-card>
 
+    <JobCasesCard v-if="!isReturn" :job-id="jobId" class="q-mb-md" />
+
     <q-card v-if="!isReturn && currentPickList" class="ec-card q-pa-md q-mb-md">
       <PickList
         :pick-list="currentPickList"
@@ -57,6 +59,17 @@
     </q-card>
 
     <q-card class="ec-card q-pa-sm packing-mode__scanbar" flat bordered>
+      <OpenCaseBar
+        v-if="!isReturn"
+        class="q-mb-sm"
+        :job-id="jobId"
+        :stack="openCases.stack.value"
+        :offered="openCases.offered.value"
+        :opening="openCases.opening.value"
+        :disable="!sessionId"
+        @open="openCases.open"
+        @close="openCases.close"
+      />
       <div class="row q-col-gutter-sm items-center no-wrap">
         <div class="col">
           <q-input
@@ -80,7 +93,7 @@
     <FieldScanDialog
       v-model="captureOpen"
       :field-label="t('warehouse.packing.scanLabel')"
-      @captured="submitCode"
+      @captured="code => submitCode(code)"
     />
     <BulkQuantityDialog
       v-model="bulkPrompt.open"
@@ -101,8 +114,11 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
+import { useOpenCase } from '../composables/useOpenCase'
 import { needsBulkQuantity } from '../utils/bulk-stock'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
+import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
+import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
 import PickList from '../components/warehouse/PickList.vue'
 import ReturnCheckInPanel from '../components/warehouse/ReturnCheckInPanel.vue'
 import { flushQueue } from '../boot/orbit-sync'
@@ -136,6 +152,8 @@ const closing = ref(false)
 const loadError = ref('')
 const lastProductId = ref(null)
 const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
+
+const openCases = useOpenCase(computed(() => (isReturn.value ? null : jobId.value)), { scan: submitCode })
 
 // Bulk-product scans that still need a quantity, e.g. ones taken offline.
 const waitingForQuantity = computed(() => packing.snapshot?.waiting_for_quantity || [])
@@ -188,7 +206,7 @@ async function resync() {
   if (!sessionId.value) return
   await packing.loadSnapshot(sessionId.value).catch(() => {})
   await packing.refreshPending(sessionId.value)
-  if (!isReturn.value) await packing.refreshPickList(jobId.value)
+  if (!isReturn.value) await Promise.all([packing.refreshPickList(jobId.value), packing.refreshJobCases(jobId.value)])
 }
 
 function onRealtime(event) {
@@ -236,18 +254,26 @@ function notifyForResult(result) {
   }
   scanCount.value += 1
   const code = result.snapshot?.recent_scans?.[0]?.scan_code || ''
+  if (result.message_params?.case_not_used) {
+    $q.notify({ type: 'warning', message: translateScanMessage(t, result), position: 'top' })
+    return
+  }
+  if (result.message_params?.into_case) {
+    $q.notify({ type: 'positive', message: t('warehouse.packing.packedInCase', { code, case: result.message_params.into_case }), position: 'top' })
+    return
+  }
   $q.notify({ type: 'positive', message: isReturn.value ? t('returns.checkedIn', { code }) : t('warehouse.packing.packed', { code }), position: 'top' })
 }
 
 // Ask how many units a bulk-product scan is for and send the same scan again.
-async function sendQuantity(code, needs) {
+async function sendQuantity(code, needs, caseFields = {}) {
   const line = (packing.snapshot?.lines || []).find(item => item.product_id === needs.product_id)
   const answer = await askBulkQuantity(
     { ...needs, product_name: needs.product_name || line?.product_name || needs.message_params?.product || code },
     { action: isReturn.value ? 'job_in' : 'job_out' },
   )
   if (!answer) return null
-  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity })
+  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity, caseFields })
 }
 
 async function answerQuantity(scan) {
@@ -260,24 +286,28 @@ async function answerQuantity(scan) {
   }
 }
 
-async function submitCode(code) {
-  if (!sessionId.value || !String(code || '').trim()) return
+// `caseFields` say which case it goes in, unless the scan opens one.
+async function submitCode(code, caseFields = openCases.scanFields()) {
+  if (!sessionId.value || !String(code || '').trim()) return null
   try {
-    let outcome = await packing.submitScan(sessionId.value, code)
+    let outcome = await packing.submitScan(sessionId.value, code, { caseFields })
     if (!outcome.queued && needsBulkQuantity(outcome.result)) {
-      outcome = await sendQuantity(code, outcome.result)
-      if (!outcome) return
+      outcome = await sendQuantity(code, outcome.result, caseFields)
+      if (!outcome) return null
     }
     if (outcome.queued) {
       $q.notify({ type: 'info', message: t('warehouse.packing.savedOffline'), position: 'top' })
-      return
+      return outcome
     }
     const result = outcome.result
+    openCases.noteScanned(result.scanned_case)
     const record = result.snapshot.recent_scans.find(item => item.scan_id === result.scan_id)
     if (record?.product_id) lastProductId.value = record.product_id
     notifyForResult(result)
+    return outcome
   } catch (error) {
     $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
+    return null
   }
 }
 
