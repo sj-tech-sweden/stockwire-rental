@@ -3,6 +3,9 @@ import { ref, nextTick } from 'vue'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import { useAuthStore } from './auth'
 
+// The date where the user is, as YYYY-MM-DD: that is how Swedish writes it.
+const localToday = () => new Date().toLocaleDateString('sv-SE')
+
 export const useAssistantStore = defineStore('assistant', () => {
   const isOpen = ref(false)
   const messages = ref([])
@@ -20,8 +23,22 @@ export const useAssistantStore = defineStore('assistant', () => {
     isOpen.value = false
   }
 
+  // What the model gets to know of a tool: what it returned, or what the user chose for a change.
+  const forModel = message => ({
+    role: message.role,
+    content: message.text,
+    tool_calls: (message.toolCalls || [])
+      .filter(call => call.result !== undefined || call.approved !== undefined)
+      .map(({ tool, args, result, approved }) => ({ tool, args, result, approved })),
+  })
+
   async function sendMessage(text) {
     if (!text.trim() || isStreaming.value) return
+
+    // Going on with something else is a no to what was still asked.
+    for (const call of messages.value.at(-1)?.toolCalls || []) {
+      if (call.status === 'waiting') Object.assign(call, { status: 'declined', result: { error: 'The user did not allow it' } })
+    }
 
     messages.value.push({
       id: Date.now(),
@@ -29,16 +46,41 @@ export const useAssistantStore = defineStore('assistant', () => {
       text: text.trim(),
       timestamp: new Date(),
     })
+    const conversation = messages.value.map(forModel)
 
-    const assistantMsg = {
+    messages.value.push({
       id: Date.now() + 1,
       role: 'assistant',
       text: '',
       timestamp: new Date(),
       isStreaming: true,
       toolCalls: [],
+      error: '',
+    })
+    // Not the object that was pushed: only changes through the list show on the screen.
+    await getAnswer(messages.value.at(-1), conversation)
+  }
+
+  // The answer goes on when every change in it has a yes or a no.
+  async function answerChanges(calls, approved) {
+    const message = messages.value.at(-1)
+    if (isStreaming.value) return
+    for (const call of calls) {
+      if (call.status === 'waiting') Object.assign(call, { approved, status: 'answered' })
     }
-    messages.value.push(assistantMsg)
+    if (message.toolCalls.some(call => call.status === 'waiting')) return
+
+    const conversation = messages.value.map(forModel)
+    for (const call of message.toolCalls) {
+      if (call.status === 'answered') call.status = 'running'
+    }
+    message.isStreaming = true
+    message.error = ''
+    if (message.text) message.text += '\n\n'
+    await getAnswer(message, conversation)
+  }
+
+  async function getAnswer(assistantMsg, conversation) {
     isStreaming.value = true
 
     await nextTick()
@@ -46,11 +88,7 @@ export const useAssistantStore = defineStore('assistant', () => {
 
     try {
       const authStore = useAuthStore()
-      const payload = {
-        messages: messages.value
-          .filter(m => !m.isStreaming)
-          .map(m => ({ role: m.role, content: m.text })),
-      }
+      const payload = { messages: conversation, today: localToday() }
 
       const response = await fetch(`${getApiBaseUrl()}/api/v1/assistant/chat`, {
         method: 'POST',
@@ -94,16 +132,23 @@ export const useAssistantStore = defineStore('assistant', () => {
                 args: parsed.args,
                 status: 'running',
               })
+            } else if (parsed.type === 'confirm') {
+              assistantMsg.toolCalls.push({
+                tool: parsed.tool,
+                args: parsed.args,
+                subject: parsed.subject,
+                status: 'waiting',
+              })
             } else if (parsed.type === 'tool_result') {
               const tc = assistantMsg.toolCalls.find(
-                t => t.tool === parsed.tool
+                t => t.tool === parsed.tool && t.status === 'running'
               )
               if (tc) {
                 tc.result = parsed.result
-                tc.status = 'done'
+                tc.status = tc.approved === false ? 'declined' : 'done'
               }
             } else if (parsed.type === 'error') {
-              assistantMsg.text += `\n\nError: ${parsed.content}`
+              assistantMsg.error = parsed.content
             }
           } catch {
             // Skip malformed JSON
@@ -114,8 +159,12 @@ export const useAssistantStore = defineStore('assistant', () => {
         scrollToBottom()
       }
     } catch (err) {
-      assistantMsg.text += `\n\n${err.message || 'Connection failed'}`
+      assistantMsg.error = err.message || 'Connection failed'
     } finally {
+      for (const call of assistantMsg.toolCalls) {
+        // The connection was lost before the answer came, so the change can be saved or not.
+        if (call.status === 'running') Object.assign(call, { status: 'unknown', result: { error: 'Unknown. Check whether it was done.' } })
+      }
       assistantMsg.isStreaming = false
       isStreaming.value = false
       await nextTick()
@@ -142,6 +191,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     open,
     close,
     sendMessage,
+    answerChanges,
     clearChat,
   }
 })

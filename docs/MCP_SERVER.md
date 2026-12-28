@@ -12,7 +12,7 @@ same definitions and execution handlers as the in-app SSE chat endpoint:
 | Shared code | Role |
 | --- | --- |
 | `app/assistant/tools.py` → `TOOLS` | OpenAI-style tool schemas (the catalogue) |
-| `app/assistant/tools.py` → `execute_tool(name, args, db)` | The actual DB logic |
+| `app/assistant/tools.py` → `execute_tool(name, args, db, user)` | The actual DB logic, partly in `lookups.py` and `job_actions.py` |
 
 The MCP server (`app/assistant/mcp_server.py`) reads `TOOLS`, maps each entry to
 an MCP tool (name + description + JSON-Schema arguments), and wires each call to
@@ -42,7 +42,11 @@ Authorization model:
 | Capability | Who |
 | --- | --- |
 | Read tools (inventory, rates, search, listings, …) | Any **active** user |
-| Write tools (`update_product_manufacturer`, `update_product_category`, `batch_update_manufacturers`) | **Admin** only |
+| Write tools (`WRITE_TOOLS` in `tools.py`: jobs and their equipment lists, customers, manufacturers, categories and device status) | **Admin** and **Manager**, as for the same change in the app |
+| Damage reports | The same, and **Warehouse** |
+| The payback report | **Admin** and **Manager** |
+
+Who may use a tool is in `TOOL_ROLES` in `tools.py`. Amounts are empty for users who may not see money.
 
 Deactivated users lose MCP access immediately, even with a still-valid token
 (the verifier re-checks `is_active` on every request).
@@ -55,7 +59,7 @@ sub-app), so they reuse the app's login/session machinery:
 | Endpoint | Purpose |
 | --- | --- |
 | `/.well-known/oauth-authorization-server` | OAuth server metadata (discovery) |
-| `/.well-known/oauth-protected-resource` | Protected-resource metadata (the `/mcp` resource) |
+| `/.well-known/oauth-protected-resource` (also with `/mcp` after it) | Protected-resource metadata (the `/mcp` resource) |
 | `/oauth/register` | Dynamic client registration (RFC 7591) |
 | `/oauth/authorize` | Authorization endpoint (Authorization Code + PKCE, S256) |
 | `/oauth/login` | Minimal backend login page that issues the `mcp_session` cookie |
@@ -69,8 +73,8 @@ sub-app), so they reuse the app's login/session machinery:
 
 The `/mcp` endpoint is protected by `StockwireTokenVerifier`
 (`app/assistant/mcp_oauth.py`), which validates the JWT and stores the decoded
-claims in a contextvar that the tool handlers consult to enforce the admin gate
-on write tools.
+claims in a contextvar that the tool handlers consult to see what
+the user's role may do.
 
 ### How the flow works
 
@@ -81,7 +85,7 @@ on write tools.
    page and authenticate with their Stockwire credentials. On success a short-
    lived, httpOnly `mcp_session` cookie is set.
 3. `/oauth/authorize` shows which app asks for access and where the answer is
-   sent. The user chooses **Allow** or **Deny** every time. After **Allow** it
+   sent. The user chooses **Allow** or **Cancel** every time. After **Allow** it
    issues a single-use authorization code bound to the PKCE challenge.
 4. The client exchanges the code (plus `code_verifier`) at `/oauth/token` for an
    access token and a refresh token.
@@ -93,31 +97,58 @@ on write tools.
 | --- | --- |
 | `mcp_issuer_url` | Public base URL the MCP/OAuth endpoints are served from. Used to build the issuer and metadata. Defaults to `effective_api_base_url` when empty. |
 
-### Connecting an agent (OAuth-capable clients)
+### Connect the Claude app
 
-OAuth-capable MCP clients (e.g. recent Claude Desktop / OpenCode builds) can
-typically **discover** the server from its issuer URL and walk the login flow
-themselves. Point the client at the issuer (`mcp_issuer_url`) and let it read
-the metadata; it will register, open the browser, and obtain a token
-automatically.
+Works on the web, on a computer and on a phone, with the user's own Claude plan. No API key is needed.
 
-For clients that only support a static config, register the client once via
-`/oauth/register` and supply the resulting `client_id` plus the token the flow
-produces.
+1. In Claude, open **Customize > Connectors**, choose **Add custom connector** and enter
+   `https://<your Stockwire address>/mcp`. Everyone finds the exact address under **My Profile** in
+   Stockwire, and it is also under **Settings > AI Assistant**.
+2. If Claude asks for authentication settings, choose **Sign in now** and **Register automatically**.
+3. Choose **Connect**, sign in with your Stockwire account and choose **Allow**.
+4. In a chat, press **+**, choose **Connectors** and turn it on.
+
+On a Team or Enterprise plan, an owner adds the connector first under **Organization settings >
+Connectors**, and then everyone connects with their own account. A Free plan can have one custom
+connector. The Help center in the app has the same steps, and
+[Anthropic's guide](https://claude.com/docs/connectors/custom/remote-mcp) has the details.
+
+Claude connects from Anthropic's servers, so Stockwire must be reachable from the internet with
+`https`. The proxy in front must pass on `/mcp`, `/oauth/` and `/.well-known/`. The address you
+enter must be the one in `MCP_ISSUER_URL` (or the public address of the app, when that is empty), with
+`/mcp` at the end.
+
+### Connect Claude Code
+
+```bash
+claude mcp add --transport http stockwire https://<your Stockwire address>/mcp
+```
+
+Then run `/mcp` in Claude Code to sign in. This also works on a local network.
+
+### Connect another app
+
+OAuth-capable MCP clients find the sign-in from the address of the server, register themselves and open
+the browser. Give them the same address. For clients that only support a static config, register the
+client once via `/oauth/register` and supply the resulting `client_id`.
+
+Every request is answered on its own, without a session, so more than one copy of the backend can run.
 
 ## Read-only mode
 
-Set `STOCKWIRE_MCP_READONLY=true` to expose **only** the read tools
-(`check_inventory_stock`, `get_rental_rates`, `list_customers`, `search_products`,
-`list_jobs`, `list_categories`) and disable the manufacturer/category write
-tools. Useful when the agent should be able to query but not mutate data.
+Set `STOCKWIRE_MCP_READONLY=true` to leave out every tool in `WRITE_TOOLS`. Useful when the agent
+should be able to look things up but not change them. Otherwise each tool tells the app whether it
+only reads, so that the app can ask its user before a change.
 
 ## Available tools
 
-The tool catalogue is identical to the in-app assistant (see `tools.TOOLS`):
-inventory stock checks, rental rates, customer/product search, job listing,
-category browsing, and (unless read-only) manufacturer/category updates. The
-write tools additionally require an admin-authenticated token.
+The tools are the same as in the in-app assistant (see `tools.TOOLS`): stock and availability, prices,
+products, categories, customers, jobs and their equipment lists, packing, where a device is, defects,
+maintenance, purchase orders, crew, warehouse reports and replacements for what is short. Unless
+read-only, also new draft jobs and changes to equipment lists, customers, manufacturers, categories,
+damage reports and device status.
+
+The in-app chat asks its user before every change. Over MCP, the app that is connected does that.
 
 ## Database
 

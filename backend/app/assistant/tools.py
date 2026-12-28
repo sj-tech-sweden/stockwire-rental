@@ -5,13 +5,19 @@ Tools are defined in OpenAI function-calling format and executed
 against the Stockwire database via SQLAlchemy.
 """
 
-from collections.abc import Sequence
 from datetime import date
+from functools import partial
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.assistant import job_actions, lookups
+from app.assistant.finders import find_device as _find_device
+from app.assistant.finders import find_job as _find_job
+from app.assistant.finders import find_product as _find_product
+from app.domain.auth.finance_access import FINANCE_ROLES, MONEY_FIELDS, REPORT_MONEY_FIELDS, redact
+from app.domain.auth.models import User
 from app.domain.customers.models import Company
 from app.domain.inventory.availability import calculate_product_availability
 from app.domain.inventory.device_status import (
@@ -54,7 +60,25 @@ WRITE_TOOLS = {
     "update_customer",
     "flag_damaged_device",
     "update_device_status",
+    "create_job",
 }
+# The same roles as for the same change in the app.
+EDITOR_ROLES = frozenset({"admin", "manager"})
+TOOL_ROLES = {
+    **dict.fromkeys(WRITE_TOOLS, EDITOR_ROLES),
+    "flag_damaged_device": EDITOR_ROLES | {"warehouse"},
+    "get_payback_report": frozenset(FINANCE_ROLES),
+}
+
+
+def may_use(role: str | None, tool: str) -> bool:
+    return tool not in TOOL_ROLES or role in TOOL_ROLES[tool]
+
+
+def hide_amounts(tool: str, result: dict) -> dict:
+    """The answer for someone who may not see money."""
+    return redact(result, REPORT_MONEY_FIELDS if tool == "get_warehouse_report" else MONEY_FIELDS)
+
 
 TOOLS = [
     {
@@ -135,10 +159,13 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "list_jobs",
-            "description": "List recent jobs with optional status filter.",
+            "description": "Find jobs by customer, venue, description, job code, dates or status. Without dates: the newest first.",
             "parameters": {
                 "type": "object",
                 "properties": {
+                    "query": {"type": "string", "description": "Part of the job code, customer, venue or description"},
+                    "from_date": {"type": "string", "format": "date", "description": "Only jobs that are on this day or later"},
+                    "to_date": {"type": "string", "format": "date", "description": "Only jobs that are on this day or earlier"},
                     "status": {"type": "string", "enum": list(JOB_STATUSES), "description": "Filter by job status"},
                     "limit": {"type": "integer", "description": "Max results (default 10)"},
                 },
@@ -330,11 +357,13 @@ TOOLS = [
             },
         },
     },
+    *lookups.TOOLS,
+    *job_actions.TOOLS,
 ]
 
 
-def execute_tool(name: str, arguments: dict, db: Session) -> dict:
-    """Execute a tool call and return the result as a dict."""
+def execute_tool(name: str, arguments: dict, db: Session, user: User | None = None) -> dict:
+    """Execute a tool call and return the result as a dict. ``user`` is who a new job is made by."""
     handlers = {
         "check_inventory_stock": _check_stock,
         "check_date_range_availability": _check_date_range_availability,
@@ -353,6 +382,9 @@ def execute_tool(name: str, arguments: dict, db: Session) -> dict:
         "update_customer": _update_customer,
         "flag_damaged_device": _flag_damaged_device,
         "update_device_status": _update_device_status,
+        "create_job": partial(job_actions.create_job, user=user),
+        "suggest_replacements": job_actions.suggest_replacements,
+        **lookups.HANDLERS,
     }
     handler = handlers.get(name)
     if not handler:
@@ -365,49 +397,6 @@ def execute_tool(name: str, arguments: dict, db: Session) -> dict:
         except SQLAlchemyError as rollback_error:
             return {"error": f"{e}; database rollback failed: {rollback_error}"}
         return {"error": str(e)}
-
-
-def _find_product(query: str, db: Session) -> Product | None:
-    value = query.strip()
-    if not value:
-        return None
-
-    sku_match = db.scalar(select(Product).where(Product.sku == value))
-    if sku_match:
-        return sku_match
-
-    exact_matches = db.scalars(
-        select(Product)
-        .where(func.lower(Product.name) == value.lower())
-        .order_by(Product.name, Product.sku)
-        .limit(2)
-    ).all()
-    if len(exact_matches) == 1:
-        return exact_matches[0]
-    if len(exact_matches) > 1:
-        raise _ambiguous_product_error(value, exact_matches)
-
-    partial_matches = db.scalars(
-        select(Product)
-        .where(or_(Product.name.ilike(f"%{value}%"), Product.sku.ilike(f"%{value}%")))
-        .order_by(Product.name, Product.sku)
-        .limit(6)
-    ).all()
-    if len(partial_matches) == 1:
-        return partial_matches[0]
-    if len(partial_matches) > 1:
-        raise _ambiguous_product_error(value, partial_matches)
-    return None
-
-
-def _ambiguous_product_error(query: str, products: Sequence[Product]) -> ValueError:
-    examples = ", ".join(
-        f"{product.name} (SKU: {product.sku})" for product in products[:5]
-    )
-    suffix = " and more" if len(products) > 5 else ""
-    return ValueError(
-        f"Multiple products match '{query}': {examples}{suffix}. Please specify exact SKU."
-    )
 
 
 def _check_stock(args: dict, db: Session) -> dict:
@@ -555,9 +544,20 @@ def _list_jobs(args: dict, db: Session) -> dict:
         return {"error": f"status must be one of: {', '.join(JOB_STATUSES)}"}
     limit = min(max(int(args.get("limit") or 10), 1), 50)
 
-    stmt = select(Job).order_by(Job.id.desc())
+    first, last = lookups.period(args)
+    # A job with one date is on that day only.
+    starts, ends = func.coalesce(Job.start_date, Job.end_date), func.coalesce(Job.end_date, Job.start_date)
+    stmt = select(Job).order_by(*((starts, Job.id) if first or last else (Job.id.desc(),)))
     if status_filter:
         stmt = stmt.where(Job.status == status_filter)
+    if first:
+        stmt = stmt.where(ends >= first)
+    if last:
+        stmt = stmt.where(starts <= last)
+    query = str(args.get("query") or "").strip()
+    if query:
+        columns = (Job.job_code, Job.company_name, Job.venue_name, Job.description)
+        stmt = stmt.where(or_(*(column.icontains(query, autoescape=True) for column in columns)))
     stmt = stmt.limit(limit)
 
     jobs = db.scalars(stmt).all()
@@ -569,6 +569,9 @@ def _list_jobs(args: dict, db: Session) -> dict:
                 "status": j.status,
                 "start_date": str(j.start_date) if j.start_date else None,
                 "end_date": str(j.end_date) if j.end_date else None,
+                "company_name": j.company_name,
+                "venue_name": j.venue_name,
+                "description": (j.description or "")[:200] or None,
             }
             for j in jobs
         ],
@@ -639,10 +642,6 @@ def _batch_update_manufacturers(args: dict, db: Session) -> dict:
     for product_id in changed_ids:
         emit_realtime_event("inventory.updated", {"entity": "product", "action": "update", "id": product_id})
     return {"updated": len([r for r in results if r["success"]]), "results": results}
-
-
-def _find_job(job_code: str, db: Session) -> Job | None:
-    return db.scalar(select(Job).where(Job.job_code == job_code.strip()))
 
 
 def _get_job_manifest(args: dict, db: Session) -> dict:
@@ -908,21 +907,6 @@ def _update_customer(args: dict, db: Session) -> dict:
     }
 
 
-def _find_device(identifier: str, db: Session) -> Device | None:
-    value = identifier.strip()
-    if not value:
-        return None
-    matches = db.scalars(
-        select(Device)
-        .where(or_(Device.serial_number == value, Device.asset_tag == value))
-        .order_by(Device.id)
-        .limit(2)
-    ).all()
-    if len(matches) > 1:
-        raise ValueError(f"Multiple devices match identifier '{value}'; use the asset tag.")
-    return matches[0] if matches else None
-
-
 def _flag_damaged_device(args: dict, db: Session) -> dict:
     identifier = str(args.get("identifier") or "").strip()
     title = str(args.get("title") or "").strip()
@@ -1005,3 +989,49 @@ def _update_device_status(args: dict, db: Session) -> dict:
         "status": device.status,
         "condition": device.condition,
     }
+
+
+def change_subject(name: str, args: dict, db: Session) -> list[str]:
+    """What a change is about, in names the user knows, for the question before it is saved.
+
+    Raises ValueError when there is nothing to change.
+    """
+
+    def product(query: object) -> str:
+        found = _find_product(str(query or ""), db)
+        if found is None:
+            raise ValueError(f"Product not found: {query}")
+        return f"{found.name} ({found.sku})"
+
+    if name == "create_job":
+        job_actions.dates_of(args)
+        if customer_name := str(args.get("customer") or "").strip():
+            # The question shows the customer that was found, not only the part of the name that was given.
+            args["customer"] = job_actions.find_customer(customer_name, db).name
+        return [f"{item.quantity} × {item.product.name} ({item.product.sku})" for item in job_actions.items_of(args, db)]
+    if name in ("add_item_to_job", "update_job_manifest"):
+        job = _find_job(str(args.get("job_code") or ""), db)
+        if job is None:
+            raise ValueError(f"Job not found: {args.get('job_code')}")
+        if name == "add_item_to_job":
+            return [product(args.get("item_name"))]
+        line = db.get(JobRequirement, args.get("requirement_id") or 0)
+        if line is None or line.job_id != job.id:
+            raise ValueError(f"Manifest item {args.get('requirement_id')} was not found on job {job.job_code}")
+        found = line.product or line.vendor_product
+        return [f"{line.quantity_required} × {found.name if found else line.label or line.id}"]
+    if name == "batch_update_manufacturers":
+        return [product(item) for item in args.get("product_names") or []]
+    if name in ("update_product_manufacturer", "update_product_category"):
+        return [product(args.get("item_name"))]
+    if name == "update_customer":
+        customer = db.get(Company, args.get("customer_id") or 0)
+        if customer is None or not customer.is_customer:
+            raise ValueError(f"Customer not found: {args.get('customer_id')}")
+        return [customer.name]
+    if name in ("flag_damaged_device", "update_device_status"):
+        device = _find_device(str(args.get("identifier") or ""), db)
+        if device is None:
+            raise ValueError(f"Device not found: {args.get('identifier')}")
+        return [f"{device.product.name} ({device.asset_tag or device.serial_number})"]
+    return []

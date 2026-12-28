@@ -5,6 +5,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError
+from starlette.routing import Route
 
 from app.api.router import api_router
 from app.app_version import app_version
@@ -27,7 +28,7 @@ from app.domain.warehouse_leds.mqtt_client import start_mqtt_client, stop_mqtt_c
 import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 from alembic.config import Config as AlembicConfig
@@ -46,7 +47,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     run_startup_checks()
     await start_realtime_fanout()
     try:
-        yield
+        # A mounted app isn't started by the app around it.
+        async with _mcp_endpoint.running() if _mcp_endpoint else nullcontext():
+            yield
     finally:
         await stop_realtime_fanout()
         run_shutdown()
@@ -112,34 +115,20 @@ app.include_router(api_router)
 # Mounted inside the API so it shares the database, CORS, and security. The
 # OAuth endpoints issue access tokens against the existing user store; the /mcp
 # streamable-HTTP endpoint is protected by StockwireTokenVerifier (validates
-# those tokens). Guarded so a future `mcp` SDK break does not take down the API.
+# those tokens), started in ``lifespan``. Guarded so a future `mcp` SDK break does not take down the API.
 try:
-    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
-
-    from app.assistant.mcp_oauth import StockwireTokenVerifier, mcp_issuer_url
+    from app.assistant.mcp_http import MCP_PATH, McpEndpoint
     from app.assistant.mcp_oauth_router import router as mcp_oauth_router
-    from app.assistant.mcp_server import build_server
 
     # OAuth discovery + authorize/token/register/revoke endpoints.
     app.include_router(mcp_oauth_router)
 
-    _mcp_auth = AuthSettings(
-        issuer_url=mcp_issuer_url(),
-        resource_server_url=f"{mcp_issuer_url()}/mcp",
-        client_registration_options=ClientRegistrationOptions(enabled=True),
-        required_scopes=["mcp"],
-        # The access token is our own JWT; the verifier validates it without a
-        # separate RFC 8707 resource indicator, so do not require one.
-        validate_token_resource=False,
-    )
-    _mcp_server = build_server(
-        token_verifier=StockwireTokenVerifier(),
-        auth=_mcp_auth,
-    )
-    _mcp_app = _mcp_server.streamable_http_app(streamable_http_path="/")
-    app.mount("/mcp", _mcp_app)
+    _mcp_endpoint = McpEndpoint()
+    app.router.routes.append(Route(MCP_PATH, endpoint=_mcp_endpoint, include_in_schema=False))
+    app.mount(MCP_PATH, _mcp_endpoint)
     logger.info("MCP server mounted at /mcp (OAuth-protected)")
 except ImportError:  # pragma: no cover - mcp optional at runtime
+    _mcp_endpoint = None
     logger.warning("MCP server not mounted: 'mcp' package is not installed.")
 
 if os.environ.get("PROMETHEUS_ENABLED", "true").lower() == "true" and settings.prometheus_enabled:

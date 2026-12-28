@@ -59,6 +59,22 @@ put `POSTGRES_IMAGE=postgres:19-alpine`, with the right number, in `infra/env/.e
 
 ## Notes per version
 
+### From 0.50.0 or earlier
+
+**The MCP server** (`/mcp`) didn't answer apps that had signed in. It does now. An app that you connected
+earlier may have to be connected again. The address, also for the Claude app, is under
+**Settings → AI Assistant**. If your own ingress or proxy only passes on `/api`, add `/mcp`, `/oauth/` and
+`/.well-known/`.
+
+**The AI assistant** no longer uses the saved API key when you change to another provider. Enter the key of
+the new one. If the assistant uses `LLM_API_KEY` with an address from the settings page that isn't
+`LLM_BASE_URL`, enter that key on the settings page too.
+
+**The chat is now for every role**, not only admins, and it uses your AI provider. To hide it from a role or
+a user, turn off the assistant under **Settings → Modules**. Managers can now also make changes through the
+chat and MCP, and the Warehouse role can report damage, as they can in the app. The chat asks before it
+saves anything.
+
 ### From 0.49.0 or earlier
 
 The suggested categories, such as Audio > Speakers, now have a 3D model for the warehouse view. The

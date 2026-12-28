@@ -23,7 +23,6 @@ from app.domain.reports.models import ReportTemplate
 from app.domain.route_planner.models import Vehicle
 from test_partner_catalog_sync import _FakeResponse, _seed_partner
 from test_release_047_review import SCAN, World
-from test_roles import as_role  # noqa: F401 - a fixture
 
 
 @pytest.fixture()
@@ -189,14 +188,14 @@ def test_a_defect_moved_to_the_right_device_frees_the_wrong_one(client, db_sessi
 @pytest.mark.parametrize(
     ("role", "status"), [("viewer", 403), ("warehouse", 200)]
 )
-def test_viewers_do_not_light_the_pick_list(as_role, world, role, status):  # noqa: F811
+def test_viewers_do_not_light_the_pick_list(as_role, world, role, status):
     job = world.job(world.product(), 1)
     response = as_role(role, "POST", f"/warehouse/packing/jobs/{job.id}/pick-list/light", json={"count": 1})
     assert response.status_code == status, response.text
 
 
 @pytest.mark.parametrize("role", ["viewer", "warehouse", "manager"])
-def test_only_admins_get_the_file_with_the_mqtt_password(as_role, world, role):  # noqa: F811
+def test_only_admins_get_the_file_with_the_mqtt_password(as_role, world, role):
     assert as_role(role, "GET", "/warehouse-leds/esphome/shelf.yaml").status_code == 403
 
 
@@ -318,7 +317,7 @@ def test_shelves_can_be_made_when_an_earlier_one_was_moved_away(client, world):
     assert made.json()[0]["code"] == "G048-SHELF-1-1"
 
 
-def test_only_managers_see_the_key_of_a_vendor_source(client, as_role):  # noqa: F811
+def test_only_managers_see_the_key_of_a_vendor_source(client, as_role):
     source = {"name": "Vendor", "plugin_id": "csv_url", "config": {"apikey": "secret-048"}}
     assert client.post("/api/v1/vendor-catalog/sources", json=source).status_code == 201
     assert "secret-048" in as_role("manager", "GET", "/vendor-catalog/sources").text
