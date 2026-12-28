@@ -373,12 +373,14 @@ const {
   activeJobId,
   activeWorkflowJob,
   caseLocationLabel,
+  caseScanFields,
   checkedOutDeviceRows,
   focusScanCodeInput,
   highlightJobBins,
   isPackingJobOut,
   lastIntakeResult,
   maybeSetPendingLocation,
+  noteCaseScan,
   packingCompact,
   pendingLocationForDevice,
   productById,
@@ -822,11 +824,9 @@ async function scanSelectedWorkflowDevice(row) {
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    const response = await store.processScan({
-      scan_code: scanCodeValue,
-      action: scanAction.value,
-      job_code: jobCode,
-    })
+    const payload = { scan_code: scanCodeValue, action: scanAction.value, job_code: jobCode, ...caseScanFields() }
+    const response = await store.processScan(payload)
+    noteCaseScan(payload, response)
     if (scanAction.value === 'job_in') {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
       maybeSetPendingLocation(response, scanCodeValue, response.asset_tag || scanCodeValue)

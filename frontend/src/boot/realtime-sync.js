@@ -80,6 +80,13 @@ export default ({ store }) => {
   const refreshPickLists = debounce(() => {
     void packingStore.refreshPickList()
   })
+  // What is in which case, for the jobs that a page shows. Scans come fast, so not for each one.
+  const pendingCaseJobs = new Set()
+  const refreshCases = debounce(async () => {
+    const ids = [...pendingCaseJobs]
+    pendingCaseJobs.clear()
+    await Promise.all(ids.map(id => packingStore.refreshFollowedCases(id)))
+  })
   const notificationsStore = useNotificationsStore(store)
   const financeStore = useFinanceStore(store)
   const usersStore = useUsersStore(store)
@@ -505,6 +512,11 @@ export default ({ store }) => {
     if (topic.startsWith('inventory.')) refreshPickLists()
     if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
+    const caseJobId = Number(topic === 'packing.updated' ? event?.payload?.job_id : event?.payload?.id)
+    if (caseJobId && (topic === 'packing.updated' || topic.startsWith('jobs.'))) {
+      pendingCaseJobs.add(caseJobId)
+      refreshCases()
+    }
     if (topic === 'packing.updated') packingStore.onPackingUpdated(event?.payload)
     // After a reconnect, replay queued offline scans and re-read what may have
     // changed while the socket was down (events sent then were missed; the

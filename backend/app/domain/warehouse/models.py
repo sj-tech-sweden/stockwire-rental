@@ -49,6 +49,9 @@ class PackingScan(Base):
     )
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     scan_code: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The case that was open on the client when it scanned this. Kept, because a scan of a
+    # bulk product can get its quantity later.
+    into_case: Mapped[str | None] = mapped_column(String(255), nullable=True)
     result: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     message: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)

@@ -380,7 +380,8 @@ def reclaimable_excess(
         product_id = line["product_id"]
         carried = max(line["picked"] - line["needed"], 0)
         excess = max(suggested_excess.get(product_id, 0), carried)
-        if excess <= 0:
+        # A case that gear is packed in goes along without being on the list. It is no spare unit.
+        if excess <= 0 or (line["product"].product_type == "case" and line["needed"] == 0):
             continue
         overlaps: list[OverlappingJobRead] = []
         for other in other_jobs:

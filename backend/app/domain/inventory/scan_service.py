@@ -67,8 +67,10 @@ from app.domain.inventory.scan_support import (
     _resolve_job_for_scan,
     _scan_response,
     _start_job_on_scan_out,
+    named_open_case,
 )
-from app.domain.inventory.schemas import InventoryScanRequest, InventoryScanResponse, ScanCandidate
+from app.domain.inventory.schemas import InventoryScanRequest, InventoryScanResponse, ScanCandidate, ScannedCase
+from app.domain.jobs import case_packing
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.notifications import events as notification_events
@@ -199,6 +201,8 @@ def _handle_rental(ctx: ScanContext) -> InventoryScanResponse:
         return _not_found(ctx, "Rental product not found", "rental_product_not_found")
     ctx.product = product
 
+    if action == "rental_job_out" and ctx.payload.open_case:
+        raise ScanError(400, f"{product.name} is not a case", "target_not_a_case")
     if action in {"rental_job_out", "rental_job_in"}:
         ctx.job = _resolve_job_for_scan(db, ctx.payload.job_code, going_out=action == "rental_job_out")
         _ensure_job_requirement(db, ctx.job.id, product.id)
@@ -219,6 +223,9 @@ def _handle_rental(ctx: ScanContext) -> InventoryScanResponse:
             req.quantity_picked = int(req.quantity_picked or 0) + 1
         message = f"Rental scanned out to job {job.job_code}"
         message_code, message_params = "rental_scanned_out", {"job": job.job_code}
+        open_case, message = named_open_case(db, ctx.payload, message, message_params)
+        if open_case is not None:
+            case_packing.add_units(db, job.id, product.id, open_case.id, 1, ctx.user.id)
         job_started = _start_job_on_scan_out(job)
     elif action == "rental_job_in":
         req = _job_requirement(db, job.id, product.id)
@@ -481,13 +488,58 @@ def _audit_case_contents(ctx: ScanContext, response, targets: list[Device], move
         )
 
 
+def _scanned_case(ctx: ScanContext) -> ScannedCase | None:
+    if ctx.product is None or ctx.product.product_type != "case":
+        return None
+    return ScannedCase(device_id=ctx.device.id, asset_tag=ctx.device.asset_tag, product_name=ctx.product.name)
+
+
+def _repack(ctx: ScanContext, open_case: Device | None) -> InventoryScanResponse | None:
+    """A scan of something that is already out on the job: it moves to the case that is open.
+
+    None when the scan changes nothing."""
+    db, device, job = ctx.db, ctx.device, ctx.job
+    message_params: dict[str, Any] = {"job": job.job_code}
+    moves = (
+        open_case is not None
+        and open_case.id != device.id
+        and case_packing.case_links(db, job.id, [device])[device.id] != open_case.id
+    )
+    if moves:
+        case_packing.move_to_case(db, job, device, open_case, ctx.user.id)
+        message, message_code = "Already out on the job", "packed_in_case"
+        _, message = named_open_case(db, ctx.payload, message, message_params)
+    elif ctx.payload.open_case:
+        message, message_code = "The case is out on the job", "case_opened"
+    else:
+        return None
+    response = _scan_response(
+        ctx.action, device, ctx.product, message, job_id=job.id,
+        message_code=message_code, message_params=message_params,
+    )
+    response.scanned_case = _scanned_case(ctx)
+    response.affected_device_ids = [device.id]
+    response.affected_job_ids = [job.id]
+    ctx.audit(response)
+    db.commit()
+    emit_realtime_event("jobs.updated", {"entity": "job_case", "action": "pack", "id": job.id})
+    return response
+
+
 def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
     db, device = ctx.db, ctx.device
     job = ctx.job = _resolve_job_for_scan(db, ctx.payload.job_code, going_out=True)
+    scanned_case = _scanned_case(ctx)
+    if ctx.payload.open_case and scanned_case is None:
+        raise ScanError(400, f"{_device_label(device)} is not a case", "target_not_a_case")
+    open_case = case_packing.find_open_case(db, ctx.payload.into_case)
     targets, current_jobs = _case_targets(ctx)
 
     # The scanned device itself must be free to go out on this job.
     if current_jobs.get(device.id) == job.id:
+        repacked = _repack(ctx, open_case)
+        if repacked is not None:
+            return repacked
         raise ScanError(409, f"{SCAN_ALREADY_OUT_DETAIL} {job.job_code}", "already_scanned_out", {"job": job.job_code})
     blocker = _job_out_blocker(db, device, current_jobs.get(device.id))
     if blocker:
@@ -516,6 +568,9 @@ def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
             req.quantity_picked = int(req.quantity_picked or 0) + int(picked_by_product[product_id])
 
     db.flush()
+    case_packing.place_scanned_out(
+        db, job, device, [target for target in targets if target.id != device.id], skipped, open_case, ctx.user.id
+    )
     db.refresh(device)
     is_case = len(targets) > 1
     message = "Scanned case and contained devices out to job" if is_case else "Scanned out to job"
@@ -523,10 +578,13 @@ def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
     if skipped:
         message += f" ({len(skipped)} inside skipped: already out or in maintenance)"
         message_params["skipped"] = len(skipped)
+    if ctx.payload.into_case and (open_case is None or open_case.id != device.id):
+        _, message = named_open_case(db, ctx.payload, message, message_params)
     response = _scan_response(
         ctx.action, device, ctx.product, message, job_id=job.id,
         message_code="case_scanned_out" if is_case else "scanned_out", message_params=message_params,
     )
+    response.scanned_case = scanned_case
     response.affected_device_ids = [target.id for target in targets]
     response.affected_job_ids = [job.id]
     _audit_case_contents(ctx, response, targets, movements, job.id)
@@ -590,6 +648,9 @@ def _handle_job_in(ctx: ScanContext) -> InventoryScanResponse:
         for target in targets
         if target.id == device.id or current_jobs.get(target.id) is not None or target.status == "in_use"
     ]
+    # Something packed in another case for this job didn't come back with this one.
+    elsewhere = case_packing.packed_elsewhere(db, device, targets)
+    targets = [target for target in targets if target.id not in elsewhere]
     # Count the return against the job the device actually went out on, so a
     # global check-in or a scan-in under the wrong job still updates it.
     out_job_id = current_jobs.get(device.id)
