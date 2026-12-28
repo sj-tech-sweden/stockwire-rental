@@ -80,6 +80,13 @@ test('labels template create and apply to selected entities', async ({ page, req
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave without saving' }).click()
   await expect(page.getByLabel('Template name')).toHaveValue('')
+
+  // the ready-made designs are in the list of templates too, and start a new template
+  await page.getByLabel('Template', { exact: true }).fill('ready-made')
+  await page.getByRole('option', { name: 'Large sign' }).click()
+  await expect(page.getByLabel('Template', { exact: true })).toHaveValue('Large sign')
+  await expect(page.getByLabel('Template name')).toHaveValue('')
+  await expect(page.getByRole('button', { name: 'Save as new' })).toHaveCount(0)
 })
 
 test('a label for a location lists what is in it, and fits another size', async ({ page, request }) => {
@@ -246,7 +253,8 @@ test('labels are printed on a Brother printer, from the editor and from the inve
   await page.getByPlaceholder('Search products').fill(name)
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('checkbox').click()
   await page.getByRole('button', { name: 'Bulk print labels' }).click()
-  await expect(dialog.getByLabel('Template')).not.toHaveValue('')
+  // The saved templates come a moment later than the ready-made ones, and the newest is chosen then.
+  await expect(dialog.getByLabel('Template')).toHaveValue(`Printed ${now}`)
   await dialog.getByLabel('Template').fill(`Printed ${now}`)
   await page.getByRole('option', { name: `Printed ${now}` }).click()
   await dialog.getByRole('button', { name: 'Connect printer' }).click()

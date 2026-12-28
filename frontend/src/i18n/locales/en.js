@@ -6259,7 +6259,7 @@ export default {
             heading: 'Label templates',
             body: [
               'A label template defines what prints on a label: text fields, barcodes, QR codes, and your business logo.',
-              'Start from scratch, from a ready-made design or from one that you have saved: they are all under Ready-made. Save as new keeps the template that you started from as it is.',
+              'Start from scratch, from a ready-made design or from one that you have saved: they are all under Ready-made, and in the list of templates. Save as new keeps the template that you started from as it is.',
               'Drag, resize and change what is on it. A text can mix fields, such as the asset tag and the location. The editor shows the label as it will be printed, for the items you have selected.',
               'Choose the label size after the roll in the printer: a label of a fixed size, or a roll where the label is as long as it needs to be. The dashed line shows what a label printer reaches, and the editor warns when a code is too small to scan or a text is cut.',
               'Press White on black for a text that stands out. A box is a frame around other things, or all black. Picture puts one of your own pictures on the label: it becomes black and white, or keeps its shades as small dots.',

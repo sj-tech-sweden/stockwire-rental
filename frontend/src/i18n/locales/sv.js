@@ -6259,7 +6259,7 @@ export default {
             heading: 'Etikettmallar',
             body: [
               'En etikettmall definierar vad som skrivs ut på en etikett: textfält, streckkoder, QR-koder och din företagslogotyp.',
-              'Börja från början, från en färdig design eller från en som du har sparat: alla finns under Färdiga. Med Spara som ny är mallen som du utgick från kvar som den är.',
+              'Börja från början, från en färdig design eller från en som du har sparat: alla finns under Färdiga och i listan med mallar. Med Spara som ny är mallen som du utgick från kvar som den är.',
               'Dra, ändra storlek och byt ut det som finns på den. En text kan blanda fält, till exempel tillgångsetikett och plats. Redigeraren visar etiketten så som den skrivs ut, för det du har valt.',
               'Välj etikettstorlek efter rullen i skrivaren: en etikett med fast storlek, eller en rulle där etiketten blir så lång som den behöver. Den streckade linjen visar vad en etikettskrivare når, och redigeraren varnar när en kod är för liten för att skannas eller en text är avklippt.',
               'Tryck på Vitt på svart för en text som syns extra väl. En ruta är en ram runt annat, eller helt svart. Med Bild lägger du en egen bild på etiketten: den blir svartvit, eller behåller sina nyanser som små prickar.',

@@ -44,7 +44,7 @@
     <q-card class="ec-card q-mb-md">
       <q-card-section class="row q-col-gutter-sm items-start">
         <div class="col-12 col-sm-6 col-lg-3">
-          <q-select :model-value="selectedTemplateId" :options="templateOptions" :label="t('labels.template')" data-tour="labels-template" outlined dense emit-value map-options clearable @update:model-value="chooseTemplate" />
+          <SearchSelect :model-value="selectedTemplateId || pickedReady" :options="templateOptions" :label="t('labels.template')" data-tour="labels-template" clearable @update:model-value="chooseTemplate" />
         </div>
         <div class="col-12 col-sm-6 col-lg-2">
           <q-select v-model="entityType" :options="entityTypeOptions" :label="t('labels.entity')" outlined dense emit-value map-options />
@@ -164,6 +164,8 @@ const selectedEntityIds = ref([])
 const entitySearch = ref('')
 const templateName = ref('')
 const selectedTemplateId = ref(null)
+// The ready-made design that a new template was started from, as its value in the list of templates
+const pickedReady = ref(null)
 const templateVisibility = ref('all')
 const templateEditRoles = ref(['admin', 'manager'])
 // A design in mm. A template from before that keeps its own until it is changed in the editor, and prints as it did.
@@ -196,7 +198,10 @@ const editRoleOptions = computed(() => [
   { label: t('labels.roleWarehouse'), value: 'warehouse' },
   { label: t('labels.roleViewer'), value: 'viewer' },
 ])
-const templateOptions = computed(() => (settingsStore.labelTemplates || []).map(item => ({ label: item.name, value: item.id })))
+const templateOptions = computed(() => [
+  ...(settingsStore.labelTemplates || []).map(item => ({ label: item.name, value: item.id, caption: t('labels.savedDesigns') })),
+  ...shippedDesigns.value.map(({ label }, index) => ({ label, value: `ready:${index}`, caption: t('labels.editor.readyMade') })),
+])
 const canEditSelectedTemplate = computed(() => {
   const selected = (settingsStore.labelTemplates || []).find(item => item.id === selectedTemplateId.value)
   if (!selected) return false
@@ -273,10 +278,26 @@ function unlessChanged(next, stay = () => {}) {
 onBeforeRouteLeave(() => new Promise((resolve) => {
   unlessChanged(() => resolve(true), () => resolve(false))
 }))
-const chooseTemplate = (id) => (id ? unlessChanged(() => loadTemplate(id)) : (selectedTemplateId.value = null))
+function chooseTemplate(value) {
+  if (!value) {
+    selectedTemplateId.value = null
+    pickedReady.value = null
+  } else if (String(value).startsWith('ready:')) unlessChanged(() => startFromReady(value))
+  else unlessChanged(() => loadTemplate(value))
+}
+
+/** A new template that starts as one of the ready-made designs. */
+function startFromReady(value) {
+  const ready = shippedDesigns.value[Number(value.slice('ready:'.length))]
+  if (!ready) return
+  resetTemplate()
+  pickedReady.value = value
+  design.value = saved.value = untouched = ready.design
+}
 
 function resetTemplate() {
   selectedTemplateId.value = null
+  pickedReady.value = null
   templateName.value = ''
   startDesign()
   templateVisibility.value = 'all'
@@ -287,6 +308,7 @@ function loadTemplate(templateId) {
   const selected = (settingsStore.labelTemplates || []).find(item => item.id === templateId)
   if (!selected) return
   selectedTemplateId.value = selected.id
+  pickedReady.value = null
   templateName.value = selected.name || ''
   entityType.value = selected.entity_type || 'device'
   printPreset.value = selected.print_preset || '62x29'
@@ -400,7 +422,7 @@ async function applyIncomingSelectionFromQuery() {
     saved.value = design.value
   }
   const ready = shippedDesigns.value[Number(route.query.ready ?? NaN)]
-  if (ready) design.value = saved.value = ready.design
+  if (ready) startFromReady(`ready:${route.query.ready}`)
 
   const nextQuery = { ...route.query }
   delete nextQuery.entity
@@ -552,6 +574,7 @@ watch(entityType, () => {
   selectedEntityIds.value = []
   // A new label starts with a design for what it is about.
   if (design.value === untouched) startDesign()
+  pickedReady.value = null
 })
 
 onMounted(async () => {
