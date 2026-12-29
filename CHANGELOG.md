@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.51.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.50.0...0.51.0) (2026-12-29)
+
+
+### Features
+
+* **assistant:** add claude as a model ([#1200](https://github.com/sj-tech-sweden/stockwire-rental/issues/1200)) ([3d9b8bf](https://github.com/sj-tech-sweden/stockwire-rental/commit/3d9b8bf179a35ca26fc5beeb55b67058f52d664b))
+* **assistant:** ask before changes, and add roles, lookups and new jobs ([#1201](https://github.com/sj-tech-sweden/stockwire-rental/issues/1201)) ([7e7b320](https://github.com/sj-tech-sweden/stockwire-rental/commit/7e7b3209a0e836c8db29ba66642dd2f7acda74f1))
+* **deps:** update backend dependencies ([#1205](https://github.com/sj-tech-sweden/stockwire-rental/issues/1205)) ([45c8085](https://github.com/sj-tech-sweden/stockwire-rental/commit/45c80856ee2768f90e71d96f691f8c9073e70ecc))
+* **deps:** update dependency @sj-tech-sweden/3d-models to ^0.5.0 ([#1195](https://github.com/sj-tech-sweden/stockwire-rental/issues/1195)) ([65b29a6](https://github.com/sj-tech-sweden/stockwire-rental/commit/65b29a65061c55fd1b42882d37227affd52f6374))
+* **deps:** update dependency fastapi to v0.169.1 ([#1199](https://github.com/sj-tech-sweden/stockwire-rental/issues/1199)) ([371a4f5](https://github.com/sj-tech-sweden/stockwire-rental/commit/371a4f5f32fa90f453ac51ff22131cef4cefe372))
+* **deps:** update frontend dependencies ([#1196](https://github.com/sj-tech-sweden/stockwire-rental/issues/1196)) ([727b098](https://github.com/sj-tech-sweden/stockwire-rental/commit/727b0989575f4483c16def1c87567836bb0e6442))
+* **help:** show every user how to connect the claude app ([#1202](https://github.com/sj-tech-sweden/stockwire-rental/issues/1202)) ([8463f75](https://github.com/sj-tech-sweden/stockwire-rental/commit/8463f75c809079882ab674bb006c89caa0067483))
+* **inventory:** add 18 3D models and an instruments group ([#1193](https://github.com/sj-tech-sweden/stockwire-rental/issues/1193)) ([ffa5150](https://github.com/sj-tech-sweden/stockwire-rental/commit/ffa51504800e7c7ce40017b6536b43645d75420f))
+* **inventory:** choose the color of a 3D model's cloth or lacquer ([#1197](https://github.com/sj-tech-sweden/stockwire-rental/issues/1197)) ([a4481d4](https://github.com/sj-tech-sweden/stockwire-rental/commit/a4481d4f0743e238aa3fbbb6bba4112f0832ff68))
+* **labels:** add the shared label editor and print with the shared package ([#1190](https://github.com/sj-tech-sweden/stockwire-rental/issues/1190)) ([3c167d0](https://github.com/sj-tech-sweden/stockwire-rental/commit/3c167d095efbc1b86446e34a191687fd6cca8520))
+* **packing:** pack a job in open cases ([#1203](https://github.com/sj-tech-sweden/stockwire-rental/issues/1203)) ([be6f7c4](https://github.com/sj-tech-sweden/stockwire-rental/commit/be6f7c480fec814e6f172925027d597503e4c932))
+* **settings:** turn modules on or off per role and user ([#1191](https://github.com/sj-tech-sweden/stockwire-rental/issues/1191)) ([1f00e8d](https://github.com/sj-tech-sweden/stockwire-rental/commit/1f00e8d15fcf3c39d07d438745c00ef75691d22a))
+
+
+### Bug Fixes
+
+* **assistant:** make the mcp server work and fix the chat ([#1198](https://github.com/sj-tech-sweden/stockwire-rental/issues/1198)) ([7363080](https://github.com/sj-tech-sweden/stockwire-rental/commit/7363080f912f0102e8cad620806b44c8fa98af63))
+* **deps:** update dependency minimatch to v11.0.30 ([#1206](https://github.com/sj-tech-sweden/stockwire-rental/issues/1206)) ([e576f53](https://github.com/sj-tech-sweden/stockwire-rental/commit/e576f53c57101d8d495081a4abcf441e3c2cdb39))
+* **deps:** update dependency vue-i18n to v11.7.2 ([#1204](https://github.com/sj-tech-sweden/stockwire-rental/issues/1204)) ([1e74051](https://github.com/sj-tech-sweden/stockwire-rental/commit/1e7405117ab62bd3dd69a5e94951eda6c191e3f1))
+
 ## [0.50.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.49.0...0.50.0) (2026-12-26)
 
 
