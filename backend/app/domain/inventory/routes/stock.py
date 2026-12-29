@@ -14,6 +14,7 @@ from app.domain.inventory import bulk_stock
 from app.domain.inventory.models import (
     Product,
     ProductSupplier,
+    StockLevel,
 )
 from app.domain.inventory.schemas import (
     BulkCountRequest,
@@ -24,6 +25,7 @@ from app.domain.inventory.schemas import (
     ConsumableReturnResultLine,
     JobBulkLineRead,
     ProductStockRead,
+    StockLevelRead,
 )
 from app.domain.inventory.serializers import _product_stock_read
 from app.domain.jobs import returns as job_returns
@@ -90,6 +92,17 @@ def _bulk_product_or_404(db: Session, product_id: int, *, lock: bool = False) ->
 
 def _stock_changed(product_id: int, action: str) -> None:
     emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": action, "id": product_id})
+
+
+@router.get("/stock-levels", response_model=list[StockLevelRead])
+def list_stock_levels(db: Session = Depends(get_db)) -> list[StockLevelRead]:
+    """The units of every bulk product on the shelf, per location. Labels list the contents of a location with it."""
+    rows = db.execute(
+        select(StockLevel.product_id, StockLevel.zone_id, StockLevel.on_hand)
+        .where(StockLevel.on_hand > 0)
+        .order_by(StockLevel.zone_id, StockLevel.product_id)
+    )
+    return [StockLevelRead(product_id=product_id, zone_id=zone_id, on_hand=on_hand) for product_id, zone_id, on_hand in rows]
 
 
 @router.get("/products/{product_id}/stock", response_model=ProductStockRead)

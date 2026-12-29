@@ -717,13 +717,55 @@ class LabelTemplateElement(BaseModel):
     fontSize: float = 12
 
 
+class LabelDesignElement(BaseModel):
+    """An element of a design in mm. What a kind doesn't use is left out."""
+
+    id: str
+    kind: Literal["text", "barcode", "qrcode", "logo", "picture", "line", "box", "repeat"]
+    x: float = Field(default=0, ge=-1000, le=1000)
+    y: float = Field(default=0, ge=-1000, le=1000)
+    w: float = Field(gt=0, le=1000)
+    h: float = Field(gt=0, le=1000)
+    rotate: Literal[0, 90, 180, 270] = 0
+    text: str | None = None
+    size: float | None = Field(default=None, gt=0, le=1000)
+    bold: bool | None = None
+    align: Literal["left", "center", "right"] | None = None
+    valign: Literal["top", "middle", "bottom"] | None = None
+    fit: bool | None = None
+    lines: int | None = Field(default=None, ge=1, le=50)
+    source: str | None = None
+    invert: bool | None = None
+    # A picture is a part of the design, made small by the editor. An address would be loaded from somewhere else.
+    src: str | None = Field(default=None, max_length=400_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
+    photo: bool | None = None
+    stroke: float | None = Field(default=None, ge=0, le=1000)
+    fill: bool | None = None
+    radius: float | None = Field(default=None, ge=0, le=1000)
+    direction: Literal["right", "down"] | None = None
+    line: bool | None = None
+    onlyUsed: bool | None = None
+    elements: list["LabelDesignElement"] | None = None
+
+
+class LabelDesign(BaseModel):
+    """A design of the package @sj-tech-sweden/label-printing, which also describes it."""
+
+    version: Literal[2] = 2
+    widthMm: float = Field(gt=0, le=1000)
+    heightMm: float = Field(gt=0, le=1000)
+    # The side that is as long as it needs to be, on a continuous roll.
+    grow: Literal["", "width", "height"] = ""
+    elements: list[LabelDesignElement] = Field(default_factory=list)
+
+
 class LabelTemplateUpsert(BaseModel):
     name: str
-    entity_type: Literal["device", "product", "location", "case"]
+    entity_type: Literal["device", "product", "location", "case", "job"]
     # The four built-in sizes plus any `WxH` size detected from the printer
     # (e.g. `38x90` for a DK-11218 die-cut), which is registered as a preset at
     # runtime so device labels can be designed/saved for that media.
-    print_preset: str = Field(default="62x29", pattern=r"^(\d+x\d+|a4-3x8)$")
+    print_preset: str = Field(default="62x29", pattern=r"^(a4-)?\d+x\d+$")
     # Whether the design canvas is in wide/portrait orientation (swaps the
     # preset's width/height). Persisted so the orientation survives a reload
     # instead of defaulting back to landscape and forcing a manual toggle.
@@ -732,6 +774,8 @@ class LabelTemplateUpsert(BaseModel):
     edit_roles: list[Literal["admin", "manager", "warehouse", "viewer"]] = Field(default_factory=lambda: ["admin", "manager"])
     canvas: LabelTemplateCanvas = Field(default_factory=LabelTemplateCanvas)
     elements: list[LabelTemplateElement] = Field(default_factory=list)
+    # The design in mm. A template from before it has only a canvas and elements, until someone changes it.
+    design: LabelDesign | None = None
 
 
 class LabelTemplateRead(LabelTemplateUpsert):

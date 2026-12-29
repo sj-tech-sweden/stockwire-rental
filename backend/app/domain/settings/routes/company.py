@@ -389,6 +389,7 @@ def _normalize_label_template_payload(
         edit_roles=clean_roles,
         canvas=canvas,
         elements=elements,
+        design=payload.design,
         created_by_user_id=created_by_user_id,
         created_by_name=created_by_name,
         created_at=created_at,

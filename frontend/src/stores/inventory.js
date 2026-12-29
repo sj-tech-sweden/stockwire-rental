@@ -44,6 +44,8 @@ export const useInventoryStore = defineStore('inventory', () => {
   const devices = ref([])
   const zones = ref([])
   const zoneTree = ref([])
+  // [{ product_id, zone_id, on_hand }]: where counted (bulk) products are. Only labels need it, so they fetch it.
+  const stockLevels = ref([])
   const maintenances = ref([])
   const schedules = ref([])
   const defectReports = ref([])
@@ -121,6 +123,18 @@ export const useInventoryStore = defineStore('inventory', () => {
       : locationTypes.value
     hydrated = true
     return true
+  }
+
+  async function fetchStockLevels() {
+    try {
+      const { data } = await api.get('/api/v1/inventory/stock-levels')
+      stockLevels.value = data
+      await cacheSnapshot('inventory.stockLevels', data)
+    } catch {
+      // Offline, the last known ones are better than none.
+      const cached = await readSnapshot('inventory.stockLevels')
+      if (Array.isArray(cached) && !stockLevels.value.length) stockLevels.value = cached
+    }
   }
 
   async function fetchAll() {
@@ -1393,6 +1407,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     devices,
     zones,
     zoneTree,
+    stockLevels,
     maintenances,
     schedules,
     defectReports,
@@ -1406,6 +1421,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     loading,
     lowStockItems,
     fetchAll,
+    fetchStockLevels,
     fetchCategories,
     prefillCategories,
     createCategory,

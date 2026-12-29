@@ -1,88 +1,150 @@
-// Shared label rendering + printing pipeline.
-//
-// Used by both the label editor (LabelsPage) and the inventory "Print labels"
-// dialog so labels can be printed directly from either place — via a connected
-// Brother printer (WebUSB, direct) or a normal system printer (browser print).
-import JsBarcode from 'jsbarcode'
-import QRCode from 'qrcode'
-import { useSettingsStore } from '../stores/settings'
-import { useInventoryStore } from '../stores/inventory'
-import { getApiBaseUrl } from './runtime-config'
+// What this app puts on its labels, and what it says when printing goes wrong. The printing itself is in the shared
+// package @sj-tech-sweden/label-printing, which Stagewire uses too.
 import {
-  getDetectedMedia,
-  getPrinter,
-  getPrinterStatus,
-  printMultipleLabels,
-  resolvePrintMedia,
-} from './brother-print'
+  checkItems,
+  convertDesign,
+  createDesign,
+  designSize,
+  getPreset,
+  isInMm,
+  normalizeElement,
+  printDesign,
+  printOnPaper,
+} from '@sj-tech-sweden/label-printing'
+import { SHEETS } from './labelEditor'
+import { i18n } from '../i18n'
+import { useAuthStore } from '../stores/auth'
+import { useCompaniesStore } from '../stores/companies'
+import { useInventoryStore } from '../stores/inventory'
+import { useJobsStore } from '../stores/jobs'
+import { usePersonsStore } from '../stores/persons'
+import { useProjectsStore } from '../stores/projects'
+import { useSettingsStore } from '../stores/settings'
+import { useVenuesStore } from '../stores/venues'
+import { displayLocale } from './display-locale'
+import { PRODUCT_SPEC_FIELDS, productSpecDisplayGroups } from './productSpecs'
+import { getApiBaseUrl } from './runtime-config'
+import { translateProductType } from './translate-helpers'
 
 const settings = useSettingsStore()
 const inventoryStore = useInventoryStore()
 const apiBaseUrl = getApiBaseUrl()
 
-// Built-in and runtime-registered size presets. Keys are `WxH` (mm) or `a4-3x8`.
-// The `WxH` entries are added at runtime when a size is detected from the
-// printer, so this object is mutated by callers.
-export const PRINT_PRESETS = {
-  '62x29': { key: '62x29', mode: 'single', labelW: 62, labelH: 29 },
-  '62x100': { key: '62x100', mode: 'single', labelW: 62, labelH: 100 },
-  '50x25': { key: '50x25', mode: 'single', labelW: 50, labelH: 25 },
-  'a4-3x8': {
-    key: 'a4-3x8',
-    label: 'A4 grid 3 x 8',
-    mode: 'grid',
-    pageW: 210,
-    pageH: 297,
-    cols: 3,
-    rows: 8,
-    labelW: 63.5,
-    labelH: 33.9,
-    gapX: 2.5,
-    gapY: 0,
-    marginX: 8,
-    marginY: 12,
-  },
+const sizeOf = (product) => {
+  const sides = [product?.width_cm, product?.depth_cm, product?.height_cm].map(Number)
+  return sides.every((side) => side > 0) ? `${sides.join(' × ')} cm` : ''
+}
+const translate = (key) => i18n.global.t(key)
+/** A value with a fixed set, such as a status, in the language of the app. One that has no text is shown as it is. */
+const inWords = (texts, value) => {
+  const key = texts + String(value ?? '').split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')
+  return i18n.global.te(key) ? translate(key) : value ?? ''
 }
 
-export function getPreset(key) {
-  const known = PRINT_PRESETS[key]
-  if (known) return known
-  // A `WxH` key (e.g. a size detected from the printer and saved with a
-  // template) resolves directly so the design still sizes correctly even when
-  // the runtime preset is no longer registered.
-  const match = String(key || '').match(/^(\d+)x(\d+)$/)
-  if (match) {
-    return { key, mode: 'single', labelW: Number(match[1]), labelH: Number(match[2]) }
+/** The specifications of a product that are filled in, as `{ length_m: '10 m' }` */
+function specTexts(product) {
+  const texts = {}
+  for (const { fields } of productSpecDisplayGroups(product?.specs, translate)) {
+    for (const { key, value } of fields) texts[key] = [value, PRODUCT_SPEC_FIELDS[key].unit].filter((part) => part != null).join(' ')
   }
-  return PRINT_PRESETS['62x29']
+  return texts
 }
+const specLine = (product) => productSpecDisplayGroups(product?.specs, translate)
+  .flatMap(({ fields }) => fields.map(({ label, value }) => `${label}: ${value}`))
+  .join(', ')
+const parts = (rows, name) => (rows ?? []).map((row) => `${row.quantity} × ${row[name] ?? ''}`).join(', ')
+const kilos = (value) => Math.round(value * 100) / 100
 
-export function orientedDims(labelW, labelH, wideLabel) {
-  return wideLabel
-    ? { w: Number(labelH || 0), h: Number(labelW || 0) }
-    : { w: Number(labelW || 0), h: Number(labelH || 0) }
-}
+const joinedWith = (between, values) => [...new Set(values.filter(Boolean))].join(between)
+const joined = (values) => joinedWith(', ', values)
 
-export function normalizeElement(partial) {
-  return {
-    id: partial.id || `el-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
-    kind: partial.kind || 'field',
-    source: partial.source || '',
-    text: partial.text || '',
-    x: Number(partial.x || 10),
-    y: Number(partial.y || 10),
-    w: Number(partial.w || 140),
-    h: Number(partial.h || 30),
-    fontSize: Number(partial.fontSize || 12),
+/** The product of a device, or of a row in a list of contents */
+const productFields = (product) => ({
+  product_name: product?.name ?? '',
+  product_sku: product?.sku ?? '',
+  product_category: product?.category ?? '',
+  product_brand: product?.brand ?? '',
+  product_manufacturer: product?.manufacturer ?? '',
+  product_description: product?.description ?? '',
+  product_weight_kg: product?.weight_kg ?? '',
+  product_power_watts: product?.power_consumption_watts ?? '',
+  product_daily_rate: product?.daily_rate ?? '',
+  product_replace_cost: product?.replace_cost ?? '',
+  product_size: sizeOf(product),
+  product_width_cm: product?.width_cm ?? '',
+  product_depth_cm: product?.depth_cm ?? '',
+  product_height_cm: product?.height_cm ?? '',
+  product_type: product ? translateProductType(product.product_type, translate) : '',
+  product_barcode: product?.barcode ?? '',
+  // Worked out when a label asks for it (getNestedValue)
+  product_accessories: () => parts(product?.accessories, 'accessory_name'),
+  product_components: () => parts(product?.components, 'component_name'),
+  product_specs: () => specLine(product),
+  product_spec: () => specTexts(product),
+})
+
+/** Rows of the same product as one, with how many there are and their asset tags. */
+function byProduct(entries) {
+  const products = new Map()
+  for (const { product, quantity, device, location_name } of entries) {
+    const id = product?.id ?? `device ${device?.id}`
+    if (!products.has(id)) products.set(id, { product, quantity: 0, tags: [], places: [] })
+    const row = products.get(id)
+    row.quantity += quantity
+    row.tags.push(device?.asset_tag)
+    row.places.push(location_name)
   }
+  return [...products.values()]
+    .map(({ product, quantity, tags, places }) => ({
+      quantity,
+      ...productFields(product),
+      asset_tags: joined(tags),
+      location_name: joined(places),
+    }))
+    .sort((a, b) => a.product_name.localeCompare(b.product_name, undefined, { numeric: true }))
 }
 
 // Build the row objects for each entity type, enriching device/case rows with
 // their parent product and current zone (flat fields + nested objects reachable
 // via dot-path sources like `product.sku` / `zone.name`).
+// What is in a location or a case is worked out when a label asks for it.
 export function buildRowsByEntityType() {
-  const productById = new Map((inventoryStore.products || []).map(item => [item.id, item]))
-  const zoneById = new Map((inventoryStore.zones || []).map(item => [item.id, item]))
+  const { products = [], zones = [], devices = [], stockLevels = [], maintenances = [] } = inventoryStore
+  const byId = (rows) => new Map(rows.map((row) => [row.id, row]))
+  const jobById = byId(useJobsStore().jobs)
+  const projectById = byId(useProjectsStore().projects)
+  const venueById = byId(useVenuesStore().venues)
+  const companyById = byId(useCompaniesStore().companies)
+  const personById = byId(usePersonsStore().persons)
+  const productById = byId(products)
+  const zoneById = byId(zones)
+  const deviceById = byId(devices)
+  const grouped = (rows, key) => {
+    const groups = new Map()
+    for (const row of rows) {
+      if (row[key] == null) continue
+      if (!groups.has(row[key])) groups.set(row[key], [])
+      groups.get(row[key]).push(row)
+    }
+    return (id) => groups.get(id) ?? []
+  }
+  const devicesOnJob = grouped(devices, 'current_job_id')
+  const maintenanceOf = grouped(maintenances, 'device_id')
+  const zonesUnder = grouped(zones, 'parent_id')
+  const devicesInZone = grouped(devices, 'location_zone_id')
+  const devicesInCase = grouped(devices, 'case_device_id')
+  const levelsInZone = grouped(stockLevels, 'zone_id')
+  const levelsOfProduct = grouped(stockLevels, 'product_id')
+  const devicesOfProduct = grouped(devices, 'product_id')
+
+  /** The row and everything below it. A loop in the data doesn't stop it. */
+  const withAllBelow = (row, below) => {
+    const all = new Map([[row.id, row]])
+    for (const each of all.values()) {
+      for (const child of below(each.id)) if (!all.has(child.id)) all.set(child.id, child)
+    }
+    return [...all.values()]
+  }
 
   const zonePath = (zone) => {
     if (!zone) return ''
@@ -97,35 +159,172 @@ export function buildRowsByEntityType() {
     return parts.filter(Boolean).join(' / ')
   }
 
+  /** Where a device is. One in a case can be without a location of its own: then it is where the case is. */
+  const zoneOf = (device) => {
+    const seen = new Set()
+    for (let each = device; each && !seen.has(each); each = deviceById.get(each.case_device_id)) {
+      if (zoneById.has(each.location_zone_id)) return zoneById.get(each.location_zone_id)
+      seen.add(each)
+    }
+    return null
+  }
+  /** The outermost location, such as the building */
+  const topOf = (zone) => {
+    const seen = new Set()
+    let top = zone
+    while (zoneById.has(top?.parent_id) && !seen.has(top.id)) {
+      seen.add(top.id)
+      top = zoneById.get(top.parent_id)
+    }
+    return top?.name ?? ''
+  }
+  const jobFields = (job) => {
+    const venue = venueById.get(job?.venue_id)
+    const person = personById.get(job?.contact_person_id)
+    const company = companyById.get(job?.company_id)
+    const project = projectById.get(job?.project_id)?.name ?? ''
+    return {
+      code: job?.job_code ?? '',
+      name: job?.description || project || job?.company_name || '',
+      project,
+      status: inWords('jobs.status', job?.status),
+      customer: job?.company_name || company?.name || '',
+      contact: person ? [person.first_name, person.last_name].filter(Boolean).join(' ') : venue?.contact_person ?? '',
+      phone: person?.phone || company?.phone || venue?.phone || '',
+      email: person?.email || company?.email || venue?.email || '',
+      venue: job?.venue_name || venue?.name || '',
+      address: venue?.address ?? '',
+      city: venue?.city ?? '',
+      country: venue?.country ?? '',
+      place: job?.location_in_venue ?? '',
+      start: job?.start_date ?? '',
+      end: job?.end_date ?? '',
+      dates: joinedWith(' – ', [job?.start_date, job?.end_date]),
+      notes: job?.notes ?? '',
+    }
+  }
+  const DONE = ['completed', 'cancelled']
+  const maintenanceFields = (device) => {
+    const all = maintenanceOf(device.id)
+    const last = all.filter((each) => each.completed_date).sort((a, b) => b.completed_date.localeCompare(a.completed_date))[0]
+    const next = all.filter((each) => each.scheduled_date && !DONE.includes(each.status)).sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0]
+    const type = (each) => inWords('inventory.maintenanceType', each?.maintenance_type)
+    return { last: last?.completed_date ?? '', last_type: type(last), next: next?.scheduled_date ?? '', next_type: type(next) }
+  }
   const enrichDevice = (device) => {
     const product = productById.get(device.product_id) || null
-    const zone = device.location_zone_id != null ? (zoneById.get(device.location_zone_id) || null) : null
+    const zone = zoneOf(device)
     return {
       ...device,
       product,
       zone,
-      product_name: product?.name ?? '',
-      product_sku: product?.sku ?? '',
-      product_category: product?.category ?? '',
-      product_brand: product?.brand ?? '',
-      product_description: product?.description ?? '',
+      ...productFields(product),
+      status: inWords('inventory.deviceStatus', device.status),
+      condition: inWords('inventory.condition', device.condition),
+      maintenance: () => maintenanceFields(device),
+      maintenance_interval_days: product?.maintenance_interval_days ?? '',
+      // The job may be one that isn't loaded. The device has its code.
+      job: () => ({ ...jobFields(jobById.get(device.current_job_id)), code: device.current_job_code ?? '' }),
+      owner_name: device.effective_owner?.name ?? '',
+      case_name: productById.get(deviceById.get(device.case_device_id)?.product_id)?.name ?? '',
       location_name: zone?.name ?? '',
+      location_code: zone?.code ?? '',
       zone_tree: zonePath(zone),
+      location_top: topOf(zone),
+      location_type: inWords('inventory.zoneType', zone?.zone_type),
     }
   }
 
-  const devices = inventoryStore.devices || []
+  const contents = (row, entries, inside) => {
+    let found
+    const get = () => (found ??= entries())
+    const sum = (value) => get().reduce((all, each) => all + each.quantity * (Number(each.product?.[value]) || 0), 0)
+    return {
+      ...row,
+      get contents() { return byProduct(get()) },
+      get content_devices() { return inside().map(enrichDevice).sort((a, b) => a.asset_tag.localeCompare(b.asset_tag, undefined, { numeric: true })) },
+      get contents_text() { return byProduct(get()).map((each) => `${each.quantity} × ${each.product_name}`).join(', ') },
+      get contents_names() { return byProduct(get()).map((each) => each.product_name).join(', ') },
+      get contents_tags() { return byProduct(get()).map((each) => each.asset_tags).filter(Boolean).join(', ') },
+      get contents_count() { return get().reduce((all, each) => all + each.quantity, 0) },
+      get contents_products() { return byProduct(get()).length },
+      get contents_weight() { return kilos(sum('weight_kg')) },
+      get contents_value() { return kilos(sum('replace_cost')) },
+      get total_weight() { return kilos(sum('weight_kg') + (Number(row.product_weight_kg) || 0)) },
+    }
+  }
+  const asEntry = (device) => ({ product: productById.get(device.product_id), quantity: 1, device, location_name: zoneOf(device)?.name })
+
+  const zoneRow = (zone) => {
+    // What is packed in a case that stands there is there too.
+    const inside = () => [...new Set(withAllBelow(zone, zonesUnder)
+      .flatMap((each) => devicesInZone(each.id))
+      .flatMap((device) => withAllBelow(device, devicesInCase)))]
+    const counted = () => withAllBelow(zone, zonesUnder).flatMap((each) => levelsInZone(each.id).map((level) => ({
+      product: productById.get(level.product_id),
+      quantity: level.on_hand,
+      location_name: each.name,
+    })))
+    const parent = zoneById.get(zone.parent_id)
+    const row = { ...zone, zone_tree: zonePath(zone), parent_name: parent?.name ?? '', parent_code: parent?.code ?? '', location_top: topOf(zone), zone_type: inWords('inventory.zoneType', zone.zone_type) }
+    return contents(row, () => [...inside().map(asEntry), ...counted()], inside)
+  }
+  const caseRow = (device) => {
+    const inside = () => withAllBelow(device, devicesInCase).slice(1)
+    return contents(enrichDevice(device), () => inside().map(asEntry), inside)
+  }
+  const jobRow = (job) => {
+    const fields = jobFields(job)
+    const inside = () => [...new Set(devicesOnJob(job.id).flatMap((device) => withAllBelow(device, devicesInCase)))]
+    return contents({ id: job.id, name: fields.name, code: fields.code, job: fields }, () => inside().map(asEntry), inside)
+  }
+  const productRow = (product) => ({
+    ...product,
+    ...productFields(product),
+    product_type: translateProductType(product.product_type, translate),
+    out: product.tracking_mode === 'bulk' ? product.out_quantity : product.on_site_devices,
+    total: product.tracking_mode === 'bulk' ? product.on_hand_quantity + product.out_quantity : product.total_devices,
+    size: sizeOf(product),
+    owner_name: product.owner?.name ?? '',
+    in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
+    get asset_tags() { return joined(devicesOfProduct(product.id).map((device) => device.asset_tag)) },
+    get stored_in() {
+      const places = [...devicesOfProduct(product.id).map((device) => zoneOf(device)?.id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]
+      return joined(places.map((id) => zoneById.get(id)?.name))
+    },
+  })
+
   return {
     device: devices.map(enrichDevice),
-    product: inventoryStore.products || [],
-    location: inventoryStore.zones || [],
-    case: devices
-      .filter((device) => {
-        const product = productById.get(device.product_id)
-        return product?.product_type === 'case'
-      })
-      .map(enrichDevice),
+    product: products.map(productRow),
+    location: zones.map(zoneRow),
+    case: devices.filter((device) => productById.get(device.product_id)?.product_type === 'case').map(caseRow),
+    job: [...jobById.values()].map(jobRow),
   }
+}
+
+/** What a row is called in a list. */
+export const nameOfLabelRow = (row) => (row.job && row.name ? `${row.code} ${row.name}` : row.asset_tag) || row.name || row.code || row.sku || `#${row.id}`
+
+/** Loads what the labels show, beside the products, devices and locations. Without one of them its fields are empty. */
+export async function loadLabelData() {
+  await Promise.allSettled([
+    inventoryStore.fetchStockLevels(),
+    ...[useJobsStore, useProjectsStore, useVenuesStore, useCompaniesStore, usePersonsStore].map((useStore) => useStore().fetchAll()),
+  ])
+}
+
+/** The rows as they are printed together: each knows which label it is, and of how many. */
+export function numbered(rows) {
+  // What a row works out itself goes along, and is still only worked out when it is asked for.
+  return rows.map((row, index) => Object.create(row, { print: { value: { number: index + 1, count: rows.length } } }))
+}
+
+// About the label itself
+const PRINT = {
+  date: () => new Date().toLocaleDateString(displayLocale(), { dateStyle: 'short' }),
+  time: () => new Date().toLocaleTimeString(displayLocale(), { timeStyle: 'short' }),
+  user: () => useAuthStore().me?.full_name || useAuthStore().me?.username || '',
 }
 
 export function getNestedValue(obj, path) {
@@ -133,7 +332,7 @@ export function getNestedValue(obj, path) {
   let cur = obj
   for (const part of String(path).split('.')) {
     if (cur == null) return ''
-    cur = cur[part]
+    cur = typeof cur[part] === 'function' ? cur[part]() : cur[part]
   }
   return cur == null ? '' : cur
 }
@@ -151,46 +350,8 @@ export function resolveValue(row, source) {
     const customKey = key.slice('custom_fields.'.length)
     return row?.custom_fields?.[customKey] ?? ''
   }
+  if (key.startsWith('print.') && PRINT[key.slice('print.'.length)]) return PRINT[key.slice('print.'.length)]()
   return getNestedValue(row, key) ?? ''
-}
-
-export function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-export function barcodeSvg(value, widthPx, heightPx) {
-  const content = String(value ?? '').trim()
-  if (!content) return ''
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  try {
-    JsBarcode(svg, content, {
-      format: 'CODE128',
-      displayValue: false,
-      margin: 0,
-      width: 1.2,
-      height: Math.max(16, Number(heightPx || 44) - 2),
-    })
-    svg.setAttribute('width', String(Math.max(40, Number(widthPx || 120))))
-    svg.setAttribute('height', String(Math.max(20, Number(heightPx || 44))))
-    return svg.outerHTML
-  } catch {
-    return ''
-  }
-}
-
-export async function qrDataUrl(value, sizePx) {
-  const content = String(value ?? '').trim()
-  if (!content) return ''
-  try {
-    return await QRCode.toDataURL(content, { margin: 0, width: Math.max(32, Number(sizePx || 96)) })
-  } catch {
-    return ''
-  }
 }
 
 export function resolveLogoUrl() {
@@ -271,310 +432,167 @@ export function resolveLogoUrlForElement(item) {
   return resolveLogoUrlBySource(item?.source)
 }
 
-export function elementToMm(item, labelWmm, labelHmm, canvasWpx, canvasHpx) {
-  const baseW = Math.max(1, Number(canvasWpx || 1))
-  const baseH = Math.max(1, Number(canvasHpx || 1))
+// A code without a value of its own shows what identifies the item.
+// In a repeated part `row` is one of what is repeated, and `whole` what the label is for.
+function labelValue(element, row, whole) {
+  const has = !whole || String(element.source).split('.')[0] in Object(row)
+  const value = resolveValue(has ? row : whole, element.source)
+  if (value || !['barcode', 'qrcode'].includes(element.kind)) return value
+  // In a design in mm a code can mix fields. One of them may be empty then.
+  if (element.text && element.text !== `{${element.source}}`) return value
+  return row?.asset_tag || row?.sku || row?.code || ''
+}
+
+/** What the elements of a design show, for the shared package and its editor. */
+export const labelContent = {
+  value: labelValue,
+  logo: resolveLogoUrlForElement,
+  items: (element, row) => row?.[element.source] ?? [],
+}
+
+/** The design of a saved template. One from before the design in mm keeps its canvas, and prints as it always did. */
+export function designOf(template) {
+  if (template.design) return createDesign(template.design)
+  const canvas = { width: Number(template.canvas?.width || 420), height: Number(template.canvas?.height || 280) }
   return {
-    x: (Number(item.x || 0) / baseW) * labelWmm,
-    y: (Number(item.y || 0) / baseH) * labelHmm,
-    w: Math.max(1, (Number(item.w || 1) / baseW) * labelWmm),
-    h: Math.max(1, (Number(item.h || 1) / baseH) * labelHmm),
-    fontMm: Math.max(1.8, (Number(item.fontSize || 12) / baseW) * labelWmm),
+    elements: (template.elements || []).map(normalizeElement),
+    canvas,
+    ...designSize(canvas, getPreset(template.print_preset)),
   }
 }
 
-export async function renderElementHtml(item, row, labelWmm, labelHmm, canvasWpx, canvasHpx) {
-  const mm = elementToMm(item, labelWmm, labelHmm, canvasWpx, canvasHpx)
-  if (item.kind === 'logo') {
-    const logo = resolveLogoUrlForElement(item)
-    if (!logo) return `<div style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;font-size:${mm.fontMm}mm;">LOGO</div>`
-    return `<img src="${escapeHtml(logo)}" style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;object-fit:contain;" crossorigin="anonymous" />`
-  }
-  if (item.kind === 'text') {
-    return `<div style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;font-size:${mm.fontMm}mm;overflow:hidden;color:#111;">${escapeHtml(item.text || '')}</div>`
-  }
+// A case is a device that holds things, as a location does. What a location calls its name, a case calls otherwise.
+const LOCATION_IN_CASE = {
+  name: 'product_name',
+  code: 'asset_tag',
+  parent_name: 'location_name',
+  parent_code: 'location_code',
+  zone_type: 'location_type',
+  effective_address: 'zone.effective_address',
+  effective_city: 'zone.effective_city',
+  effective_postal_code: 'zone.effective_postal_code',
+  effective_country: 'zone.effective_country',
+}
+const TEMPLATES_FOR = { case: ['case', 'location', 'device'] }
 
-  const value = resolveValue(row, item.source)
-  if (item.kind === 'barcode') {
-    const svg = barcodeSvg(value, Math.round(mm.w * 3.78), Math.round(mm.h * 3.78))
-    return `<div style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;overflow:hidden;">${svg}</div>`
-  }
-  if (item.kind === 'qrcode') {
-    const sizePx = Math.round(Math.min(mm.w, mm.h) * 3.78)
-    const url = await qrDataUrl(value, sizePx)
-    return `<div style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;display:flex;align-items:center;justify-content:center;">${url ? `<img src="${url}" style="max-width:100%;max-height:100%;" />` : ''}</div>`
-  }
-  return `<div style="position:absolute;left:${mm.x}mm;top:${mm.y}mm;width:${mm.w}mm;height:${mm.h}mm;font-size:${mm.fontMm}mm;overflow:hidden;color:#111;">${escapeHtml(value)}</div>`
+/** The templates that work for a type of item. Those that were made for it come first. */
+export function templatesFor(templates, entity) {
+  return (TEMPLATES_FOR[entity] ?? [entity]).flatMap((type) => (templates || []).filter((template) => template.entity_type === type))
 }
 
-export async function renderLabelInnerHtml(row, elements, labelWmm, labelHmm, canvasWpx, canvasHpx) {
-  const blocks = []
-  for (const item of elements) {
-    blocks.push(await renderElementHtml(item, row, labelWmm, labelHmm, canvasWpx, canvasHpx))
-  }
-  return `<div style="position:relative;width:${labelWmm}mm;height:${labelHmm}mm;overflow:hidden;">${blocks.join('')}</div>`
-}
-
-// Render a single label (the `elements` design) for `row` into a 2D canvas at
-// the print resolution. `canvasWpx`/`canvasHpx` are the editor canvas pixel
-// dimensions the element coordinates are stored in.
-export async function renderLabelToCanvas(ctx, row, elements, canvasW, canvasH, labelWmm, labelHmm, canvasWpx, canvasHpx) {
-  const scaleX = canvasW / Math.max(1, canvasWpx)
-  const scaleY = canvasH / Math.max(1, canvasHpx)
-
-  for (const el of elements) {
-    const x = el.x * scaleX
-    const y = el.y * scaleY
-    const w = (el.w || 40) * scaleX
-    const h = (el.h || 10) * scaleY
-    const fontSize = (el.fontSize || 12) * scaleX
-
-    if (el.kind === 'text' || el.kind === 'field') {
-      const text = el.kind === 'text' ? el.text : (resolveValue(row, el.source) || '')
-      ctx.fillStyle = '#000'
-      ctx.font = `${Math.round(fontSize)}px Arial`
-      ctx.textBaseline = 'top'
-      ctx.fillText(text, x, y, w)
-    } else if (el.kind === 'barcode') {
-      const value = resolveValue(row, el.source) || row.asset_tag || row.sku || row.code || ''
-      if (value) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-        JsBarcode(svg, value, { format: 'CODE128', width: 1, height: h, displayValue: false })
-        const img = new Image()
-        const svgBlob = new Blob([svg.outerHTML], { type: 'image/svg+xml' })
-        const url = URL.createObjectURL(svgBlob)
-        await new Promise((resolve, reject) => {
-          img.onload = resolve
-          img.onerror = () => {
-            URL.revokeObjectURL(url)
-            reject(new Error('Failed to load barcode SVG'))
-          }
-          img.src = url
-        })
-        ctx.drawImage(img, x, y, w, h)
-        URL.revokeObjectURL(url)
-      }
-    } else if (el.kind === 'qrcode') {
-      const value = resolveValue(row, el.source) || row.asset_tag || row.sku || ''
-      if (value) {
-        const dataUrl = await QRCode.toDataURL(value, { width: Math.round(w), margin: 0 })
-        const img = new Image()
-        await new Promise((resolve, reject) => {
-          img.onload = resolve
-          img.onerror = () => reject(new Error('Failed to load QR code image'))
-          img.src = dataUrl
-        })
-        ctx.drawImage(img, x, y, w, h)
-      }
-    } else if (el.kind === 'logo') {
-      const logoUrl = resolveLogoUrlBySource(el.source)
-      if (logoUrl) {
-        const img = new Image()
-        img.crossOrigin = 'anonymous'
-        await new Promise((resolve) => {
-          img.onload = resolve
-          img.onerror = resolve
-          img.src = logoUrl
-        })
-        if (img.naturalWidth > 0) {
-          ctx.drawImage(img, x, y, w, h)
-        }
-      }
-    }
-  }
-}
-
-// Diagnostic pattern drawn in the template (pre-rotation) frame; kept available
-// for the calibration print.
-export function drawCalibrationPattern(ctx, w, h) {
-  const fontPx = Math.round(h * 0.13)
-  const block = Math.round(h * 0.16)
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, w, h)
-  ctx.strokeStyle = '#000'
-  ctx.lineWidth = Math.max(4, Math.round(h * 0.02))
-  ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth)
-  ctx.fillStyle = '#000'
-  ctx.fillRect(0, 0, block, block)
-  ctx.font = `bold ${fontPx}px Arial`
-  ctx.textBaseline = 'top'
-  ctx.textAlign = 'left'
-  ctx.fillText('TOP', block + 12, 8)
-  ctx.textAlign = 'right'
-  ctx.fillText('BOTTOM', w - 12, h - fontPx - 8)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('LEFT', 12, h / 2)
-  ctx.textAlign = 'right'
-  ctx.fillText('RIGHT', w - 12, h / 2)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-}
-
-function chunk(items, size) {
-  const result = []
-  for (let idx = 0; idx < items.length; idx += size) {
-    result.push(items.slice(idx, idx + size))
-  }
-  return result
-}
-
-// Print rows to a normal system printer via a browser print window.
-export async function printRowsBrowser({ rows, elements, printPreset, profileKey, canvasWpx, canvasHpx, labelWmm, labelHmm, brotherHint, notify }) {
-  const preset = getPreset(printPreset)
-  const pxPerMm = 300 / 25.4
-  // Prefer the design canvas orientation so the printed sheet matches how the
-  // template was laid out; fall back to the passed/fixed preset dimensions.
-  let pageW = Number(labelWmm ?? preset.labelW)
-  let pageH = Number(labelHmm ?? preset.labelH)
-  if (canvasWpx && canvasHpx) {
-    pageW = canvasWpx / pxPerMm
-    pageH = canvasHpx / pxPerMm
-  }
-  const popup = window.open('', '_blank', 'width=1200,height=900')
-  if (!popup) {
-    notify?.({ type: 'warning', timeout: 5000, message: 'Popup blocked. Allow popups for this site to open the print dialog automatically.' })
-    return
-  }
-
-  if (profileKey === 'brother_ql560' && brotherHint) {
-    notify?.({ type: 'info', timeout: 7000, message: brotherHint })
-  }
-
-  let body = ''
-  if (preset.mode === 'single') {
-    for (const row of rows) {
-      const inner = await renderLabelInnerHtml(row, elements, pageW, pageH, canvasWpx, canvasHpx)
-      body += `<div class="sheet single">${inner}</div>`
-    }
-  } else {
-    const perSheet = Number(preset.cols || 1) * Number(preset.rows || 1)
-    const pages = chunk(rows, perSheet)
-    for (const pageRows of pages) {
-      let cells = ''
-      for (let i = 0; i < perSheet; i += 1) {
-        const row = pageRows[i]
-        if (!row) {
-          cells += '<div class="cell empty"></div>'
-          continue
-        }
-        const inner = await renderLabelInnerHtml(row, elements, preset.labelW, preset.labelH, canvasWpx, canvasHpx)
-        cells += `<div class="cell">${inner}</div>`
-      }
-      body += `<div class="sheet grid">${cells}</div>`
-    }
-  }
-
-  const pageRule = preset.mode === 'single'
-    ? `@page { size: ${pageW}mm ${pageH}mm; margin: 0; }`
-    : '@page { size: A4; margin: 0; }'
-
-  const gridRule = preset.mode === 'grid'
-    ? `.sheet.grid { width: ${preset.pageW}mm; min-height: ${preset.pageH}mm; display:grid; grid-template-columns: repeat(${preset.cols}, ${preset.labelW}mm); grid-template-rows: repeat(${preset.rows}, ${preset.labelH}mm); column-gap:${preset.gapX}mm; row-gap:${preset.gapY}mm; padding:${preset.marginY}mm ${preset.marginX}mm; box-sizing:border-box; page-break-after: always; } .cell { width:${preset.labelW}mm; height:${preset.labelH}mm; overflow:hidden; }`
-    : '.sheet.single { page-break-after: always; }'
-
-  popup.document.write(`<!doctype html><html><head><title>Print Labels</title><style>
-    ${pageRule}
-    body { margin: 0; background: #fff; font-family: Arial, sans-serif; color: #111; }
-    ${gridRule}
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .sheet.single { break-after: page; }
-      .sheet.single:last-child { break-after: auto; }
-    }
-    @media screen { .sheet { border: 1px dashed #cbd5e1; margin: 6mm auto; } }
-  </style></head><body>${body}</body></html>`)
-  popup.document.close()
-
-  // Give images a moment to load before invoking the print dialog.
-  const images = Array.from(popup.document.images || [])
-  const pending = images.filter(img => !img.complete)
-  if (pending.length) {
-    await Promise.race([
-      Promise.all(pending.map(img => new Promise(resolve => {
-        img.addEventListener('load', resolve, { once: true })
-        img.addEventListener('error', resolve, { once: true })
-      }))),
-      new Promise(resolve => setTimeout(resolve, 3000)),
-    ])
-  }
-  popup.focus()
-  popup.print()
-}
-
-// Print rows directly to a connected Brother printer (WebUSB).
-export async function printRowsDirect({ rows, elements, canvasWpx, canvasHpx, cutLabels, calibration = false, notify }) {
-  const printer = getPrinter()
-  if (!printer?.connected) {
-    notify?.({ type: 'warning', message: 'No printer connected' })
-    return
-  }
-
-  const pxPerMm = 300 / 25.4
-  // The design canvas is the single source of truth for orientation. Derive the
-  // label's millimetre dimensions from the saved canvas so the print orientation
-  // follows how the template was actually laid out — a portrait "62x100" or a
-  // wide-swapped "62x29" — instead of a preset+flag derivation that inverts for
-  // portrait presets and stretches/squashes the output.
-  const labelW = (canvasWpx || 1) / pxPerMm
-  const labelH = (canvasHpx || 1) / pxPerMm
-  const detected = getDetectedMedia()
-
-  // Size the bitmap to the printer's exact media dot area so the encoder does
-  // not reject it (die-cut media prints a fixed number of rows).
-  const resolved = resolvePrintMedia({
-    widthMm: detected?.widthMm || labelW,
-    heightMm: detected?.heightMm || labelH,
+/** As `designOf`, for a type of item that can be another than the one that the template was made for. */
+export function designFor(template, entity) {
+  const design = designOf(template)
+  if (entity !== 'case' || template.entity_type !== 'location') return design
+  const other = (key) => LOCATION_IN_CASE[key] ?? key
+  const inCase = (element) => ({
+    ...element,
+    ...(element.text && { text: element.text.replace(/\{([^{}]+)\}/g, (_, key) => `{${other(key)}}`) }),
+    ...(element.source && { source: other(element.source) }),
+    ...(element.elements && { elements: element.elements.map(inCase) }),
   })
-  const dotW = resolved.printableDots
-  const dotH = resolved.type === 'die-cut'
-    ? resolved.dieCutMaskedAreaDots
-    : Math.max(1, Math.round((detected?.heightMm || labelH) * pxPerMm))
+  return { ...design, elements: design.elements.map(inCase) }
+}
 
-  const mediaWide = (resolved.widthMm || 0) > (resolved.heightMm || 0)
-  const labelWide = labelW > labelH
-  const rotate = mediaWide !== labelWide ? 90 : 0
+/** What is saved as the size of a design: such as `a4-3x8` for one that fits a sheet of labels, else such as `62x29`. */
+export function presetOf({ widthMm, heightMm }) {
+  const sheet = SHEETS.find(({ labelW, labelH }) => widthMm === labelW && heightMm === labelH)
+  if (sheet) return sheet.key
+  return `${Math.round(widthMm)}x${Math.round(heightMm)}`
+}
 
-  // Temp canvas: the template at its own orientation, sized to the printer's
-  // exact media dot area (transposed for the rotation).
-  const tempW = rotate === 90 ? dotH : dotW
-  const tempH = rotate === 90 ? dotW : dotH
+/** The sheet of labels that a design goes on, or null. An older design has its saved size beside it. */
+export function sheetFor(design, printPreset) {
+  const preset = getPreset(isInMm(design) ? presetOf(design) : printPreset)
+  return preset.mode === 'grid' ? preset : null
+}
 
-  const canvases = []
-  for (const row of (calibration ? [null] : rows)) {
-    const temp = document.createElement('canvas')
-    temp.width = tempW
-    temp.height = tempH
-    const tctx = temp.getContext('2d')
-    if (!tctx) throw new Error('Could not get 2d context for temp canvas')
-    tctx.fillStyle = '#fff'
-    tctx.fillRect(0, 0, tempW, tempH)
-    if (calibration) drawCalibrationPattern(tctx, tempW, tempH)
-    else await renderLabelToCanvas(tctx, row, elements, tempW, tempH, labelW, labelH, canvasWpx, canvasHpx)
-    canvases.push(temp)
-  }
+const KINDS = {
+  barcode: 'labels.kindBarcode',
+  qrcode: 'labels.kindQrCode',
+  text: 'settings.customFields.valueType_text',
+  logo: 'labels.logoName',
+  picture: 'labels.editor.kindPicture',
+  box: 'labels.editor.kindBox',
+}
+const PROBLEMS = {
+  'bad-barcode': 'labels.editor.problemBadBarcode',
+  'bad-qrcode': 'labels.editor.problemBadQrcode',
+  'small-code': 'labels.editor.problemSmallCode',
+  'close-code': 'labels.editor.problemCloseCode',
+  'no-value': 'labels.editor.problemNoValue',
+  hidden: 'labels.editor.problemHidden',
+  'text-cut': 'labels.editor.problemTextCut',
+  outside: 'labels.editor.problemOutside',
+}
+const MOST_NAMES = 3
 
-  await printMultipleLabels(canvases, {
-    cut: cutLabels,
-    widthMm: resolved.widthMm || labelW,
-    heightMm: resolved.heightMm || labelH,
-    rotate,
+/** What the user should know before labels are printed, one sentence for each problem, with the names of the first rows. */
+export function labelWarnings(design, rows, target, nameOf, t) {
+  const inMm = convertDesign(design)
+  const kindOf = new Map(inMm.elements.flatMap((element) => [element, ...(element.elements ?? [])]).map(({ id, kind }) => [id, kind]))
+  // Another printer reaches the edges, or says itself that it doesn't
+  const margin = target === 'brother' ? undefined : { x: 0, y: 0 }
+  return checkItems(inMm, numbered(rows), labelContent, margin).map(({ id, code, items }) => {
+    const names = items.slice(0, MOST_NAMES).map((index) => nameOf(rows[index])).join(', ')
+    const more = items.length > MOST_NAMES ? ` ${t('labels.andMore', { count: items.length - MOST_NAMES })}` : ''
+    return `${t(KINDS[kindOf.get(id)] ?? 'labels.editor.kindLine')} ${t(PROBLEMS[code])} (${names}${more})`
   })
+}
 
-  notify?.({ type: 'positive', message: `Printed ${canvases.length} label(s)` })
-
-  // Surface printer-reported errors (e.g. media end) explicitly.
+/**
+ * Prints one label for each row, and tells the user how it went.
+ * @param {object} job
+ * @param {'brother'|'system'} job.target The connected Brother printer, or the print window of the browser
+ * @param {object[]} job.rows
+ * @param {object} job.design As `designOf` gives it
+ * @param {string} [job.printPreset] The saved size, for an older design. One in mm says itself if it goes on a sheet.
+ * @param {boolean} [job.cut]
+ * @param {number} [job.copies] How many of each label
+ * @param {number} [job.skip] How many labels are gone already on the first sheet
+ * @param {(sent: number, count: number) => void} [job.onProgress] Only for the Brother printer, as is `signal`, which stops it
+ * @param {AbortSignal} [job.signal]
+ * @param {(message: object) => void} notify
+ * @param {(key: string, values?: object) => string} t
+ * @returns {Promise<boolean>} Whether it was printed
+ */
+export async function printLabels({ target, rows, design, printPreset, cut = true, copies = 1, skip = 0, onProgress, signal }, notify, t) {
+  const job = { design, items: numbered(rows), content: labelContent, copies }
   try {
-    const postStatus = await getPrinterStatus()
-    const postErrs = postStatus?.errors || []
-    if (postErrs.length) {
-      notify?.({
-        type: 'warning',
-        message: `Printer errors: ${postErrs.map((e) => e.message).join(', ')}`,
-        timeout: 8000,
-      })
-    }
-  } catch {
-    // Ignore failures reading status after a successful print.
+    if (target === 'brother') tellPrinted(await printDesign({ ...job, cut, onProgress, signal }), notify, t)
+    else await printOnPaper({ ...job, sheet: sheetFor(design, printPreset) ?? undefined, skip, title: t('labels.printLabelsTitle') })
+    return true
+  } catch (error) {
+    notify({ type: error?.code === 'stopped' ? 'info' : 'negative', timeout: 8000, message: labelErrorText(error, t) })
+    return false
   }
+}
+
+/** Says how many labels were sent to the Brother printer, and what the printer complains about. */
+export function tellPrinted({ count, errors }, notify, t) {
+  notify({ type: 'positive', message: t('labels.directPrintSuccess', { count }) })
+  if (errors.length) {
+    notify({
+      type: 'warning',
+      timeout: 8000,
+      message: `${t('labels.printerStatusErrors')}: ${errors.map((error) => error.message).join(', ')}`,
+    })
+  }
+}
+
+const ERROR_KEYS = {
+  'not-connected': 'labels.brotherNotConnected',
+  'unsupported-printer': 'labels.unsupportedPrinter',
+  'unknown-media': 'labels.unknownRoll',
+  'wrong-media': 'labels.wrongRoll',
+  'too-large': 'labels.tooLarge',
+  'bad-barcode': 'labels.badBarcode',
+  'bad-qrcode': 'labels.badQrcode',
+  stopped: 'labels.stopped',
+  'popup-blocked': 'labels.popupBlocked',
+}
+
+export function labelErrorText(error, t) {
+  const key = ERROR_KEYS[error?.code]
+  return key ? t(key, { ...error.details, loaded: error.details?.loaded?.name }) : `${t('labels.directPrintFailed')}: ${error?.message || error}`
 }

@@ -1300,6 +1300,53 @@ def test_settings_modules_crud(client):
     )
     assert updated_template.status_code == 200
     assert updated_template.json()["name"] == "Default Product Label v2"
+    # A template from before the design in mm says so, so that it prints as it did.
+    assert updated_template.json()["design"] is None
+
+    design = {
+        "version": 2,
+        "widthMm": 25,
+        "heightMm": 29,
+        "grow": "width",
+        "elements": [
+            {"id": "a", "kind": "text", "text": "{name}", "x": 2, "y": 2, "w": 30, "h": 5, "size": 4, "rotate": 270},
+            {
+                "id": "b",
+                "kind": "repeat",
+                "source": "parts",
+                "w": 20,
+                "h": 20,
+                "elements": [{"id": "c", "kind": "line", "w": 10, "h": 0.3}],
+            },
+        ],
+    }
+    body = {"name": "In mm", "entity_type": "product", "print_preset": "25x29", "design": design}
+    assert client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).status_code == 200
+    (saved,) = [
+        item
+        for item in client.get("/api/v1/settings/label-templates").json()
+        if item["id"] == template_id
+    ]
+    assert saved["design"]["grow"] == "width"
+    text, repeat = saved["design"]["elements"]
+    assert (text["text"], text["size"], text["rotate"]) == ("{name}", 4, 270)
+    assert repeat["elements"][0]["h"] == 0.3
+
+    # A picture is a part of the design. An address would be loaded from somewhere else.
+    picture = {"id": "d", "kind": "picture", "w": 9, "h": 9, "src": "data:image/webp;base64,UklGRg==", "photo": True}
+    box = {"id": "e", "kind": "box", "w": 30, "h": 9, "stroke": 0.5, "radius": 2, "fill": False}
+    design["elements"] += [picture, box]
+    design["elements"][0]["invert"] = True
+    saved = client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).json()["design"]["elements"]
+    assert saved[0]["invert"] is True
+    assert (saved[2]["src"], saved[2]["photo"], saved[3]["radius"]) == (picture["src"], True, 2)
+    for src in ("https://example.com/a.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64," + "A" * 400_000):
+        picture["src"] = src
+        assert client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).status_code == 422
+    design["elements"] = design["elements"][:2]
+
+    design["elements"][0]["rotate"] = 45
+    assert client.put(f"/api/v1/settings/label-templates/{template_id}", json=body).status_code == 422
 
     deleted_template = client.delete(f"/api/v1/settings/label-templates/{template_id}")
     assert deleted_template.status_code == 204
