@@ -3,6 +3,8 @@ import socket
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+import pytest
+
 from app.config import settings
 from app.domain.settings import schemas as settings_schemas
 from app.domain.settings.routes import system as settings_system
@@ -1510,6 +1512,30 @@ def test_settings_version_check_updates_network_error(client):
     assert data.get("backend_version") == data["version"]
     assert data.get("latest_version") is None
     assert data.get("up_to_date") is None
+
+
+@pytest.mark.parametrize(
+    ("running", "latest", "up_to_date"),
+    [
+        ("0.52.0", "0.52.0", True),
+        ("0.51.0", "0.52.0", False),
+        # Python writes 1.0.0-rc.1 like this. GitHub's latest release is never a candidate.
+        ("1.0.0rc1", "0.52.0", True),
+        ("1.0.0rc1", "1.0.0", False),
+        ("unknown", "1.0.0", False),
+    ],
+)
+def test_settings_version_knows_which_version_is_newer(client, running, latest, up_to_date):
+    answer = json.dumps({"tag_name": latest}).encode()
+    with patch.object(settings_system, "app_version", return_value=running), patch.object(
+        settings_system, "_get_image_tag", return_value="latest"
+    ), patch.object(settings_system, "build_opener") as opener:
+        opener.return_value.open.return_value.__enter__.return_value.read.return_value = answer
+        response = client.get("/api/v1/settings/version", params={"check_updates": "true"})
+
+    data = response.json()
+    assert data["latest_version"] == latest
+    assert data["up_to_date"] is up_to_date
 
 
 def test_settings_version_image_tag_precedence(client):

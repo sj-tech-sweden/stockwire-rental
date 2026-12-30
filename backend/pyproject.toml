@@ -38,6 +38,7 @@ dependencies = [
   "slowapi>=0.1.9",
   "reportlab>=5,<5.3",
   "pypdf>=7,<7.5",
+  "packaging>=26.4",
 ]
 
 [project.optional-dependencies]
