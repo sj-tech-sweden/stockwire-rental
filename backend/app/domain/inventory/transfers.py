@@ -31,6 +31,7 @@ from app.domain.inventory.models import (
 from app.domain.inventory.movements import record_movement
 from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.sites import site_of_zone_id
+from app.domain.inventory.stock_owners import belongs_to, require_choice
 
 OPEN_FOR_PACKING = ("draft", "packing")
 PACKABLE_STATUSES = (DeviceStatus.AVAILABLE.value, DeviceStatus.RESERVED.value)
@@ -212,8 +213,10 @@ def pack_bulk(
         raise _fail(409, "That is more than the transfer asks for", "transfer_line_full")
     if zone_id is None or site_of_zone_id(db, zone_id) != transfer.from_site_id:
         raise _fail(409, "Take the stock from a location at the sending site", "transfer_zone_wrong_site")
-    bulk_stock.pack_for_transfer(db, product, quantity, zone_id, user_id=user_id)
-    item = TransferItem(product_id=product.id, quantity=quantity, from_zone_id=zone_id)
+    movement = bulk_stock.pack_for_transfer(db, product, quantity, zone_id, user_id=user_id)
+    item = TransferItem(
+        product_id=product.id, owner_crew_id=movement.owner_crew_id, quantity=quantity, from_zone_id=zone_id
+    )
     transfer.items.append(item)
     transfer.status = "packing"
     return item
@@ -305,21 +308,32 @@ def receive_bulk(
     quantity: int,
     zone_id: int | None,
     *,
+    owner: int | None = None,
     user_id: int | None = None,
 ) -> list[TransferItem]:
+    """Units arrived, and keep their owner. When several owners' are on their way, a part of them needs a choice."""
     _require_receiving(transfer)
     quantity = int(quantity or 0)
     if quantity < 1:
         raise _fail(400, "Enter a quantity of 1 or more", "transfer_quantity_invalid")
-    open_items = [i for i in transfer.items if i.product_id == product.id and i.device_id is None and open_quantity(i) > 0]
+    open_items = [
+        i
+        for i in transfer.items
+        if i.product_id == product.id
+        and i.device_id is None
+        and open_quantity(i) > 0
+        and belongs_to(product, i.owner_crew_id, owner)
+    ]
     remaining = sum(open_quantity(i) for i in open_items)
     if remaining == 0:
         raise _fail(409, f"{product.name} is not on this transfer", "transfer_product_not_on_order", product=product.name)
     if quantity > remaining:
         raise _fail(409, f"Only {remaining} of {product.name} left to receive", "transfer_receive_too_many", product=product.name, remaining=remaining)
     zone = _require_target_zone(db, transfer, zone_id)
-    bulk_stock.unpack_from_transfer(db, product, quantity, zone.id, user_id=user_id)
+    # They all go to one location, which can't hold units of several owners.
+    require_choice(product, [(i.owner_crew_id, open_quantity(i)) for i in open_items], owner)
     touched = []
+    arrived: dict[int | None, int] = {}
     left = quantity
     for item in open_items:
         take = min(open_quantity(item), left)
@@ -328,9 +342,12 @@ def receive_bulk(
         if open_quantity(item) == 0:
             item.received_at = _now()
         touched.append(item)
+        arrived[item.owner_crew_id] = arrived.get(item.owner_crew_id, 0) + take
         left -= take
         if left == 0:
             break
+    for stored, units in arrived.items():
+        bulk_stock.put_on_shelf(db, product, units, zone.id, stored, "transfer", user_id=user_id)
     _finish_if_complete(transfer)
     return touched
 
@@ -356,7 +373,10 @@ def _send_back(db: Session, item: TransferItem, *, user_id: int | None) -> None:
         )
     else:
         product = db.get(Product, item.product_id)
-        bulk_stock.unpack_from_transfer(db, product, open_quantity(item), item.from_zone_id, user_id=user_id)
+        zone_id = bulk_stock.zone_to_return_to(db, product, item.from_zone_id, item.owner_crew_id)
+        bulk_stock.put_on_shelf(
+            db, product, open_quantity(item), zone_id, item.owner_crew_id, "transfer", user_id=user_id
+        )
 
 
 def cancel(db: Session, transfer: TransferOrder, *, user_id: int | None = None) -> None:
@@ -400,7 +420,14 @@ def close_short(db: Session, transfer: TransferOrder, *, user_id: int | None = N
                     user_id=user_id,
                 )
         else:
-            record_movement(db, reason="write_off", product_id=item.product_id, quantity=remaining, from_zone_id=None, user_id=user_id)
+            record_movement(
+                db,
+                reason="write_off",
+                product_id=item.product_id,
+                owner_crew_id=item.owner_crew_id,
+                quantity=remaining,
+                user_id=user_id,
+            )
         item.lost_quantity += remaining
     transfer.status = "received"
     transfer.received_at = _now()

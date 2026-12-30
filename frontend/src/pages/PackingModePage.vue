@@ -115,7 +115,8 @@ import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
 import { useOpenCase } from '../composables/useOpenCase'
-import { needsBulkQuantity } from '../utils/bulk-stock'
+import { needsBulkQuantity, stockForQuantity } from '../utils/bulk-stock'
+import { useInventoryStore } from '../stores/inventory'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
 import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
 import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
@@ -137,6 +138,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const packing = usePackingStore()
+const inventoryStore = useInventoryStore()
 
 const jobId = computed(() => Number(route.params.jobId))
 // The same multi-scanner session checks gear back in on /check-in/:jobId.
@@ -273,13 +275,21 @@ async function sendQuantity(code, needs, caseFields = {}) {
     { action: isReturn.value ? 'job_in' : 'job_out' },
   )
   if (!answer) return null
-  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity, caseFields })
+  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity, owner: answer.owner_crew_id, caseFields })
 }
 
 async function answerQuantity(scan) {
   try {
     const line = (packing.snapshot?.lines || []).find(item => item.product_id === scan.product_id)
-    const outcome = await sendQuantity(scan.scan_code, { ...scan, suggested_quantity: line?.remaining || null })
+    const stock = await inventoryStore.fetchProductStock(scan.product_id).catch(() => null)
+    const job = (stock?.out_on_jobs || []).find(row => row.job_id === jobId.value)
+    // The code of a location means the units there.
+    const code = scan.scan_code.trim()
+    const bin = isReturn.value ? null : (inventoryStore.zones || []).find(zone => [zone.code, zone.barcode, zone.qr_code].includes(code))
+    const here = (stock?.levels || []).find(level => level.zone_id === bin?.id)
+    const { owners } = stockForQuantity(here ? { levels: [here] } : stock, isReturn.value ? 'job_in' : 'job_out', job)
+    const suggested = Math.min(line?.remaining || 0, here?.on_hand ?? Infinity) || null
+    const outcome = await sendQuantity(scan.scan_code, { ...scan, owners, suggested_quantity: suggested })
     if (outcome?.result) notifyForResult(outcome.result)
   } catch (error) {
     $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })

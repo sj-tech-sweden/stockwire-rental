@@ -97,7 +97,7 @@
           <q-list v-if="zoneQuantities.length" dense separator>
             <q-item v-for="row in zoneQuantities" :key="row.key">
               <q-item-section>
-                <q-item-label>{{ row.product_name }}</q-item-label>
+                <q-item-label>{{ row.product_name }}<span v-if="row.owner_name" class="text-grey-7"> · {{ row.owner_name }}</span></q-item-label>
                 <q-item-label caption>
                   <span v-if="activeIds.length > 1">{{ zoneName(row.zone_id) }} · </span>{{ t('stocktake.systemHas', { count: row.on_hand }) }}
                   <span v-if="row.counted !== null"> · {{ t('stocktake.countedQuantity', { count: row.counted }) }}</span>
@@ -203,6 +203,8 @@ import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProdu
 import { confirm } from '../utils/confirm'
 import SearchSelect from '../components/SearchSelect.vue'
 import { ask } from '../utils/ask'
+import { ownersOfProduct, ownerValue } from '../utils/bulk-stock'
+import { useStockOwnerPrompt } from '../composables/useStockOwnerPrompt'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -210,6 +212,7 @@ const route = useRoute()
 const authStore = useAuthStore()
 const inventory = useInventoryStore()
 const stocktake = useStocktakeStore()
+const { askStockOwner } = useStockOwnerPrompt()
 
 const id = computed(() => Number(route.params.id))
 const view = computed(() => stocktake.views[id.value] || null)
@@ -293,12 +296,13 @@ const zoneQuantities = computed(() => {
     const key = `${productId}:${zid}`
     if (!rows.has(key)) {
       const product = products.get(productId) || addedProducts.value.find(row => row.product_id === productId)
-      rows.set(key, { key, product_id: productId, zone_id: zid, product_name: product?.product_name || `#${productId}`, on_hand: 0, counted: null, queued: false })
+      rows.set(key, { key, product_id: productId, zone_id: zid, owner: null, owner_name: null, product_name: product?.product_name || `#${productId}`, on_hand: 0, counted: null, queued: false })
     }
     return rows.get(key)
   }
   for (const level of view.value.expected_stock || []) {
-    if (activeIds.value.includes(level.zone_id)) ensure(level.product_id, level.zone_id).on_hand = level.on_hand
+    if (!activeIds.value.includes(level.zone_id)) continue
+    Object.assign(ensure(level.product_id, level.zone_id), { on_hand: level.on_hand, owner_name: level.owner_name })
   }
   if (view.value.scope_product_ids?.length) {
     for (const product of view.value.bulk_products || []) ensure(product.product_id, zoneId.value)
@@ -309,6 +313,11 @@ const zoneQuantities = computed(() => {
     const row = ensure(line.product_id, line.zone_id)
     row.counted = line.counted_quantity
     row.queued = Boolean(line._queued)
+    // Whose they are was chosen with the first count.
+    if (!row.on_hand && (line.is_product_owner || line.owner_crew_id)) {
+      row.owner = ownerValue(line)
+      row.owner_name = line.owner_name
+    }
   }
   return [...rows.values()].sort((a, b) => a.product_name.localeCompare(b.product_name) || a.zone_id - b.zone_id)
 })
@@ -328,10 +337,10 @@ function rememberProduct(product) {
   }
 }
 
-async function onAddQuantity({ product, quantity }) {
+async function onAddQuantity({ product, quantity, owner = null }) {
   rememberProduct(product)
   try {
-    const result = await stocktake.countQuantity(id.value, product.id, zoneId.value, quantity)
+    const result = await stocktake.countQuantity(id.value, product.id, zoneId.value, quantity, owner)
     notifyResult(result, t('stocktake.quantitySaved', { product: product.name, count: quantity }))
   } catch (error) {
     notifyError(error)
@@ -393,7 +402,9 @@ async function saveQuantity(row) {
     return
   }
   try {
-    const result = await stocktake.countQuantity(id.value, row.product_id, row.zone_id, counted)
+    const owner = row.owner ?? await chooseOwner(row.product_id, row.zone_id, row.product_name)
+    if (owner === undefined) return
+    const result = await stocktake.countQuantity(id.value, row.product_id, row.zone_id, counted, owner)
     delete drafts[row.key]
     notifyResult(result, t('stocktake.quantitySaved', { product: row.product_name, count: counted }))
   } catch (error) {
@@ -401,8 +412,17 @@ async function saveQuantity(row) {
   }
 }
 
-function askQuantity(product) {
+// Whose units found in a location without any are. Null when there is nothing to choose, undefined
+// when the person cancelled.
+async function chooseOwner(productId, zone, name) {
+  if ((view.value?.expected_stock || []).some(row => row.product_id === productId && row.zone_id === zone)) return null
+  return askStockOwner(ownersOfProduct(inventory.products.find(row => row.id === productId)), name)
+}
+
+async function askQuantity(product) {
   const zone = countZoneForProduct(view.value?.expected_stock, product.product_id, activeIds.value, zoneId.value)
+  const owner = await chooseOwner(product.product_id, zone, product.product_name)
+  if (owner === undefined) return
   ask($q, t, {
     title: t('stocktake.howManyHere', { product: product.product_name }),
     label: t('returns.quantity'),
@@ -411,7 +431,7 @@ function askQuantity(product) {
     field: { min: 0, integer: true },
   }).onOk(async (count) => {
     try {
-      const result = await stocktake.countQuantity(id.value, product.product_id, zone, count)
+      const result = await stocktake.countQuantity(id.value, product.product_id, zone, count, owner)
       notifyResult(result, t('stocktake.quantitySaved', { product: product.product_name, count }))
     } catch (error) {
       notifyError(error)
@@ -538,6 +558,7 @@ function outcomeCount(outcome) {
 function lineDetail(line) {
   const parts = []
   if (line.kind === 'bulk') {
+    if (line.owner_name) parts.push(line.owner_name)
     parts.push(t('stocktake.quantityDetail', { zone: line.zone_name || '-', counted: line.counted_quantity ?? '-', expected: line.expected_quantity ?? 0 }))
   } else if (line.variance === 'missing') {
     parts.push(t('stocktake.systemPlace', { zone: line.expected_zone_name || '-' }))

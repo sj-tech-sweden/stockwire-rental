@@ -154,6 +154,7 @@
                   :label="t('transfers.zone')"
                   data-test="transfer-bulk-zone"
                 />
+                <StockOwnerSelect v-model="bulkOwner[line.product_id]" :owners="ownersFor(line)" style="min-width: 150px" />
                 <q-btn
                   dense
                   color="primary"
@@ -175,7 +176,7 @@
           <q-item v-for="item in transfer.items" :key="item.id" dense data-test="transfer-item">
             <q-item-section>
               {{ item.asset_tag || t('transfers.units', { count: item.quantity }) }}
-              <q-item-label caption>{{ productLabel(item.product_id) }}</q-item-label>
+              <q-item-label caption>{{ productLabel(item.product_id) }}<span v-if="item.owner_name"> · {{ item.owner_name }}</span></q-item-label>
             </q-item-section>
             <q-item-section side>
               <EcStatusChip :label="itemLabel(item)" :tone="itemTone(item)" />
@@ -217,6 +218,7 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 
 import FieldScanDialog from '../components/FieldScanDialog.vue'
+import StockOwnerSelect from '../components/StockOwnerSelect.vue'
 import TransferDevicePicker from '../components/TransferDevicePicker.vue'
 import TransferDialog from '../components/TransferDialog.vue'
 import { useAuthStore } from '../stores/auth'
@@ -224,7 +226,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { translateScanError } from '../utils/scan-messages'
-import { statusTone, zonesAtSite } from '../utils/transfers'
+import { ownersOnTheWay, statusTone, zonesAtSite } from '../utils/transfers'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -246,6 +248,7 @@ const zoneId = ref(null)
 const lastScan = ref(null)
 const bulkQuantity = ref({})
 const bulkZone = ref({})
+const bulkOwner = ref({})
 
 const transfer = computed(() => store.byId(route.params.id))
 const canHandle = computed(() => authStore.canScan)
@@ -271,6 +274,9 @@ const zoneOptions = computed(() => {
 
 const productById = id => (inventory.products || []).find(product => product.id === id)
 const isBulk = id => productById(id)?.tracking_mode === 'bulk'
+// Whose units are still on their way. Packed units have the owner of the location they are in.
+const ownersFor = line => (inTransit.value ? ownersOnTheWay(transfer.value, line.product_id) : [])
+
 const productLabel = (id) => {
   const line = transfer.value?.lines?.find(item => item.product_id === id)
   return line ? `${line.sku} · ${line.product_name}` : ''
@@ -355,11 +361,21 @@ async function submitBulk(line) {
     error.value = t('transfers.errors.transferZoneWrongSite')
     return
   }
-  const body = { product_id: line.product_id, quantity, zone_id: zone }
+  const owners = ownersFor(line)
+  const owner = owners.length > 1 ? bulkOwner.value[line.product_id] : null
+  // One location can't hold units of several owners.
+  if (owners.length > 1 && owner == null) {
+    error.value = t('bulkStock.errorOwnerRequired', { product: line.product_name })
+    return
+  }
+  const body = { product_id: line.product_id, quantity, zone_id: zone, ...(owner == null ? {} : { owner_crew_id: owner }) }
   const ok = await run(`bulk-${line.product_id}`, () => (inTransit.value
     ? store.receive(transfer.value.id, body)
     : store.pack(transfer.value.id, body)), '')
-  if (ok) bulkQuantity.value = { ...bulkQuantity.value, [line.product_id]: null }
+  if (ok) {
+    bulkQuantity.value = { ...bulkQuantity.value, [line.product_id]: null }
+    bulkOwner.value = { ...bulkOwner.value, [line.product_id]: null }
+  }
 }
 
 async function confirmCloseShort() {

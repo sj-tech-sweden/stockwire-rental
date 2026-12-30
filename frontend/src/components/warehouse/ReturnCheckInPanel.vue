@@ -64,6 +64,7 @@
               <span v-if="line.partner_returned_quantity"> · {{ t('returns.partnerReturnedQuantity', { count: line.partner_returned_quantity }) }}</span>
               <span v-if="line.expected_later"> · {{ t('returns.expectedLater') }}</span>
             </q-item-label>
+            <q-item-label v-if="line.owners?.length" caption>{{ t('bulkStock.stillOutBy', { owners: ownersText(t, line.owners) }) }}</q-item-label>
           </q-item-section>
           <q-item-section v-if="canCheckIn && line.outstanding_quantity > 0" side>
             <div class="row q-gutter-xs no-wrap">
@@ -103,6 +104,7 @@
             </q-item-label>
             <q-item-label caption>
               {{ t(`returns.state.${row.kind === 'missing' ? 'missing' : 'returned'}`) }}<span v-if="row.kind === 'damaged'"> · {{ t('returns.damaged') }}</span>
+              <span v-if="row.owner_name"> · {{ row.owner_name }}</span>
               <span v-if="row.resolution === 'found'"> · {{ t('returns.foundBack') }}</span>
               <span v-if="row.charge_amount && row.charge_status !== 'cancelled'"> · {{ t('returns.chargedAmount', { amount: formatMoney(row.charge_amount, row.charge_currency || 'SEK') }) }}</span>
             </q-item-label>
@@ -143,6 +145,8 @@ import { formatMoney } from '../../utils/inventory-helpers'
 import { translateScanError } from '../../utils/scan-messages'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { ask } from '../../utils/ask'
+import { ownersText, ownerValue } from '../../utils/bulk-stock'
+import { useStockOwnerPrompt } from '../../composables/useStockOwnerPrompt'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -161,6 +165,7 @@ const view = computed(() => returns.checkIns[props.jobId] || null)
 const canCheckIn = computed(() => authStore.canScan)
 const damaged = reactive({ open: false, line: null, title: '', description: '', severity: 'medium' })
 const { askChargeBack } = useChargeBackPrompt()
+const { askStockOwner } = useStockOwnerPrompt()
 const chargeableExceptions = computed(() => (view.value?.exceptions || []).filter(row => row.chargeable))
 
 // Not found again, and not already charged (a cancelled charge can be made again).
@@ -237,15 +242,20 @@ function markDeviceMissing(line) {
   }).onOk(notes => apply({ kind: 'missing', device_id: line.device_id, notes: notes || null }))
 }
 
-function productException(line, kind) {
+async function productException(line, kind) {
+  const owner = await askStockOwner(line.owners, t(`returns.ownerTitle.${kind}`, { product: line.product_name }))
+  if (owner === undefined) return
+  const units = owner === null ? line.outstanding_quantity : line.owners.find(row => ownerValue(row) === owner).quantity
   ask($q, t, {
     title: t(`returns.quantityTitle.${kind}`, { product: line.product_name }),
     label: t('returns.quantity'),
     okLabel: t('app.actions.save'),
     type: 'number',
-    initial: line.outstanding_quantity,
-    field: { min: 1, max: line.outstanding_quantity, integer: true },
-  }).onOk(quantity => apply({ kind, product_id: line.product_id, quantity }))
+    initial: units,
+    field: { min: 1, max: units, integer: true },
+  }).onOk(quantity => apply({
+    kind, product_id: line.product_id, quantity, ...(owner === null ? {} : { owner_crew_id: owner }),
+  }))
 }
 
 function openDamaged(line) {

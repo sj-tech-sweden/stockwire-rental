@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.domain.inventory.schemas import OwnerUnits
+
 
 class JobBase(BaseModel):
     job_code: str
@@ -328,6 +330,8 @@ class CheckInProductLine(BaseModel):
     missing_quantity: int = 0
     partner_returned_quantity: int = 0
     outstanding_quantity: int = 0
+    # Whose units are still out, when units of the product have an owner of their own.
+    owners: list[OwnerUnits] = Field(default_factory=list)
     expected_later: bool = False
 
 
@@ -339,6 +343,8 @@ class ReturnExceptionRead(BaseModel):
     device_label: str | None = None
     product_id: int | None = None
     product_name: str | None = None
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
     quantity: int = 1
     kind: str
     notes: str | None = None
@@ -375,6 +381,8 @@ class ReturnExceptionCreate(BaseModel):
     device_id: int | None = None
     product_id: int | None = None
     quantity: int | None = Field(default=None, ge=1)
+    # Whose units; 0 is the product's own owner. Needed when several owners' are out and it isn't all of them.
+    owner_crew_id: int | None = Field(default=None, ge=0)
     notes: str | None = Field(default=None, max_length=2000)
     # Damaged: the defect report to open, and where the device goes if it is still out.
     defect_title: str | None = Field(default=None, max_length=255)

@@ -31,7 +31,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domain.inventory import bulk_stock
+from app.domain.inventory import bulk_stock, stock_owners
 from app.domain.inventory.device_status import DeviceStatus, transition_device
 from app.domain.inventory.models import DefectReport, Device, Product, StockMovement
 from app.domain.inventory.movements import record_movement, scan_device_in
@@ -94,6 +94,7 @@ def _record(
     *,
     device: Device | None = None,
     product_id: int | None = None,
+    owner_crew_id: int | None = None,
     quantity: int = 1,
     notes: str | None = None,
     defect_report_id: int | None = None,
@@ -103,6 +104,7 @@ def _record(
         job_id=job.id,
         device_id=device.id if device is not None else None,
         product_id=product_id if product_id is not None else (device.product_id if device is not None else None),
+        owner_crew_id=owner_crew_id,
         quantity=quantity,
         kind=kind,
         notes=(notes or "").strip() or None,
@@ -279,6 +281,7 @@ def check_in_view(db: Session, job: Job) -> dict:
         groups.values(), key=lambda group: (group["case_device_id"] is None, (group["label"] or "").lower())
     )
 
+    with_owners = stock_owners.products_with_owners(db, balances)
     product_lines = []
     for product_id, balance in sorted(balances.items()):
         product = products.get(product_id)
@@ -304,6 +307,7 @@ def check_in_view(db: Session, job: Job) -> dict:
                 "missing_quantity": balance["write_off"],
                 "partner_returned_quantity": balance["return_supplier"],
                 "outstanding_quantity": outstanding,
+                "owners": bulk_stock.out_owner_reads(db, product, job.id) if product.id in with_owners else [],
                 "expected_later": product.id in later_by_product,
             }
         )
@@ -336,6 +340,11 @@ def exception_read(db: Session, row: ReturnException, *, products: dict | None =
     if product is None and row.product_id is not None:
         product = db.get(Product, row.product_id)
     device = db.get(Device, row.device_id) if row.device_id is not None else None
+    # Units that are only expected later can be several owners'.
+    owner_id = None
+    if product is not None and device is None and row.kind != "return_later":
+        if stock_owners.products_with_owners(db, [product.id]):
+            owner_id = stock_owners.real_owner(product, row.owner_crew_id)
     job = (jobs or {}).get(row.job_id) or db.get(Job, row.job_id)
     created = row.created_at
     if created is not None and created.tzinfo is None:
@@ -348,6 +357,8 @@ def exception_read(db: Session, row: ReturnException, *, products: dict | None =
         "device_label": _device_label(device) if device is not None else None,
         "product_id": row.product_id,
         "product_name": product.name if product else None,
+        "owner_crew_id": owner_id,
+        "owner_name": stock_owners.owner_names(db, [owner_id]).get(owner_id),
         "quantity": row.quantity,
         "kind": row.kind,
         "notes": row.notes,
@@ -358,6 +369,70 @@ def exception_read(db: Session, row: ReturnException, *, products: dict | None =
         "days_open": max((_now() - created).days, 0) if created is not None else 0,
         **_charge_fields(db, row, product),
     }
+
+
+def owners_view(db: Session, job_id: int) -> list[dict]:
+    """Whose gear went out on the job and how much came back, devices and counted units together.
+
+    What follows its product's owner is counted for the owner saved on the job line, so that a
+    finished job doesn't change when the product gets another owner.
+    """
+    totals: dict[int | None, dict[str, int]] = defaultdict(lambda: {"went_out": 0, "came_back": 0, "still_out": 0})
+    product_owners = dict(
+        db.execute(
+            select(JobRequirement.product_id, JobRequirement.snapshot_owner_crew_id).where(
+                JobRequirement.job_id == job_id, JobRequirement.product_id.is_not(None)
+            )
+        ).all()
+    )
+
+    def total(product_id: int | None, stored: int | None) -> dict[str, int]:
+        if stored is None and product_id not in product_owners:
+            product = db.get(Product, product_id) if product_id is not None else None
+            product_owners[product_id] = product.owner_crew_id if product is not None else None
+        return totals[stored if stored is not None else product_owners[product_id]]
+
+    devices = devices_for_job(db, job_id)
+    states = device_states(db, job_id, devices)
+    for device in devices:
+        row = total(device.product_id, device.owner_crew_id)
+        row["went_out"] += 1
+        row["came_back"] += states[device.id] == "returned"
+        row["still_out"] += states[device.id] == "out"
+
+    rows = db.execute(
+        select(
+            StockMovement.product_id,
+            StockMovement.owner_crew_id,
+            StockMovement.reason,
+            func.coalesce(func.sum(StockMovement.quantity), 0),
+        )
+        .where(
+            StockMovement.device_id.is_(None),
+            StockMovement.product_id.is_not(None),
+            StockMovement.reason.in_(_PRODUCT_JOB_REASONS),
+            func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id) == job_id,
+        )
+        .group_by(StockMovement.product_id, StockMovement.owner_crew_id, StockMovement.reason)
+    ).all()
+    for product_id, stored, reason, quantity in rows:
+        row = total(product_id, stored)
+        units = int(quantity)
+        row["still_out"] += units if reason == "scan_out" else -units
+        if reason == "scan_out":
+            row["went_out"] += units
+        elif reason == "scan_in":
+            row["came_back"] += units
+
+    names = stock_owners.owner_names(db, totals)
+    return sorted(
+        (
+            {"owner_crew_id": real, "owner_name": names.get(real), **row, "still_out": max(row["still_out"], 0)}
+            for real, row in totals.items()
+            if row["went_out"]
+        ),
+        key=lambda row: (-row["went_out"], row["owner_name"] or ""),
+    )
 
 
 def follow_ups(db: Session) -> list[dict]:
@@ -456,9 +531,18 @@ def _mark_device_missing(db: Session, job: Job, device: Device, user_id: int | N
 
 
 def _take_product_off_job(
-    db: Session, job: Job, product: Product, quantity: int, reason: str, kind: str, user_id: int | None, notes=None
+    db: Session,
+    job: Job,
+    product: Product,
+    quantity: int,
+    reason: str,
+    kind: str,
+    user_id: int | None,
+    notes: str | None = None,
+    owner: int | None = None,
 ) -> ReturnException:
-    record_movement(db, reason=reason, product_id=product.id, quantity=quantity, from_job_id=job.id, user_id=user_id)
+    """Units that won't come back. There is one exception for each owner; the first is returned."""
+    movements = bulk_stock.take_off_job(db, product, job, quantity, reason, owner=owner, user_id=user_id)
     _reduce_picked(db, job.id, product.id, quantity)
     db.flush()
     if product_outstanding(db, job.id, product.id) == 0:
@@ -471,7 +555,21 @@ def _take_product_off_job(
             user_id=user_id,
             kinds=("return_later",),
         )
-    return _record(db, job, kind, product_id=product.id, quantity=quantity, notes=notes, user_id=user_id)
+    per_owner = stock_owners.by_real_owner(product, [(m.owner_crew_id, m.quantity) for m in movements])
+    rows = [
+        _record(
+            db,
+            job,
+            kind,
+            product_id=product.id,
+            owner_crew_id=stock_owners.stored_owner(product, real),
+            quantity=units,
+            notes=notes,
+            user_id=user_id,
+        )
+        for real, units in per_owner.items()
+    ]
+    return rows[0]
 
 
 def _check_in_device(db: Session, job: Job, device: Device, zone_id: int | None, user_id: int | None) -> None:
@@ -491,7 +589,9 @@ def record_exception(db: Session, job: Job, payload, user_id: int | None) -> Ret
             device = _device_on_job(db, job, payload.device_id)
             return _mark_device_missing(db, job, device, user_id, payload.notes)
         product, quantity = _product_on_job(db, job, payload.product_id, payload.quantity)
-        return _take_product_off_job(db, job, product, quantity, "write_off", "missing", user_id, payload.notes)
+        return _take_product_off_job(
+            db, job, product, quantity, "write_off", "missing", user_id, payload.notes, owner=payload.owner_crew_id
+        )
 
     if kind == "damaged":
         device = _device_on_job(db, job, payload.device_id)
@@ -527,7 +627,9 @@ def record_exception(db: Session, job: Job, payload, user_id: int | None) -> Ret
                 "product_not_consumable",
                 {"product": product.name},
             )
-        return _take_product_off_job(db, job, product, quantity, "consume", "consumed", user_id, payload.notes)
+        return _take_product_off_job(
+            db, job, product, quantity, "consume", "consumed", user_id, payload.notes, owner=payload.owner_crew_id
+        )
 
     if kind == "partner_return":
         product, quantity = _product_on_job(db, job, payload.product_id, payload.quantity)
@@ -611,10 +713,12 @@ def find_missing_units(
     if product is None:
         raise ScanError(404, "Product not found", "product_not_found")
     if bulk_stock.is_bulk(product):
-        zone_id = to_zone_id if to_zone_id is not None else bulk_stock._last_out_zone(db, product.id, row.job_id)
-        zone = bulk_stock._require_zone(db, zone_id)
-        bulk_stock._level(db, product.id, zone.id).on_hand += quantity
-        record_movement(db, reason="adjust", product_id=product.id, quantity=quantity, to_zone_id=zone.id, user_id=user_id)
+        zone_id = to_zone_id
+        if zone_id is None:
+            zone_id = bulk_stock.zone_to_return_to(
+                db, product, bulk_stock.last_out_zone(db, product.id, row.job_id, row.owner_crew_id), row.owner_crew_id
+            )
+        bulk_stock.put_on_shelf(db, product, quantity, zone_id, row.owner_crew_id, "adjust", user_id=user_id)
     else:
         product.rental_on_hand = int(product.rental_on_hand or 0) + quantity
         record_movement(db, reason="adjust", product_id=product.id, quantity=quantity, user_id=user_id)
@@ -656,11 +760,11 @@ def write_off(db: Session, row: ReturnException, user_id: int | None) -> None:
                 set_device_status(db, device, DeviceStatus.RETIRED, user_id=user_id)
                 _resolve(missing, "written_off", user_id)
         elif row.product_id is not None:
-            product = db.get(Product, row.product_id)
+            product = bulk_stock.lock_product(db, row.product_id)
             out = product_outstanding(db, row.job_id, row.product_id)
             if product is not None and out:
                 reason = "consume" if bulk_stock.is_consumable(product) else "write_off"
-                record_movement(db, reason=reason, product_id=product.id, quantity=out, from_job_id=row.job_id, user_id=user_id)
+                bulk_stock.take_off_job(db, product, job, out, reason, user_id=user_id)
                 _reduce_picked(db, row.job_id, product.id, out)
         # Closed as written off, also when marking it missing above resolved it.
         _resolve(row, "written_off", user_id)

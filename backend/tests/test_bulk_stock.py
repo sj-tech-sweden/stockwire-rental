@@ -210,7 +210,7 @@ def test_scan_out_and_back_in_by_quantity(client, db_session):
     stock = _stock(client, product.id)
     assert (stock["on_hand"], stock["out"]) == (20, 10)
     assert stock["out_on_jobs"] == [
-        {"job_id": job.id, "job_code": "BK-JOB-OUT", "job_status": "in_progress", "quantity": 10}
+        {"job_id": job.id, "job_code": "BK-JOB-OUT", "job_status": "in_progress", "quantity": 10, "owners": []}
     ]
 
     # A check-in without a job finds the only job it is out on, and goes back
@@ -292,6 +292,7 @@ def test_consumable_out_10_back_3_books_7_used(client, db_session):
             "out_quantity": 10,
             "consumed_quantity": 0,
             "last_zone_id": shelf.id,
+            "owners": [],
         }
     ]
 
@@ -383,7 +384,7 @@ def test_receiving_a_po_line_for_a_bulk_product_adds_stock_not_devices(client, d
     db_session.expire_all()
     assert db_session.scalar(select(Device).where(Device.product_id == product.id)) is None
     assert _stock(client, product.id)["levels"] == [
-        {"zone_id": shelf.id, "zone_name": shelf.name, "zone_code": shelf.code, "on_hand": 50}
+        {"zone_id": shelf.id, "zone_name": shelf.name, "zone_code": shelf.code, "on_hand": 50, "owner": None}
     ]
     assert [m.reason for m in _movements(db_session, product.id)] == ["receive"]
 

@@ -418,6 +418,7 @@ def submit_scan(
     warnings: list[str] = []
     candidates: list = []
     suggested_quantity: int | None = None
+    owners: list = []
     scanned_case = None
     try:
         response = process_scan(
@@ -427,6 +428,7 @@ def submit_scan(
                 action="job_in" if session.mode == MODE_RETURN else "job_out",
                 job_code=job.job_code,
                 quantity=payload.quantity,
+                owner_crew_id=payload.owner_crew_id,
                 into_case=None if session.mode == MODE_RETURN else row_into_case,
                 open_case=payload.open_case and session.mode != MODE_RETURN,
             ),
@@ -455,6 +457,7 @@ def submit_scan(
             message_code, message_params = response.message_code, response.message_params
             product_id = response.product_id
             suggested_quantity = response.suggested_quantity
+            owners = response.owners
         else:
             message = response.message
             message_code, message_params = response.message_code, response.message_params
@@ -497,5 +500,6 @@ def submit_scan(
         scanned_case=scanned_case,
         product_id=product_id,
         suggested_quantity=suggested_quantity,
+        owners=owners,
         snapshot=build_snapshot(db, session, job),
     )

@@ -17,6 +17,8 @@ class StocktakeScanRequest(BaseModel):
     code: str = Field(min_length=1, max_length=255)
     zone_id: int | None = None
     quantity: int | None = Field(default=None, ge=0)
+    # Whose bulk units, when they are found in a location without any; 0 is the product's own owner.
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class StocktakeDeviceCount(BaseModel):
@@ -30,6 +32,8 @@ class StocktakeBulkCount(BaseModel):
     counted: int = Field(ge=0)
     # What the shelf held as the phone saw it (sent with counts queued offline).
     expected: int | None = Field(default=None, ge=0)
+    # Whose units (see StocktakeScanRequest).
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class StocktakeLineAccept(BaseModel):
@@ -78,6 +82,10 @@ class StocktakeDevice(BaseModel):
 class StocktakeExpectedStock(BaseModel):
     product_id: int
     zone_id: int
+    # Whose units, when some of the product have an owner of their own.
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
+    is_product_owner: bool = False
     on_hand: int
 
 
@@ -102,6 +110,9 @@ class StocktakeLineRead(BaseModel):
     zone_name: str | None = None
     expected_zone_id: int | None = None
     expected_zone_name: str | None = None
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
+    is_product_owner: bool = False
     expected_quantity: int | None = None
     counted_quantity: int | None = None
     counted_at: datetime | None = None

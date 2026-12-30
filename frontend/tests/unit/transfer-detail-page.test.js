@@ -189,6 +189,15 @@ describe('transfer detail page', () => {
     expect(el.querySelector('[data-test="transfer-last-scan"]').textContent).toContain('Choose a location at the right site.')
   })
 
+  it('asks whose units arrived when several owners have some on the way', async () => {
+    const units = { product_id: 10, device_id: null, quantity: 3, received_quantity: 0 }
+    const el = await mountPage({ ...base, status: 'in_transit', items: [
+      { ...units, id: 1, owner_crew_id: 7, owner_name: 'Ann' }, { ...units, id: 2, owner_crew_id: 8, owner_name: 'Bo' },
+    ] })
+    expect(el.querySelector('[data-test="stock-owner"]')).toBeTruthy()
+    expect(el.textContent).toContain('Cable · Bo')
+  })
+
   it('calls back a shipment while nothing has arrived', async () => {
     post.mockResolvedValue({ data: { ...base, status: 'cancelled' } })
     const el = await mountPage({ ...base, status: 'in_transit', items: [{ id: 1, product_id: 11, device_id: 7, asset_tag: 'AT-7', quantity: 1, received_quantity: 0 }] })

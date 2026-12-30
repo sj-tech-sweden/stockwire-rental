@@ -10,6 +10,7 @@ from app.domain.inventory.device_status import DeviceStatus
 from app.domain.inventory.models import Device, Product, StockLevel, Zone
 from app.domain.inventory.movements import current_job_by_device
 from app.domain.inventory.sites import job_site_id, site_scope
+from app.domain.inventory.stock_owners import owner_names, owner_ranks, products_with_owners, real_owner
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.warehouse.schemas import (
     PickGroup,
@@ -128,18 +129,27 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
             )
         ).all():
             stock_by_product[level.product_id].append(level)
+    with_owners = products_with_owners(db, bulk_ids)
 
     groups: dict[int | None, list[PickItem]] = defaultdict(list)
     shortages: list[PickShortage] = []
 
     for requirement, product, remaining in open_lines:
         if product.tracking_mode == "bulk":
-            levels = sorted(stock_by_product.get(product.id, []), key=lambda level: _walk_key(keys, level.zone_id))
+            stock = stock_by_product.get(product.id, [])
+            # Whose units to take is decided as when they are scanned out, then the walk decides where.
+            ranks = owner_ranks(db, product, [(level.owner_crew_id, level.on_hand) for level in stock], job)
+            names = owner_names(db, ranks) if product.id in with_owners else {}
+            levels = sorted(
+                stock,
+                key=lambda level: (ranks[real_owner(product, level.owner_crew_id)], _walk_key(keys, level.zone_id)),
+            )
             left = remaining
             for level in levels:
                 if left <= 0:
                     break
                 take = min(left, int(level.on_hand))
+                owner_id = real_owner(product, level.owner_crew_id) if product.id in with_owners else None
                 groups[level.zone_id].append(
                     PickItem(
                         requirement_id=requirement.id,
@@ -150,6 +160,8 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
                         quantity=take,
                         zone_id=level.zone_id,
                         zone_path=paths.get(level.zone_id),
+                        owner_crew_id=owner_id,
+                        owner_name=names.get(owner_id),
                     )
                 )
                 left -= take

@@ -333,7 +333,7 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
 
     job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)
     movements = db.execute(
-        select(StockMovement.product_id, StockMovement.created_at, StockMovement.reason, StockMovement.quantity)
+        select(StockMovement.product_id, StockMovement.created_at, StockMovement.reason, StockMovement.quantity, job_col)
         .where(
             StockMovement.device_id.is_(None),
             StockMovement.product_id.in_(ids),
@@ -344,10 +344,11 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
         .order_by(StockMovement.product_id, StockMovement.created_at, StockMovement.id)
     ).all()
     unit_days: dict[int, float] = defaultdict(float)
-    trips: dict[int, int] = defaultdict(int)
+    # One scan can take units of several owners or bins: those movements share job and time.
+    trips: dict[int, set[tuple]] = defaultdict(set)
     out_now: dict[int, int] = defaultdict(int)
     since: dict[int, datetime] = {}
-    for pid, created_at, reason, quantity in movements:
+    for pid, created_at, reason, quantity, job_id in movements:
         at = _aware(created_at)
         if pid in since and out_now[pid] > 0:
             unit_days[pid] += out_now[pid] * _overlap_days(since[pid], at, period)
@@ -355,7 +356,7 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
         if reason == "scan_out":
             out_now[pid] += int(quantity or 0)
             if period.start <= at < period.end:
-                trips[pid] += 1
+                trips[pid].add((job_id, at))
         else:
             out_now[pid] = max(out_now[pid] - int(quantity or 0), 0)
     for pid, start in since.items():
@@ -378,7 +379,7 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
                 "units": owned,
                 "days_out": round(days_out, 1),
                 "days_owned": round(days_owned, 1),
-                "trips": trips.get(product.id, 0),
+                "trips": len(trips.get(product.id, ())),
                 "utilisation": _ratio(days_out, days_owned),
             }
         )

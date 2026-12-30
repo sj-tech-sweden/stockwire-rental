@@ -22,6 +22,7 @@
           <q-item-section>
             <q-item-label>{{ line.product_name }}</q-item-label>
             <q-item-label caption>{{ line.sku }}<span v-if="line.consumable"> · {{ t('inventory.productTypeConsumable') }}</span></q-item-label>
+            <q-item-label v-if="line.owners?.length" caption>{{ ownersText(t, line.owners) }}</q-item-label>
           </q-item-section>
           <q-item-section side>
             <div class="row q-gutter-xs">
@@ -36,8 +37,8 @@
 
     <EcDialog v-model="returnOpen" :title="t('bulkStock.returnConsumables')" :subtitle="t('bulkStock.returnConsumablesHint')" size="sm">
       <div class="q-gutter-md">
-        <div v-for="row in returnRows" :key="row.product_id" class="row q-col-gutter-sm items-start">
-          <div class="col-12 text-subtitle2">{{ row.product_name }} · {{ t('bulkStock.stillOut', { count: row.out_quantity }) }}</div>
+        <div v-for="row in returnRows" :key="`${row.product_id}:${row.owner_crew_id}`" class="row q-col-gutter-sm items-start">
+          <div class="col-12 text-subtitle2">{{ row.product_name }}<span v-if="row.owner_crew_id !== null"> · {{ row.owner_name || t('inventory.noOwner') }}</span> · {{ t('bulkStock.stillOut', { count: row.out_quantity }) }}</div>
           <div class="col-5">
             <CalcInput live integer
               v-model="row.returned_quantity"
@@ -54,6 +55,8 @@
               v-model="row.zone_id"
               :options="zoneOptions"
               :label="t('bulkStock.putBackIn')"
+              :hint="row.owner_crew_id === null ? undefined : t('bulkStock.putBackInHint')"
+              :clearable="row.owner_crew_id !== null"
               outlined
               dense
               emit-value
@@ -83,6 +86,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { subscribeRealtime } from '../services/realtime/client'
 import { translateScanError } from '../utils/scan-messages'
+import { ownersText, ownerValue } from '../utils/bulk-stock'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -115,20 +119,34 @@ async function load() {
 }
 
 function openReturn() {
-  returnRows.value = consumablesOut.value.map(line => ({
-    product_id: line.product_id,
-    product_name: line.product_name,
-    out_quantity: line.out_quantity,
-    returned_quantity: 0,
-    zone_id: line.last_zone_id,
-  }))
+  // One row for each owner when several owners' units are out: each one's leftovers are theirs.
+  returnRows.value = consumablesOut.value.flatMap(line => {
+    const row = {
+      product_id: line.product_id,
+      product_name: line.product_name,
+      owner_crew_id: null,
+      out_quantity: line.out_quantity,
+      returned_quantity: 0,
+      zone_id: line.last_zone_id,
+    }
+    if (!(line.owners?.length > 1)) return [row]
+    return line.owners.map(owner => ({
+      ...row,
+      owner_crew_id: ownerValue(owner),
+      owner_name: owner.owner_name,
+      out_quantity: owner.quantity,
+      // The server knows where each owner's units were taken from.
+      zone_id: null,
+    }))
+  })
   returnOpen.value = true
 }
 
 function validRow(row) {
   const returned = Number(row.returned_quantity)
   if (!Number.isInteger(returned) || returned < 0 || returned > row.out_quantity) return false
-  return returned === 0 || !!row.zone_id
+  // Units of several owners can go back where each one's were taken from.
+  return returned === 0 || !!row.zone_id || row.owner_crew_id !== null
 }
 
 function usedFor(row) {
@@ -147,6 +165,7 @@ async function saveReturn() {
         product_id: row.product_id,
         returned_quantity: Number(row.returned_quantity) || 0,
         zone_id: Number(row.returned_quantity) ? row.zone_id : null,
+        ...(row.owner_crew_id === null ? {} : { owner_crew_id: row.owner_crew_id }),
       })),
     )
     returnOpen.value = false

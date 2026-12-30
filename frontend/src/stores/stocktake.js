@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, listQueuedMutations, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { ownerValue, PRODUCT_OWNER } from '../utils/bulk-stock'
 
 const STOCKTAKES = '/api/v1/stocktakes'
 
@@ -83,6 +84,9 @@ export function applyLocalCount(view, change) {
       product_id: change.productId,
       product_name: product?.product_name || lines[index]?.product_name || null,
       zone_id: change.zoneId,
+      owner_crew_id: expected?.owner_crew_id ?? (change.owner || null),
+      is_product_owner: expected?.is_product_owner ?? change.owner === PRODUCT_OWNER,
+      owner_name: expected?.owner_name ?? lines[index]?.owner_name ?? null,
       expected_quantity: expected?.on_hand ?? 0,
       counted_quantity: change.counted,
       counted_at: now,
@@ -195,11 +199,11 @@ export const useStocktakeStore = defineStore('stocktake', () => {
     return { queued: false, view: setView(data) }
   }
 
-  async function countQuantity(id, productId, zoneId, counted) {
+  async function countQuantity(id, productId, zoneId, counted, owner = null) {
     const mutation = {
       method: 'put',
       url: `${STOCKTAKES}/${id}/quantities`,
-      data: { product_id: productId, zone_id: zoneId, counted },
+      data: { product_id: productId, zone_id: zoneId, counted, ...(owner == null ? {} : { owner_crew_id: owner }) },
     }
     if (!isOnline()) {
       // Send what the shelf held as the phone saw it: the queue may replay after
@@ -208,7 +212,8 @@ export const useStocktakeStore = defineStore('stocktake', () => {
         row => row.product_id === productId && row.zone_id === zoneId,
       )
       mutation.data.expected = level?.on_hand ?? 0
-      return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted })
+      if (level?.is_product_owner || level?.owner_crew_id) mutation.data.owner_crew_id = ownerValue(level)
+      return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted, owner })
     }
     const { data } = await api.put(mutation.url, mutation.data)
     return { queued: false, view: setView(data) }

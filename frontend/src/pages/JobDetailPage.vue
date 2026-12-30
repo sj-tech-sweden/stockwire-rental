@@ -413,6 +413,7 @@
             <div class="row q-gutter-xs">
               <EcStatusChip v-for="item in ownerBreakdown" :key="item.ownerId || 'none'" :label="`${item.name}: ${item.quantity}`" />
             </div>
+            <JobOwnersOut :job-id="currentJob.id" />
           </div>
           <div class="row q-col-gutter-sm q-mb-md">
             <div class="col-12 col-sm-6 col-lg-3">
@@ -795,6 +796,7 @@ import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
 import JobBulkStockCard from '../components/JobBulkStockCard.vue'
+import JobOwnersOut from '../components/JobOwnersOut.vue'
 import JobCloseDialog from '../components/JobCloseDialog.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'

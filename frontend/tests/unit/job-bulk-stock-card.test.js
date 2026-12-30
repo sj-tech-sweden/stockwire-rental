@@ -1,4 +1,4 @@
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import * as QuasarClient from 'quasar/dist/quasar.client.js'
@@ -94,6 +94,64 @@ describe('job bulk stock card', () => {
   })
 })
 
+describe('units of several owners', () => {
+  const owners = [{ owner_crew_id: 7, owner_name: 'Ann', quantity: 6 }, { owner_crew_id: null, owner_name: null, quantity: 4 }]
+
+  it('books a consumable return per owner', async () => {
+    lines[0].owners = owners
+    const JobBulkStockCard = (await import('../../src/components/JobBulkStockCard.vue')).default
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ render: () => h(JobBulkStockCard, { jobId: 42 }) })
+    app.use(createPinia()).use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
+      .use(QuasarClient.Quasar, { components: quasarComponents, plugins: { Notify: QuasarClient.Notify } })
+    app.mount(el)
+    await flush()
+    expect(el.textContent).toContain('Ann: 6 · No owner: 4')
+    ;[...document.querySelectorAll('button')].find(node => node.textContent.includes('Return consumables')).click()
+    await flush()
+    ;[...document.querySelectorAll('button')].find(node => node.textContent.includes('Book return')).click()
+    await flush()
+    delete lines[0].owners
+    expect(posts[0][1].items).toEqual([
+      { product_id: 5, returned_quantity: 0, zone_id: null, owner_crew_id: 7 },
+      { product_id: 5, returned_quantity: 0, zone_id: null, owner_crew_id: 0 },
+    ])
+  })
+
+  it('must choose whose units came back, but not whose go out', async () => {
+    const BulkQuantityDialog = (await import('../../src/components/BulkQuantityDialog.vue')).default
+    const mount = async props => {
+      app?.unmount()
+      document.body.innerHTML = ''
+      const el = document.createElement('div')
+      document.body.appendChild(el)
+      const open = ref(false)
+      const onSubmit = vi.fn()
+      app = createApp({ render: () => h(BulkQuantityDialog, { modelValue: open.value, productName: 'XLR', suggestedQuantity: 5, owners, onSubmit, ...props }) })
+      app.use(createPinia()).use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
+        .use(QuasarClient.Quasar, { components: quasarComponents })
+      app.mount(el)
+      open.value = true
+      await flush()
+      return { onSubmit, save: [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save')) }
+    }
+    const back = await mount({ action: 'job_in' })
+    expect(document.querySelector('[data-test="stock-owner"]')).not.toBeNull()
+    expect(back.save.disabled).toBe(true)
+    // All of them came back: nothing to choose.
+    const all = await mount({ action: 'job_in', suggestedQuantity: 10 })
+    expect(all.save.disabled).toBe(false)
+    // One location can't hold both owners' units.
+    const together = await mount({ action: 'job_in', suggestedQuantity: 10, presetToZoneId: 3 })
+    expect(together.save.disabled).toBe(true)
+    const out = await mount({ action: 'job_out' })
+    out.save.click()
+    await flush()
+    expect(out.onSubmit).toHaveBeenCalledWith({ quantity: 5, from_zone_id: null, owner_crew_id: null, zone_id: null })
+  })
+})
+
 describe('bulk quantity prompt', () => {
   it('asks how many and resolves with the quantity and shelf', async () => {
     const BulkQuantityDialog = (await import('../../src/components/BulkQuantityDialog.vue')).default
@@ -134,6 +192,6 @@ describe('bulk quantity prompt', () => {
     const save = [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save'))
     save.click()
     await flush()
-    await expect(answer).resolves.toEqual({ quantity: 12, from_zone_id: null, zone_id: null })
+    await expect(answer).resolves.toEqual({ quantity: 12, from_zone_id: null, zone_id: null, owner_crew_id: null })
   })
 })

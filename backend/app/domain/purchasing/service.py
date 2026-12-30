@@ -1407,6 +1407,7 @@ def receive_po(db: Session, po_id: int, items: list) -> PurchaseOrder:
                 lock_product(db, line.product_id) or db.get(Product, line.product_id),
                 delta,
                 item.default_location_zone_id,
+                owner=item.owner_crew_id,
             )
             continue
         if not _line_creates_device(db, line):

@@ -246,6 +246,10 @@ class ReturnException(Base):
     product_id: Mapped[int | None] = mapped_column(
         ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Bulk units: whose they are, null for the product owner's.
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     defect_report_id: Mapped[int | None] = mapped_column(

@@ -12,6 +12,7 @@
       <div class="pick-list__item">
         <span v-if="pickList.next_item.kind === 'bulk'">{{ pickList.next_item.quantity }} × </span>{{ pickList.next_item.product_name }}
         <span v-if="pickList.next_item.asset_tag" class="pick-list__tag">{{ pickList.next_item.asset_tag }}</span>
+        <span v-if="pickList.next_item.owner_name" class="pick-list__owner">{{ pickList.next_item.owner_name }}</span>
       </div>
       <div v-if="pickList.next_item.kind === 'bulk'" class="pick-list__sub">
         {{ t('warehouse.packing.pickBulkFrom', { quantity: pickList.next_item.quantity }) }}
@@ -32,6 +33,7 @@
         <div v-for="(item, index) in group.items" :key="`${item.requirement_id}-${index}`" class="pick-list__row">
           <span v-if="item.kind === 'bulk'">{{ item.quantity }} × </span>{{ item.product_name }}
           <span v-if="item.asset_tag" class="pick-list__tag">{{ item.asset_tag }}</span>
+          <span v-if="item.owner_name" class="pick-list__owner">{{ item.owner_name }}</span>
         </div>
       </div>
     </div>
@@ -71,6 +73,11 @@ const modulesStore = useModulesStore()
 .pick-list__tag {
   margin-left: 8px;
   font-family: monospace;
+  opacity: 0.8;
+}
+.pick-list__owner {
+  margin-left: 8px;
+  font-weight: 400;
   opacity: 0.8;
 }
 .pick-list__sub,

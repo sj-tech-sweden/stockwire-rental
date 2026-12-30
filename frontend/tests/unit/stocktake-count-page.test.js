@@ -110,7 +110,30 @@ describe('StocktakeCountPage', () => {
     const row = page().zoneQuantities.find(r => r.zone_id === 3)
     page().drafts[row.key] = '7'
     await page().saveQuantity(row)
-    expect(stocktake.countQuantity).toHaveBeenCalledWith(1, 9, 3, 7)
+    expect(stocktake.countQuantity).toHaveBeenCalledWith(1, 9, 3, 7, null)
+  })
+
+  it('shows the owner of a location, and asks whose the units found in an empty one are', async () => {
+    const { el, stocktake, page } = await mountPage()
+    stocktake.countQuantity = vi.fn(async () => ({ queued: false }))
+    stocktake.views = { 1: {
+      ...view,
+      bulk_products: [{ product_id: 9, product_name: 'Schuko 5m' }],
+      expected_stock: [{ product_id: 9, zone_id: 2, on_hand: 4, owner_crew_id: 7, owner_name: 'Ann' }],
+      lines: [{ kind: 'bulk', product_id: 9, zone_id: 3, owner_crew_id: 8, owner_name: 'Bo', counted_quantity: 3 }],
+    } }
+    page().zoneId = 2
+    await flush()
+    expect(el.textContent).toContain('Schuko 5m · Ann')
+    const [here, found] = page().zoneQuantities
+    page().drafts[here.key] = '5'
+    await page().saveQuantity(here)
+    expect(stocktake.countQuantity).toHaveBeenLastCalledWith(1, 9, 2, 5, null)
+    // Chosen with the first count, so a new count doesn't ask again.
+    page().drafts[found.key] = '4'
+    await page().saveQuantity(found)
+    expect(stocktake.countQuantity).toHaveBeenLastCalledWith(1, 9, 3, 4, 8)
+    expect(found.owner_name).toBe('Bo')
   })
 
   it('keeps rentals out of what can be added', async () => {

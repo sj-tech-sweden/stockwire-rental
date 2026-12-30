@@ -48,6 +48,7 @@
               {{ t(`returns.followUpKind.${row.kind}`) }} ·
               <router-link :to="`/jobs/${row.job_id}`">{{ row.job_code }}</router-link> ·
               {{ t('returns.daysOpen', { count: row.days_open }, row.days_open) }}
+              <span v-if="row.owner_name"> · {{ row.owner_name }}</span>
               <span v-if="row.notes"> · {{ row.notes }}</span>
               <span v-if="row.charge_amount && row.charge_status !== 'cancelled'"> · {{ t('returns.chargedAmount', { amount: formatMoney(row.charge_amount, row.charge_currency || 'SEK') }) }}</span>
             </q-item-label>

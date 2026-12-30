@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.domain.inventory.schemas import ScanCandidate, ScannedCase
+from app.domain.inventory.schemas import OwnerUnits, ScanCandidate, ScannedCase
 
 WIDGET_IDS = (
     "packing_today",
@@ -173,6 +173,8 @@ class PackingScanRequest(BaseModel):
     # Units of a bulk product. Left out, a bulk scan comes back as
     # "needs_quantity"; send the same scan_id again with the quantity.
     quantity: int | None = Field(default=None, ge=1, le=100000)
+    # Whose units (see InventoryScanRequest).
+    owner_crew_id: int | None = Field(default=None, ge=0)
     # The case that is open on this client, and whether this scan opens one (see InventoryScanRequest).
     into_case: str | None = Field(default=None, max_length=255)
     open_case: bool = False
@@ -250,6 +252,9 @@ class PickItem(BaseModel):
     asset_tag: str | None = None
     zone_id: int | None = None
     zone_path: str | None = None
+    # Bulk units that are not all the product owner's: whose to take.
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
     usage_hours: float | None = None
 
 
@@ -350,6 +355,8 @@ class PackingScanResult(BaseModel):
     # Set when result is "needs_quantity": the bulk product, and how many are still needed.
     product_id: int | None = None
     suggested_quantity: int | None = None
+    # Whose units it can be, when they are not all the product owner's.
+    owners: list[OwnerUnits] = Field(default_factory=list)
     snapshot: PackingSnapshot
 
 

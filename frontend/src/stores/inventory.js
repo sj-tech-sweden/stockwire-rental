@@ -17,6 +17,7 @@ import { fetchAllPages } from '../utils/fetch-all-pages'
 import { buildCategoryTree, moveInList, moveZoneInList, withDescendants } from '../utils/categories'
 import { mergeById } from '../utils/merge-by-id'
 import { applyStockChangeLocally } from '../utils/bulk-stock'
+import { useCrewStore } from './crew'
 import { useProductModelsStore } from './productModels'
 
 // The fixed list of device statuses. Keep it in step with DeviceStatus in
@@ -938,7 +939,11 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       await queueMutation({ method: 'post', url, data: payload, conflictPolicy: 'guarded' })
       const cached = (await readSnapshot(key)) || { product_id: productId, tracking_mode: 'bulk', on_hand: 0, out: 0, levels: [], out_on_jobs: [] }
-      const next = applyStockChangeLocally(cached, kind, payload, zones.value)
+      const next = applyStockChangeLocally(cached, kind, payload, {
+        zones: zones.value,
+        crew: useCrewStore().members,
+        productOwner: products.value.find(product => product.id === productId)?.owner_crew_id,
+      })
       await cacheSnapshot(key, next)
       return { ...next, _offline_queued: true }
     }
@@ -957,6 +962,20 @@ export const useInventoryStore = defineStore('inventory', () => {
   const receiveBulkStock = (productId, payload) => changeProductStock(productId, 'receive', payload)
   const countBulkStock = (productId, payload) => changeProductStock(productId, 'count', payload)
   const moveBulkStock = (productId, payload) => changeProductStock(productId, 'move', payload)
+  const changeBulkStockOwner = (productId, payload) => changeProductStock(productId, 'change-owner', payload)
+
+  // Whose gear went out on a job and how much came back.
+  async function fetchJobOwners(jobId) {
+    const key = `inventory.jobOwners.${jobId}`
+    try {
+      const { data } = await api.get(`/api/v1/inventory/jobs/${jobId}/owners`)
+      await cacheSnapshot(key, data)
+      return data
+    } catch (error) {
+      if (error?.response) throw error
+      return (await readSnapshot(key)) || []
+    }
+  }
 
   async function fetchJobBulkStock(jobId) {
     const key = `inventory.jobBulkStock.${jobId}`
@@ -978,12 +997,13 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       await queueMutation({ method: 'post', url, data: { items }, conflictPolicy: 'guarded' })
       const lines = (await readSnapshot(key)) || []
-      const byProduct = new Map(items.map(item => [item.product_id, item]))
       await cacheSnapshot(key, lines.map(line => {
-        const item = byProduct.get(line.product_id)
-        if (!item) return line
-        const returned = Math.min(Number(item.returned_quantity) || 0, line.out_quantity)
-        return { ...line, out_quantity: 0, consumed_quantity: line.consumed_quantity + line.out_quantity - returned, _offline_queued: true }
+        // One item for the product, or one for each owner.
+        const booked = items.filter(item => item.product_id === line.product_id)
+        if (!booked.length) return line
+        const back = booked.reduce((sum, item) => sum + (Number(item.returned_quantity) || 0), 0)
+        const returned = Math.min(back, line.out_quantity)
+        return { ...line, out_quantity: 0, owners: [], consumed_quantity: line.consumed_quantity + line.out_quantity - returned, _offline_queued: true }
       }))
       return { job_id: jobId, lines: [], queued: true }
     }
@@ -1463,6 +1483,8 @@ export const useInventoryStore = defineStore('inventory', () => {
     receiveBulkStock,
     countBulkStock,
     moveBulkStock,
+    changeBulkStockOwner,
+    fetchJobOwners,
     fetchJobBulkStock,
     returnJobConsumables,
     fetchCheckedOutDevices,

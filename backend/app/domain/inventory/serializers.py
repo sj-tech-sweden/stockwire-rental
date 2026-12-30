@@ -17,7 +17,7 @@ from app.domain.cases.settings import get_date_buffers
 from app.domain.crew.models import CrewMember
 from app.domain.crew.schemas import to_crew_summary
 from app.domain.customers.models import Company
-from app.domain.inventory import bulk_stock
+from app.domain.inventory import bulk_stock, stock_owners
 from app.domain.inventory.availability import (
     MissingProductsError,
     calculate_product_availability,
@@ -94,15 +94,22 @@ def _calculate_product_availability(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _bulk_levels_read(db: Session, product_id: int) -> list[BulkZoneLevelRead]:
-    levels = bulk_stock.levels_for_product(db, product_id)
+def _bulk_levels_read(db: Session, product: Product) -> list[BulkZoneLevelRead]:
+    """The units on the shelf, one row per location. Owners are only listed when units have their own."""
+    levels = bulk_stock.levels_for_product(db, product.id)
     zones = {zone.id: zone for zone in db.scalars(select(Zone).where(Zone.id.in_([lvl.zone_id for lvl in levels]))).all()} if levels else {}
+    show_owners = bool(stock_owners.products_with_owners(db, [product.id]))
     return [
         BulkZoneLevelRead(
             zone_id=level.zone_id,
             zone_name=zones[level.zone_id].name if level.zone_id in zones else "",
             zone_code=zones[level.zone_id].code if level.zone_id in zones else None,
             on_hand=int(level.on_hand),
+            owner=stock_owners.owner_reads(
+                db, {stock_owners.real_owner(product, level.owner_crew_id): int(level.on_hand)}, product
+            )[0]
+            if show_owners
+            else None,
         )
         for level in levels
     ]
@@ -523,7 +530,12 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
         .where(Device.condition == "damaged")
     ) or 0
     on_hand_quantity = out_quantity = 0
+    stock_owners = []
     if bulk_stock.is_bulk(product):
+        stock_owners = [
+            to_crew_summary(db.get(CrewMember, owner_id))
+            for owner_id in bulk_stock.own_owners(db, [product.id]).get(product.id, [])
+        ]
         on_hand_quantity = bulk_stock.total_on_hand(db, [product.id]).get(product.id, 0)
         out_quantity = bulk_stock.out_totals(db, [product.id]).get(product.id, 0)
     accessories = list(
@@ -619,6 +631,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "suppliers": suppliers_list,
             "owner_crew_id": product.owner_crew_id,
             "owner": owner,
+            "stock_owners": stock_owners,
         }
     )
 
@@ -626,7 +639,8 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
 def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
     if not bulk_stock.is_bulk(product):
         return ProductStockRead(product_id=product.id, tracking_mode=product.tracking_mode or "serialized")
-    levels = _bulk_levels_read(db, product.id)
+    levels = _bulk_levels_read(db, product)
+    show_owners = bool(stock_owners.products_with_owners(db, [product.id]))
     out = bulk_stock.out_by_job(db, product.id)
     jobs = {job.id: job for job in db.scalars(select(Job).where(Job.id.in_(list(out)))).all()} if out else {}
     out_on_jobs = [
@@ -635,6 +649,7 @@ def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
             job_code=jobs[job_id].job_code if job_id in jobs else str(job_id),
             job_status=jobs[job_id].status if job_id in jobs else None,
             quantity=quantity,
+            owners=bulk_stock.out_owner_reads(db, product, job_id) if show_owners else [],
         )
         for job_id, quantity in sorted(out.items())
     ]

@@ -17,6 +17,7 @@ from app.domain.inventory.models import (
     StockLevel,
 )
 from app.domain.inventory.schemas import (
+    BulkChangeOwnerRequest,
     BulkCountRequest,
     BulkMoveRequest,
     BulkReceiveRequest,
@@ -24,6 +25,7 @@ from app.domain.inventory.schemas import (
     ConsumableReturnResult,
     ConsumableReturnResultLine,
     JobBulkLineRead,
+    JobOwnerRead,
     ProductStockRead,
     StockLevelRead,
 )
@@ -120,7 +122,9 @@ def receive_bulk_stock(
 ) -> ProductStockRead:
     """Put units of a bulk product into stock without a purchase order (e.g. stock you already had)."""
     product = _bulk_product_or_404(db, product_id, lock=True)
-    bulk_stock.receive(db, product, payload.quantity, payload.zone_id, user_id=current_user.id)
+    bulk_stock.receive(
+        db, product, payload.quantity, payload.zone_id, owner=payload.owner_crew_id, user_id=current_user.id
+    )
     db.commit()
     _stock_changed(product.id, "receive")
     return _product_stock_read(db, product)
@@ -135,7 +139,9 @@ def count_bulk_stock(
 ) -> ProductStockRead:
     """Set the units in one location to what was counted on the shelf."""
     product = _bulk_product_or_404(db, product_id, lock=True)
-    movement = bulk_stock.count(db, product, payload.zone_id, payload.counted, user_id=current_user.id)
+    movement = bulk_stock.count(
+        db, product, payload.zone_id, payload.counted, owner=payload.owner_crew_id, user_id=current_user.id
+    )
     db.commit()
     if movement is not None:
         _stock_changed(product.id, "count")
@@ -150,9 +156,31 @@ def move_bulk_stock(
     current_user: User = Depends(require_warehouse),
 ) -> ProductStockRead:
     product = _bulk_product_or_404(db, product_id, lock=True)
-    bulk_stock.move(db, product, payload.quantity, payload.from_zone_id, payload.to_zone_id, user_id=current_user.id)
+    bulk_stock.move(
+        db,
+        product,
+        payload.quantity,
+        payload.from_zone_id,
+        payload.to_zone_id,
+        user_id=current_user.id,
+    )
     db.commit()
     _stock_changed(product.id, "move")
+    return _product_stock_read(db, product)
+
+
+@router.post("/products/{product_id}/stock/change-owner", response_model=ProductStockRead)
+def change_bulk_stock_owner(
+    product_id: int,
+    payload: BulkChangeOwnerRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_warehouse),
+) -> ProductStockRead:
+    """Give the units in one location to another owner. They stay where they are."""
+    product = _bulk_product_or_404(db, product_id, lock=True)
+    bulk_stock.change_owner(db, product, payload.zone_id, payload.owner_crew_id, user_id=current_user.id)
+    db.commit()
+    _stock_changed(product.id, "change_owner")
     return _product_stock_read(db, product)
 
 
@@ -162,6 +190,14 @@ def list_job_bulk_stock(job_id: int, db: Session = Depends(get_db)) -> list[JobB
     if db.get(Job, job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return [JobBulkLineRead(**line) for line in bulk_stock.job_bulk_lines(db, job_id)]
+
+
+@router.get("/jobs/{job_id}/owners", response_model=list[JobOwnerRead])
+def list_job_owners(job_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    """Whose gear went out on the job, and how much of it came back. Empty until something is scanned out."""
+    if db.get(Job, job_id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job_returns.owners_view(db, job_id)
 
 
 @router.post("/jobs/{job_id}/consumables/return", response_model=ConsumableReturnResult)
@@ -179,15 +215,18 @@ def return_job_consumables(
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    product_ids = [item.product_id for item in payload.items]
-    if len(set(product_ids)) != len(product_ids):
-        raise HTTPException(status_code=400, detail="Each product can only be listed once")
+    owners_by_product: dict[int, list[int | None]] = {}
+    for item in payload.items:
+        owners_by_product.setdefault(item.product_id, []).append(item.owner_crew_id)
+    if any(len(set(owners)) != len(owners) or (None in owners and len(owners) > 1) for owners in owners_by_product.values()):
+        raise HTTPException(status_code=400, detail="Each product can only be listed once, or once for each owner")
     lines = []
     for item in sorted(payload.items, key=lambda row: row.product_id):
         product = _bulk_product_or_404(db, item.product_id, lock=True)
         returned, consumed = bulk_stock.settle_consumable(
-            db, product, job, item.returned_quantity, to_zone_id=item.zone_id, user_id=current_user.id
+            db, product, job, item.returned_quantity, to_zone_id=item.zone_id, owner=item.owner_crew_id, user_id=current_user.id
         )
+        db.flush()
         if returned or consumed:
             # Nothing of it is out on the job any more: what came back is on the
             # shelf and the rest is used, so job and product checks for units

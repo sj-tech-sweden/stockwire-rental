@@ -13,6 +13,7 @@ vi.mock('quasar', async () => await import('quasar/dist/quasar.client.js'))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: { po: '9' } }) }))
 vi.mock('../../src/components/FieldScanDialog.vue', () => ({ default: { name: 'FieldScanDialog', props: ['modelValue', 'fieldLabel'], render: () => null } }))
 vi.mock('../../src/stores/auth', () => ({ useAuthStore: () => ({ canSeeFinances: m.canSeeFinances }) }))
+vi.mock('../../src/stores/crew', () => ({ useCrewStore: () => ({ members: [], fetchMembers: async () => {} }) }))
 vi.mock('../../src/stores/inventory', () => ({
   useInventoryStore: () => ({
     zones: [{ id: 1, name: 'A' }],
