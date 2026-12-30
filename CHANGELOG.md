@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.52.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.51.0...0.52.0) (2026-12-30)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#1210](https://github.com/sj-tech-sweden/stockwire-rental/issues/1210)) ([9c78927](https://github.com/sj-tech-sweden/stockwire-rental/commit/9c789274a13b734abd622e055e8e9cd3817a2783))
+* **inventory:** support several owners for one bulk product ([#1212](https://github.com/sj-tech-sweden/stockwire-rental/issues/1212)) ([6352cbf](https://github.com/sj-tech-sweden/stockwire-rental/commit/6352cbf1f573b400d6197dc8c4ac585e653ee63b))
+
+
+### Bug Fixes
+
+* **deps:** update backend dependencies ([#1208](https://github.com/sj-tech-sweden/stockwire-rental/issues/1208)) ([0158562](https://github.com/sj-tech-sweden/stockwire-rental/commit/015856273f5237e769df16f32775d837be2ee6c7))
+* **deps:** update frontend dependencies ([#1207](https://github.com/sj-tech-sweden/stockwire-rental/issues/1207)) ([a191e4e](https://github.com/sj-tech-sweden/stockwire-rental/commit/a191e4e14528d75b8e13ed5aacec8b90f6cd5742))
+
 ## [0.51.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.50.0...0.51.0) (2026-12-29)
 
 
