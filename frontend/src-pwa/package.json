@@ -15,5 +15,10 @@
     "workbox-precaching": "^7.0.0",
     "workbox-routing": "^7.0.0",
     "workbox-strategies": "^7.0.0"
+  },
+  "overrides": {
+    "glob": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
