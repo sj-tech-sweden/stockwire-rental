@@ -113,26 +113,27 @@ describe('StocktakeCountPage', () => {
     expect(stocktake.countQuantity).toHaveBeenCalledWith(1, 9, 3, 7, null)
   })
 
-  it('has a row for each owner of a product with several', async () => {
+  it('shows the owner of a location, and asks whose the units found in an empty one are', async () => {
     const { el, stocktake, page } = await mountPage()
     stocktake.countQuantity = vi.fn(async () => ({ queued: false }))
     stocktake.views = { 1: {
       ...view,
-      bulk_products: [{ product_id: 9, product_name: 'Schuko 5m', has_owners: true }],
-      expected_stock: [
-        { product_id: 9, zone_id: 2, on_hand: 4, owner_crew_id: 7, owner_name: 'Ann' },
-        { product_id: 9, zone_id: 2, on_hand: 6, owner_crew_id: null, owner_name: null },
-      ],
-      lines: [{ kind: 'bulk', product_id: 9, zone_id: 2, owner_crew_id: 7, owner_name: 'Ann', counted_quantity: 3 }],
+      bulk_products: [{ product_id: 9, product_name: 'Schuko 5m' }],
+      expected_stock: [{ product_id: 9, zone_id: 2, on_hand: 4, owner_crew_id: 7, owner_name: 'Ann' }],
+      lines: [{ kind: 'bulk', product_id: 9, zone_id: 3, owner_crew_id: 8, owner_name: 'Bo', counted_quantity: 3 }],
     } }
     page().zoneId = 2
     await flush()
-    const rows = page().zoneQuantities
-    expect(rows.map(row => [row.owner, row.on_hand, row.counted])).toEqual([[7, 4, 3], [0, 6, null]])
     expect(el.textContent).toContain('Schuko 5m · Ann')
-    page().drafts[rows[1].key] = '5'
-    await page().saveQuantity(rows[1])
-    expect(stocktake.countQuantity).toHaveBeenCalledWith(1, 9, 2, 5, 0)
+    const [here, found] = page().zoneQuantities
+    page().drafts[here.key] = '5'
+    await page().saveQuantity(here)
+    expect(stocktake.countQuantity).toHaveBeenLastCalledWith(1, 9, 2, 5, null)
+    // Chosen with the first count, so a new count doesn't ask again.
+    page().drafts[found.key] = '4'
+    await page().saveQuantity(found)
+    expect(stocktake.countQuantity).toHaveBeenLastCalledWith(1, 9, 3, 4, 8)
+    expect(found.owner_name).toBe('Bo')
   })
 
   it('keeps rentals out of what can be added', async () => {

@@ -142,6 +142,9 @@ describe('units of several owners', () => {
     // All of them came back: nothing to choose.
     const all = await mount({ action: 'job_in', suggestedQuantity: 10 })
     expect(all.save.disabled).toBe(false)
+    // One location can't hold both owners' units.
+    const together = await mount({ action: 'job_in', suggestedQuantity: 10, presetToZoneId: 3 })
+    expect(together.save.disabled).toBe(true)
     const out = await mount({ action: 'job_out' })
     out.save.click()
     await flush()

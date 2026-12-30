@@ -145,7 +145,8 @@ function openReturn() {
 function validRow(row) {
   const returned = Number(row.returned_quantity)
   if (!Number.isInteger(returned) || returned < 0 || returned > row.out_quantity) return false
-  return returned === 0 || !!row.zone_id
+  // Units of several owners can go back where each one's were taken from.
+  return returned === 0 || !!row.zone_id || row.owner_crew_id !== null
 }
 
 function usedFor(row) {

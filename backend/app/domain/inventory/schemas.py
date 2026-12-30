@@ -1236,8 +1236,8 @@ class BulkZoneLevelRead(BaseModel):
     zone_name: str
     zone_code: str | None = None
     on_hand: int
-    # Empty when no units of the product have an owner of their own.
-    owners: list[OwnerUnits] = Field(default_factory=list)
+    # The units in one location have one owner. Empty when no units of the product have their own.
+    owner: OwnerUnits | None = None
 
 
 class BulkJobOutRead(BaseModel):
@@ -1264,8 +1264,8 @@ class StockLevelRead(BaseModel):
     on_hand: int
 
 
-# In these requests owner_crew_id 0 is the product's own owner. Without an owner, received units
-# get the product's, and the others are refused when several owners have units in the location.
+# In these requests owner_crew_id 0 is the product's own owner. Units that come to a location with
+# units get their owner, and another owner is refused. In an empty one the default is the product's.
 
 
 class BulkReceiveRequest(BaseModel):
@@ -1284,14 +1284,11 @@ class BulkMoveRequest(BaseModel):
     from_zone_id: int
     to_zone_id: int
     quantity: int = Field(ge=1, le=1000000)
-    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class BulkChangeOwnerRequest(BaseModel):
     zone_id: int
-    quantity: int = Field(ge=1, le=1000000)
-    from_owner_crew_id: int | None = Field(default=None, ge=0)
-    to_owner_crew_id: int = Field(ge=0)
+    owner_crew_id: int = Field(ge=0)
 
 
 class JobBulkLineRead(BaseModel):

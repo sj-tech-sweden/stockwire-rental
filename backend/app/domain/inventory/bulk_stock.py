@@ -2,7 +2,7 @@
 
 A product is either ``serialized`` (one ``Device`` row per unit, today's model) or
 ``bulk``. Bulk stock has no device rows: what is on the shelf lives in
-``stock_levels`` (one row per product, zone and owner), and what is out on a job is the
+``stock_levels`` (one row per product and zone, with one owner), and what is out on a job is the
 sum of its ``stock_movements`` rows. Whose the units are is explained in ``stock_owners``. Every change goes through a function here,
 which changes ``stock_levels`` and appends the movement in the same session, so
 the two cannot drift apart. The caller commits.
@@ -32,7 +32,7 @@ from app.domain.inventory.models import (
 )
 from app.domain.inventory.movements import record_movement
 from app.domain.inventory.scan_errors import ScanError
-from app.domain.inventory.sites import ensure_same_site, job_site_id, site_scope
+from app.domain.inventory.sites import ensure_same_site, job_site_id, site_of_zone_id, site_scope
 from app.domain.inventory.stock_owners import (
     belongs_to,
     by_real_owner,
@@ -416,26 +416,53 @@ def lock_product(db: Session, product_id: int) -> Product | None:
     )
 
 
-def _level(db: Session, product_id: int, zone_id: int, owner: int | None) -> StockLevel:
-    """The shelf row of one stored owner, locked. It is made when there is none."""
+def _level(db: Session, product_id: int, zone_id: int) -> StockLevel:
+    """The shelf row of a product in a zone, locked. It is made when there is none."""
     # Write earlier changes first: populate_existing below reloads the row from the
     # database, and an unflushed change to it in this session would be lost.
     db.flush()
     level = db.scalar(
         select(StockLevel)
-        .where(
-            StockLevel.product_id == product_id,
-            StockLevel.zone_id == zone_id,
-            StockLevel.owner_crew_id.is_not_distinct_from(owner),
-        )
+        .where(StockLevel.product_id == product_id, StockLevel.zone_id == zone_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
     if level is None:
-        level = StockLevel(product_id=product_id, zone_id=zone_id, owner_crew_id=owner, on_hand=0)
+        level = StockLevel(product_id=product_id, zone_id=zone_id, on_hand=0)
         db.add(level)
         db.flush()
     return level
+
+
+def _require_shelf_for(product: Product, zone: Zone, level: StockLevel, stored: int | None) -> None:
+    """The units of a product in one zone have one owner, so other units can't join them."""
+    if level.on_hand and real_owner(product, level.owner_crew_id) != real_owner(product, stored):
+        raise ScanError(
+            409,
+            f"{product.name} in {zone.name} belongs to somebody else; choose another location or move those units first",
+            "bulk_zone_other_owner",
+            {"product": product.name, "zone": zone.name},
+        )
+
+
+def _add_to_shelf(db: Session, product: Product, zone: Zone, quantity: int, stored: int | None) -> None:
+    level = _level(db, product.id, zone.id)
+    _require_shelf_for(product, zone, level, stored)
+    if not level.on_hand:
+        level.owner_crew_id = stored
+    level.on_hand += quantity
+
+
+def zone_to_return_to(db: Session, product: Product, zone_id: int | None, stored: int | None) -> int | None:
+    """Where units of an owner go back to: the zone they left, or when it holds somebody else's by now,
+    the zone at that site with the most of theirs."""
+    db.flush()  # units of another owner may have gone back just before
+    levels = levels_for_product(db, product.id)
+    mine = [level for level in levels if real_owner(product, level.owner_crew_id) == real_owner(product, stored)]
+    if zone_id is None or zone_id not in {level.zone_id for level in levels} - {level.zone_id for level in mine}:
+        return zone_id
+    site = site_of_zone_id(db, zone_id)
+    return next((level.zone_id for level in mine if site_of_zone_id(db, level.zone_id) == site), zone_id)
 
 
 def _shelf(db: Session, product: Product, zone_id: int | None = None, owner: int | None = None) -> list[StockLevel]:
@@ -479,21 +506,18 @@ def _take(levels: list[StockLevel], quantity: int) -> list[tuple[StockLevel, int
     return taken
 
 
-def _take_from_zone(
-    db: Session, product: Product, zone: Zone, quantity: int, owner: int | None, *, ask_owner: bool
-) -> list[tuple[StockLevel, int]]:
-    levels = _shelf(db, product, zone.id, owner)
-    if ask_owner:
-        require_choice(product, _owned(levels), owner)
-    available = sum(level.on_hand for level in levels)
-    if available < quantity:
+def _take_from_zone(db: Session, product: Product, zone: Zone, quantity: int) -> int | None:
+    """Take units off a zone's shelf. Returns their stored owner."""
+    level = _level(db, product.id, zone.id)
+    if level.on_hand < quantity:
         raise ScanError(
             409,
-            f"Only {available} of {product.name} in {zone.name}",
+            f"Only {level.on_hand} of {product.name} in {zone.name}",
             "bulk_not_enough_in_zone",
-            {"product": product.name, "zone": zone.name, "on_hand": available},
+            {"product": product.name, "zone": zone.name, "on_hand": int(level.on_hand)},
         )
-    return _take(_in_order(db, product, levels), quantity)
+    level.on_hand -= quantity
+    return level.owner_crew_id
 
 
 def _require_zone(db: Session, zone_id: int | None) -> Zone:
@@ -526,12 +550,16 @@ def receive(
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
 ) -> StockMovement:
-    """Put units into stock (from a supplier or a first count). Without an owner they are the product owner's."""
+    """Put units into stock (from a supplier or a first count).
+
+    Without an owner they get the owner of the units already there, or in an empty zone the product's.
+    """
     _require_bulk(product)
     quantity = _require_quantity(quantity)
     zone = _require_zone(db, zone_id)
-    stored = owner_to_store(db, product, owner)
-    _level(db, product.id, zone.id, stored).on_hand += quantity
+    level = _level(db, product.id, zone.id)
+    stored = level.owner_crew_id if owner is None and level.on_hand else owner_to_store(db, product, owner)
+    _add_to_shelf(db, product, zone, quantity, stored)
     return record_movement(
         db,
         reason="receive",
@@ -554,36 +582,32 @@ def _correct_shelf(
     *,
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
-) -> list[StockMovement]:
-    """Set what an owner has in a zone to ``target(units now)``, and log the difference.
+) -> StockMovement | None:
+    """Set what a zone holds to ``target(units now)``, and log the difference.
 
     ``to_zone_id`` is set on the movement when units were found, ``from_zone_id`` when units
-    were missing. The owner has to be chosen when several have units in the zone.
+    were missing. ``owner`` is whose the units found in an empty zone are.
     """
-    levels = _shelf(db, product, zone.id, owner)
-    require_choice(product, _owned(levels), owner)
-    now = sum(int(level.on_hand) for level in levels)
-    delta = target(now) - now
-    if delta > 0:
-        stored = levels[0].owner_crew_id if levels else owner_to_store(db, product, owner)
-        _level(db, product.id, zone.id, stored).on_hand += delta
-        changes = [(stored, delta)]
-    else:
-        changes = [(level.owner_crew_id, units) for level, units in _take(levels, -delta)]
-    return [
-        record_movement(
-            db,
-            reason=reason,
-            product_id=product.id,
-            owner_crew_id=stored,
-            quantity=units,
-            from_zone_id=zone.id if delta < 0 else None,
-            to_zone_id=zone.id if delta > 0 else None,
-            user_id=user_id,
-            scan=scan,
-        )
-        for stored, units in changes
-    ]
+    level = _level(db, product.id, zone.id)
+    if owner is not None:
+        _require_shelf_for(product, zone, level, owner_to_store(db, product, owner))
+    delta = target(int(level.on_hand)) - int(level.on_hand)
+    if delta == 0:
+        return None
+    if not level.on_hand:
+        level.owner_crew_id = owner_to_store(db, product, owner)
+    level.on_hand += delta
+    return record_movement(
+        db,
+        reason=reason,
+        product_id=product.id,
+        owner_crew_id=level.owner_crew_id,
+        quantity=abs(delta),
+        from_zone_id=zone.id if delta < 0 else None,
+        to_zone_id=zone.id if delta > 0 else None,
+        user_id=user_id,
+        scan=scan,
+    )
 
 
 def count(
@@ -594,8 +618,8 @@ def count(
     *,
     owner: int | None = None,
     user_id: int | None = None,
-) -> list[StockMovement]:
-    """Set the units on the shelf in a zone to what was counted. Returns nothing when it already matched."""
+) -> StockMovement | None:
+    """Set the units on the shelf in a zone to what was counted. Returns None when it already matched."""
     _require_bulk(product)
     if counted is None or int(counted) < 0:
         raise ScanError(400, "The counted quantity can't be below zero", "bulk_quantity_invalid")
@@ -613,12 +637,12 @@ def apply_count(
     owner: int | None = None,
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
-) -> list[StockMovement]:
+) -> StockMovement | None:
     """Correct the shelf in a zone by what a stocktake found: ``counted - expected``.
 
     ``expected`` is what the system had when the count was entered, so units
     taken out or put back since then are not undone. The shelf never goes below
-    zero. Returns nothing when nothing changes. The movement reason is ``stocktake``.
+    zero. Returns None when nothing changes. The movement reason is ``stocktake``.
     """
     _require_bulk(product)
     zone = _require_zone(db, zone_id)
@@ -635,16 +659,10 @@ def move(
     from_zone_id: int | None,
     to_zone_id: int | None,
     *,
-    owner: int | None = None,
-    ask_owner: bool = True,
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
-) -> list[StockMovement]:
-    """Move units to another zone. They keep their owner.
-
-    Several owners' units in the zone need a choice, unless ``ask_owner`` is off: then the product
-    owner's go first.
-    """
+) -> StockMovement:
+    """Move units to another zone. They keep their owner."""
     _require_bulk(product)
     quantity = _require_quantity(quantity)
     source = _require_zone(db, from_zone_id)
@@ -652,97 +670,67 @@ def move(
     if source.id == target.id:
         raise ScanError(400, "Choose another location to move to", "bulk_move_same_zone")
     ensure_same_site(db, source.id, target.id)
-    movements = []
-    for level, units in _take_from_zone(db, product, source, quantity, owner, ask_owner=ask_owner):
-        stored = level.owner_crew_id
-        _level(db, product.id, target.id, stored).on_hand += units
-        movements.append(
-            record_movement(
-                db,
-                reason="move",
-                product_id=product.id,
-                owner_crew_id=stored,
-                quantity=units,
-                from_zone_id=source.id,
-                to_zone_id=target.id,
-                user_id=user_id,
-                scan=scan,
-            )
-        )
-    return movements
+    stored = _take_from_zone(db, product, source, quantity)
+    _add_to_shelf(db, product, target, quantity, stored)
+    return record_movement(
+        db,
+        reason="move",
+        product_id=product.id,
+        owner_crew_id=stored,
+        quantity=quantity,
+        from_zone_id=source.id,
+        to_zone_id=target.id,
+        user_id=user_id,
+        scan=scan,
+    )
 
 
 def change_owner(
-    db: Session,
-    product: Product,
-    quantity: int,
-    zone_id: int | None,
-    *,
-    from_owner: int | None,
-    to_owner: int,
-    user_id: int | None = None,
-) -> list[StockMovement]:
-    """Give units in a zone to another owner. Logged as units leaving one owner and joining the other."""
+    db: Session, product: Product, zone_id: int | None, owner: int, *, user_id: int | None = None
+) -> None:
+    """Give the units in a zone to another owner. Logged as units leaving one owner and joining the other."""
     _require_bulk(product)
-    quantity = _require_quantity(quantity)
     zone = _require_zone(db, zone_id)
-    target = owner_to_store(db, product, to_owner)
-    levels = _shelf(db, product, zone.id, from_owner)
-    require_choice(product, _owned(levels), from_owner)
-    if any(real_owner(product, level.owner_crew_id) == real_owner(product, target) for level in levels):
+    target = owner_to_store(db, product, owner)
+    level = _level(db, product.id, zone.id)
+    if not level.on_hand:
+        raise ScanError(
+            409,
+            f"Only 0 of {product.name} in {zone.name}",
+            "bulk_not_enough_in_zone",
+            {"product": product.name, "zone": zone.name, "on_hand": 0},
+        )
+    if real_owner(product, level.owner_crew_id) == real_owner(product, target):
         raise ScanError(400, "Choose another owner to give them to", "bulk_owner_same")
-    movements = [
+    for stored, zones in ((level.owner_crew_id, {"from_zone_id": zone.id}), (target, {"to_zone_id": zone.id})):
         record_movement(
             db,
             reason="change_owner",
             product_id=product.id,
-            owner_crew_id=level.owner_crew_id,
-            quantity=units,
-            from_zone_id=zone.id,
+            owner_crew_id=stored,
+            quantity=int(level.on_hand),
             user_id=user_id,
+            **zones,
         )
-        for level, units in _take_from_zone(db, product, zone, quantity, from_owner, ask_owner=True)
-    ]
-    _level(db, product.id, zone.id, target).on_hand += quantity
-    movements.append(
-        record_movement(
-            db,
-            reason="change_owner",
-            product_id=product.id,
-            owner_crew_id=target,
-            quantity=quantity,
-            to_zone_id=zone.id,
-            user_id=user_id,
-        )
-    )
-    return movements
+    level.owner_crew_id = target
 
 
 def pack_for_transfer(
-    db: Session,
-    product: Product,
-    quantity: int,
-    zone_id: int | None,
-    *,
-    owner: int | None = None,
-    user_id: int | None = None,
-) -> list[StockMovement]:
+    db: Session, product: Product, quantity: int, zone_id: int | None, *, user_id: int | None = None
+) -> StockMovement:
     """Take units off a zone's shelf and onto a transfer. They are on no shelf until received."""
     _require_bulk(product)
     quantity = _require_quantity(quantity)
     zone = _require_zone(db, zone_id)
-    return [
-        record_movement(
-            db,
-            reason="transfer",
-            product_id=product.id,
-            owner_crew_id=level.owner_crew_id,
-            quantity=units,
-            from_zone_id=zone.id,
-            user_id=user_id,
-        )
-        for level, units in _take_from_zone(db, product, zone, quantity, owner, ask_owner=True)
-    ]
+    return record_movement(
+        db,
+        reason="transfer",
+        product_id=product.id,
+        owner_crew_id=_take_from_zone(db, product, zone, quantity),
+        quantity=quantity,
+        from_zone_id=zone.id,
+        user_id=user_id,
+    )
 
 
 def put_on_shelf(
@@ -761,7 +749,7 @@ def put_on_shelf(
     _require_bulk(product)
     quantity = _require_quantity(quantity)
     zone = _require_zone(db, zone_id)
-    _level(db, product.id, zone.id, stored).on_hand += quantity
+    _add_to_shelf(db, product, zone, quantity, stored)
     return record_movement(
         db,
         reason=reason,
@@ -812,10 +800,14 @@ def send_out(
             "bulk_not_enough_on_hand",
             {"product": product.name, "on_hand": available},
         )
-    levels = _in_order(db, product, levels, job)
     scope = site_scope(db, job_site_id(db, job)) if zone is None else None
-    if scope is not None:
-        levels.sort(key=lambda level: level.zone_id not in scope.zone_ids)
+    if scope is None:
+        levels = _in_order(db, product, levels, job)
+    else:
+        # Ordered apart: who has the most elsewhere says nothing about this site.
+        here = [level for level in levels if level.zone_id in scope.zone_ids]
+        elsewhere = [level for level in levels if level.zone_id not in scope.zone_ids]
+        levels = [*_in_order(db, product, here, job), *_in_order(db, product, elsewhere, job)]
     # One time for all of them: together they are one trip.
     now = datetime.now(UTC)
     movements = [
@@ -889,19 +881,25 @@ def bring_back(
     """
     _require_bulk(product)
     quantity = _require_quantity(quantity)
+    split = split_out_units(db, product, job, quantity, owner, ask_owner=ask_owner)
+    if to_zone_id is not None:
+        # One location can't hold units of several owners.
+        require_choice(product, split, owner)
     return [
         put_on_shelf(
             db,
             product,
             units,
-            to_zone_id if to_zone_id is not None else last_out_zone(db, product.id, job.id, stored),
+            to_zone_id
+            if to_zone_id is not None
+            else zone_to_return_to(db, product, last_out_zone(db, product.id, job.id, stored), stored),
             stored,
             "scan_in",
             from_job_id=job.id,
             user_id=user_id,
             scan=scan,
         )
-        for stored, units in split_out_units(db, product, job, quantity, owner, ask_owner=ask_owner)
+        for stored, units in split
     ]
 
 
@@ -973,16 +971,11 @@ def settle_consumable(
 
 def release_owner(db: Session, crew_member_id: int) -> set[int]:
     """Before a crew member is deleted: their units become the product owner's. Returns the products."""
-    levels = db.scalars(select(StockLevel).where(StockLevel.owner_crew_id == crew_member_id)).all()
-    product_ids = {level.product_id for level in levels}
+    mine = StockLevel.owner_crew_id == crew_member_id
+    product_ids = set(db.scalars(select(StockLevel.product_id).where(mine)).all())
     for product_id in sorted(product_ids):
         lock_product(db, product_id)
-    for level in levels:
-        db.refresh(level)
-        if level.on_hand:
-            _level(db, level.product_id, level.zone_id, None).on_hand += level.on_hand
-        db.delete(level)
-        db.flush()
+    db.execute(update(StockLevel).where(mine).values(owner_crew_id=None))
     db.execute(
         update(StockMovement).where(StockMovement.owner_crew_id == crew_member_id).values(owner_crew_id=None)
     )

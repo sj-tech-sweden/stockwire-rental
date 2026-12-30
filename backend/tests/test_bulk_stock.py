@@ -384,7 +384,7 @@ def test_receiving_a_po_line_for_a_bulk_product_adds_stock_not_devices(client, d
     db_session.expire_all()
     assert db_session.scalar(select(Device).where(Device.product_id == product.id)) is None
     assert _stock(client, product.id)["levels"] == [
-        {"zone_id": shelf.id, "zone_name": shelf.name, "zone_code": shelf.code, "on_hand": 50, "owners": []}
+        {"zone_id": shelf.id, "zone_name": shelf.name, "zone_code": shelf.code, "on_hand": 50, "owner": None}
     ]
     assert [m.reason for m in _movements(db_session, product.id)] == ["receive"]
 

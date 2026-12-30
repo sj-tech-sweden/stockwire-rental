@@ -201,9 +201,8 @@ def pack_bulk(
     quantity: int,
     zone_id: int | None,
     *,
-    owner: int | None = None,
     user_id: int | None = None,
-) -> None:
+) -> TransferItem:
     """Take units of a quantity-tracked product off a shelf at the source site and into transit."""
     _require_packing(transfer)
     line = _line_for(transfer, product.id)
@@ -214,16 +213,13 @@ def pack_bulk(
         raise _fail(409, "That is more than the transfer asks for", "transfer_line_full")
     if zone_id is None or site_of_zone_id(db, zone_id) != transfer.from_site_id:
         raise _fail(409, "Take the stock from a location at the sending site", "transfer_zone_wrong_site")
-    for movement in bulk_stock.pack_for_transfer(db, product, quantity, zone_id, owner=owner, user_id=user_id):
-        transfer.items.append(
-            TransferItem(
-                product_id=product.id,
-                owner_crew_id=movement.owner_crew_id,
-                quantity=movement.quantity,
-                from_zone_id=zone_id,
-            )
-        )
+    movement = bulk_stock.pack_for_transfer(db, product, quantity, zone_id, user_id=user_id)
+    item = TransferItem(
+        product_id=product.id, owner_crew_id=movement.owner_crew_id, quantity=quantity, from_zone_id=zone_id
+    )
+    transfer.items.append(item)
     transfer.status = "packing"
+    return item
 
 
 def ship(db: Session, transfer: TransferOrder) -> None:
@@ -334,8 +330,8 @@ def receive_bulk(
     if quantity > remaining:
         raise _fail(409, f"Only {remaining} of {product.name} left to receive", "transfer_receive_too_many", product=product.name, remaining=remaining)
     zone = _require_target_zone(db, transfer, zone_id)
-    if quantity < remaining:
-        require_choice(product, [(i.owner_crew_id, open_quantity(i)) for i in open_items], owner)
+    # They all go to one location, which can't hold units of several owners.
+    require_choice(product, [(i.owner_crew_id, open_quantity(i)) for i in open_items], owner)
     touched = []
     arrived: dict[int | None, int] = {}
     left = quantity
@@ -377,8 +373,9 @@ def _send_back(db: Session, item: TransferItem, *, user_id: int | None) -> None:
         )
     else:
         product = db.get(Product, item.product_id)
+        zone_id = bulk_stock.zone_to_return_to(db, product, item.from_zone_id, item.owner_crew_id)
         bulk_stock.put_on_shelf(
-            db, product, open_quantity(item), item.from_zone_id, item.owner_crew_id, "transfer", user_id=user_id
+            db, product, open_quantity(item), zone_id, item.owner_crew_id, "transfer", user_id=user_id
         )
 
 

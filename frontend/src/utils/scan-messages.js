@@ -70,6 +70,7 @@ export const SCAN_MESSAGE_KEYS = {
   bulk_product_no_devices: 'bulkStock.errorNoDevices',
   bulk_owner_required: 'bulkStock.errorOwnerRequired',
   bulk_owner_not_found: 'bulkStock.errorOwnerNotFound',
+  bulk_zone_other_owner: 'bulkStock.errorZoneOtherOwner',
   bulk_owner_same: 'bulkStock.errorOwnerSame',
   bulk_move_same_zone: 'bulkStock.errorMoveSameZone',
   product_not_consumable: 'bulkStock.errorNotConsumable',

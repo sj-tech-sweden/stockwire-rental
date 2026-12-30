@@ -178,7 +178,7 @@ class ReceivePOLineItem(BaseModel):
     default_condition: str = "new"
     default_status: DeviceStatus = DeviceStatus.AVAILABLE
     default_location_zone_id: int | None = None
-    # Products counted by quantity: who the units belong to, without it the product's owner.
+    # Products counted by quantity: who the units belong to. Without it they follow the units already there, or the product.
     owner_crew_id: int | None = Field(default=None, ge=0)
     purchase_date: date | None = None
     notes: str | None = None

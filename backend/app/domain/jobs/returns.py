@@ -715,7 +715,9 @@ def find_missing_units(
     if bulk_stock.is_bulk(product):
         zone_id = to_zone_id
         if zone_id is None:
-            zone_id = bulk_stock.last_out_zone(db, product.id, row.job_id, row.owner_crew_id)
+            zone_id = bulk_stock.zone_to_return_to(
+                db, product, bulk_stock.last_out_zone(db, product.id, row.job_id, row.owner_crew_id), row.owner_crew_id
+            )
         bulk_stock.put_on_shelf(db, product, quantity, zone_id, row.owner_crew_id, "adjust", user_id=user_id)
     else:
         product.rental_on_hand = int(product.rental_on_hand or 0) + quantity

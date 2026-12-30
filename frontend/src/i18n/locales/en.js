@@ -5142,7 +5142,9 @@ export default {
     ownerAnyHint: 'Leave empty to take the job owner\'s units first, then the product owner\'s',
     ownerFollowsProduct: 'Leave empty to follow the owner of the product',
     productOwner: 'The owner of the product',
-    currentOwner: 'Current owner',
+    belongsTo: 'Owner of the units here: {owner}.',
+    othersElsewhere: 'Units of somebody else need another location.',
+    ownerFollowsLocation: 'Leave empty to follow the units already in the location, or the owner of the product',
     newOwner: 'New owner',
     changeOwner: 'Change owner',
     changeOwnerTitle: 'Change who owns the units',
@@ -5190,6 +5192,7 @@ export default {
     errorNoDevices: '{product} is counted by quantity and has no devices',
     errorNotConsumable: '{product} is not a consumable; count it back in instead',
     errorOwnerRequired: 'Several owners have {product} here; choose whose it is',
+    errorZoneOtherOwner: '{product} in {zone} belongs to somebody else; choose another location or move those units first',
     errorOwnerNotFound: 'That owner no longer exists',
     errorOwnerSame: 'Choose a new owner who doesn\'t already own these units',
     errorMoveSameZone: 'Choose another location to move to',
@@ -5898,12 +5901,12 @@ export default {
             ],
           },
           {
-            heading: 'Several owners for one product',
+            heading: 'Different owners for one product',
             body: [
-              'Units follow the owner of the product until you say otherwise, so changing the owner of the product changes theirs too. When some of the units belong to somebody else, choose the Owner when you use Receive, or use Change owner in the info dialog of the product for units already on a shelf. Each location then shows how many each owner has.',
+              'Units follow the owner of the product until you say otherwise, so changing the owner of the product changes theirs too. When some of the units belong to somebody else, keep them in a location of their own: the units of a product in one location have one owner. Choose the Owner when you Receive units in an empty location, or use Change owner in the info dialog of the product for all units in a location.',
               'When you scan units out to a job, the units of the job\'s owner go first, then the units of the owner of the product, then the rest. To take somebody else\'s, choose Whose units, or scan the code of the bin they are in.',
               'When units of several owners are out on a job, you choose whose came back, and whose are missing or used up. The job page shows how many of each owner\'s units went out and came back.',
-              'Count, Move, Transfers and Stocktake keep the owners apart too: each owner\'s units are counted, moved and packed on their own.',
+              'Units keep their owner when you move them, count them or send them with a transfer. Move and Transfers refuse a location where somebody else has units of the same product.',
             ],
           },
           {
@@ -6036,7 +6039,7 @@ export default {
             heading: 'Counting',
             body: [
               'Open Stocktake and start a count of a location (it covers every location under it too), of some products, or both. Next to count suggests the locations not counted for longest.',
-              'On the phone, choose the location you are in or scan its code, then scan every device you see. Scanning a case counts what is packed in it. For stock counted by quantity, scan the product or pick it from the list and enter how many are there. If several owners have units of a product, count each owner\'s units on their own row.',
+              'On the phone, choose the location you are in or scan its code, then scan every device you see. Scanning a case counts what is packed in it. For stock counted by quantity, scan the product or pick it from the list and enter how many are there. If different people own units of a product and you find some in a location without any, you choose whose they are.',
               'When the location you stand at has sub-locations (a rack with shelves and bins), Include the sub-locations lists everything in them at once, and a device you scan is counted in the location the system has it in. Turn it off to count just that one location.',
               'Found something else here adds what the system does not expect in the location: pick a product and enter how many you see, or tick the devices of that product (the list shows where each one is now). Applying the count adds the quantity there or moves those devices to the location. Rental products (from Eventory or a partner) are not counted and are not in the lists. The product list has the same search, category, brand and type filters as adding products to a job, and the device list can be narrowed to devices with no location or in another location. Devices packed in a case have no location of their own: scanning the case counts them, and they are not reported as unexpected.',
               'The Scan button opens the scanner: camera, barcode or QR, NFC, or reading printed text.',
@@ -7248,7 +7251,7 @@ export default {
           {
             heading: 'Pack, send and receive',
             body: [
-              'Open the transfer and scan each device (or enter its asset tag) to pack it. For items counted by quantity, enter the quantity and the location at the sending site it is taken from. If several owners have units there, choose whose. Packed equipment leaves the sending site at once and has the status In transit.',
+              'Open the transfer and scan each device (or enter its asset tag) to pack it. For items counted by quantity, enter the quantity and the location at the sending site it is taken from. Packed equipment leaves the sending site at once and has the status In transit.',
               'Choose Send when you are done packing. At the receiving site, choose a location and scan each device, or enter a quantity, to receive it. The transfer is Received when everything packed has arrived.',
               'Until it is received, equipment in transit is available at neither site. You can cancel a transfer until something has arrived: everything on its way goes back where it was packed. If a shipment arrives short, choose Close short: equipment that has not arrived is marked missing, units that have not arrived are written off, and the transfer is Received.',
             ],

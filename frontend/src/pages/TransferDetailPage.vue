@@ -209,7 +209,7 @@
 
 <script setup>
 import CalcInput from '../components/CalcInput.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
@@ -226,7 +226,6 @@ import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { translateScanError } from '../utils/scan-messages'
-import { ownersInLevels } from '../utils/bulk-stock'
 import { ownersOnTheWay, statusTone, zonesAtSite } from '../utils/transfers'
 
 const { t } = useI18n()
@@ -250,7 +249,6 @@ const lastScan = ref(null)
 const bulkQuantity = ref({})
 const bulkZone = ref({})
 const bulkOwner = ref({})
-const levels = ref({}) // where each counted product is, by product
 
 const transfer = computed(() => store.byId(route.params.id))
 const canHandle = computed(() => authStore.canScan)
@@ -276,22 +274,8 @@ const zoneOptions = computed(() => {
 
 const productById = id => (inventory.products || []).find(product => product.id === id)
 const isBulk = id => productById(id)?.tracking_mode === 'bulk'
-// Whose units can be packed from the chosen location, or are still on their way.
-function ownersFor(line) {
-  if (inTransit.value) return ownersOnTheWay(transfer.value, line.product_id)
-  const zone = bulkZone.value[line.product_id]
-  return zone ? ownersInLevels(levels.value[line.product_id], zone) : []
-}
-
-// Also for the products added when the transfer is edited.
-watch(() => (transfer.value?.lines || []).map(line => line.product_id).join(), () => { void loadLevels() }, { immediate: true })
-
-async function loadLevels() {
-  if (!canChange.value) return
-  const bulk = (transfer.value?.lines || []).filter(line => isBulk(line.product_id))
-  const stocks = await Promise.all(bulk.map(line => inventory.fetchProductStock(line.product_id).catch(() => null)))
-  levels.value = Object.fromEntries(bulk.map((line, index) => [line.product_id, stocks[index]?.levels || []]))
-}
+// Whose units are still on their way. Packed units have the owner of the location they are in.
+const ownersFor = line => (inTransit.value ? ownersOnTheWay(transfer.value, line.product_id) : [])
 
 const productLabel = (id) => {
   const line = transfer.value?.lines?.find(item => item.product_id === id)
@@ -379,7 +363,8 @@ async function submitBulk(line) {
   }
   const owners = ownersFor(line)
   const owner = owners.length > 1 ? bulkOwner.value[line.product_id] : null
-  if (owners.length > 1 && owner == null && !(inTransit.value && quantity === owners.reduce((sum, row) => sum + row.quantity, 0))) {
+  // One location can't hold units of several owners.
+  if (owners.length > 1 && owner == null) {
     error.value = t('bulkStock.errorOwnerRequired', { product: line.product_name })
     return
   }
@@ -387,8 +372,6 @@ async function submitBulk(line) {
   const ok = await run(`bulk-${line.product_id}`, () => (inTransit.value
     ? store.receive(transfer.value.id, body)
     : store.pack(transfer.value.id, body)), '')
-  // Stock can have changed since, and with it who has some there.
-  void loadLevels()
   if (ok) {
     bulkQuantity.value = { ...bulkQuantity.value, [line.product_id]: null }
     bulkOwner.value = { ...bulkOwner.value, [line.product_id]: null }

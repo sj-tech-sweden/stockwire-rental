@@ -3,7 +3,7 @@
 
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -100,9 +100,8 @@ def _stock_changed(product_id: int, action: str) -> None:
 def list_stock_levels(db: Session = Depends(get_db)) -> list[StockLevelRead]:
     """The units of every bulk product on the shelf, per location. Labels list the contents of a location with it."""
     rows = db.execute(
-        select(StockLevel.product_id, StockLevel.zone_id, func.sum(StockLevel.on_hand))
+        select(StockLevel.product_id, StockLevel.zone_id, StockLevel.on_hand)
         .where(StockLevel.on_hand > 0)
-        .group_by(StockLevel.product_id, StockLevel.zone_id)
         .order_by(StockLevel.zone_id, StockLevel.product_id)
     )
     return [StockLevelRead(product_id=product_id, zone_id=zone_id, on_hand=on_hand) for product_id, zone_id, on_hand in rows]
@@ -140,11 +139,11 @@ def count_bulk_stock(
 ) -> ProductStockRead:
     """Set the units in one location to what was counted on the shelf."""
     product = _bulk_product_or_404(db, product_id, lock=True)
-    movements = bulk_stock.count(
+    movement = bulk_stock.count(
         db, product, payload.zone_id, payload.counted, owner=payload.owner_crew_id, user_id=current_user.id
     )
     db.commit()
-    if movements:
+    if movement is not None:
         _stock_changed(product.id, "count")
     return _product_stock_read(db, product)
 
@@ -163,7 +162,6 @@ def move_bulk_stock(
         payload.quantity,
         payload.from_zone_id,
         payload.to_zone_id,
-        owner=payload.owner_crew_id,
         user_id=current_user.id,
     )
     db.commit()
@@ -178,17 +176,9 @@ def change_bulk_stock_owner(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_warehouse),
 ) -> ProductStockRead:
-    """Give units in one location to another owner. They stay where they are."""
+    """Give the units in one location to another owner. They stay where they are."""
     product = _bulk_product_or_404(db, product_id, lock=True)
-    bulk_stock.change_owner(
-        db,
-        product,
-        payload.quantity,
-        payload.zone_id,
-        from_owner=payload.from_owner_crew_id,
-        to_owner=payload.to_owner_crew_id,
-        user_id=current_user.id,
-    )
+    bulk_stock.change_owner(db, product, payload.zone_id, payload.owner_crew_id, user_id=current_user.id)
     db.commit()
     _stock_changed(product.id, "change_owner")
     return _product_stock_read(db, product)

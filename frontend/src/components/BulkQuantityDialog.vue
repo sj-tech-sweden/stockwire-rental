@@ -68,7 +68,7 @@ const props = defineProps({
   action: { type: String, default: 'job_out' },
   suggestedQuantity: { type: Number, default: null },
   onHand: { type: Number, default: null },
-  // Where the product is now: [{ zone_id, zone_name, on_hand, owners }]
+  // Where the product is now: [{ zone_id, zone_name, on_hand, owner }]
   levels: { type: Array, default: () => [] },
   // Whose units it can be, when they aren't all the product owner's: on the shelf, or for a
   // check-in, out on the job.
@@ -97,14 +97,17 @@ watch(() => props.modelValue, open => {
   toZoneId.value = props.presetToZoneId
 })
 
-const ownersHere = computed(() => (
-  props.action === 'job_in' || !props.levels.length ? props.owners : ownersInLevels(props.levels, fromZoneId.value)
-))
-// Units going out have an order to follow, but nobody can guess whose came back or were moved.
-const ownerRequired = computed(() => (
-  props.action !== 'job_out'
+// The units in one location have one owner, so there is nothing to choose for a move.
+const ownersHere = computed(() => {
+  if (props.action === 'move') return []
+  return props.action === 'job_in' || !props.levels.length ? props.owners : ownersInLevels(props.levels, fromZoneId.value)
+})
+// Units going out have an order to follow, but nobody can guess whose came back.
+const ownerRequired = computed(() => Boolean(
+  props.action === 'job_in'
   && ownersHere.value.length > 1
-  && Number(quantity.value) < ownersHere.value.reduce((sum, row) => sum + row.quantity, 0)
+  // One location can't hold units of several owners.
+  && (toZoneId.value || Number(quantity.value) < ownersHere.value.reduce((sum, row) => sum + row.quantity, 0))
 ))
 watch(ownersHere, rows => {
   if (owner.value != null && !rows.some(row => ownerValue(row) === owner.value)) owner.value = null

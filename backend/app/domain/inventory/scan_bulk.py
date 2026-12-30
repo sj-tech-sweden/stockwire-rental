@@ -105,15 +105,16 @@ def _owners_to_choose(
     if action == "job_in":
         has_own = bool(products_with_owners(db, [product.id]))
         return [OwnerUnits(**row) for row in bulk_stock.out_owner_reads(db, product, job.id)] if has_own else []
+    if action != "job_out":
+        return []  # the units in one location have one owner
     totals: dict[int | None, OwnerUnits] = {}
     for level in levels:
-        if from_zone_id is not None and level.zone_id != from_zone_id:
+        if level.owner is None or from_zone_id not in (None, level.zone_id):
             continue
-        for row in level.owners:
-            if row.owner_crew_id in totals:
-                totals[row.owner_crew_id].quantity += row.quantity
-            else:
-                totals[row.owner_crew_id] = row.model_copy()
+        if level.owner.owner_crew_id in totals:
+            totals[level.owner.owner_crew_id].quantity += level.on_hand
+        else:
+            totals[level.owner.owner_crew_id] = level.owner.model_copy()
     return sorted(totals.values(), key=lambda row: (-row.quantity, row.owner_name or ""))
 
 
@@ -245,16 +246,9 @@ def _process_bulk_scan(
         code, params = "bulk_scanned_in", {"quantity": quantity, "product": product.name, "job": job.job_code}
     else:
         from_zone_id = _bulk_from_zone(levels, payload, product)
-        movements = bulk_stock.move(
-            db,
-            product,
-            quantity,
-            from_zone_id,
-            payload.zone_id,
-            owner=payload.owner_crew_id,
-            ask_owner=False,
-            user_id=current_user.id,
-        )
+        movements = [
+            bulk_stock.move(db, product, quantity, from_zone_id, payload.zone_id, user_id=current_user.id)
+        ]
         zone_id = movements[0].to_zone_id
         zone = db.get(Zone, zone_id)
         message = f"Moved {quantity} × {product.name} to {zone.name}"

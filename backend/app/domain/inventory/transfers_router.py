@@ -47,7 +47,7 @@ class PackRequest(BaseModel):
     quantity: int | None = Field(default=None, ge=1)
     zone_id: int | None = None
     zone_code: str | None = None
-    # Whose bulk units; 0 is the product's own owner. Needed when several owners have some there.
+    # Whose bulk units arrived; 0 is the product's own owner. Needed for a part of several owners' units.
     owner_crew_id: int | None = Field(default=None, ge=0)
 
 
@@ -261,10 +261,7 @@ def pack(
 ) -> TransferRead:
     transfer = _load(db, transfer_id)
     if payload.product_id is not None and not payload.code and payload.device_id is None:
-        transfers.pack_bulk(
-            db, transfer, _product(db, payload), payload.quantity or 0, _zone_id(db, payload),
-            owner=payload.owner_crew_id, user_id=user.id,
-        )
+        transfers.pack_bulk(db, transfer, _product(db, payload), payload.quantity or 0, _zone_id(db, payload), user_id=user.id)
     else:
         transfers.pack_device(db, transfer, _device(db, payload), user_id=user.id)
     return _done(db, transfer, "pack")

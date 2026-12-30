@@ -34,7 +34,8 @@ export function needsBulkQuantity(response) {
 }
 
 // --- Owners -------------------------------------------------------------------
-// The server lists `owners` ([{ owner_crew_id, owner_name, quantity }]) only when units of a
+// The units of a product in one location have one `owner` ({ owner_crew_id, owner_name, quantity }),
+// and the units out on a job have a list of `owners`. The server sends them only when units of the
 // product have an owner of their own. In a request 0 is the product's own owner, and that is also
 // how units that nobody owns are chosen.
 
@@ -44,16 +45,16 @@ export const PRODUCT_OWNER = 0
 // another owner since the list was read.
 export const ownerValue = row => (row?.is_product_owner ? PRODUCT_OWNER : row?.owner_crew_id ?? PRODUCT_OWNER)
 
-// Adds the product's own owner to a list without them, to choose for units found somewhere new.
-export function withProductOwner(owners, product) {
-  if (!owners.length || owners.some(row => ownerValue(row) === PRODUCT_OWNER)) return owners
-  return [...owners, {
-    owner_crew_id: product?.owner_crew_id ?? null, owner_name: product?.owner?.name ?? null, is_product_owner: true, quantity: 0,
-  }]
+// Everybody known to own units of a product, to choose for units found somewhere new. Empty when
+// they are all its owner's. The products are kept for offline use, with their owners.
+export function ownersOfProduct(product) {
+  const others = (product?.stock_owners || []).filter(row => row.id !== product.owner_crew_id)
+  if (!others.length) return []
+  return [
+    { owner_crew_id: product.owner_crew_id ?? null, owner_name: product.owner?.name ?? null, is_product_owner: true },
+    ...others.map(row => ({ owner_crew_id: row.id, owner_name: row.name })),
+  ]
 }
-
-// Everybody known to own units of a product, on the shelf or out on a job.
-export const ownersInStock = stock => ownersInLevels([...(stock?.levels || []), ...(stock?.out_on_jobs || [])])
 
 // What the server says when a scan needs a quantity, from the stock that was read before.
 export function stockForQuantity(stock, action, jobRow) {
@@ -65,12 +66,12 @@ export function stockForQuantity(stock, action, jobRow) {
   }
 }
 
-// Whose units there are in one location, or in all of them.
+// Whose units there are in one location, or in all of them. Also for the jobs they are out on.
 export function ownersInLevels(levels, zoneId = null) {
   const totals = new Map()
   for (const level of levels || []) {
     if (zoneId != null && level.zone_id !== zoneId) continue
-    for (const row of level.owners || []) {
+    for (const row of level.owners || (level.owner ? [level.owner] : [])) {
       const total = totals.get(ownerValue(row)) || { ...row, quantity: 0 }
       totals.set(ownerValue(row), { ...total, quantity: total.quantity + row.quantity })
     }
@@ -80,7 +81,7 @@ export function ownersInLevels(levels, zoneId = null) {
 
 export function ownerOptions(t, owners) {
   return (owners || []).map(row => ({
-    label: `${row.owner_name || t('inventory.noOwner')} (${row.quantity})`,
+    label: `${row.owner_name || t('inventory.noOwner')}${row.quantity == null ? '' : ` (${row.quantity})`}`,
     value: ownerValue(row),
   }))
 }
@@ -90,84 +91,57 @@ export function ownersText(t, owners) {
   return (owners || []).map(row => `${row.owner_name || t('inventory.noOwner')}: ${row.quantity}`).join(' · ')
 }
 
-function withOwner(owners, owner, delta, context) {
-  const next = owners.map(row => ({ ...row }))
-  let row = next.find(item => ownerValue(item) === owner)
-  if (!row) {
-    const id = owner || context.productOwner || null
-    row = { owner_crew_id: id, owner_name: context.names.get(id) || null, is_product_owner: owner === PRODUCT_OWNER, quantity: 0 }
-    next.push(row)
-  }
-  row.quantity = Math.max(row.quantity + delta, 0)
-  return next.filter(item => item.quantity > 0)
-}
-
 function zoneName(zones, zoneId) {
   return (zones || []).find(zone => zone.id === zoneId)?.name || ''
-}
-
-function withLevel(levels, zoneId, delta, owner, context) {
-  const next = levels.map(level => ({ ...level }))
-  let level = next.find(item => item.zone_id === zoneId)
-  if (!level) {
-    level = { zone_id: zoneId, zone_name: zoneName(context.zones, zoneId), zone_code: null, on_hand: 0 }
-    next.push(level)
-  }
-  // Like the server, list the owners everywhere as soon as units have one of their own. A
-  // location without a list holds the product owner's units.
-  if (owner !== PRODUCT_OWNER || next.some(item => item.owners?.length)) {
-    for (const item of next) {
-      if (!item.owners?.length) item.owners = withOwner([], PRODUCT_OWNER, item.on_hand, context)
-    }
-    level.owners = withOwner(level.owners, owner, delta, context)
-  }
-  level.on_hand = Math.max(level.on_hand + delta, 0)
-  return next.filter(item => item.on_hand > 0).sort((a, b) => b.on_hand - a.on_hand)
 }
 
 // The stock a queued (offline) change will leave, so the UI can show it before
 // the server confirms. Mirrors receive / count / move / change-owner in bulk_stock.py.
 // `crew` names the owners: [{ id, name }]; `productOwner` is the id of the product's own owner.
 export function applyStockChangeLocally(stock, kind, payload, { zones = [], crew = [], productOwner = null } = {}) {
-  let levels = stock.levels || []
+  const levels = (stock.levels || []).map(level => ({ ...level }))
   const quantity = Number(payload.quantity) || 0
-  const context = {
-    zones: zones || [],
-    names: new Map((crew || []).map(member => [member.id, member.name])),
-    productOwner,
+  const ownerRow = owner => {
+    const id = owner || productOwner || null
+    return {
+      owner_crew_id: id,
+      owner_name: (crew || []).find(member => member.id === id)?.name || null,
+      is_product_owner: !owner || owner === productOwner,
+    }
   }
-  const chosen = owner => (owner == null || owner === productOwner ? PRODUCT_OWNER : owner)
-  const unitsIn = (zoneId, owner) => {
-    const level = levels.find(item => item.zone_id === zoneId)
-    if (!level?.owners?.length) return owner === PRODUCT_OWNER ? level?.on_hand || 0 : 0
-    return level.owners.find(row => ownerValue(row) === owner)?.quantity || 0
+  const at = zoneId => {
+    let level = levels.find(item => item.zone_id === zoneId)
+    if (!level) {
+      level = { zone_id: zoneId, zone_name: zoneName(zones, zoneId), zone_code: null, on_hand: 0 }
+      levels.push(level)
+    }
+    return level
   }
-  // Without a choice the units are the only owner's here.
-  const whose = (zoneId, owner) => {
-    const here = ownersInLevels(levels, zoneId)
-    return owner == null && here.length ? ownerValue(here[0]) : chosen(owner)
+  // Units that come to an empty location bring their owner. Others join the owner there.
+  const add = (zoneId, units, owner) => {
+    const level = at(zoneId)
+    if (!level.on_hand) level.owner = owner
+    level.on_hand += units
   }
-  const change = (zoneId, delta, owner) => { levels = withLevel(levels, zoneId, delta, owner, context) }
 
   if (kind === 'receive') {
-    change(payload.zone_id, quantity, chosen(payload.owner_crew_id))
+    add(payload.zone_id, quantity, ownerRow(payload.owner_crew_id))
   } else if (kind === 'count') {
-    const owner = whose(payload.zone_id, payload.owner_crew_id)
-    change(payload.zone_id, (Number(payload.counted) || 0) - unitsIn(payload.zone_id, owner), owner)
+    const level = at(payload.zone_id)
+    add(payload.zone_id, (Number(payload.counted) || 0) - level.on_hand, ownerRow(payload.owner_crew_id))
   } else if (kind === 'move') {
-    const owner = whose(payload.from_zone_id, payload.owner_crew_id)
-    const moved = Math.min(quantity, unitsIn(payload.from_zone_id, owner))
-    change(payload.from_zone_id, -moved, owner)
-    change(payload.to_zone_id, moved, owner)
+    const from = at(payload.from_zone_id)
+    const moved = Math.min(quantity, from.on_hand)
+    from.on_hand -= moved
+    if (moved) add(payload.to_zone_id, moved, from.owner || ownerRow(null))
   } else if (kind === 'change-owner') {
-    const owner = whose(payload.zone_id, payload.from_owner_crew_id)
-    const given = Math.min(quantity, unitsIn(payload.zone_id, owner))
-    change(payload.zone_id, -given, owner)
-    change(payload.zone_id, given, chosen(payload.to_owner_crew_id))
+    at(payload.zone_id).owner = ownerRow(payload.owner_crew_id)
   }
-  return {
-    ...stock,
-    levels,
-    on_hand: levels.reduce((sum, level) => sum + level.on_hand, 0),
-  }
+  // Like the server, name the owners only when units have one of their own.
+  const showOwners = (stock.levels || []).some(level => level.owner) || levels.some(level => level.owner && !level.owner.is_product_owner)
+  const left = levels
+    .filter(level => level.on_hand > 0)
+    .map(level => ({ ...level, owner: showOwners ? { ...(level.owner || ownerRow(null)), quantity: level.on_hand } : null }))
+    .sort((a, b) => b.on_hand - a.on_hand)
+  return { ...stock, levels: left, on_hand: left.reduce((sum, level) => sum + level.on_hand, 0) }
 }

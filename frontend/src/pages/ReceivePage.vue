@@ -158,7 +158,7 @@
             v-model="bulkOwnerId"
             :options="ownerCrewOptions"
             :label="t('inventory.owner')"
-            :hint="t('bulkStock.ownerFollowsProduct')"
+            :hint="t('bulkStock.ownerFollowsLocation')"
             clearable
           />
         </template>

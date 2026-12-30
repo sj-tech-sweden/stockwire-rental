@@ -90,7 +90,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { buildZonePath } from '../utils/inventory-helpers'
 import ProductPicker from './ProductPicker.vue'
 import StockOwnerSelect from './StockOwnerSelect.vue'
-import { ownersInStock, withProductOwner } from '../utils/bulk-stock'
+import { ownersOfProduct } from '../utils/bulk-stock'
 import { deviceLabelOf, devicesToAdd, filterDevicesByPlace } from '../utils/stocktake-add'
 
 // Add something to the location being counted that the system does not expect there: a product
@@ -119,8 +119,10 @@ const owner = ref(null)
 
 const product = computed(() => props.products.find(row => row.id === productId.value) || null)
 const isBulk = computed(() => product.value?.tracking_mode === 'bulk')
-// Whose the ones found here can be: anyone who owns some of the product.
-const owners = computed(() => withProductOwner(ownersInStock(stock.value), product.value))
+// Units found in a location without any can be anyone's who owns some of the product.
+const owners = computed(() => (
+  levels.value.some(level => level.zone_id === props.zoneId) ? [] : ownersOfProduct(product.value)
+))
 const validQuantity = computed(() => (
   Number.isInteger(quantity.value) && quantity.value >= 0 && (owners.value.length < 2 || owner.value !== null)
 ))

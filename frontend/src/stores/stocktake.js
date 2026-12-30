@@ -70,12 +70,11 @@ export function applyLocalCount(view, change) {
     }
   }
   if (change.kind === 'bulk') {
-    const isOwner = row => change.owner == null || ownerValue(row) === change.owner
     const index = lines.findIndex(
-      line => line.kind === 'bulk' && line.product_id === change.productId && line.zone_id === change.zoneId && isOwner(line),
+      line => line.kind === 'bulk' && line.product_id === change.productId && line.zone_id === change.zoneId,
     )
     const expected = (view.expected_stock || []).find(
-      row => row.product_id === change.productId && row.zone_id === change.zoneId && isOwner(row),
+      row => row.product_id === change.productId && row.zone_id === change.zoneId,
     )
     const product = (view.bulk_products || []).find(row => row.product_id === change.productId)
     const line = {
@@ -86,7 +85,7 @@ export function applyLocalCount(view, change) {
       product_name: product?.product_name || lines[index]?.product_name || null,
       zone_id: change.zoneId,
       owner_crew_id: expected?.owner_crew_id ?? (change.owner || null),
-      is_product_owner: change.owner === PRODUCT_OWNER,
+      is_product_owner: expected?.is_product_owner ?? change.owner === PRODUCT_OWNER,
       owner_name: expected?.owner_name ?? lines[index]?.owner_name ?? null,
       expected_quantity: expected?.on_hand ?? 0,
       counted_quantity: change.counted,
@@ -210,9 +209,10 @@ export const useStocktakeStore = defineStore('stocktake', () => {
       // Send what the shelf held as the phone saw it: the queue may replay after
       // units went out or came back, and those must not count as a difference.
       const level = (views.value[id]?.expected_stock || []).find(
-        row => row.product_id === productId && row.zone_id === zoneId && (owner == null || ownerValue(row) === owner),
+        row => row.product_id === productId && row.zone_id === zoneId,
       )
       mutation.data.expected = level?.on_hand ?? 0
+      if (level?.is_product_owner || level?.owner_crew_id) mutation.data.owner_crew_id = ownerValue(level)
       return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted, owner })
     }
     const { data } = await api.put(mutation.url, mutation.data)

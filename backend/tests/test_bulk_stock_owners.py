@@ -90,9 +90,9 @@ class World:
 
     def shelves(self):
         return {
-            (level["zone_id"], row["owner_name"]): row["quantity"]
+            (level["zone_id"], level["owner"]["owner_name"]): level["on_hand"]
             for level in self.call("GET", self.stock_url())["levels"]
-            for row in level["owners"]
+            if level["owner"]
         }
 
     def out(self, job):
@@ -111,7 +111,7 @@ def world(client, db_session):
 def test_a_product_with_one_owner_shows_no_owners(world):
     world.product = world.make_product()
     stock = world.receive(world.shelf_a, 5)
-    assert stock["levels"][0]["owners"] == []
+    assert stock["levels"][0]["owner"] is None
     # The product's own owner, said out loud, is the same stock.
     assert world.receive(world.shelf_a, 5, world.a)["levels"][0]["on_hand"] == 10
     assert len(world.db.scalars(select(StockLevel).where(StockLevel.product_id == world.product)).all()) == 1
@@ -119,14 +119,18 @@ def test_a_product_with_one_owner_shows_no_owners(world):
     assert world.scan("job_out", job_code=job.job_code)["owners"] == []
 
 
-def test_two_owners_can_share_a_location(world):
-    world.receive(world.shelf_a, 5, world.b)
-    stock = world.call("GET", world.stock_url())
-    assert stock["on_hand"] == 65
-    assert [level["on_hand"] for level in stock["levels"]] == [45, 20]
-    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_a, "Bo"): 5, (world.shelf_b, "Bo"): 20}
-    listed = [row for row in world.call("GET", "/inventory/stock-levels") if row["product_id"] == world.product]
-    assert sorted(row["on_hand"] for row in listed) == [20, 45]
+def test_the_units_in_one_location_have_one_owner(world):
+    refused = world.call("POST", world.stock_url("/receive"), 409, zone_id=world.shelf_a, quantity=5, owner_crew_id=world.b)
+    assert refused["message_code"] == "bulk_zone_other_owner"
+    move = {"from_zone_id": world.shelf_a, "to_zone_id": world.shelf_b, "quantity": 5}
+    assert world.call("POST", world.stock_url("/move"), 409, **move)["message_code"] == "bulk_zone_other_owner"
+    # Without an owner, units join the ones that are there.
+    world.receive(world.shelf_b, 5)
+    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 25}
+    # An empty location can get another owner.
+    world.call("POST", world.stock_url("/count"), zone_id=world.shelf_a, counted=0)
+    world.call("POST", world.stock_url("/move"), from_zone_id=world.shelf_b, to_zone_id=world.shelf_a, quantity=10)
+    assert world.shelves() == {(world.shelf_a, "Bo"): 10, (world.shelf_b, "Bo"): 15}
 
 
 def test_an_unknown_owner_is_refused(world):
@@ -134,43 +138,26 @@ def test_an_unknown_owner_is_refused(world):
     assert refused["message_code"] == "bulk_owner_not_found"
 
 
-def test_a_move_needs_the_owner_when_there_are_several(world):
-    world.receive(world.shelf_a, 5, world.b)
-    move = {"from_zone_id": world.shelf_a, "to_zone_id": world.shelf_b, "quantity": 5}
-    assert world.call("POST", world.stock_url("/move"), 400, **move)["message_code"] == "bulk_owner_required"
-    world.call("POST", world.stock_url("/move"), **move, owner_crew_id=world.b)
-    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 25}
-
-
-def test_a_count_is_for_one_owner(world):
-    # Everything on shelf B is Bo's, so nobody has to say so.
+def test_a_count_keeps_the_owner(world):
     world.call("POST", world.stock_url("/count"), zone_id=world.shelf_b, counted=18)
-    assert world.shelves()[(world.shelf_b, "Bo")] == 18
-    world.receive(world.shelf_b, 4)
-    refused = world.call("POST", world.stock_url("/count"), 400, zone_id=world.shelf_b, counted=20)
-    assert refused["message_code"] == "bulk_owner_required"
-    world.call("POST", world.stock_url("/count"), zone_id=world.shelf_b, counted=0, owner_crew_id=0)
-    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 18}
+    empty = world.zone()
+    world.call("POST", world.stock_url("/count"), zone_id=empty, counted=3, owner_crew_id=world.c)
+    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 18, (empty, "Cat"): 3}
 
 
-def test_units_can_get_another_owner(world):
-    world.call(
-        "POST", world.stock_url("/change-owner"), zone_id=world.shelf_a, quantity=15, to_owner_crew_id=world.c
-    )
-    assert world.shelves()[(world.shelf_a, "Ann")] == 25
-    assert world.shelves()[(world.shelf_a, "Cat")] == 15
+def test_the_units_in_a_location_can_get_another_owner(world):
+    url = world.stock_url("/change-owner")
+    world.call("POST", url, zone_id=world.shelf_a, owner_crew_id=world.c)
+    assert world.shelves() == {(world.shelf_a, "Cat"): 40, (world.shelf_b, "Bo"): 20}
     rows = world.db.scalars(
         select(StockMovement).where(StockMovement.product_id == world.product, StockMovement.reason == "change_owner")
     ).all()
     assert [(row.owner_crew_id, row.quantity, row.from_zone_id, row.to_zone_id) for row in rows] == [
-        (None, 15, world.shelf_a, None),
-        (world.c, 15, None, world.shelf_a),
+        (None, 40, world.shelf_a, None),
+        (world.c, 40, None, world.shelf_a),
     ]
-    same = world.call(
-        "POST", world.stock_url("/change-owner"), 400,
-        zone_id=world.shelf_b, quantity=1, from_owner_crew_id=world.b, to_owner_crew_id=world.b,
-    )
-    assert same["message_code"] == "bulk_owner_same"
+    assert world.call("POST", url, 400, zone_id=world.shelf_b, owner_crew_id=world.b)["message_code"] == "bulk_owner_same"
+    world.call("POST", url, 409, zone_id=world.zone(), owner_crew_id=world.b)
 
 
 def test_stock_follows_the_product_to_a_new_owner(world):
@@ -185,22 +172,21 @@ def test_stock_follows_the_product_to_a_new_owner(world):
 
 
 def test_deleting_an_owner_gives_the_units_to_the_product_owner(world):
-    world.receive(world.shelf_a, 5, world.b)
     job = world.job()
     world.scan("job_out", job_code=job.job_code, quantity=3, owner_crew_id=world.b)
     deleted = world.client.delete(f"{API}/crew/members/{world.b}")
     assert deleted.status_code == 204
     stock = world.call("GET", world.stock_url())
-    assert (stock["on_hand"], stock["out"]) == (62, 3)
+    assert (stock["on_hand"], stock["out"]) == (57, 3)
     world.scan("job_in", job_code=job.job_code, quantity=3)
-    assert world.call("GET", world.stock_url())["on_hand"] == 65
+    assert world.call("GET", world.stock_url())["on_hand"] == 60
 
 
 # --- Out on a job and back ----------------------------------------------------
 
 
 def test_the_job_owners_units_go_first_then_the_product_owners(world):
-    world.receive(world.shelf_a, 30, world.c)
+    world.receive(world.zone(), 30, world.c)
     job = world.job(owner=world.b)
     asked = world.scan("job_out", job_code=job.job_code)
     assert asked["message_code"] == "bulk_quantity_required"
@@ -210,7 +196,7 @@ def test_the_job_owners_units_go_first_then_the_product_owners(world):
 
 
 def test_without_a_job_owner_the_product_owners_units_go_first(world):
-    world.receive(world.shelf_b, 100, world.c)
+    world.receive(world.zone(), 100, world.c)
     job = world.job()
     world.scan("job_out", job_code=job.job_code, quantity=40)
     assert world.out(job) == {"Ann": 40}
@@ -252,6 +238,19 @@ def test_the_job_shows_whose_gear_went_out(world):
     ]
 
 
+def test_units_go_elsewhere_when_their_place_has_another_owner(world):
+    own = world.zone()
+    world.receive(own, 3, world.b)
+    job = world.job()
+    world.scan("job_out", job_code=job.job_code, quantity=20, from_zone_id=world.shelf_b)
+    world.receive(world.shelf_b, 5, world.a)
+    # Not where it was said to go, but without a place they join Bo's others.
+    refused = world.scan("job_in", 409, job_code=job.job_code, quantity=2, zone_id=world.shelf_b)
+    assert refused["message_code"] == "bulk_zone_other_owner"
+    world.scan("job_in", job_code=job.job_code, quantity=20)
+    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Ann"): 5, (own, "Bo"): 23}
+
+
 def test_missing_units_need_an_owner_and_are_found_as_theirs(world):
     job = world.job(owner=world.b)
     world.scan("job_out", job_code=job.job_code, quantity=30)
@@ -278,7 +277,7 @@ def test_closing_a_job_books_what_is_missing_on_each_owner(world):
 def test_consumables_are_settled_per_owner(world):
     world.product = world.make_product("consumable")
     world.receive(world.shelf_a, 10)
-    world.receive(world.shelf_a, 10, world.b)
+    world.receive(world.shelf_b, 10, world.b)
     job = world.job()
     world.scan("job_out", job_code=job.job_code, quantity=6, owner_crew_id=0)
     world.scan("job_out", job_code=job.job_code, quantity=4, owner_crew_id=world.b)
@@ -293,7 +292,7 @@ def test_consumables_are_settled_per_owner(world):
         ],
     )
     assert [(line["returned_quantity"], line["consumed_quantity"]) for line in result["lines"]] == [(5, 1), (1, 3)]
-    assert world.shelves() == {(world.shelf_a, "Ann"): 9, (world.shelf_a, "Bo"): 7}
+    assert world.shelves() == {(world.shelf_a, "Ann"): 9, (world.shelf_b, "Bo"): 7}
     world.db.expire_all()
     assert world.db.scalar(select(JobRequirement.quantity_picked).where(JobRequirement.job_id == job.id)) == 0
 
@@ -318,47 +317,85 @@ def test_a_packing_scan_offers_and_takes_an_owner(world):
 # --- Stocktake and transfers --------------------------------------------------
 
 
-def test_a_stocktake_counts_each_owner(world):
-    world.receive(world.shelf_a, 5, world.b)
-    view = world.call("POST", "/stocktakes", 201, scope_zone_id=world.shelf_a)
-    assert {row["owner_name"]: row["on_hand"] for row in view["expected_stock"]} == {"Ann": 40, "Bo": 5}
-    assert view["bulk_products"][0]["has_owners"] is True
+def test_a_stocktake_keeps_the_owners(world):
+    empty, gone = world.zone(), world.zone()
+    world.receive(gone, 6, world.b)
+    view = world.call("POST", "/stocktakes", 201, product_ids=[world.product])
+    assert {row["zone_id"]: row["owner_name"] for row in view["expected_stock"]} == {
+        world.shelf_a: "Ann", world.shelf_b: "Bo", gone: "Bo",
+    }
     url = f"/stocktakes/{view['id']}"
-    count = {"product_id": world.product, "zone_id": world.shelf_a}
-    assert world.call("PUT", f"{url}/quantities", 400, **count, counted=44)["message_code"] == "bulk_owner_required"
-    world.call("PUT", f"{url}/quantities", **count, counted=40, owner_crew_id=0)
-    world.call("PUT", f"{url}/quantities", **count, counted=4, owner_crew_id=world.b)
+    for zone, counted, extra in (
+        (world.shelf_a, 40, {}), (world.shelf_b, 19, {}), (empty, 2, {"owner_crew_id": world.b}), (gone, 5, {}),
+    ):
+        world.call("PUT", f"{url}/quantities", product_id=world.product, zone_id=zone, counted=counted, **extra)
     view = world.call("POST", f"{url}/submit")
-    assert {line["owner_name"]: line["variance"] for line in view["lines"]} == {"Ann": "match", "Bo": "quantity"}
+    assert {line["zone_id"]: line["owner_name"] for line in view["lines"]} == {
+        world.shelf_a: "Ann", world.shelf_b: "Bo", empty: "Bo", gone: "Bo",
+    }
+    # A location that got another owner since it was counted is left alone.
+    world.call("POST", world.stock_url("/change-owner"), zone_id=gone, owner_crew_id=world.c)
     world.call("POST", f"{url}/apply")
-    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_a, "Bo"): 4, (world.shelf_b, "Bo"): 20}
+    assert world.shelves() == {
+        (world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 19, (empty, "Bo"): 2, (gone, "Cat"): 6,
+    }
+
+
+def test_a_count_made_offline_keeps_the_owner_it_saw(world):
+    url = f"/stocktakes/{world.call('POST', '/stocktakes', 201, product_ids=[world.product])['id']}"
+    # The shelf was emptied before the phone got online.
+    world.scan("job_out", job_code=world.job().job_code, quantity=20, owner_crew_id=world.b)
+    world.call(
+        "PUT", f"{url}/quantities", product_id=world.product, zone_id=world.shelf_b, counted=22, expected=20,
+        owner_crew_id=world.b,
+    )
+    world.call("PUT", f"{url}/quantities", product_id=world.product, zone_id=world.shelf_a, counted=40)
+    world.call("POST", f"{url}/submit")
+    world.call("POST", f"{url}/apply")
+    assert world.shelves() == {(world.shelf_a, "Ann"): 40, (world.shelf_b, "Bo"): 2}
+
+
+def test_units_of_several_owners_come_back_apart(world):
+    job, spare = world.job(), world.zone()
+    # Ann's units left shelf B for the job, and so did Bo's after them.
+    world.scan("job_out", job_code=job.job_code, quantity=20, owner_crew_id=world.b)
+    world.call("POST", world.stock_url("/move"), from_zone_id=world.shelf_a, to_zone_id=world.shelf_b, quantity=5)
+    world.scan("job_out", job_code=job.job_code, quantity=5, from_zone_id=world.shelf_b)
+    # One location can't hold them all, also when it is empty.
+    refused = world.scan("job_in", 400, job_code=job.job_code, quantity=25, zone_id=spare)
+    assert refused["message_code"] == "bulk_owner_required"
+    # Without a location, each goes where there is room for the owner's.
+    world.receive(spare, 1, world.b)
+    world.scan("job_in", job_code=job.job_code, quantity=25)
+    assert world.shelves() == {(world.shelf_a, "Ann"): 35, (world.shelf_b, "Ann"): 5, (spare, "Bo"): 21}
 
 
 def test_a_transfer_keeps_the_owners(world):
     sites = [
         world.call("POST", "/sites", code=f"S-{_tok()}", name=f"Site {_tok()}")["id"] for _ in range(2)
     ]
-    source, target = world.zone(site_id=sites[0]), world.zone(site_id=sites[1])
+    source, source_b = world.zone(site_id=sites[0]), world.zone(site_id=sites[0])
+    target, target_b = world.zone(site_id=sites[1]), world.zone(site_id=sites[1])
     world.product = world.make_product()
     world.receive(source, 10)
-    world.receive(source, 10, world.b)
+    world.receive(source_b, 10, world.b)
     transfer = world.call(
         "POST", "/transfers", from_site_id=sites[0], to_site_id=sites[1],
         lines=[{"product_id": world.product, "quantity": 12}],
     )
     url = f"/transfers/{transfer['id']}"
-    pack = {"product_id": world.product, "zone_id": source}
-    assert world.call("POST", f"{url}/pack", 400, **pack, quantity=5)["message_code"] == "bulk_owner_required"
-    world.call("POST", f"{url}/pack", **pack, quantity=5, owner_crew_id=0)
-    packed = world.call("POST", f"{url}/pack", **pack, quantity=7, owner_crew_id=world.b)
+    world.call("POST", f"{url}/pack", product_id=world.product, zone_id=source, quantity=5)
+    packed = world.call("POST", f"{url}/pack", product_id=world.product, zone_id=source_b, quantity=7)
     assert {item["owner_name"]: item["quantity"] for item in packed["items"]} == {"Ann": 5, "Bo": 7}
     world.call("POST", f"{url}/ship")
-    take = {"product_id": world.product, "zone_id": target}
+    take = {"product_id": world.product, "zone_id": target_b}
     assert world.call("POST", f"{url}/receive", 400, **take, quantity=6)["message_code"] == "bulk_owner_required"
-    world.call("POST", f"{url}/receive", **take, quantity=6, owner_crew_id=world.b)
-    world.call("POST", f"{url}/receive", **take, quantity=6)
+    world.call("POST", f"{url}/receive", **take, quantity=7, owner_crew_id=world.b)
+    refused = world.call("POST", f"{url}/receive", 409, **take, quantity=5)
+    assert refused["message_code"] == "bulk_zone_other_owner"
+    world.call("POST", f"{url}/receive", product_id=world.product, zone_id=target, quantity=5)
     assert world.shelves() == {
-        (source, "Ann"): 5, (source, "Bo"): 3, (target, "Ann"): 5, (target, "Bo"): 7,
+        (source, "Ann"): 5, (source_b, "Bo"): 3, (target, "Ann"): 5, (target_b, "Bo"): 7,
     }
 
 
@@ -376,6 +413,7 @@ def test_the_product_says_who_owns_units_of_it(world):
 
 
 def test_a_purchase_can_be_received_for_an_owner(world):
+    shelf = world.zone()
     order = PurchaseOrder(po_number=f"PO-{_tok()}", status="ordered")
     world.db.add(order)
     world.db.flush()
@@ -385,10 +423,10 @@ def test_a_purchase_can_be_received_for_an_owner(world):
     world.call(
         "POST", f"/purchasing/purchase-orders/{order.id}/receive",
         lines=[{
-            "line_id": line.id, "received_qty": 5, "default_location_zone_id": world.shelf_b, "owner_crew_id": world.c,
+            "line_id": line.id, "received_qty": 5, "default_location_zone_id": shelf, "owner_crew_id": world.c,
         }],
     )
-    assert world.shelves()[world.shelf_b, "Cat"] == 5
+    assert world.shelves()[shelf, "Cat"] == 5
 
 
 def test_found_units_go_back_after_the_product_got_their_owner(world):
@@ -404,7 +442,7 @@ def test_found_units_go_back_after_the_product_got_their_owner(world):
 
 def test_the_product_owners_units_are_chosen_with_zero_after_a_change(world):
     levels = world.call("GET", world.stock_url())["levels"]
-    assert [row["is_product_owner"] for level in levels for row in level["owners"]] == [True, False]
+    assert [level["owner"]["is_product_owner"] for level in levels] == [True, False]
     world.call("PUT", f"/inventory/products/{world.product}", owner_crew_id=world.c)
     world.call("POST", world.stock_url("/count"), zone_id=world.shelf_a, counted=38, owner_crew_id=0)
     assert world.shelves() == {(world.shelf_a, "Cat"): 38, (world.shelf_b, "Bo"): 20}
@@ -436,8 +474,7 @@ def test_the_jobs_site_goes_before_the_owner(world):
 
 
 def test_one_scan_is_one_trip_in_the_report(world):
-    world.receive(world.shelf_a, 5, world.b)
     job = world.job()
-    world.scan("job_out", job_code=job.job_code, quantity=45, from_zone_id=world.shelf_a)
+    world.scan("job_out", job_code=job.job_code, quantity=45)
     report = utilisation_report(world.db, resolve_period(None, None))
     assert [row["trips"] for row in report["products"] if row["product_id"] == world.product] == [1]

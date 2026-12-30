@@ -99,20 +99,20 @@ def _bulk_levels_read(db: Session, product: Product) -> list[BulkZoneLevelRead]:
     levels = bulk_stock.levels_for_product(db, product.id)
     zones = {zone.id: zone for zone in db.scalars(select(Zone).where(Zone.id.in_([lvl.zone_id for lvl in levels]))).all()} if levels else {}
     show_owners = bool(stock_owners.products_with_owners(db, [product.id]))
-    by_zone: dict[int, list[tuple[int | None, int]]] = defaultdict(list)
-    for level in levels:
-        by_zone[level.zone_id].append((level.owner_crew_id, int(level.on_hand)))
-    rows = [
+    return [
         BulkZoneLevelRead(
-            zone_id=zone_id,
-            zone_name=zones[zone_id].name if zone_id in zones else "",
-            zone_code=zones[zone_id].code if zone_id in zones else None,
-            on_hand=sum(units for _owner, units in owned),
-            owners=stock_owners.owner_reads(db, stock_owners.by_real_owner(product, owned), product) if show_owners else [],
+            zone_id=level.zone_id,
+            zone_name=zones[level.zone_id].name if level.zone_id in zones else "",
+            zone_code=zones[level.zone_id].code if level.zone_id in zones else None,
+            on_hand=int(level.on_hand),
+            owner=stock_owners.owner_reads(
+                db, {stock_owners.real_owner(product, level.owner_crew_id): int(level.on_hand)}, product
+            )[0]
+            if show_owners
+            else None,
         )
-        for zone_id, owned in by_zone.items()
+        for level in levels
     ]
-    return sorted(rows, key=lambda row: (-row.on_hand, row.zone_id))
 
 
 def _build_category_tree(categories: list[InventoryCategory]) -> list[InventoryCategoryTreeRead]:

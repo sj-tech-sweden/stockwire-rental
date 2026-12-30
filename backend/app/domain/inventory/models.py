@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, text, true, update
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true, update
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from sqlalchemy.orm.attributes import NO_VALUE
 
@@ -616,7 +616,7 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
 
 
 class StockLevel(Base):
-    """Units of a bulk (quantity-tracked) product on the shelf in one zone, of one owner.
+    """Units of a bulk (quantity-tracked) product on the shelf in one zone. They have one owner.
 
     ``owner_crew_id`` is null for units that follow the product's owner (see inventory/stock_owners.py).
 
@@ -627,24 +627,7 @@ class StockLevel(Base):
 
     __tablename__ = "stock_levels"
     __table_args__ = (
-        # Two indexes, because null differs from null in a unique constraint.
-        Index(
-            "uq_stock_levels_product_zone",
-            "product_id",
-            "zone_id",
-            unique=True,
-            postgresql_where=text("owner_crew_id IS NULL"),
-            sqlite_where=text("owner_crew_id IS NULL"),
-        ),
-        Index(
-            "uq_stock_levels_product_zone_owner",
-            "product_id",
-            "zone_id",
-            "owner_crew_id",
-            unique=True,
-            postgresql_where=text("owner_crew_id IS NOT NULL"),
-            sqlite_where=text("owner_crew_id IS NOT NULL"),
-        ),
+        UniqueConstraint("product_id", "zone_id", name="uq_stock_levels_product_zone"),
         CheckConstraint("on_hand >= 0", name="ck_stock_levels_on_hand"),
     )
 
@@ -758,8 +741,7 @@ class StocktakeSession(Base):
 class StocktakeLine(Base):
     """One device, or one bulk product in one zone, in a count.
 
-    ``line_key`` (``d:<device>`` or ``b:<product>:<zone>``, with ``:<owner>`` for units that
-    have an owner of their own) makes a repeated count
+    ``line_key`` (``d:<device>`` or ``b:<product>:<zone>``) makes a repeated count
     (an offline queue replaying) update the line instead of adding another.
 
     A device line has ``zone_id`` set where it was counted (null: not counted)
