@@ -188,7 +188,8 @@ def test_deleting_an_owner_gives_the_units_to_the_product_owner(world):
     world.receive(world.shelf_a, 5, world.b)
     job = world.job()
     world.scan("job_out", job_code=job.job_code, quantity=3, owner_crew_id=world.b)
-    assert world.client.delete(f"{API}/crew/members/{world.b}").status_code == 204
+    deleted = world.client.delete(f"{API}/crew/members/{world.b}")
+    assert deleted.status_code == 204
     stock = world.call("GET", world.stock_url())
     assert (stock["on_hand"], stock["out"]) == (62, 3)
     world.scan("job_in", job_code=job.job_code, quantity=3)
