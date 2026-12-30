@@ -44,6 +44,10 @@ minutes. You can skip versions: all updates in between run in order.
 A new clone follows the `main` branch, which can hold changes that aren't released yet. `git pull`
 keeps it on `main`. For daily use, choose a release as in step 4.
 
+A version such as `1.0.0-rc.1` is a release candidate: the coming version, for you to try. GitHub marks it
+as a pre-release, and **Check for updates** in the app doesn't mention it. Upgrade to it as above, and to
+the finished version later. Until that is out, a new clone also starts the candidate.
+
 ## If the upgrade fails
 
 See what went wrong first:

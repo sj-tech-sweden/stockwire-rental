@@ -9,6 +9,7 @@ from urllib.request import Request, build_opener
 
 import redis
 from fastapi import APIRouter, Depends, HTTPException
+from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -61,6 +62,14 @@ def _sanitize_release_url(value: str | None) -> str | None:
     if parsed.username or parsed.password:
         return None
     return value
+
+
+def _is_up_to_date(running: str, latest: str) -> bool:
+    """Whether the latest release is what runs, or older: a release candidate or a build of main can be newer."""
+    try:
+        return Version(running) >= Version(latest)
+    except InvalidVersion:
+        return running == latest
 
 
 def _get_postgres_version(db: Session) -> str | None:
@@ -124,7 +133,8 @@ def get_version(
         result.latest_version = latest_tag or None
         result.latest_release_notes = release_notes
         result.latest_release_url = release_url
-        result.up_to_date = (latest_tag == (result.image_tag or backend_version)) if latest_tag else None
+        # Not the image tag, which can be a name such as "latest".
+        result.up_to_date = _is_up_to_date(backend_version, latest_tag) if latest_tag else None
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError):
         # Network errors or unexpected responses — return without update info
         pass
