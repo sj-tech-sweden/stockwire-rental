@@ -4,6 +4,11 @@
     "config:recommended"
   ],
   "semanticCommits": "enabled",
+  "lockFileMaintenance": {
+    "description": "Once a week, refresh the indirect packages in the npm lock files. Without this, Renovate only updates the packages that package.json lists",
+    "enabled": true,
+    "schedule": ["before 4am on monday"]
+  },
   "packageRules": [
     {
       "description": "Patch-level updates use fix() so release-please bumps a PATCH version",
