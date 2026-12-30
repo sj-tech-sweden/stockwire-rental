@@ -49,6 +49,30 @@ Notes:
 - The docker build is skipped for the Release PR's own merge commit via the push guard in `docker-build-and-push.yml`, so images are only built once (from the `workflow_call` invoked by the release job).
 - To force a specific version, use `release-please`'s `release-as` support or bump the manifest manually; do not rely on PR labels.
 
+## Release candidates
+
+While `prerelease` is `true` in `release-please-config.json`, releases are candidates: after `1.0.0-rc.1` comes
+`1.0.0-rc.2`. GitHub marks them as pre-releases, so the update check in the app doesn't offer them.
+
+Look at the version in the title of the Release PR before you merge it. When a candidate for a smaller step, such
+as `1.0.1-rc.1`, is followed by a `feat:` commit, release-please makes it a finished `1.1.0`. Choose the version
+yourself then, as below. This can't happen to a candidate for a new major version, such as `1.0.0`.
+
+- **Start one:** set `prerelease` to `true`. To choose the version yourself, put this in the description of the
+  pull request. A `Release-As` line in a commit message is lost when several commits are squashed.
+
+  ```
+  BEGIN_COMMIT_OVERRIDE
+  chore(release): prepare the 1.0.0 release candidate
+
+  Release-As: 1.0.0-rc.1
+  END_COMMIT_OVERRIDE
+  ```
+
+- **Finish it:** set `prerelease` to `false`. The next Release PR drops the `-rc` part, so `1.0.0-rc.2` becomes
+  `1.0.0`. After that, versions are raised as described above.
+  The notes that release-please writes for it only hold what changed since the last candidate.
+
 ## How to use the Release workflow (step-by-step)
 
 - **Normal flow**: Write commits using the Conventional Commits convention (`feat:`, `fix:`, etc.). When `main` accumulates releasable changes, review and merge the `chore: release X.Y.Z` PR that release-please maintains. Merging it publishes the release and the images.

@@ -5,6 +5,9 @@
     ".": {
       "release-type": "simple",
       "bump-minor-pre-major": true,
+      "versioning": "prerelease",
+      "prerelease-type": "rc",
+      "prerelease": true,
       "extra-files": [
         { "type": "toml", "path": "backend/pyproject.toml", "jsonpath": "$.project.version" },
         { "type": "json", "path": "frontend/package.json", "jsonpath": "$.version" },
