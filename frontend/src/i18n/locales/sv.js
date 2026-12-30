@@ -2562,6 +2562,8 @@ export default {
     productRequirements: 'Produktkrav',
     requirementsSummary: 'Kravsammanfattning',
     ownerBreakdown: 'Ägarfördelning',
+    ownersOut: 'Utskannat per ägare',
+    ownerOut: '{owner}: {out} ut, {back} tillbaka',
     totalWeight: 'Total vikt',
     totalVolume: 'Total volym',
     totalReplacementCost: 'Total ersättningskostnad',
@@ -5136,6 +5138,15 @@ export default {
     putBackIn: 'Lägg tillbaka i',
     putBackInHint: 'Lämna tomt för att lägga tillbaka där de togs',
     moveTo: 'Flytta till',
+    whoseUnits: 'Vems exemplar',
+    ownerAnyHint: 'Lämna tomt för att ta jobbägarens exemplar först och sedan produktägarens',
+    ownerFollowsProduct: 'Lämna tomt för att följa produktens ägare',
+    productOwner: 'Produktens ägare',
+    currentOwner: 'Nuvarande ägare',
+    newOwner: 'Ny ägare',
+    changeOwner: 'Byt ägare',
+    changeOwnerTitle: 'Byt vem som äger exemplaren',
+    stillOutBy: 'Fortfarande ute: {owners}',
     scanCancelled: 'Skanningen avbröts, inget ändrades',
     waitingForQuantity: 'Skanningar som väntar på antal',
     receive: 'Ta emot',
@@ -5178,6 +5189,9 @@ export default {
     errorActionUnsupported: '{product} räknas i antal; den här skanningen kräver en enhet',
     errorNoDevices: '{product} räknas i antal och har inga enheter',
     errorNotConsumable: '{product} är ingen förbrukningsvara; räkna in den i stället',
+    errorOwnerRequired: 'Flera ägare har {product} här; välj vems det gäller',
+    errorOwnerNotFound: 'Den ägaren finns inte längre',
+    errorOwnerSame: 'Välj en ny ägare som inte redan äger exemplaren',
     errorMoveSameZone: 'Välj en annan plats att flytta till',
   },
   returns: {
@@ -5209,6 +5223,11 @@ export default {
     missingConfirm: 'Markera {device} som saknad? Den tas bort från jobbet och lagret och står kvar på uppföljningslistan tills den hittas eller skrivs av.',
     notes: 'Anteckning (valfritt)',
     quantity: 'Antal',
+    ownerTitle: {
+      missing: 'Vems {product} saknas?',
+      consumed: 'Vems {product} förbrukades?',
+      partner_return: 'Vems {product} gick tillbaka till partnern?',
+    },
     quantityTitle: {
       missing: 'Hur många {product} saknas?',
       consumed: 'Hur många {product} förbrukades?',
@@ -5879,6 +5898,15 @@ export default {
             ],
           },
           {
+            heading: 'Flera ägare till en produkt',
+            body: [
+              'Exemplaren följer produktens ägare tills du säger något annat, så när du byter ägare på produkten byts deras också. När några av exemplaren tillhör någon annan väljer du Ägare när du använder Ta emot, eller använder Byt ägare i produktens infodialog för exemplar som redan ligger på en hylla. Varje plats visar sedan hur många varje ägare har.',
+              'När du skannar ut exemplar till ett jobb går jobbägarens exemplar först, sedan produktägarens och sedan resten. För att ta någon annans väljer du Vems exemplar, eller skannar koden på lådan de ligger i.',
+              'När flera ägares exemplar är ute på ett jobb väljer du vems som kom tillbaka och vems som saknas eller är förbrukade. Jobbsidan visar hur många av varje ägares exemplar som gick ut och kom tillbaka.',
+              'Räkna, Flytta, Lagerflyttar och Inventering håller också isär ägarna: varje ägares exemplar räknas, flyttas och packas för sig.',
+            ],
+          },
+          {
             heading: 'Förbrukningsvaror',
             body: [
               'Förbrukningsvaror som tejp, batterier och buntband behöver inte komma tillbaka. Ta med det du behöver och lite till.',
@@ -6008,7 +6036,7 @@ export default {
             heading: 'Räkna',
             body: [
               'Öppna Inventering och starta en inventering av en plats (den omfattar också alla platser under den), av vissa produkter eller båda. Räkna härnäst föreslår de platser som inte räknats på längst tid.',
-              'Välj på telefonen platsen du står på eller skanna dess kod, och skanna sedan varje enhet du ser. Skannar du ett case räknas det som är packat i det. För lager som räknas i antal skannar du produkten eller väljer den i listan och anger hur många som finns.',
+              'Välj på telefonen platsen du står på eller skanna dess kod, och skanna sedan varje enhet du ser. Skannar du ett case räknas det som är packat i det. För lager som räknas i antal skannar du produkten eller väljer den i listan och anger hur många som finns. Om flera ägare har exemplar av en produkt räknar du varje ägares exemplar på en egen rad.',
               'När platsen du står vid har underplatser (ett rack med hyllor och backar) listar Ta med underplatserna allt i dem på en gång, och en enhet du skannar räknas på den plats där systemet har den. Stäng av det för att räkna bara den platsen.',
               'Hittade något annat här lägger till det systemet inte väntar sig på platsen: välj en produkt och ange hur många du ser, eller markera produktens enheter (listan visar var var och en står nu). När inventeringen tillämpas läggs antalet till där eller så flyttas enheterna till platsen. Hyrprodukter (från Eventory eller en partner) räknas inte och finns inte i listorna. Produktlistan har samma sökning och filter för kategori, märke och typ som när du lägger till produkter på ett jobb, och enhetslistan kan begränsas till enheter utan plats eller på en annan plats. Enheter som är packade i ett case har ingen egen plats: när du skannar caset räknas de, och de rapporteras inte som oväntade.',
               'Knappen Skanna öppnar skannern: kamera, streckkod eller QR, NFC eller läsning av tryckt text.',
@@ -7220,7 +7248,7 @@ export default {
           {
             heading: 'Packa, skicka och ta emot',
             body: [
-              'Öppna lagerflytten och skanna varje enhet (eller ange dess tillgångsetikett) för att packa den. För varor som räknas i antal anger du antal och platsen på avsändande lagerställe som de tas från. Packad utrustning lämnar avsändande lagerställe direkt och får statusen På väg.',
+              'Öppna lagerflytten och skanna varje enhet (eller ange dess tillgångsetikett) för att packa den. För varor som räknas i antal anger du antal och platsen på avsändande lagerställe som de tas från. Om flera ägare har exemplar där väljer du vems. Packad utrustning lämnar avsändande lagerställe direkt och får statusen På väg.',
               'Välj Skicka när du har packat klart. På mottagande lagerställe väljer du en plats och skannar varje enhet, eller anger ett antal, för att ta emot den. Lagerflytten är Mottagen när allt som packats har kommit fram.',
               'Tills den är mottagen är utrustning på väg tillgänglig på inget av lagerställena. Du kan avbryta en lagerflytt tills något har kommit fram: allt som är på väg läggs tillbaka där det packades. Om en leverans kommer fram med brist väljer du Stäng med brist: utrustning som inte kommit fram markeras som saknad, enheter som inte kommit fram skrivs av och lagerflytten blir Mottagen.',
             ],

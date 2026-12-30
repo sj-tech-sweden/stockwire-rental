@@ -9,6 +9,7 @@ from app.assistant.finders import find_job, find_product
 from app.domain.crew.models import CrewMember, JobCrewAssignment, JobCrewRequirement
 from app.domain.inventory.inventory_rules import RESOLVED_DEFECT_STATUSES
 from app.domain.inventory.models import DefectReport, Device, DeviceMaintenance, Product, Site, StockLevel, Zone
+from app.domain.inventory.stock_owners import owner_names
 from app.domain.jobs.models import Job
 from app.domain.purchasing.models import PurchaseOrder, PurchaseOrderLine
 from app.domain.purchasing.service import OPEN_PO_STATUSES
@@ -154,12 +155,20 @@ def find_device(args: dict, db: Session) -> dict:
     mine = Device.product_id == product.id
     devices = db.scalars(select(Device).where(mine).order_by(Device.asset_tag).limit(MAX_ROWS)).all()
     shelves = db.scalars(select(StockLevel).where(StockLevel.product_id == product.id, StockLevel.on_hand != 0)).all()
+    names = owner_names(db, [shelf.owner_crew_id for shelf in shelves])
     return {
         "product": product.name,
         "sku": product.sku,
         "count": db.scalar(select(func.count()).select_from(Device).where(mine)),
         "devices": [_device(device, db) for device in devices],
-        "shelf_stock": [{**_place(db.get(Zone, shelf.zone_id), db), "quantity": shelf.on_hand} for shelf in shelves],
+        "shelf_stock": [
+            {
+                **_place(db.get(Zone, shelf.zone_id), db),
+                "quantity": shelf.on_hand,
+                **({"owner": names.get(shelf.owner_crew_id)} if shelf.owner_crew_id is not None else {}),
+            }
+            for shelf in shelves
+        ],
     }
 
 

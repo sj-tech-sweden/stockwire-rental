@@ -1,5 +1,7 @@
 // Small helpers shared by the transfer screens.
 
+import { ownerValue } from './bulk-stock'
+
 export const TRANSFER_STATUS_TONES = {
   draft: 'neutral',
   packing: 'warning',
@@ -28,6 +30,19 @@ export function zonesAtSite(zones, siteId, defaultSiteId) {
     const zoneSite = zone.effective_site_id ?? defaultSiteId
     return zoneSite === siteId
   })
+}
+
+// Whose units of a product are still on their way: [{ owner_crew_id, owner_name, quantity }].
+export function ownersOnTheWay(transfer, productId) {
+  const owners = new Map()
+  for (const item of transfer?.items || []) {
+    const open = item.quantity - (item.received_quantity || 0) - (item.lost_quantity || 0)
+    if (item.product_id !== productId || item.device_id || open <= 0) continue
+    const row = owners.get(ownerValue(item)) || { owner_crew_id: item.owner_crew_id ?? null, owner_name: item.owner_name, quantity: 0 }
+    row.quantity += open
+    owners.set(ownerValue(item), row)
+  }
+  return [...owners.values()]
 }
 
 // --- Picking what to move -----------------------------------------------------------

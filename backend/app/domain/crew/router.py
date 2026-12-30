@@ -602,9 +602,15 @@ def delete_crew_member(member_id: int, db: Session = Depends(get_db), _editor: U
             status_code=409,
             detail=f"Crew member is assigned to {in_use} job(s). Remove assignments first.",
         )
+    # Imported here: inventory imports the crew schemas.
+    from app.domain.inventory.bulk_stock import release_owner
+
+    product_ids = release_owner(db, member_id)
     db.delete(member)
     db.commit()
     emit_realtime_event("crew.updated", {"entity": "member", "action": "delete", "id": member_id})
+    for product_id in product_ids:
+        emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": "change_owner", "id": product_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

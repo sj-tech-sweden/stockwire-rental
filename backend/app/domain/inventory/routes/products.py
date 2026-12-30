@@ -25,6 +25,7 @@ from app.domain.auth.deps import get_current_user, require_admin, require_editor
 from app.domain.auth.models import User
 from app.domain.cases.settings import get_date_buffers
 from app.domain.crew.models import CrewMember
+from app.domain.crew.schemas import to_crew_summary
 from app.domain.custom_fields.models import CustomFieldDefinition, CustomFieldValue
 from app.domain.customers.models import Company
 from app.domain.history.service import (
@@ -265,6 +266,13 @@ def list_products(
     bulk_ids = [product.id for product in products if bulk_stock.is_bulk(product)]
     bulk_on_hand = bulk_stock.total_on_hand(db, bulk_ids)
     bulk_out = bulk_stock.out_totals(db, bulk_ids)
+    stock_owners = bulk_stock.own_owners(db, bulk_ids)
+    owner_ids = {product.owner_crew_id for product in products if product.owner_crew_id is not None}
+    owner_ids.update(owner_id for ids in stock_owners.values() for owner_id in ids)
+    owners = {
+        member.id: to_crew_summary(member)
+        for member in db.scalars(select(CrewMember).where(CrewMember.id.in_(owner_ids))).all()
+    } if owner_ids else {}
 
     # Batch-load all accessories
     all_accessories = list(db.scalars(
@@ -391,6 +399,9 @@ def list_products(
             "accessories": [_to_product_accessory_read(db, row, product_cache) for row in accessories],
             "components": [_to_product_component_read(db, row, product_cache) for row in components],
             "suppliers": suppliers_list,
+            "owner_crew_id": product.owner_crew_id,
+            "owner": owners.get(product.owner_crew_id),
+            "stock_owners": [owners[owner_id] for owner_id in stock_owners.get(product.id, [])],
         }))
 
     return PaginatedResponse(

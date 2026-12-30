@@ -396,7 +396,7 @@ export const usePackingStore = defineStore('packing', () => {
   // `quantity` answers a bulk-product scan that came back "needs_quantity":
   // send it with that scan's `scanId`.
   // `caseFields` say which case is open, or that this scan opens one (see useOpenCase).
-  async function submitScan(sessionId, scanCode, { scanId = null, quantity = null, caseFields = {} } = {}) {
+  async function submitScan(sessionId, scanCode, { scanId = null, quantity = null, owner = null, caseFields = {} } = {}) {
     const payload = {
       scan_id: scanId || newScanId(),
       scan_code: String(scanCode || '').trim(),
@@ -404,6 +404,7 @@ export const usePackingStore = defineStore('packing', () => {
       ...caseFields,
     }
     if (quantity) payload.quantity = Number(quantity)
+    if (owner != null) payload.owner_crew_id = owner
     if (!payload.scan_code) return { queued: false, result: null }
 
     if (!isOnline()) {

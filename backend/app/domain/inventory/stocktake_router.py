@@ -116,7 +116,10 @@ def scan_stocktake(
     """Count a scanned code: a device (a case counts its contents too) or, with a
     quantity, a bulk product."""
     session = _session_or_404(db, session_id, lock=True)
-    result = stocktake.scan(db, session, payload.code, payload.zone_id, payload.quantity, user_id=current_user.id)
+    result = stocktake.scan(
+        db, session, payload.code, payload.zone_id, payload.quantity,
+        owner=payload.owner_crew_id, user_id=current_user.id,
+    )
     db.commit()
     if result["kind"] != "bulk_quantity_required":
         _announce(session.id, "count")
@@ -168,7 +171,8 @@ def count_stocktake_quantity(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     stocktake.count_bulk(
-        db, session, product, payload.zone_id, payload.counted, expected=payload.expected, user_id=current_user.id
+        db, session, product, payload.zone_id, payload.counted,
+        expected=payload.expected, owner=payload.owner_crew_id, user_id=current_user.id,
     )
     db.commit()
     _announce(session.id, "count")

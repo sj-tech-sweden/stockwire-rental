@@ -24,8 +24,10 @@ from app.domain.inventory.schemas import (
     BulkZoneLevelRead,
     InventoryScanRequest,
     InventoryScanResponse,
+    OwnerUnits,
 )
 from app.domain.inventory.serializers import _bulk_levels_read
+from app.domain.inventory.stock_owners import products_with_owners
 from app.domain.jobs import case_packing
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
@@ -73,7 +75,7 @@ def _bulk_from_zone(levels: list[BulkZoneLevelRead], payload: InventoryScanReque
 def _bulk_suggested_quantity(
     db: Session, action: str, product: Product, job: Job | None, levels: list[BulkZoneLevelRead], payload: InventoryScanRequest
 ) -> int | None:
-    on_hand = sum(level.on_hand for level in levels)
+    on_hand = sum(level.on_hand for level in levels if payload.from_zone_id in (None, level.zone_id))
     if action == "job_out" and job is not None:
         req = db.scalar(
             select(JobRequirement).where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
@@ -86,6 +88,33 @@ def _bulk_suggested_quantity(
         zone_id = payload.from_zone_id if payload.from_zone_id is not None else (levels[0].zone_id if len(levels) == 1 else None)
         return next((level.on_hand for level in levels if level.zone_id == zone_id), None)
     return None
+
+
+def _scanned_bin(db: Session, scan_code: str, product: Product) -> int | None:
+    """The bin whose code was scanned, when the product was found through it: its units are meant."""
+    code = scan_code.strip()
+    if code in (product.barcode, product.sku):
+        return None
+    zone = bulk_stock.find_zone_by_scan_code(db, code)
+    return zone.id if zone is not None else None
+
+
+def _owners_to_choose(
+    db: Session, action: str, product: Product, job: Job | None, levels: list[BulkZoneLevelRead], from_zone_id: int | None
+) -> list[OwnerUnits]:
+    if action == "job_in":
+        has_own = bool(products_with_owners(db, [product.id]))
+        return [OwnerUnits(**row) for row in bulk_stock.out_owner_reads(db, product, job.id)] if has_own else []
+    totals: dict[int | None, OwnerUnits] = {}
+    for level in levels:
+        if from_zone_id is not None and level.zone_id != from_zone_id:
+            continue
+        for row in level.owners:
+            if row.owner_crew_id in totals:
+                totals[row.owner_crew_id].quantity += row.quantity
+            else:
+                totals[row.owner_crew_id] = row.model_copy()
+    return sorted(totals.values(), key=lambda row: (-row.quantity, row.owner_name or ""))
 
 
 def _process_bulk_scan(
@@ -107,10 +136,15 @@ def _process_bulk_scan(
             "bulk_action_unsupported",
             {"product": product.name},
         )
-    levels = _bulk_levels_read(db, product.id)
+    levels = _bulk_levels_read(db, product)
+    # Sent as null, the person chose to take them from anywhere.
+    if action in ("job_out", "move") and "from_zone_id" not in payload.model_fields_set:
+        scanned_bin = _scanned_bin(db, scan_code, product)
+        if action == "job_out" or scanned_bin != payload.zone_id:
+            payload = payload.model_copy(update={"from_zone_id": scanned_bin})
 
     def respond(success: bool, message: str, code: str, params: dict, **extra) -> InventoryScanResponse:
-        current_levels = _bulk_levels_read(db, product.id) if success else levels
+        current_levels = _bulk_levels_read(db, product) if success else levels
         return InventoryScanResponse(
             success=success,
             message=message,
@@ -154,7 +188,9 @@ def _process_bulk_scan(
             "bulk_quantity_required",
             {"product": product.name},
             job_id=job.id if job else None,
+            zone_id=payload.from_zone_id,
             suggested_quantity=_bulk_suggested_quantity(db, action, product, job, levels, payload),
+            owners=_owners_to_choose(db, action, product, job, levels, payload.from_zone_id),
         )
 
     product = bulk_stock.lock_product(db, product.id) or product
@@ -165,7 +201,13 @@ def _process_bulk_scan(
     if action == "job_out":
         _ensure_job_requirement(db, job.id, product.id)
         movements = bulk_stock.send_out(
-            db, product, job, quantity, from_zone_id=payload.from_zone_id, user_id=current_user.id
+            db,
+            product,
+            job,
+            quantity,
+            from_zone_id=payload.from_zone_id,
+            owner=payload.owner_crew_id,
+            user_id=current_user.id,
         )
         req = db.scalar(
             select(JobRequirement)
@@ -181,11 +223,16 @@ def _process_bulk_scan(
             case_packing.add_units(db, job.id, product.id, open_case.id, quantity, current_user.id)
         job_started = _start_job_on_scan_out(job)
     elif action == "job_in":
-        movement = bulk_stock.bring_back(
-            db, product, job, quantity, to_zone_id=payload.zone_id, user_id=current_user.id
+        movements = bulk_stock.bring_back(
+            db,
+            product,
+            job,
+            quantity,
+            to_zone_id=payload.zone_id,
+            owner=payload.owner_crew_id,
+            user_id=current_user.id,
         )
-        movements = [movement]
-        zone_id = movement.to_zone_id
+        zone_id = movements[0].to_zone_id
         req = db.scalar(
             select(JobRequirement)
             .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
@@ -198,11 +245,17 @@ def _process_bulk_scan(
         code, params = "bulk_scanned_in", {"quantity": quantity, "product": product.name, "job": job.job_code}
     else:
         from_zone_id = _bulk_from_zone(levels, payload, product)
-        movement = bulk_stock.move(
-            db, product, quantity, from_zone_id, payload.zone_id, user_id=current_user.id
+        movements = bulk_stock.move(
+            db,
+            product,
+            quantity,
+            from_zone_id,
+            payload.zone_id,
+            owner=payload.owner_crew_id,
+            ask_owner=False,
+            user_id=current_user.id,
         )
-        movements = [movement]
-        zone_id = movement.to_zone_id
+        zone_id = movements[0].to_zone_id
         zone = db.get(Zone, zone_id)
         message = f"Moved {quantity} × {product.name} to {zone.name}"
         code, params = "bulk_moved", {"quantity": quantity, "product": product.name, "zone": zone.name}

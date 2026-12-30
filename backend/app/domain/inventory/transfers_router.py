@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
 from app.domain.auth.models import User
-from app.domain.inventory import transfers
+from app.domain.inventory import bulk_stock, stock_owners, transfers
 from app.domain.inventory.models import TRANSFER_STATUSES, Device, Product, TransferOrder, Zone
 from app.domain.inventory.scan_lookup import AmbiguousScanCodeError, _find_device_by_scan_code
 from app.domain.inventory.scan_errors import ScanError
@@ -47,6 +47,8 @@ class PackRequest(BaseModel):
     quantity: int | None = Field(default=None, ge=1)
     zone_id: int | None = None
     zone_code: str | None = None
+    # Whose bulk units; 0 is the product's own owner. Needed when several owners have some there.
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class TransferLineRead(BaseModel):
@@ -64,6 +66,9 @@ class TransferItemRead(BaseModel):
     product_id: int
     device_id: int | None = None
     asset_tag: str | None = None
+    # Whose the bulk units are, when units of the product have an owner of their own.
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
     quantity: int
     received_quantity: int
     lost_quantity: int = 0
@@ -89,7 +94,18 @@ class TransferRead(BaseModel):
     items: list[TransferItemRead] = Field(default_factory=list)
 
 
-def _read(transfer: TransferOrder) -> TransferRead:
+def _item_owners(db: Session, transfer: TransferOrder) -> dict[int, int | None]:
+    """The owner to show for each item. Items of products that follow one owner have none."""
+    bulk = [item for item in transfer.items if item.device_id is None]
+    shown = stock_owners.products_with_owners(db, {item.product_id for item in bulk})
+    return {
+        item.id: stock_owners.real_owner(item.product, item.owner_crew_id) for item in bulk if item.product_id in shown
+    }
+
+
+def _read(db: Session, transfer: TransferOrder) -> TransferRead:
+    owners = _item_owners(db, transfer)
+    names = stock_owners.owner_names(db, owners.values())
     return TransferRead(
         id=transfer.id,
         code=transfer.code,
@@ -120,6 +136,8 @@ def _read(transfer: TransferOrder) -> TransferRead:
                 product_id=item.product_id,
                 device_id=item.device_id,
                 asset_tag=item.device.asset_tag if item.device is not None else None,
+                owner_crew_id=owners.get(item.id),
+                owner_name=names.get(owners.get(item.id)),
                 quantity=item.quantity,
                 received_quantity=item.received_quantity,
                 lost_quantity=item.lost_quantity,
@@ -149,7 +167,7 @@ def _done(db: Session, transfer: TransferOrder, action: str) -> TransferRead:
     db.commit()
     db.refresh(transfer)
     emit_realtime_event("inventory.updated", {"entity": "transfer", "action": action, "id": transfer.id})
-    return _read(transfer)
+    return _read(db, transfer)
 
 
 def _device(db: Session, payload: PackRequest) -> Device:
@@ -181,7 +199,8 @@ def _zone_id(db: Session, payload: PackRequest) -> int | None:
 
 
 def _product(db: Session, payload: PackRequest) -> Product:
-    product = db.get(Product, payload.product_id) if payload.product_id is not None else None
+    # Locked, like every other change to the stock of a product.
+    product = bulk_stock.lock_product(db, payload.product_id) if payload.product_id is not None else None
     if product is None:
         raise ScanError(404, "Product not found", "product_not_found")
     return product
@@ -200,12 +219,12 @@ def list_transfers(
         query = query.where(TransferOrder.status == status)
     if site_id is not None:
         query = query.where((TransferOrder.from_site_id == site_id) | (TransferOrder.to_site_id == site_id))
-    return [_read(t) for t in db.scalars(query).all()]
+    return [_read(db, t) for t in db.scalars(query).all()]
 
 
 @router.get("/{transfer_id}", response_model=TransferRead)
 def get_transfer(transfer_id: int, db: Session = Depends(get_db)) -> TransferRead:
-    return _read(_load(db, transfer_id))
+    return _read(db, _load(db, transfer_id))
 
 
 @router.post("", response_model=TransferRead)
@@ -242,7 +261,10 @@ def pack(
 ) -> TransferRead:
     transfer = _load(db, transfer_id)
     if payload.product_id is not None and not payload.code and payload.device_id is None:
-        transfers.pack_bulk(db, transfer, _product(db, payload), payload.quantity or 0, _zone_id(db, payload), user_id=user.id)
+        transfers.pack_bulk(
+            db, transfer, _product(db, payload), payload.quantity or 0, _zone_id(db, payload),
+            owner=payload.owner_crew_id, user_id=user.id,
+        )
     else:
         transfers.pack_device(db, transfer, _device(db, payload), user_id=user.id)
     return _done(db, transfer, "pack")
@@ -262,7 +284,10 @@ def receive(
     transfer = _load(db, transfer_id)
     zone_id = _zone_id(db, payload)
     if payload.product_id is not None and not payload.code and payload.device_id is None:
-        transfers.receive_bulk(db, transfer, _product(db, payload), payload.quantity or 0, zone_id, user_id=user.id)
+        transfers.receive_bulk(
+            db, transfer, _product(db, payload), payload.quantity or 0, zone_id,
+            owner=payload.owner_crew_id, user_id=user.id,
+        )
     else:
         transfers.receive_device(db, transfer, _device(db, payload), zone_id, user_id=user.id)
     return _done(db, transfer, "receive")

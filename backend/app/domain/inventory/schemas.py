@@ -276,6 +276,8 @@ class ProductRead(ProductBase):
     suppliers: list["ProductSupplierRead"] = Field(default_factory=list)
     owner_crew_id: int | None = None
     owner: CrewSummary | None = None
+    # Who else owns units of a product counted by quantity.
+    stock_owners: list[CrewSummary] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 
@@ -714,6 +716,9 @@ class InventoryScanRequest(BaseModel):
     # a move or job_out, the zone to take them from.
     quantity: int | None = Field(default=None, ge=1, le=100000)
     from_zone_id: int | None = None
+    # Bulk products: whose units. 0 is the product's own owner. Without it the job owner's units go
+    # first, then the product owner's, so a scan never fails because nobody said whose they are.
+    owner_crew_id: int | None = Field(default=None, ge=0)
     # Scans out to a job: the code of the case that is being packed. What is scanned goes in it,
     # for this job only.
     into_case: str | None = Field(default=None, max_length=255)
@@ -772,6 +777,9 @@ class InventoryScanResponse(BaseModel):
     suggested_quantity: int | None = None
     on_hand: int | None = None
     stock_levels: list["BulkZoneLevelRead"] = Field(default_factory=list)
+    # Whose units the scan can be for: on the shelf, or for a check-in, out on the job. Empty when
+    # everything is the product owner's.
+    owners: list["OwnerUnits"] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):
@@ -1213,11 +1221,23 @@ ProductRead.model_rebuild()
 # --- Bulk (quantity-tracked) stock ------------------------------------------------
 
 
+class OwnerUnits(BaseModel):
+    """Units of a bulk product that one crew member owns, or nobody (null)."""
+
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
+    # These follow the owner of the product: choose them with 0, also after it gets another owner.
+    is_product_owner: bool = False
+    quantity: int
+
+
 class BulkZoneLevelRead(BaseModel):
     zone_id: int
     zone_name: str
     zone_code: str | None = None
     on_hand: int
+    # Empty when no units of the product have an owner of their own.
+    owners: list[OwnerUnits] = Field(default_factory=list)
 
 
 class BulkJobOutRead(BaseModel):
@@ -1225,6 +1245,7 @@ class BulkJobOutRead(BaseModel):
     job_code: str
     job_status: str | None = None
     quantity: int
+    owners: list[OwnerUnits] = Field(default_factory=list)
 
 
 class ProductStockRead(BaseModel):
@@ -1243,20 +1264,34 @@ class StockLevelRead(BaseModel):
     on_hand: int
 
 
+# In these requests owner_crew_id 0 is the product's own owner. Without an owner, received units
+# get the product's, and the others are refused when several owners have units in the location.
+
+
 class BulkReceiveRequest(BaseModel):
     zone_id: int
     quantity: int = Field(ge=1, le=1000000)
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class BulkCountRequest(BaseModel):
     zone_id: int
     counted: int = Field(ge=0, le=1000000)
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class BulkMoveRequest(BaseModel):
     from_zone_id: int
     to_zone_id: int
     quantity: int = Field(ge=1, le=1000000)
+    owner_crew_id: int | None = Field(default=None, ge=0)
+
+
+class BulkChangeOwnerRequest(BaseModel):
+    zone_id: int
+    quantity: int = Field(ge=1, le=1000000)
+    from_owner_crew_id: int | None = Field(default=None, ge=0)
+    to_owner_crew_id: int = Field(ge=0)
 
 
 class JobBulkLineRead(BaseModel):
@@ -1267,12 +1302,27 @@ class JobBulkLineRead(BaseModel):
     out_quantity: int
     consumed_quantity: int
     last_zone_id: int | None = None
+    # Whose units are still out.
+    owners: list[OwnerUnits] = Field(default_factory=list)
+
+
+class JobOwnerRead(BaseModel):
+    """What one owner's gear did on a job: devices and counted units together."""
+
+    owner_crew_id: int | None = None
+    owner_name: str | None = None
+    # Left on the job, whether it came back or not.
+    went_out: int
+    came_back: int
+    still_out: int
 
 
 class ConsumableReturnItem(BaseModel):
     product_id: int
     returned_quantity: int = Field(ge=0, le=1000000)
     zone_id: int | None = None
+    # Settle only this owner's units. Needed when several owners' are out and only some come back.
+    owner_crew_id: int | None = Field(default=None, ge=0)
 
 
 class ConsumableReturnRequest(BaseModel):

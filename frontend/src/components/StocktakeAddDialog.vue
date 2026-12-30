@@ -37,6 +37,7 @@
         data-test="add-quantity"
         @keyup.enter="saveQuantity"
       />
+      <StockOwnerSelect v-model="owner" :owners="owners" class="q-mt-sm" />
       <div class="text-caption text-grey-7 q-mt-xs">{{ t('stocktake.addBulkHint') }}</div>
     </template>
 
@@ -88,6 +89,8 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { buildZonePath } from '../utils/inventory-helpers'
 import ProductPicker from './ProductPicker.vue'
+import StockOwnerSelect from './StockOwnerSelect.vue'
+import { ownersInStock, withProductOwner } from '../utils/bulk-stock'
 import { deviceLabelOf, devicesToAdd, filterDevicesByPlace } from '../utils/stocktake-add'
 
 // Add something to the location being counted that the system does not expect there: a product
@@ -110,11 +113,17 @@ const productId = ref(null)
 const quantity = ref(null)
 const picked = ref([])
 const place = ref('all')
-const levels = ref([])
+const stock = ref(null)
+const levels = computed(() => stock.value?.levels || [])
+const owner = ref(null)
 
 const product = computed(() => props.products.find(row => row.id === productId.value) || null)
 const isBulk = computed(() => product.value?.tracking_mode === 'bulk')
-const validQuantity = computed(() => Number.isInteger(quantity.value) && quantity.value >= 0)
+// Whose the ones found here can be: anyone who owns some of the product.
+const owners = computed(() => withProductOwner(ownersInStock(stock.value), product.value))
+const validQuantity = computed(() => (
+  Number.isInteger(quantity.value) && quantity.value >= 0 && (owners.value.length < 2 || owner.value !== null)
+))
 
 const placeOptions = computed(() => [
   { label: t('stocktake.placeAll'), value: 'all' },
@@ -128,15 +137,16 @@ const deviceRows = computed(() => filterDevicesByPlace(devicesToAdd(props.device
 
 watch(productId, async (id) => {
   quantity.value = null
+  owner.value = null
   picked.value = []
   place.value = 'all'
-  levels.value = []
+  stock.value = null
   const row = props.products.find(item => item.id === id)
   if (row?.tracking_mode === 'bulk') {
     try {
-      levels.value = (await inventory.fetchProductStock(id))?.levels || []
+      stock.value = await inventory.fetchProductStock(id)
     } catch {
-      levels.value = [] // offline and never read: the count still works without the hint
+      stock.value = null // offline and never read: the count still works without the hint
     }
   }
 })
@@ -151,7 +161,9 @@ watch(() => props.modelValue, (open) => {
 
 function saveQuantity() {
   if (!product.value || !validQuantity.value) return
-  emit('count-quantity', { product: product.value, quantity: quantity.value })
+  emit('count-quantity', {
+    product: product.value, quantity: quantity.value, ...(owner.value === null ? {} : { owner: owner.value }),
+  })
   emit('update:modelValue', false)
 }
 

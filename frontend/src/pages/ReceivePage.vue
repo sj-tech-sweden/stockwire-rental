@@ -154,6 +154,13 @@
             class="q-mt-md"
             :rules="[value => !!value || t('bulkStock.locationRequired')]"
           />
+          <SearchSelect
+            v-model="bulkOwnerId"
+            :options="ownerCrewOptions"
+            :label="t('inventory.owner')"
+            :hint="t('bulkStock.ownerFollowsProduct')"
+            clearable
+          />
         </template>
 
         <!-- Sale article: no device created, optional serials -->
@@ -244,12 +251,14 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useAuthStore } from '../stores/auth'
+import { useCrewStore } from '../stores/crew'
 import SearchSelect from '../components/SearchSelect.vue'
 
 const { t } = useI18n()
 const $q = useQuasar()
 const store = useInventoryStore()
 const authStore = useAuthStore()
+const crewStore = useCrewStore()
 const route = useRoute()
 
 const mode = ref('po')
@@ -273,6 +282,12 @@ const deviceDraft = ref(emptyDevice())
 const submitting = ref(false)
 const receiveQtyInput = ref(0)
 const bulkZoneId = ref(null)
+const bulkOwnerId = ref(null)
+const ownerCrewOptions = computed(() => (crewStore.members || []).map(member => ({
+  label: member.name || `#${member.id}`,
+  value: member.id,
+  caption: member.company_name || '',
+})))
 
 const zoneOptions = computed(() => {
   return (store.zones || [])
@@ -397,6 +412,8 @@ function openReceiveForPoLine(line) {
 function resetDialogState() {
   serialInput.value = ''
   bulkZoneId.value = null
+  bulkOwnerId.value = null
+  if (activeLine.value?.bulk_stock && !crewStore.members?.length) void crewStore.fetchMembers().catch(() => {})
   saleSerials.value = []
   createdDevices.value = []
   deviceDraft.value = emptyDevice()
@@ -453,6 +470,7 @@ async function submitReceive() {
     const payload = { line_id: line.line_id, devices: [], received_qty: absolute }
     if (line.bulk_stock) {
       payload.default_location_zone_id = bulkZoneId.value
+      if (bulkOwnerId.value) payload.owner_crew_id = bulkOwnerId.value
     } else if (line.creates_device) {
       if (createdDevices.value.length > 0) {
         // Send the captured device specs so the backend mints one Device per spec

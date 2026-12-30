@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, true, update
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, event, false, func, text, true, update
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from sqlalchemy.orm.attributes import NO_VALUE
 
@@ -611,11 +611,14 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
     "stocktake",  # a change applied from a stocktake
     "transfer",
     "consume",
+    "change_owner",  # bulk units given to another owner: one row for each of the two
 )
 
 
 class StockLevel(Base):
-    """Units of a bulk (quantity-tracked) product on the shelf in one zone.
+    """Units of a bulk (quantity-tracked) product on the shelf in one zone, of one owner.
+
+    ``owner_crew_id`` is null for units that follow the product's owner (see inventory/stock_owners.py).
 
     Changed only through inventory/bulk_stock.py, together with the
     stock_movements row that explains the change. Units out on a job are not
@@ -624,13 +627,33 @@ class StockLevel(Base):
 
     __tablename__ = "stock_levels"
     __table_args__ = (
-        UniqueConstraint("product_id", "zone_id", name="uq_stock_levels_product_zone"),
+        # Two indexes, because null differs from null in a unique constraint.
+        Index(
+            "uq_stock_levels_product_zone",
+            "product_id",
+            "zone_id",
+            unique=True,
+            postgresql_where=text("owner_crew_id IS NULL"),
+            sqlite_where=text("owner_crew_id IS NULL"),
+        ),
+        Index(
+            "uq_stock_levels_product_zone_owner",
+            "product_id",
+            "zone_id",
+            "owner_crew_id",
+            unique=True,
+            postgresql_where=text("owner_crew_id IS NOT NULL"),
+            sqlite_where=text("owner_crew_id IS NOT NULL"),
+        ),
         CheckConstraint("on_hand >= 0", name="ck_stock_levels_on_hand"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
     zone_id: Mapped[int] = mapped_column(ForeignKey("zones.id", ondelete="CASCADE"), index=True)
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     on_hand: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
@@ -657,6 +680,10 @@ class StockMovement(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Bulk stock: whose units, null for the product owner's. Always null for a device.
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     reason: Mapped[str] = mapped_column(String(40), index=True)
     from_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
@@ -731,7 +758,8 @@ class StocktakeSession(Base):
 class StocktakeLine(Base):
     """One device, or one bulk product in one zone, in a count.
 
-    ``line_key`` (``d:<device>`` or ``b:<product>:<zone>``) makes a repeated count
+    ``line_key`` (``d:<device>`` or ``b:<product>:<zone>``, with ``:<owner>`` for units that
+    have an owner of their own) makes a repeated count
     (an offline queue replaying) update the line instead of adding another.
 
     A device line has ``zone_id`` set where it was counted (null: not counted)
@@ -756,6 +784,10 @@ class StocktakeLine(Base):
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
     zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
     expected_zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    # A bulk line: whose units were counted, null for the product owner's.
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     expected_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     counted_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -835,6 +867,10 @@ class TransferItem(Base):
     transfer_id: Mapped[int] = mapped_column(ForeignKey("transfer_orders.id", ondelete="CASCADE"), index=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Bulk units: whose they are, null for the product owner's.
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     received_quantity: Mapped[int] = mapped_column(Integer, default=0)
     # Units written off when the transfer was closed short (lost on the way).

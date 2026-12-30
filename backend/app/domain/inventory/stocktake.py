@@ -31,7 +31,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domain.inventory import bulk_stock
+from app.domain.inventory import bulk_stock, stock_owners
 from app.domain.inventory.device_status import DeviceStatus, DeviceStatusError
 from app.domain.inventory.models import (
     Device,
@@ -67,8 +67,9 @@ def _device_key(device_id: int) -> str:
     return f"d:{device_id}"
 
 
-def _bulk_key(product_id: int, zone_id: int) -> str:
-    return f"b:{product_id}:{zone_id}"
+def _bulk_key(product_id: int, zone_id: int, owner: int | None) -> str:
+    """``owner`` is the stored owner: None for the product owner's units."""
+    return f"b:{product_id}:{zone_id}" + (f":{owner}" if owner is not None else "")
 
 
 def _device_label(device: Device) -> str:
@@ -290,6 +291,7 @@ def count_bulk(
     counted: int | None,
     *,
     expected: int | None = None,
+    owner: int | None = None,
     user_id: int | None = None,
 ) -> StocktakeLine:
     """Units of a bulk product counted on a shelf. Entering it again replaces the count.
@@ -297,6 +299,7 @@ def count_bulk(
     ``expected`` is what the shelf held as the phone saw it, sent with a count
     queued offline: the queue may replay after units went out or came back, and
     those must not show up as a difference. Without it the shelf is read now.
+    Each owner's units are counted on their own when several have some there.
     """
     _require_status(session, "open")
     if not bulk_stock.is_bulk(product):
@@ -305,20 +308,30 @@ def count_bulk(
     zone = _require_zone_in_scope(db, session, zone_id)
     if counted is None or int(counted) < 0:
         raise ScanError(400, "The counted quantity can't be below zero", "bulk_quantity_invalid")
+    shelf = [
+        (level.owner_crew_id, int(level.on_hand))
+        for level in bulk_stock.levels_for_product(db, product.id)
+        if level.zone_id == zone.id
+    ]
+    stock_owners.require_choice(product, shelf, owner)
+    units = stock_owners.by_real_owner(product, shelf)
+    if owner is None and units:
+        stored = stock_owners.stored_owner(product, next(iter(units)))
+    else:
+        stored = stock_owners.owner_to_store(db, product, owner)
     if expected is not None and int(expected) >= 0:
         on_hand = int(expected)
     else:
-        on_hand = db.scalar(
-            select(StockLevel.on_hand).where(StockLevel.product_id == product.id, StockLevel.zone_id == zone.id)
-        )
+        on_hand = units.get(stock_owners.real_owner(product, stored), 0)
     return _upsert_line(
         db,
         session,
-        _bulk_key(product.id, zone.id),
+        _bulk_key(product.id, zone.id, stored),
         product_id=product.id,
         zone_id=zone.id,
+        owner_crew_id=stored,
         counted_quantity=int(counted),
-        expected_quantity=int(on_hand or 0),
+        expected_quantity=on_hand,
         counted_at=_now(),
         counted_by_user_id=user_id,
     )
@@ -355,6 +368,7 @@ def scan(
     zone_id: int | None,
     quantity: int | None,
     *,
+    owner: int | None = None,
     user_id: int | None = None,
 ) -> dict:
     """Count whatever a scanned code is. A bulk product needs a quantity: without
@@ -370,7 +384,7 @@ def scan(
             _require_product_in_scope(session, product)
             _require_zone_in_scope(db, session, zone_id)
             return {"kind": "bulk_quantity_required", "product_id": product.id, "product_name": product.name}
-        count_bulk(db, session, product, zone_id, quantity, user_id=user_id)
+        count_bulk(db, session, product, zone_id, quantity, owner=owner, user_id=user_id)
         return {"kind": "bulk", "product_id": product.id, "product_name": product.name}
     raise ScanError(404, f"Nothing found for code {code}", "device_not_found", {"code": code})
 
@@ -389,9 +403,10 @@ def _expected_devices(db: Session, session: StocktakeSession) -> list[Device]:
     return list(db.scalars(query.order_by(Device.id)).all())
 
 
-def _expected_levels(db: Session, session: StocktakeSession) -> list[StockLevel]:
+def _expected_levels(db: Session, session: StocktakeSession) -> dict[tuple[int, int, int | None], int]:
+    """Bulk units the system has in the count, per product, zone and stored owner."""
     query = (
-        select(StockLevel)
+        select(StockLevel, Product)
         .join(Product, Product.id == StockLevel.product_id)
         .where(StockLevel.on_hand > 0, Product.tracking_mode == bulk_stock.TrackingMode.BULK)
     )
@@ -401,7 +416,11 @@ def _expected_levels(db: Session, session: StocktakeSession) -> list[StockLevel]
     products = scope_product_ids(session)
     if products is not None:
         query = query.where(StockLevel.product_id.in_(products))
-    return list(db.scalars(query.order_by(StockLevel.product_id, StockLevel.zone_id)).all())
+    expected: dict[tuple[int, int, int | None], int] = defaultdict(int)
+    for level, product in db.execute(query.order_by(StockLevel.product_id, StockLevel.zone_id, StockLevel.id)).all():
+        stored = stock_owners.stored_owner(product, stock_owners.real_owner(product, level.owner_crew_id))
+        expected[(level.product_id, level.zone_id, stored)] += int(level.on_hand)
+    return dict(expected)
 
 
 def _other_site(db: Session, from_zone_id: int | None, to_zone_id: int | None) -> bool:
@@ -455,15 +474,17 @@ def submit(db: Session, session: StocktakeSession, *, user_id: int | None = None
                 product_id=device.product_id,
                 counted_quantity=0,
             )
-    for level in _expected_levels(db, session):
-        if _line(db, session, _bulk_key(level.product_id, level.zone_id)) is None:
+    for (product_id, zone_id, owner), on_hand in _expected_levels(db, session).items():
+        key = _bulk_key(product_id, zone_id, owner)
+        if _line(db, session, key) is None:
             _upsert_line(
                 db,
                 session,
-                _bulk_key(level.product_id, level.zone_id),
-                product_id=level.product_id,
-                zone_id=level.zone_id,
-                expected_quantity=int(level.on_hand),
+                key,
+                product_id=product_id,
+                zone_id=zone_id,
+                owner_crew_id=owner,
+                expected_quantity=on_hand,
             )
 
     lines = list(db.scalars(select(StocktakeLine).where(StocktakeLine.session_id == session.id)).all())
@@ -629,16 +650,17 @@ def _apply_bulk_line(db: Session, session: StocktakeSession, line: StocktakeLine
         counted=int(line.counted_quantity),
         expected=int(line.expected_quantity or 0),
     )
-    movement = bulk_stock.apply_count(
+    movements = bulk_stock.apply_count(
         db,
         product,
         zone.id,
         int(line.counted_quantity),
         int(line.expected_quantity or 0),
+        owner=line.owner_crew_id if line.owner_crew_id is not None else stock_owners.PRODUCT_OWNER,
         user_id=user_id,
         scan=audit,
     )
-    if movement is None:
+    if not movements:
         db.expunge(audit)
         return False
     return True
@@ -752,17 +774,33 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
         db.scalars(select(StocktakeLine).where(StocktakeLine.session_id == session.id).order_by(StocktakeLine.id)).all()
     )
     expected_devices = _expected_devices(db, session) if session.status == "open" else []
-    expected_levels = _expected_levels(db, session) if session.status == "open" else []
+    expected_levels = _expected_levels(db, session) if session.status == "open" else {}
 
     device_ids = {line.device_id for line in lines if line.device_id is not None} | {d.id for d in expected_devices}
     devices = _names(db, Device, device_ids)
     product_ids = (
         {line.product_id for line in lines if line.product_id is not None}
         | {d.product_id for d in expected_devices}
-        | {level.product_id for level in expected_levels}
+        | {product_id for product_id, _zone_id, _owner in expected_levels}
         | (scope_product_ids(session) or set())
     )
     products = _names(db, Product, product_ids)
+    with_owners = stock_owners.products_with_owners(db, product_ids)
+
+    def owner_id(product_id: int | None, stored: int | None) -> int | None:
+        """Whose units, only for products where units have an owner of their own."""
+        product = products.get(product_id) if product_id in with_owners else None
+        return stock_owners.real_owner(product, stored) if product is not None else None
+
+    def is_product_owner(product_id: int | None, stored: int | None) -> bool:
+        product = products.get(product_id) if product_id in with_owners else None
+        return product is not None and stock_owners.belongs_to(product, stored, stock_owners.PRODUCT_OWNER)
+
+    names = stock_owners.owner_names(
+        db,
+        {owner_id(product_id, stored) for product_id, _zone_id, stored in expected_levels}
+        | {owner_id(line.product_id, line.owner_crew_id) for line in lines},
+    )
     zone_ids = (
         {line.zone_id for line in lines if line.zone_id is not None}
         | {line.expected_zone_id for line in lines if line.expected_zone_id is not None}
@@ -788,6 +826,7 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
         product = products.get(line.product_id) if line.product_id is not None else None
         zone = zone_names.get(line.zone_id) if line.zone_id is not None else None
         expected_zone = zone_names.get(line.expected_zone_id) if line.expected_zone_id is not None else None
+        line_owner = owner_id(line.product_id, line.owner_crew_id) if device is None else None
         line_reads.append(
             {
                 "id": line.id,
@@ -802,6 +841,9 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
                 "zone_name": zone.name if zone is not None else None,
                 "expected_zone_id": line.expected_zone_id,
                 "expected_zone_name": expected_zone.name if expected_zone is not None else None,
+                "owner_crew_id": line_owner,
+                "owner_name": names.get(line_owner),
+                "is_product_owner": device is None and is_product_owner(line.product_id, line.owner_crew_id),
                 "expected_quantity": line.expected_quantity,
                 "counted_quantity": line.counted_quantity,
                 "counted_at": line.counted_at,
@@ -820,6 +862,7 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
             "sku": product.sku,
             "barcode": product.barcode,
             "consumable": bulk_stock.is_consumable(product),
+            "has_owners": product.id in with_owners,
         }
         for product in sorted(products.values(), key=lambda p: (p.name or "").lower())
         if bulk_stock.is_bulk(product)
@@ -834,8 +877,15 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
         ],
         "expected_devices": [device_read(device) for device in expected_devices],
         "expected_stock": [
-            {"product_id": level.product_id, "zone_id": level.zone_id, "on_hand": int(level.on_hand)}
-            for level in expected_levels
+            {
+                "product_id": product_id,
+                "zone_id": zone_id,
+                "owner_crew_id": owner_id(product_id, stored),
+                "owner_name": names.get(owner_id(product_id, stored)),
+                "is_product_owner": is_product_owner(product_id, stored),
+                "on_hand": on_hand,
+            }
+            for (product_id, zone_id, stored), on_hand in expected_levels.items()
         ],
         "bulk_products": bulk_products,
         "counted_devices": [device_read(devices[line.device_id]) for line in lines

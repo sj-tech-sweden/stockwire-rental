@@ -42,7 +42,8 @@ export function countZoneForDevice(device, activeIds, selectedZoneId) {
 // otherwise where the person is standing.
 export function countZoneForProduct(expectedStock, productId, activeIds, selectedZoneId) {
   const here = (expectedStock || []).filter(row => row.product_id === productId && activeIds.includes(row.zone_id))
-  return here.length === 1 ? here[0].zone_id : selectedZoneId
+  // A location has one row for each owner.
+  return new Set(here.map(row => row.zone_id)).size === 1 ? here[0].zone_id : selectedZoneId
 }
 
 // Products a count can be started for or added to: everything except rentals (products from

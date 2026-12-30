@@ -215,6 +215,7 @@ def test_warehouse_endpoints():
         "POST /inventory/products/{product_id}/stock/receive",
         "POST /inventory/products/{product_id}/stock/count",
         "POST /inventory/products/{product_id}/stock/move",
+        "POST /inventory/products/{product_id}/stock/change-owner",
         "POST /inventory/jobs/{job_id}/consumables/return",
         "POST /inventory/defect-reports",
         "POST /inventory/defect-reports/{report_id}/comments",

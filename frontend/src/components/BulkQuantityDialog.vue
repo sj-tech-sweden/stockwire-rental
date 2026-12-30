@@ -19,6 +19,12 @@
         :rules="[value => Number(value) >= 1 || t('bulkStock.quantityAtLeastOne')]"
         @keyup.enter="submit"
       />
+      <StockOwnerSelect
+        v-model="owner"
+        :owners="ownersHere"
+        :clearable="!ownerRequired"
+        :hint="action === 'job_out' ? t('bulkStock.ownerAnyHint') : ''"
+      />
       <q-select
         v-if="showFromZone"
         v-model="fromZoneId"
@@ -53,6 +59,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import SearchSelect from './SearchSelect.vue'
+import StockOwnerSelect from './StockOwnerSelect.vue'
+import { ownersInLevels, ownerValue } from '../utils/bulk-stock'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -60,8 +68,13 @@ const props = defineProps({
   action: { type: String, default: 'job_out' },
   suggestedQuantity: { type: Number, default: null },
   onHand: { type: Number, default: null },
-  // Where the product is now: [{ zone_id, zone_name, on_hand }]
+  // Where the product is now: [{ zone_id, zone_name, on_hand, owners }]
   levels: { type: Array, default: () => [] },
+  // Whose units it can be, when they aren't all the product owner's: on the shelf, or for a
+  // check-in, out on the job.
+  owners: { type: Array, default: () => [] },
+  // The bin that was scanned: the units come from there.
+  presetFromZoneId: { type: Number, default: null },
   // Every location, for a move or a check-in: [{ id, name, code }]
   zones: { type: Array, default: () => [] },
   // A move already has a target from the scan page.
@@ -73,13 +86,33 @@ const { t } = useI18n()
 const quantity = ref(null)
 const fromZoneId = ref(null)
 const toZoneId = ref(null)
+const owner = ref(null)
 const quantityRef = ref(null)
 
 watch(() => props.modelValue, open => {
   if (!open) return
   quantity.value = props.suggestedQuantity || null
-  fromZoneId.value = props.levels.length === 1 ? props.levels[0].zone_id : null
+  fromZoneId.value = props.presetFromZoneId ?? (props.levels.length === 1 ? props.levels[0].zone_id : null)
+  owner.value = null
   toZoneId.value = props.presetToZoneId
+})
+
+const ownersHere = computed(() => (
+  props.action === 'job_in' || !props.levels.length ? props.owners : ownersInLevels(props.levels, fromZoneId.value)
+))
+// Units going out have an order to follow, but nobody can guess whose came back or were moved.
+const ownerRequired = computed(() => (
+  props.action !== 'job_out'
+  && ownersHere.value.length > 1
+  && Number(quantity.value) < ownersHere.value.reduce((sum, row) => sum + row.quantity, 0)
+))
+watch(ownersHere, rows => {
+  if (owner.value != null && !rows.some(row => ownerValue(row) === owner.value)) owner.value = null
+})
+// The suggestion was for everybody's units.
+watch(owner, value => {
+  const units = ownersHere.value.find(row => ownerValue(row) === value)?.quantity
+  if (value != null && Number(quantity.value) > units) quantity.value = units
 })
 
 const levelOptions = computed(() => props.levels.map(level => ({
@@ -96,6 +129,7 @@ const canSubmit = computed(() => {
   if (!(Number(quantity.value) >= 1)) return false
   if (props.action === 'move' && props.levels.length > 1 && !fromZoneId.value) return false
   if (props.action === 'move' && !toZoneId.value) return false
+  if (ownerRequired.value && owner.value == null) return false
   return true
 })
 
@@ -104,6 +138,7 @@ function submit() {
   emit('submit', {
     quantity: Number(quantity.value),
     from_zone_id: showFromZone.value ? fromZoneId.value || null : null,
+    owner_crew_id: owner.value,
     zone_id: toZoneId.value || null,
   })
   emit('update:modelValue', false)

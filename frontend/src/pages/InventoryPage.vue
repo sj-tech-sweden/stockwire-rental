@@ -195,7 +195,7 @@
           </template>
           <template #body-cell-owner="props">
             <q-td :props="props">
-              <span v-if="props.row.owner">{{ props.row.owner.name }}</span>
+              <span v-if="productOwners(props.row).length">{{ productOwners(props.row).map(owner => owner.name).join(', ') }}</span>
               <span v-else class="text-grey-6">—</span>
             </q-td>
           </template>
@@ -1031,7 +1031,7 @@ const productColumns = columnsFor([
   { name: 'name', cardTitle: true, label: t('inventory.columnName'), field: 'name', sortable: true, align: 'left' },
   { name: 'brand', label: t('inventory.columnBrand'), field: 'brand', sortable: true, align: 'left' },
   { name: 'manufacturer', label: t('inventory.columnManufacturer'), field: 'manufacturer', sortable: true, align: 'left' },
-  { name: 'owner', card: false, label: t('inventory.owner'), field: row => row.owner?.name || '', sortable: true, align: 'left' },
+  { name: 'owner', card: false, label: t('inventory.owner'), field: row => productOwners(row).map(owner => owner.name).join(', '), sortable: true, align: 'left' },
   { name: 'availability_now', label: t('inventory.columnAvailability'), field: 'availability_now', min: 160, sortable: false, align: 'left' },
   { name: 'product_type', card: false, label: t('inventory.columnType'), field: 'product_type', sortable: true, align: 'left' },
   { name: 'category', card: false, label: t('inventory.columnCategory'), field: categoryLabel, sortable: true, align: 'left' },
@@ -1104,7 +1104,7 @@ const filteredProducts = computed(() => {
     if (productTypeFilter.value && String(product.product_type || '') !== String(productTypeFilter.value)) return false
     if (productBrandFilter.value && String(product.brand || '') !== String(productBrandFilter.value)) return false
     if (productManufacturerFilter.value && String(product.manufacturer || '') !== String(productManufacturerFilter.value)) return false
-    if (productOwnerFilter.value != null && (product.owner?.id ?? null) !== productOwnerFilter.value) return false
+    if (productOwnerFilter.value != null && !productOwners(product).some(owner => owner.id === productOwnerFilter.value)) return false
     if (!needle) return true
     return [product.sku, product.name, product.brand, product.manufacturer, product.category, categoryLabel(product)]
       .filter(Boolean)
@@ -1290,6 +1290,11 @@ const productAvailabilityById = computed(() => {
   }
   return byId
 })
+
+// The product's own owner, and for a bulk product everybody who owns some of its units.
+function productOwners(row) {
+  return [...(row.owner ? [row.owner] : []), ...(row.stock_owners || []).filter(owner => owner.id !== row.owner?.id)]
+}
 
 // In store / on site / total for a product row: device counts, or for a bulk
 // product the units on the shelf and out on jobs.

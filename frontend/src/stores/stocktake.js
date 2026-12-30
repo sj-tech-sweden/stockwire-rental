@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { api } from '../boot/axios'
 import { cacheSnapshot, isOnline, listQueuedMutations, queueMutation, readSnapshot } from '../services/offline/orbitSync'
+import { ownerValue, PRODUCT_OWNER } from '../utils/bulk-stock'
 
 const STOCKTAKES = '/api/v1/stocktakes'
 
@@ -69,11 +70,12 @@ export function applyLocalCount(view, change) {
     }
   }
   if (change.kind === 'bulk') {
+    const isOwner = row => change.owner == null || ownerValue(row) === change.owner
     const index = lines.findIndex(
-      line => line.kind === 'bulk' && line.product_id === change.productId && line.zone_id === change.zoneId,
+      line => line.kind === 'bulk' && line.product_id === change.productId && line.zone_id === change.zoneId && isOwner(line),
     )
     const expected = (view.expected_stock || []).find(
-      row => row.product_id === change.productId && row.zone_id === change.zoneId,
+      row => row.product_id === change.productId && row.zone_id === change.zoneId && isOwner(row),
     )
     const product = (view.bulk_products || []).find(row => row.product_id === change.productId)
     const line = {
@@ -83,6 +85,9 @@ export function applyLocalCount(view, change) {
       product_id: change.productId,
       product_name: product?.product_name || lines[index]?.product_name || null,
       zone_id: change.zoneId,
+      owner_crew_id: expected?.owner_crew_id ?? (change.owner || null),
+      is_product_owner: change.owner === PRODUCT_OWNER,
+      owner_name: expected?.owner_name ?? lines[index]?.owner_name ?? null,
       expected_quantity: expected?.on_hand ?? 0,
       counted_quantity: change.counted,
       counted_at: now,
@@ -195,20 +200,20 @@ export const useStocktakeStore = defineStore('stocktake', () => {
     return { queued: false, view: setView(data) }
   }
 
-  async function countQuantity(id, productId, zoneId, counted) {
+  async function countQuantity(id, productId, zoneId, counted, owner = null) {
     const mutation = {
       method: 'put',
       url: `${STOCKTAKES}/${id}/quantities`,
-      data: { product_id: productId, zone_id: zoneId, counted },
+      data: { product_id: productId, zone_id: zoneId, counted, ...(owner == null ? {} : { owner_crew_id: owner }) },
     }
     if (!isOnline()) {
       // Send what the shelf held as the phone saw it: the queue may replay after
       // units went out or came back, and those must not count as a difference.
       const level = (views.value[id]?.expected_stock || []).find(
-        row => row.product_id === productId && row.zone_id === zoneId,
+        row => row.product_id === productId && row.zone_id === zoneId && (owner == null || ownerValue(row) === owner),
       )
       mutation.data.expected = level?.on_hand ?? 0
-      return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted })
+      return queueCount(id, mutation, { kind: 'bulk', productId, zoneId, counted, owner })
     }
     const { data } = await api.put(mutation.url, mutation.data)
     return { queued: false, view: setView(data) }

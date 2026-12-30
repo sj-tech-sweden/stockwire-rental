@@ -433,7 +433,7 @@ import {
   writeScanContext,
 } from '../utils/scan-jobs'
 import { translateScanError as translateScanErrorFor, translateScanMessage as translateScanMessageFor } from '../utils/scan-messages'
-import { findBulkProductByCode, needsBulkQuantity } from '../utils/bulk-stock'
+import { findBulkProductByCode, needsBulkQuantity, stockForQuantity } from '../utils/bulk-stock'
 import { isOnline } from '../services/offline/orbitSync'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
 import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
@@ -1347,6 +1347,19 @@ async function refreshAfterPackingScan(jobCode, deviceIds = []) {
   ])
 }
 
+// What the server would answer to a scan without a quantity, from what was last read of the stock.
+async function offlineQuantityRequest(product) {
+  const stock = await store.fetchProductStock(product.id).catch(() => null)
+  const job = (stock?.out_on_jobs || []).find(row => row.job_code === activeJobCode.value)
+  return {
+    success: false,
+    message_code: 'bulk_quantity_required',
+    product_id: product.id,
+    product_name: product.name,
+    ...stockForQuantity(stock || { on_hand: product.on_hand_quantity }, scanAction.value, job),
+  }
+}
+
 async function submitThroughPacking(code, caseFields = caseScanFields()) {
   saving.value = true
   let outcome = null
@@ -1366,6 +1379,7 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
       outcome = await packing.submitScan(packingLink.value.sessionId, code, {
         scanId: outcome.result.scan_id,
         quantity: answer.quantity,
+        owner: answer.owner_crew_id,
         caseFields,
       })
     }
@@ -1641,7 +1655,7 @@ async function runScanAction() {
     // Offline, the server can't ask how many: ask first for a known bulk product.
     const offlineBulk = !isOnline() && BULK_SCAN_ACTIONS.includes(scanAction.value) ? findBulkProductByCode(store.products, code) : null
     let response = offlineBulk
-      ? { success: false, message_code: 'bulk_quantity_required', product_id: offlineBulk.id, product_name: offlineBulk.name, on_hand: offlineBulk.on_hand_quantity ?? null }
+      ? await offlineQuantityRequest(offlineBulk)
       : await store.processScan(payload)
     let bulkQuantity = null
     if (needsBulkQuantity(response)) {
@@ -1661,6 +1675,7 @@ async function runScanAction() {
         ...payload,
         quantity: answer.quantity,
         from_zone_id: answer.from_zone_id,
+        owner_crew_id: answer.owner_crew_id,
         zone_id: answer.zone_id ?? payload.zone_id,
       })
     }
