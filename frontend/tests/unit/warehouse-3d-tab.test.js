@@ -1127,6 +1127,54 @@ describe('Warehouse3DTab with several addresses at one site', () => {
     await state.savePlan({ file_id: 8 })
     expect(useInventoryStore().setZoneFloorPlan).toHaveBeenCalledWith(2, { file_id: 8 })
   })
+
+  it('saves an uploaded image on the map it was chosen for, also when another is opened meanwhile', async () => {
+    globalThis.Image = class { set src(value) { this.naturalWidth = 2; this.naturalHeight = 1; setTimeout(() => this.onload?.(), 0) } }
+    URL.createObjectURL = vi.fn(() => 'blob:plan')
+    URL.revokeObjectURL = vi.fn()
+    const { state, sites } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    let sent
+    sites.uploadFloorPlanImage = vi.fn(() => new Promise((resolve) => { sent = resolve }))
+    const upload = state.onPlanFile(new File(['x'], 'plan.png', { type: 'image/png' }))
+    state.showMap('map 2')
+    sent({ id: 55 })
+    await upload
+    expect(sites.setFloorPlan).toHaveBeenCalledWith(1, expect.objectContaining({ file_id: 55 }))
+    expect(useInventoryStore().setZoneFloorPlan).not.toHaveBeenCalled()
+  })
+
+  it('does not show or change the image of another address on a map with nothing saved on it', async () => {
+    const { state, sites } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    sites.sites = [{ ...sites.sites[0], floor_plan: { file_id: 7 } }]
+    store.zones = [...store.zones, zone(-5, at('Nygatan 3', { name: 'Offline' }))]
+    await flush()
+    expect(state.planSaved).toEqual({ file_id: 7 })
+    state.selectZone(-5)
+    await flush()
+    expect(state.area.roots.map(z => z.id)).toEqual([-5])
+    expect(state.planSaved).toBeNull()
+    await state.savePlan(null)
+    expect(sites.setFloorPlan).not.toHaveBeenCalled()
+  })
+
+  it('keeps a new location on the map when it is taken out of its parent', async () => {
+    const { state } = await open()
+    state.showMap('map 2')
+    state.toggleEdit()
+    state.startDraw('rack')
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 500, y: 400, z: 0 } })
+    await flush()
+    const id = state.selectedZoneId
+    expect(state.draft.get(id).parent_id).toBe(2)
+    state.onUpdateNew({ parent_id: null })
+    await flush()
+    expect(state.draft.get(id)).toMatchObject({ parent_id: null, address_line1: 'Hamnvägen 5' })
+    expect(shown(state)).toContain(id)
+  })
 })
 
 describe('Warehouse3DTab with several floors', () => {

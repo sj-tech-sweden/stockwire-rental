@@ -2751,7 +2751,7 @@ export default {
       drawHint: 'Click in the building for a floor over all of it, or drag for a floor over a part. Esc cancels.',
       drawsOnGround: 'It goes on the ground floor. Choose a floor to draw there instead.',
       openHere: 'There is no floor here: this part is open. Draw where the floor is.',
-      saveFirst: 'Save the new floor before you add an image to it.',
+      saveFirst: 'Save what is new here before you add an image.',
     },
     identifiers: 'Identifiers',
     barcode: 'Barcode',

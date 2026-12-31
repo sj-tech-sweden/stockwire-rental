@@ -57,6 +57,11 @@ describe('levels', () => {
     expect(drawn(upper).find(p => p.zoneId === 3).role).toBe('dim')
     expect(drawn(upper).find(p => p.zoneId === 4).role).toBe('solid')
   })
+  it('has solid floors while walking, also when something else is highlighted', () => {
+    const walked = drawPlan(buildWarehouseScene({ zones }), { highlightZoneIds: [3], solidFloors: true }).parts
+    expect(walked.filter(p => p.zoneId === 2).every(p => p.role === 'solid' && p.opacity === 1)).toBe(true)
+    expect(walked.find(p => p.zoneId === 4).role).toBe('dim')
+  })
 })
 
 describe('data check', () => {
@@ -128,6 +133,13 @@ describe('drawing on a floor', () => {
   it('puts it in the building, not in a room on the ground floor', () => {
     const room = zone(8, 'warehouse', { pos_x: 400, pos_y: 400, map_width: 300, map_depth: 300 })
     expect(placeAt([...zones, room], { x: 500, y: 500 }, { type: 'floor', level: ground })).toEqual({ parentId: 1 })
+  })
+  it('puts a room or stairs on the floor, not in the rack that stands there', () => {
+    const list = [...zones, zone(8, 'rack', { parent_id: 2, pos_x: 850, pos_y: 850, pos_z: 300, map_width: 100, map_depth: 100 })]
+    const at = type => placeAt(list, { x: 900, y: 900 }, { type, level: upper })
+    expect(at('shelf')).toEqual({ parentId: 8 })
+    expect(at('warehouse')).toEqual({ parentId: 2 })
+    expect(at('stairs')).toEqual({ parentId: 2 })
   })
   it('puts the other half at the same height', () => {
     const place = placeAt(zones, { x: 1500, y: 500 }, { type: 'floor', level: upper })

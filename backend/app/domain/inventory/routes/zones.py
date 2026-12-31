@@ -11,7 +11,17 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory import bulk_stock
-from app.domain.inventory.floor_plans import FloorPlanError, replace_floor_plan, retire_file
+from app.domain.inventory.floor_plans import (
+    FloorPlanError,
+    PlanKeeper,
+    hand_over,
+    has_locations_left,
+    map_mates,
+    owner_of_file,
+    replace_floor_plan,
+    retire_file,
+    settle_site_plans,
+)
 from app.domain.inventory.inventory_rules import (
     ZONE_ORDER,
     _normalize_zone_sibling_sort_orders,
@@ -19,6 +29,7 @@ from app.domain.inventory.inventory_rules import (
 )
 from app.domain.inventory.models import (
     Device,
+    Site,
     Zone,
 )
 from app.domain.inventory.schemas import (
@@ -94,6 +105,8 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
     # A location still holding bulk stock keeps it; count it out or move it first.
     linked_device_zone_ids |= bulk_stock.zone_holds_bulk_stock(db, row_ids)
 
+    settled_sites = settle_site_plans(db)
+    leaving = {row.id for row in rows if row.id not in linked_device_zone_ids and row.id not in child_parent_ids}
     deleted = 0
     retired_keys: list[str] = []
     skipped = max(len(ids) - len(rows), 0)
@@ -104,6 +117,15 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
         if row.id in child_parent_ids:
             skipped += 1
             continue
+        if row.floor_plan and row.parent_id is None:
+            # The image belongs to the map: it stays when another location there does, or with the site
+            # when this was its last location.
+            site_id = effective_site_id(db, row)
+            if not hand_over(row, [mate for mate in map_mates(db, row) if mate.id not in leaving]):
+                site = db.get(Site, site_id) if site_id is not None else None
+                if site is not None and not site.floor_plan and not has_locations_left(db, site_id, leaving):
+                    site.floor_plan, row.floor_plan = row.floor_plan, None
+                    settled_sites.append(site_id)
         retired_key = retire_file(db, row.floor_plan)
         if retired_key:
             retired_keys.append(retired_key)
@@ -120,9 +142,15 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
         raise HTTPException(status_code=500, detail="Failed to bulk delete locations") from exc
     for key in retired_keys:  # the stored files go only once the change is saved
         StorageService().delete(storage_key=key)
+    _announce_settled_plans(settled_sites)
     if deleted:
         emit_realtime_event("inventory.updated", {"entity": "zone", "action": "bulk_delete", "count": deleted})
     return BulkOperationResult(deleted=deleted, skipped=skipped)
+
+
+def _announce_settled_plans(site_ids: list[int]) -> None:
+    for site_id in site_ids:
+        emit_realtime_event("inventory.updated", {"entity": "site", "action": "floor_plan", "id": site_id})
 
 
 def _apply_effective_zone_coords(zone: Zone) -> None:
@@ -248,6 +276,7 @@ def bulk_update_zones(
         return []
     rows = list(db.scalars(select(Zone).where(Zone.id.in_(payload.ids))).all())
     patch = payload.model_dump(exclude_unset=True, exclude={"ids"})
+    plans = PlanKeeper(db, rows)
     for zone in rows:
         if "parent_id" in patch:
             _validate_zone_parent_assignment(db, zone, patch["parent_id"])
@@ -258,7 +287,9 @@ def bulk_update_zones(
             setattr(zone, key, value)
         _settle_zone_site(db, zone, inherited_site_id=before_site)
         _maybe_geocode_zone(zone)
+    plans.settle()
     db.commit()
+    _announce_settled_plans(plans.sites)
     for zone in rows:
         db.refresh(zone)
     if rows:
@@ -277,6 +308,7 @@ def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)
     if "parent_id" in updates:
         _validate_zone_parent_assignment(db, zone, updates["parent_id"])
 
+    plans = PlanKeeper(db, [zone])
     before_site = effective_site_id(db, zone) if "parent_id" in updates else None
     if "parent_id" in updates and "site_id" not in updates:
         zone.site_id = None
@@ -286,7 +318,9 @@ def update_zone(zone_id: int, payload: ZoneUpdate, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail="Only a top-level location belongs to a site")
     _settle_zone_site(db, zone, inherited_site_id=before_site)
     _maybe_geocode_zone(zone)
+    plans.settle()
     db.commit()
+    _announce_settled_plans(plans.sites)
     db.refresh(zone)
     emit_realtime_event("inventory.updated", {"entity": "zone", "action": "update", "id": zone.id})
     _apply_effective_zone_coords(zone)
@@ -315,6 +349,7 @@ def move_zone(
             raise HTTPException(status_code=400, detail="before_id must have the same parent as move target")
 
     old_parent_id = zone.parent_id
+    plans = PlanKeeper(db, [zone] if old_parent_id != target_parent_id else [])
     before_site = effective_site_id(db, zone)
     zone.parent_id = target_parent_id
     if old_parent_id != target_parent_id:
@@ -344,8 +379,10 @@ def move_zone(
         # The session does not autoflush: the query must see that the location left.
         db.flush()
         _normalize_zone_sibling_sort_orders(db, old_parent_id)
+    plans.settle()
 
     db.commit()
+    _announce_settled_plans(plans.sites)
     db.refresh(zone)
     _apply_effective_zone_coords(zone)
     emit_realtime_event("inventory.updated", {"entity": "zone", "action": "move", "id": zone_id})
@@ -389,7 +426,9 @@ def set_zone_floor_plan(
     fallback = default_site(db)
     site_id = effective_site_id(db, zone) or (fallback.id if fallback else None)
     try:
-        retired_key = replace_floor_plan(db, zone, payload, site_id=site_id)
+        # Another location can have taken the image over since this change was made, for example offline.
+        owner = (owner_of_file(db, payload.file_id) if payload is not None else None) or zone
+        retired_key = replace_floor_plan(db, owner, payload, site_id=site_id)
     except FloorPlanError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.schemas import FloorPlan
+from app.domain.inventory.sites import default_site, effective_site_id
 from app.domain.storage.models import AssetFile
 
 
@@ -34,3 +39,112 @@ def replace_floor_plan(db: Session, owner: Site | Zone, payload: FloorPlan | Non
             raise FloorPlanError("The image has to be uploaded for this site first")
     owner.floor_plan = payload.model_dump() if payload is not None else None
     return retire_file(db, old) if old_id and (payload is None or payload.file_id != old_id) else None
+
+
+# --- Whose image it is ---
+# Top-level locations at the same address share a map (frontend/src/utils/map-areas.js), and the image
+# is kept on one of them. It belongs to the map: when that location leaves, another one there takes over.
+
+
+def _words(value: str | None) -> str:
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", value or "").lower()).strip()
+
+
+def _address_key(zone: Zone) -> tuple[str, str, str] | None:
+    street = re.sub(r"(\d) (?=[^\W\d_](?![^\W_]))", r"\1", _words(zone.address_line1))
+    key = (street, _words(zone.postal_code).replace(" ", ""), _words(zone.city))
+    return key if any(key) else None
+
+
+def _roots(db: Session, site_id: int | None) -> list[Zone]:
+    """The top-level locations of a site, oldest first."""
+    fallback = default_site(db)
+    here = Zone.site_id == site_id
+    if fallback is not None and fallback.id == site_id:
+        here = here | Zone.site_id.is_(None)
+    return list(db.scalars(select(Zone).where(Zone.parent_id.is_(None), here).order_by(Zone.id)).all())
+
+
+def _on_same_map(zone: Zone, roots: list[Zone]) -> list[Zone]:
+    keys = {root.id: _address_key(root) for root in roots}
+    if len({key for key in keys.values() if key}) < 2:
+        return roots
+    return [root for root in roots if keys[root.id] == keys.get(zone.id)]
+
+
+def has_locations_left(db: Session, site_id: int, leaving: set[int]) -> bool:
+    return any(root.id not in leaving for root in _roots(db, site_id))
+
+
+def map_mates(db: Session, zone: Zone) -> list[Zone]:
+    """The other top-level locations on the map of this one."""
+    if zone.parent_id is not None:
+        return []
+    return [root for root in _on_same_map(zone, _roots(db, effective_site_id(db, zone))) if root.id != zone.id]
+
+
+def settle_site_plans(db: Session) -> list[int]:
+    """Give an image that is kept on a site to the location whose map shows it.
+
+    Call it before top-level locations move, get another address or go. The site's image is shown on the map
+    of its oldest location, so without this it would end up on the map of another address. Returns the sites.
+    """
+    settled = []
+    for site in db.scalars(select(Site).where(Site.floor_plan.is_not(None))).all():
+        roots = _roots(db, site.id)
+        if roots and not any(root.floor_plan for root in _on_same_map(roots[0], roots)):
+            roots[0].floor_plan, site.floor_plan = site.floor_plan, None
+            settled.append(site.id)
+    return settled
+
+
+def hand_over(zone: Zone, mates: list[Zone]) -> bool:
+    """Leave the image of a map with the oldest location that stays on it."""
+    if not zone.floor_plan or not mates or any(mate.floor_plan for mate in mates):
+        return False
+    mates[0].floor_plan, zone.floor_plan = zone.floor_plan, None
+    return True
+
+
+class PlanKeeper:
+    """Keeps images on their maps while top-level locations change: make it before, call `settle` after."""
+
+    def __init__(self, db: Session, zones: list[Zone]):
+        self.db = db
+        self.sites = settle_site_plans(db)
+        self.before = [
+            (zone, effective_site_id(db, zone), [(mate, _address_key(mate)) for mate in map_mates(db, zone)], _address_key(zone))
+            for zone in zones if zone.floor_plan and zone.parent_id is None
+        ]
+
+    def settle(self) -> None:
+        self.db.flush()  # the session does not autoflush, and the queries must see the change
+        for zone, site_id, mates, key in self.before:
+            moved = zone.parent_id is not None or effective_site_id(self.db, zone) != site_id
+            # With only its address filled in, a location keeps its image: that is not leaving an address.
+            if not moved and (key is None or _address_key(zone) == key):
+                continue
+            # Those that were not changed along with it. Together on one map still: nothing to do.
+            staying = [
+                mate for mate, mate_key in mates
+                if mate.parent_id is None and _address_key(mate) == mate_key and effective_site_id(self.db, mate) == site_id
+                and (moved or mate_key == key)
+            ]
+            now = {mate.id for mate in map_mates(self.db, zone)}
+            if not any(mate.id in now for mate in staying):
+                hand_over(zone, staying)
+
+
+def owner_of_file(db: Session, file_id: int) -> Zone | None:
+    zones = db.scalars(select(Zone).where(Zone.floor_plan.is_not(None))).all()
+    return next((zone for zone in zones if zone.floor_plan.get("file_id") == file_id), None)
+
+
+def owner_for_site(db: Session, site: Site, payload: FloorPlan | None) -> Site | Zone:
+    """Who a change to the site's image is for. A location can have got the image since the change was
+    made, for example offline."""
+    owner = owner_of_file(db, payload.file_id) if payload is not None else None
+    if owner is None and not site.floor_plan:
+        roots = _roots(db, site.id)
+        owner = next((root for root in _on_same_map(roots[0], roots) if root.floor_plan), None) if roots else None
+    return owner or site

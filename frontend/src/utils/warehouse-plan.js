@@ -268,7 +268,8 @@ export function drawPlan(scene, {
       zoneId: box.zoneId, role, color: role === 'highlight' ? HIGHLIGHT_COLOR : box.color, deviceIds: [],
     })
     // The floor that is shown hides most of what is under it.
-    if (box.kind === 'storey' && role === 'solid' && (solidFloors || level?.own.has(box.zoneId))) for (const p of pieces) p.opacity = solidFloors ? 1 : 0.85
+    if (box.kind === 'storey' && solidFloors) for (const p of pieces) Object.assign(p, { opacity: 1, role: p.role === 'dim' ? 'solid' : p.role })
+    else if (box.kind === 'storey' && role === 'solid' && level?.own.has(box.zoneId)) for (const p of pieces) p.opacity = 0.85
     // The ground floor would cover a basement.
     if (level && levelZ < 0 && box.kind === 'floor') pieces = pieces.filter(p => p.part !== 'floor')
     if (role !== 'highlight' && !box.ownColor) for (const p of pieces) p.color = partColor(box.kind, p.part) || p.color

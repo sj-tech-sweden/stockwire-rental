@@ -563,7 +563,8 @@ class Zone(Base):
     # bounding box of the outline, so everything that works on boxes still works.
     map_shape: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # The floor-plan image of the map this top-level location is on, like Site.floor_plan. Locations
-    # at the same address share a map; the site's own plan is for the map of its oldest location.
+    # at the same address share a map; the site's own plan is for the map of its oldest location,
+    # and goes to that location before locations move (see floor_plans.py).
     # An upper floor (zone_type "floor") has one of its own too.
     floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 

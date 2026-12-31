@@ -81,6 +81,34 @@ describe('WarehouseMap view', () => {
   })
 })
 
+describe('what was pointed out last', () => {
+  it('decides which address and floor are shown', async () => {
+    const { ref } = await import('vue')
+    const { useMapArea } = await import('../../src/composables/useMapArea')
+    const { useMapLevel } = await import('../../src/composables/useMapLevel')
+    const list = [
+      { ...ROOM, zone_type: 'warehouse', address_line1: 'Storgatan 1' }, { ...ROOM, id: 3, address_line1: 'Hamnvägen 5' },
+      { ...ROOM, id: 4, zone_type: 'floor', parent_id: 1, pos_z: 300 }, { ...ROOM, id: 5, zone_type: 'shelf', parent_id: 4, pos_z: 300 },
+      { ...ROOM, id: 6, zone_type: 'rack', parent_id: 1 },
+    ]
+    const ids = ref([5])
+    const one = ref(null)
+    const map = useMapArea({ zones: () => list, highlightIds: () => ids.value, pointed: () => one.value })
+    const floor = useMapLevel({ zones: () => map.areaZones.value, highlightIds: () => ids.value, pointed: () => one.value })
+    expect(floor.level.value.key).toBe('4')
+    // A highlight that comes with new data does not move the map; asking for one does.
+    ids.value = [5, 6, 3]
+    await nextTick()
+    expect([map.area.value.roots[0].id, floor.level.value.key]).toEqual([1, '4'])
+    one.value = { id: 6 }
+    await nextTick()
+    expect(floor.level.value.key).toBe('ground')
+    one.value = { id: 3 }
+    await nextTick()
+    expect(map.area.value.roots.map(zone => zone.id)).toEqual([3])
+  })
+})
+
 describe('WarehouseMap with several addresses', () => {
   const zones = [{ ...ROOM, address_line1: 'Storgatan 1' }, { ...ROOM, id: 3, name: 'South', address_line1: 'Hamnvägen 5' }]
   const drawn = () => [...document.querySelectorAll('.warehouse-zone-label')].map(node => node.textContent.trim())

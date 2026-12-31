@@ -314,6 +314,7 @@ const props = defineProps({
   highlightZoneIds: { type: Array, default: () => [] },
   selectedZoneIds: { type: Array, default: () => [] },
   focusZoneId: { type: Number, default: null },
+  pointedZone: { type: Object, default: null }, // { id }, new each time the user asks to see a location
   breadcrumb: { type: Array, default: () => [] },
 })
 
@@ -322,9 +323,9 @@ const emit = defineEmits(['zone-click', 'zone-dblclick', 'zone-move', 'zone-resi
 const { t } = useI18n()
 
 // On the top level only what is at one address is drawn: positions mean nothing between addresses.
-const { areas, area, areaZones, showArea } = useMapArea({ zones: () => props.zones, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId })
+const { areas, area, areaZones, showArea } = useMapArea({ zones: () => props.zones, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId, pointed: () => props.pointedZone })
 // Seen from above one floor at a time: the floors would lie on top of each other.
-const { levels, level, levelZones, showLevel } = useMapLevel({ zones: () => areaZones.value, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId })
+const { levels, level, levelZones, showLevel } = useMapLevel({ zones: () => areaZones.value, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId, pointed: () => props.pointedZone })
 
 const viewportRef = ref(null)
 const mapId = `whmap-${Math.random().toString(36).slice(2, 8)}`

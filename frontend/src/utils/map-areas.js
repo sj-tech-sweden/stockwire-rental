@@ -6,7 +6,7 @@ const words = value => String(value ?? '').normalize('NFKC').toLowerCase().repla
 
 // The same text for the same address, whatever its capitals, spaces and punctuation ("" for none).
 export function addressKey(zone) {
-  const street = words(zone?.address_line1).replace(/(\d) (?=\p{L}\b)/gu, '$1') // "1 B" is "1B"
+  const street = words(zone?.address_line1).replace(/(\d) (?=\p{L}(?![\p{L}\p{N}]))/gu, '$1') // "1 B" is "1B"
   const postal = words(zone?.postal_code).replaceAll(' ', '')
   const city = words(zone?.city)
   return street || postal || city ? [street, postal, city].join('|') : ''

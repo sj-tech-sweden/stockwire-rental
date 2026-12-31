@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_profile
 from app.domain.auth.models import User
-from app.domain.inventory.floor_plans import FloorPlanError, replace_floor_plan
+from app.domain.inventory.floor_plans import FloorPlanError, owner_for_site, replace_floor_plan
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.schemas import FloorPlan
-from app.domain.inventory.sites import default_site
+from app.domain.inventory.sites import default_site, effective_site_id
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.storage.models import AssetFile
 from app.domain.storage.service import StorageService
@@ -160,7 +160,7 @@ def set_floor_plan(
     if site is None:
         raise HTTPException(status_code=404, detail="Site not found")
     try:
-        retired_key = replace_floor_plan(db, site, payload, site_id=site.id)
+        retired_key = replace_floor_plan(db, owner_for_site(db, site, payload), payload, site_id=site.id)
     except FloorPlanError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
@@ -183,6 +183,13 @@ def delete_site(site_id: int, db: Session = Depends(get_db)) -> None:
     db.execute(update(User).where(User.default_site_id == site.id).values(default_site_id=None))
     # The site's floor-plan pictures go with it.
     files = list(db.scalars(select(AssetFile).where(AssetFile.entity_type == "site", AssetFile.entity_id == site.id, AssetFile.is_deleted.is_(False))).all())
+    # A location that moved to another site took its image along, and can have left it there.
+    in_use = {zone.floor_plan["file_id"]: zone for zone in db.scalars(select(Zone).where(Zone.floor_plan.is_not(None))).all()}
+    new_sites = {file_id: effective_site_id(db, zone) for file_id, zone in in_use.items()}
+    new_sites |= {other.floor_plan["file_id"]: other.id for other in db.scalars(select(Site).where(Site.id != site.id, Site.floor_plan.is_not(None))).all()}
+    for file in files:
+        file.entity_id = new_sites.get(file.id, file.entity_id)
+    files = [file for file in files if file.id not in new_sites]
     keys = [file.storage_key for file in files]
     for file in files:
         file.is_deleted = True
