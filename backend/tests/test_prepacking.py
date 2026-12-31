@@ -395,7 +395,8 @@ def test_ordinary_check_in_works_as_before(client, db_session, gear, scan, packe
 
 
 def test_deleting_a_product_that_is_prepacked_is_refused(client, gear, scan, packed_case):
-    assert client.delete(f"/api/v1/inventory/products/{gear['cable']}").status_code in (400, 409)
+    response = client.delete(f"/api/v1/inventory/products/{gear['cable']}")
+    assert response.status_code in (400, 409)
 
 
 def test_prepacked_gear_is_not_missing_in_a_stocktake(client, gear, scan, packed_case):
@@ -481,12 +482,14 @@ def test_the_proposed_vehicle(client, db_session, gear):
 
 def test_deleting_a_vehicle_keeps_the_job(client, db_session, gear, scan, packed_case):
     scan("pack", "CASE-A", vehicle_id=gear["van"])
-    assert client.delete(f"{ROUTES}/vehicles/{gear['van']}").status_code in (200, 204)
+    response = client.delete(f"{ROUTES}/vehicles/{gear['van']}")
+    assert response.status_code in (200, 204)
     assert _get(client, f"{PACKING}/jobs/{gear['job']}/loads")["entries"]
 
 
 def test_deleting_the_job_keeps_the_gear_to_unpack(client, db_session, gear, scan, packed_case):
-    assert client.delete(f"/api/v1/jobs/{gear['job']}").status_code in (200, 204)
+    response = client.delete(f"/api/v1/jobs/{gear['job']}")
+    assert response.status_code in (200, 204)
     db_session.expire_all()
     assert db_session.query(JobVehicleLoad).count() == 0
     assert db_session.query(PackedItem).count() == 4
