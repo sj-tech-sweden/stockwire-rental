@@ -491,6 +491,28 @@ describe('Warehouse3DTab device list', () => {
     expect(useInventoryStore().bulkUpdateDevices).toHaveBeenCalledWith([1, 2], { location_zone_id: 3 })
   })
 
+  it('ticks and moves a device whose case is out without it', async () => {
+    const el = await mountTab({}, { role: 'admin', extra: (store) => {
+      extra(store)
+      store.devices.push(
+        { id: 5, product_id: 2, location_zone_id: 1, status: 'in_use', asset_tag: 'OUT' },
+        { id: 6, product_id: 1, location_zone_id: 2, case_device_id: 5, status: 'available', asset_tag: 'E' },
+      )
+    } })
+    const state = tabRef.value.$.setupState
+    state.selectZone(1)
+    await flush()
+    el.querySelector('[data-test="check-6"]').click()
+    await flush()
+    el.querySelector('[data-test="bulk-move"]').click()
+    state.moveTarget = 3
+    await flush()
+    state.confirmMove()
+    await flush()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(useInventoryStore().bulkUpdateDevices).toHaveBeenCalledWith([6], { location_zone_id: 3 })
+  })
+
   it('has one selection: a clicked row and ticked rows are the same set, and the editor acts on all of it', async () => {
     const el = await mountTab({}, { role: 'admin', extra })
     tabRef.value.$.setupState.selectZone(1)

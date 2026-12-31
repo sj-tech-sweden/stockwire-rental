@@ -202,15 +202,22 @@ function defaultDims(product) {
   return { w, d, h }
 }
 
+const IN_STOCK = new Set(['available', 'reserved', 'maintenance', 'quarantine'])
+export const isPlaced = device => IN_STOCK.has(device.status || 'available')
+
+// The case a device stands in. None when that case is not there itself: out on a job without the
+// device, or with no location. Then the device stands on its own.
+export function carrierOf(device, devicesById, depth = 0) {
+  const parent = device.case_device_id != null && depth < 10 ? devicesById.get(device.case_device_id) : null
+  return parent && isPlaced(parent) && effectiveZoneId(parent, devicesById, depth + 1) != null ? parent : null
+}
+
 // The location a device is drawn in: that of the case it is in, otherwise its own.
 export function effectiveZoneId(device, devicesById, depth = 0) {
-  const parent = device.case_device_id != null && depth < 10 ? devicesById.get(device.case_device_id) : null
+  const parent = carrierOf(device, devicesById, depth)
   if (parent) return effectiveZoneId(parent, devicesById, depth + 1)
   return device.location_zone_id ?? null
 }
-
-const IN_STOCK = new Set(['available', 'reserved', 'maintenance', 'quarantine'])
-const isPlaced = device => IN_STOCK.has(device.status || 'available')
 
 function sizeBucket(longest) {
   if (longest < 10) return '<10'
@@ -388,13 +395,13 @@ function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, f
     if (dims) stats.longestSides[sizeBucket(Math.max(dims.w, dims.d, dims.h))] += 1
     else missingDims.set(device.product_id, (missingDims.get(device.product_id) || 0) + 1)
 
-    if (device.case_device_id != null && devicesById.has(device.case_device_id)) {
+    let outer = carrierOf(device, devicesById)
+    if (outer) {
       // It counts for the case it is in and for every case that one is in.
-      let outer = device.case_device_id
-      for (let depth = 0; outer != null && depth < 10; depth += 1) {
-        if (!inCase.has(outer)) inCase.set(outer, [])
-        inCase.get(outer).push(device.id)
-        outer = devicesById.get(outer)?.case_device_id ?? null
+      for (let depth = 0; outer && depth < 10; depth += 1) {
+        if (!inCase.has(outer.id)) inCase.set(outer.id, [])
+        inCase.get(outer.id).push(device.id)
+        outer = carrierOf(outer, devicesById)
       }
       // It sits where its case sits, whatever location it was last recorded in.
       continue

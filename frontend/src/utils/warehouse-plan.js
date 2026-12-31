@@ -47,7 +47,7 @@ function floorSlab(box, extra, thickness = 1, cz = box.z + 0.5, name = 'floor') 
 
 // A room that is not a rectangle: the floor as one polygon and a wall along each edge of the
 // outline and of the holes. Points are given from the box centre so the mesh turns with the room.
-function shapedFloor(box, extra) {
+function shapedFloor(box, extra, wall) {
   const { w, d, h } = box
   const floor = floorSlab(box, extra)
   const a = (box.rotation * Math.PI) / 180
@@ -56,10 +56,23 @@ function shapedFloor(box, extra) {
     const my = (segment.y1 + segment.y2) / 2 - d / 2
     return part({
       cx: box.x + w / 2 + mx * Math.cos(a) - my * Math.sin(a), cy: box.y + d / 2 + mx * Math.sin(a) + my * Math.cos(a), cz: box.z + (segment.z0 + segment.z1) / 2,
-      sx: segment.length, sy: WALL_CM, sz: segment.z1 - segment.z0, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: 0.12,
+      sx: segment.length, sy: WALL_CM, sz: segment.z1 - segment.z0, rotation: box.rotation + segment.angle, ...extra, part: 'wall', opacity: wall,
     })
   })
   return [floor, ...walls]
+}
+
+// A floor with see-through walls: a room, or a truck, stage or workshop with something in it.
+function roomPieces(box, extra, wall = 0.12) {
+  if (box.shape) return shapedFloor(box, extra, wall)
+  const { w, d, h } = box
+  return [
+    box.cuts?.length ? floorSlab(box, extra) : local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
+    local(box, 0, 0, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: wall }),
+    local(box, 0, d - WALL_CM, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: wall }),
+    local(box, 0, 0, 0, WALL_CM, d, h, { ...extra, part: 'wall', opacity: wall }),
+    local(box, w - WALL_CM, 0, 0, WALL_CM, d, h, { ...extra, part: 'wall', opacity: wall }),
+  ]
 }
 
 // A stage, truck or workshop with an outline: one solid block of that shape.
@@ -71,7 +84,7 @@ function shapedBlock(box, extra) {
   })
 }
 
-function zonePrimitives(box, extra) {
+function zonePrimitives(box, extra, holds) {
   const { w, d, h } = box
   const post = Math.min(POST_CM, w / 2, d / 2)
   switch (box.kind) {
@@ -93,14 +106,7 @@ function zonePrimitives(box, extra) {
       return [...posts, ...walls, ...plates]
     }
     case 'floor':
-      if (box.shape) return shapedFloor(box, extra)
-      return [
-        box.cuts?.length ? floorSlab(box, extra) : local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
-        local(box, 0, 0, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),
-        local(box, 0, d - WALL_CM, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),
-        local(box, 0, 0, 0, WALL_CM, d, h, { ...extra, part: 'wall', opacity: 0.12 }),
-        local(box, w - WALL_CM, 0, 0, WALL_CM, d, h, { ...extra, part: 'wall', opacity: 0.12 }),
-      ]
+      return roomPieces(box, extra)
     case 'rack':
     case 'shelf_unit': {
       const posts = [[0, 0], [w - post, 0], [0, d - post], [w - post, d - post]]
@@ -128,6 +134,8 @@ function zonePrimitives(box, extra) {
     case 'board':
       return [local(box, 0, 0, 0, w, d, Math.min(Math.max(h, 2), BOARD_THICKNESS_CM), { ...extra, part: 'board' })]
     default:
+      // A solid block would hide what is in it.
+      if (holds) return roomPieces(box, extra, 0.25)
       if (box.shape) return [shapedBlock(box, extra)]
       return [local(box, 0, 0, 0, w, d, h, { ...extra, part: 'block' })]
   }
@@ -279,6 +287,7 @@ export function drawPlan(scene, {
   const hidden = id => level?.above.has(id) && !highlighted.has(id)
   const faded = id => Boolean(level?.below.has(id))
 
+  const holding = new Set([...scene.items.map(item => item.zoneId), ...scene.boxes.map(box => box.parentId)])
   const parts = []
   for (const box of scene.boxes) {
     if (hidden(box.zoneId)) continue
@@ -288,7 +297,7 @@ export function drawPlan(scene, {
     else if (focusing && !inside.has(box.zoneId)) role = 'dim'
     let pieces = zonePrimitives(box, {
       zoneId: box.zoneId, role, color: role === 'highlight' ? HIGHLIGHT_COLOR : box.color, deviceIds: [],
-    })
+    }, holding.has(box.zoneId))
     // The floor that is shown hides most of what is under it.
     if (box.kind === 'storey' && solidFloors) for (const p of pieces) Object.assign(p, { opacity: 1, role: p.role === 'dim' ? 'solid' : p.role })
     else if (box.kind === 'storey' && role === 'solid' && level?.own.has(box.zoneId)) for (const p of pieces) p.opacity = 0.85

@@ -172,7 +172,7 @@
                 dominant-baseline="middle"
                 class="warehouse-zone-count"
                 style="pointer-events:none"
-              >{{ zone.deviceCount }} device{{ zone.deviceCount !== 1 ? 's' : '' }}</text>
+              >{{ t('inventory.mapItems', { count: zone.itemCount }, zone.itemCount) }}</text>
               <text
                 v-if="zone.depth === 0 && zone.childCount > 0"
                 :x="zone.x + zone.w / 2"
@@ -254,7 +254,7 @@
                 dominant-baseline="middle"
                 class="warehouse-zone-count"
                 style="pointer-events:none"
-              >{{ zone.deviceCount }}</text>
+              >{{ zone.itemCount }}</text>
             </g>
           </g>
           <g v-if="measureStart && measureMode">
@@ -306,6 +306,9 @@ import { useMapArea } from '../composables/useMapArea'
 import { useMapLevel } from '../composables/useMapLevel'
 import { FLOOR, floorOf } from '../utils/building-floors'
 import { typeColor } from '../utils/zone-colors'
+import { countsByZone } from '../utils/warehouse-devices'
+import { useStockLevels } from '../composables/useStockLevels'
+import { useInventoryStore } from '../stores/inventory'
 
 const props = defineProps({
   zones: { type: Array, default: () => [] },
@@ -321,6 +324,7 @@ const props = defineProps({
 const emit = defineEmits(['zone-click', 'zone-dblclick', 'zone-move', 'zone-resize', 'drill-down', 'drill-up', 'align-zones', 'distribute-zones', 'zone-properties', 'selection-change', 'search-devices-in-zone'])
 
 const { t } = useI18n()
+const inventoryStore = useInventoryStore()
 
 // On the top level only what is at one address is drawn: positions mean nothing between addresses.
 const { areas, area, areaZones, showArea } = useMapArea({ zones: () => props.zones, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId, pointed: () => props.pointedZone })
@@ -400,13 +404,8 @@ watch(() => props.zones, () => {
   }
 }, { deep: true })
 
-const deviceCounts = computed(() => {
-  const c = {}
-  for (const d of props.devices || []) {
-    if (d.location_zone_id) c[d.location_zone_id] = (c[d.location_zone_id] || 0) + 1
-  }
-  return c
-})
+useStockLevels()
+const itemCounts = computed(() => countsByZone(props.zones, props.devices || [], inventoryStore.stockLevels))
 
 const isHighlighted = (id) => props.highlightZoneIds.includes(id)
 
@@ -543,7 +542,7 @@ const renderMappedZones = computed(() => {
           fill: zoneColor(n),
           stroke: isHighlighted(n.id) ? '#FFD700' : (depth === 0 ? '#888' : 'rgba(255,255,255,0.2)'),
           strokeDasharray: depth > 0 ? '3,2' : undefined,
-          deviceCount: deviceCounts.value[n.id] || 0,
+          itemCount: itemCounts.value[n.id] || 0,
           childCount: children.length,
           depth,
           rotation: n.rotation || 0,
@@ -562,7 +561,7 @@ const renderMappedZones = computed(() => {
               fill: zoneColor(item.node),
               stroke: isHighlighted(item.node.id) ? '#FFD700' : 'rgba(255,255,255,0.25)',
               strokeDasharray: '3,2',
-              deviceCount: deviceCounts.value[item.node.id] || 0,
+              itemCount: itemCounts.value[item.node.id] || 0,
               childCount: chChildren.length,
               depth: depth + 1,
               rotation: item.node.rotation || 0,
@@ -593,7 +592,7 @@ const renderMappedZones = computed(() => {
         fill: zoneColor(item.node),
         stroke: isHighlighted(item.node.id) ? '#FFD700' : 'rgba(255,255,255,0.2)',
         strokeDasharray: '3,2',
-        deviceCount: deviceCounts.value[item.node.id] || 0,
+        itemCount: itemCounts.value[item.node.id] || 0,
         childCount: chChildren.length,
         depth,
         rotation: item.node.rotation || 0,
@@ -639,7 +638,7 @@ const renderUnmappedZones = computed(() => {
           y: unmappedAreaY.value + row * (UNMAPPED_CELL_H + UNMAPPED_GAP),
           w: UNMAPPED_CELL_W, h: UNMAPPED_CELL_H,
           fill: zoneColor(n),
-          deviceCount: deviceCounts.value[n.id] || 0,
+          itemCount: itemCounts.value[n.id] || 0,
           _tree: n,
         })
         idx++

@@ -1,4 +1,4 @@
-// Where a product's devices are, grouped by place, for the scan pick list.
+// Where a product's devices or counted units are, grouped by place, for the scan pick list.
 
 // Devices that can be picked for a job. When scanning out, only these say
 // where to go; a device that is out, in maintenance or already packed into
@@ -38,8 +38,9 @@ function isPickable(device, devicesById) {
   return !caseDevice || PICKABLE_STATUSES.has(String(caseDevice.status || ''))
 }
 
-// Map of product id -> [{ key, label, path, count }], in warehouse order.
-export function groupProductLocations(devices, { pickOnly, pathFor, caseLabel }) {
+// Map of product id -> [{ key, label, path, count }], in warehouse order. `stockLevels` are the units
+// on the shelf of products counted by quantity.
+export function groupProductLocations(devices, { pickOnly, pathFor, caseLabel, stockLevels = [] }) {
   const devicesById = new Map((devices || []).map(device => [device.id, device]))
   const pathCache = new Map()
   const cachedPath = (zoneId) => {
@@ -57,6 +58,12 @@ export function groupProductLocations(devices, { pickOnly, pathFor, caseLabel })
     const place = places.get(entry.key) || { ...entry, count: 0 }
     place.count += 1
     places.set(entry.key, place)
+  }
+  for (const level of stockLevels) {
+    const path = cachedPath(level.zone_id)
+    if (!path || !(level.on_hand > 0)) continue
+    if (!byProduct.has(level.product_id)) byProduct.set(level.product_id, new Map())
+    byProduct.get(level.product_id).set(`zone:${level.zone_id}`, { key: `zone:${level.zone_id}`, label: path, path, count: level.on_hand })
   }
   const result = new Map()
   for (const [productId, places] of byProduct) {

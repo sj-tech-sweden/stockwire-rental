@@ -317,3 +317,25 @@ describe('stock counted by quantity', () => {
     expect(parts(draw(9, () => ({ fileId: 5, triangles: 100 }), { maxTriangles: 50 }), 'group')).toHaveLength(1)
   })
 })
+
+describe('trucks, stages, workshops and own types', () => {
+  const plan = (type, { devices = [], more = [], stockLevels = [], over = {} } = {}) => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { zone_type: type, ...over }), ...more], products: [product(1)], devices, stockLevels })
+    return drawPlan(scene, { products: [product(1)] })
+  }
+  const room = p => [parts(p, 'block', 1).length, parts(p, 'floor', 1).length, parts(p, 'wall', 1).length]
+
+  it('are open when something is in them, and solid when empty', () => {
+    for (const type of ['truck', 'stage', 'workshop', 'office']) {
+      expect(room(plan(type))).toEqual([1, 0, 0])
+      expect(room(plan(type, { devices: [device(1, 1, 1)] }))).toEqual([0, 1, 4])
+      expect(room(plan(type, { stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }] }))).toEqual([0, 1, 4])
+      expect(room(plan(type, { more: [zone(2, { zone_type: 'rack', parent_id: 1 })] }))).toEqual([0, 1, 4])
+    }
+  })
+
+  it('keep an outline', () => {
+    const over = { map_width: 200, map_depth: 200, map_shape: { outline: [[0, 0], [200, 0], [0, 200]], holes: [] } }
+    expect(room(plan('stage', { over, devices: [device(1, 1, 1)] }))).toEqual([0, 1, 3])
+  })
+})

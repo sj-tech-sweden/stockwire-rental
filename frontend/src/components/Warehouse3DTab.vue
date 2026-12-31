@@ -228,7 +228,7 @@ import { useStockLevels } from '../composables/useStockLevels'
 import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
-import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
+import { buildWarehouseScene, carrierOf, dimensionCoverage } from '../utils/warehouse-scene'
 import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
 import { addressOfArea, areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, stockRowsIn, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
@@ -1261,15 +1261,18 @@ const drawn = computed(() => {
   return map
 })
 const binDeviceIds = computed(() => new Set(scene.value.items.filter(item => item.kind === 'fill').flatMap(item => item.deviceIds)))
+// The case a device stands in; none when that case isn't there itself.
+const devicesById = computed(() => new Map(store.devices.map(d => [d.id, d])))
+const caseOf = device => carrierOf(device, devicesById.value)
 const allInBins = computed(() => {
-  const loose = selectedDevices.value.filter(d => d.case_device_id == null)
+  const loose = selectedDevices.value.filter(d => !caseOf(d))
   return loose.length > 0 && loose.every(d => binDeviceIds.value.has(d.id))
 })
 // Opening a case shows what is in it; so does selecting a device that is packed in one.
 const openCaseIds = computed(() => {
   if (selectedDevices.value.length !== 1) return []
   const [device] = selectedDevices.value
-  if (device.case_device_id != null) return [device.case_device_id]
+  if (caseOf(device)) return [caseOf(device).id]
   return store.products.find(p => p.id === device.product_id)?.product_type === 'case' ? [device.id] : []
 })
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
@@ -1325,7 +1328,7 @@ function openMove() {
   moveOpen.value = true
 }
 // Devices packed in a case move with the case, so they are left out of a move.
-const selectedLoose = computed(() => selectedDevices.value.filter(d => d.case_device_id == null))
+const selectedLoose = computed(() => selectedDevices.value.filter(d => !caseOf(d)))
 async function confirmMove() {
   const ids = selectedLoose.value.map(d => d.id)
   if (moveTarget.value == null || !ids.length) return
@@ -1375,8 +1378,7 @@ function onPick(picked) {
   if (picked.zoneId != null && picked.zoneId !== selectedZoneId.value) selectZone(picked.zoneId)
   // A case comes with what is packed in it; select the case itself, which carries them.
   const ids = picked.deviceIds || []
-  const byId = new Map(store.devices.map(d => [d.id, d]))
-  const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
+  const loose = ids.filter(id => devicesById.value.has(id) && !caseOf(devicesById.value.get(id)))
   selectedDeviceIds.value = loose.length ? loose : ids
   anchorId.value = selectedDeviceIds.value[0] ?? null
   // Units counted by quantity have no devices, but are in the same list.

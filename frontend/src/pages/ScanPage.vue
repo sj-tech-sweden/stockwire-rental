@@ -440,6 +440,7 @@ import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import ScannerTarget from '../components/ScannerTarget.vue'
 import ShortcutHelpDialog from '../components/ShortcutHelpDialog.vue'
 import DefectReportDialog from '../components/DefectReportDialog.vue'
+import { useStockLevels } from '../composables/useStockLevels'
 import ProductLocationMapDialog from '../components/ProductLocationMapDialog.vue'
 import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
@@ -890,13 +891,15 @@ const zoneById = computed(() => {
 
 const caseLocationLabel = (assetTag) => t('inventory.infoDialogs.caseLocation', { assetTag })
 
-// Per product: each place its devices are, with how many are there. When
+// Per product: each place its devices or counted units are, with how many are there. When
 // scanning out, only devices that can be picked count.
 const productLocationsByProduct = computed(() => groupProductLocations(store.devices, {
   pickOnly: scanAction.value === 'job_out',
   pathFor: zonePathById,
   caseLabel: caseLocationLabel,
+  stockLevels: store.stockLevels,
 }))
+useStockLevels()
 
 function productLocations(productId) {
   return productLocationsByProduct.value.get(productId) || []
