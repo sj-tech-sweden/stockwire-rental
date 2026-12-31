@@ -174,6 +174,18 @@ describe('drawing on a floor', () => {
     const start = walkStartFor(both, [], [21])
     expect(start.z).toBe(300)
     expect(walkBounds(both, start).x1).toBe(3200)
+    expect(walkStartFor(both, [21], [21])).toEqual(start) // the floor itself is selected
+  })
+  it('starts in front of a rack on the floor beside its own when its own is too small', () => {
+    const list = [building, zone(2, 'floor', { pos_z: 300, map_width: 300, map_depth: 300 }), zone(8, 'floor', { pos_z: 300, pos_y: 300, map_width: 300, map_depth: 700 }), zone(4, 'rack', { parent_id: 2, pos_x: 90, pos_y: 120, pos_z: 300, map_width: 120, map_depth: 60 })]
+    const start = walkStartFor(buildWarehouseScene({ zones: list }), [4], [2, 8])
+    expect(start.z).toBe(300)
+    expect(start.y).toBeGreaterThan(300)
+    expect(start.pitch).not.toBe(0) // it looks at the rack
+  })
+  it('stays near a floor on the ground of a smaller building', () => {
+    const list = [building, zone(20, 'warehouse', { parent_id: null, pos_x: 4000, map_width: 1000, map_depth: 800 }), zone(21, 'floor', { parent_id: 20, pos_x: 4000, map_width: 1000, map_depth: 800 })]
+    expect(walkStartFor(buildWarehouseScene({ zones: list }), [21], []).x).toBeGreaterThan(3000)
   })
   it('puts a room or stairs on the floor, not in the rack that stands there', () => {
     const list = [...zones, zone(8, 'rack', { parent_id: 2, pos_x: 850, pos_y: 850, pos_z: 300, map_width: 100, map_depth: 100 })]
