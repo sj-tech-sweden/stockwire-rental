@@ -63,7 +63,7 @@
           <Warehouse3DView
             v-else
             :zones="shownZones" :devices="viewDevices" :products="store.products"
-            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
+            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :selected-stock-keys="selectedStockKeys" :open-case-ids="openCaseIds"
             :site-id="activeSiteId" :scope="`${area?.key}:${activeRootId}`" :level="level?.key ?? null" :draw-z="drawZ" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
@@ -128,7 +128,7 @@
               </q-list>
               <q-list v-if="stockRows.length" dense separator data-test="stock-list">
                 <q-item-label header class="q-py-xs warehouse-3d-tab__group text-weight-medium">{{ t('bulkStock.trackingBulk') }}</q-item-label>
-                <q-item v-for="row in stockRows" :key="row.key" :clickable="row.zoneId !== selectedZoneId" :data-test="`stock-${row.key}`" @click="row.zoneId !== selectedZoneId && selectZone(row.zoneId)">
+                <q-item v-for="row in stockRows" :key="row.key" clickable :active="selectedStockKeys.includes(row.key)" active-class="warehouse-3d-tab__active" :data-test="`stock-${row.key}`" @click="selectStock(row)">
                   <q-item-section avatar><q-icon name="inventory_2" size="xs" /></q-item-section>
                   <q-item-section>
                     <q-item-label>{{ row.product }}</q-item-label>
@@ -228,7 +228,7 @@ import { useStockLevels } from '../composables/useStockLevels'
 import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
-import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
+import { buildWarehouseScene, carrierOf, dimensionCoverage } from '../utils/warehouse-scene'
 import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
 import { addressOfArea, areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, stockRowsIn, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
@@ -1261,15 +1261,18 @@ const drawn = computed(() => {
   return map
 })
 const binDeviceIds = computed(() => new Set(scene.value.items.filter(item => item.kind === 'fill').flatMap(item => item.deviceIds)))
+// The case a device stands in; none when that case isn't there itself.
+const devicesById = computed(() => new Map(store.devices.map(d => [d.id, d])))
+const caseOf = device => carrierOf(device, devicesById.value)
 const allInBins = computed(() => {
-  const loose = selectedDevices.value.filter(d => d.case_device_id == null)
+  const loose = selectedDevices.value.filter(d => !caseOf(d))
   return loose.length > 0 && loose.every(d => binDeviceIds.value.has(d.id))
 })
 // Opening a case shows what is in it; so does selecting a device that is packed in one.
 const openCaseIds = computed(() => {
   if (selectedDevices.value.length !== 1) return []
   const [device] = selectedDevices.value
-  if (device.case_device_id != null) return [device.case_device_id]
+  if (caseOf(device)) return [caseOf(device).id]
   return store.products.find(p => p.id === device.product_id)?.product_type === 'case' ? [device.id] : []
 })
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
@@ -1279,16 +1282,18 @@ useStockLevels()
 function selectZone(id) {
   vertexPicked.value = null
   selectedZoneId.value = id ?? null
-  selectedDeviceIds.value = []
-  anchorId.value = null
+  clearSelection()
   // A location on another map, or in another warehouse than the one shown: go there.
   if (id != null && !shownZones.value.some(z => z.id === id)) {
     const root = rootOf(id)
     if (activeRootId.value != null) rootId.value = root
     areaRootId.value = root
   }
-  // On another floor than the one shown: go there too.
-  if (id != null && level.value && !levelParts(shownZones.value, level.value).own.has(id)) levelChoice.value = levelChoiceOf(viewZones.value, id)
+  if (id != null) showFloorOf(id)
+}
+// On another floor than the one shown: go there.
+function showFloorOf(id) {
+  if (level.value && !levelParts(shownZones.value, level.value).own.has(id)) levelChoice.value = levelChoiceOf(viewZones.value, id)
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))
@@ -1296,11 +1301,22 @@ const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneI
 const showGroups = computed(() => groups.value.length > 1)
 const zoneNameOf = row => (row.zoneId === selectedZoneId.value ? '' : relativeZoneName(store.zones, row.zoneId, selectedZoneId.value))
 
+// Piles of units counted by quantity have a selection of their own: they can't be moved or placed like devices.
+const selectedStockKeys = ref([])
+function selectStock(row) {
+  const already = selectedStockKeys.value.includes(row.key)
+  clearSelection()
+  if (already) return
+  selectedStockKeys.value = [row.key]
+  showFloorOf(row.zoneId)
+}
 function clearSelection() {
   selectedDeviceIds.value = []
+  selectedStockKeys.value = []
   anchorId.value = null
 }
 function toggleChecked(id) {
+  selectedStockKeys.value = []
   anchorId.value = id
   selectedDeviceIds.value = selectedDeviceIds.value.includes(id) ? selectedDeviceIds.value.filter(x => x !== id) : [...selectedDeviceIds.value, id]
 }
@@ -1325,7 +1341,7 @@ function openMove() {
   moveOpen.value = true
 }
 // Devices packed in a case move with the case, so they are left out of a move.
-const selectedLoose = computed(() => selectedDevices.value.filter(d => d.case_device_id == null))
+const selectedLoose = computed(() => selectedDevices.value.filter(d => !caseOf(d)))
 async function confirmMove() {
   const ids = selectedLoose.value.map(d => d.id)
   if (moveTarget.value == null || !ids.length) return
@@ -1352,6 +1368,7 @@ function selectDevice(row, event) {
     const from = order.findIndex(item => item.id === anchorId.value)
     const to = order.findIndex(item => item.id === row.id)
     if (from >= 0 && to >= 0) {
+      selectedStockKeys.value = []
       selectedDeviceIds.value = order.slice(Math.min(from, to), Math.max(from, to) + 1).map(item => item.id)
       return
     }
@@ -1362,7 +1379,9 @@ function selectDevice(row, event) {
     return
   }
   const already = selectedDeviceIds.value.length === 1 && selectedDeviceIds.value[0] === row.id
+  selectedStockKeys.value = []
   selectedDeviceIds.value = already ? [] : [row.id]
+  if (!already) showFloorOf(row.zoneId)
 }
 
 // A click in the 3D view: a location selects it, a device or group selects those devices.
@@ -1375,11 +1394,11 @@ function onPick(picked) {
   if (picked.zoneId != null && picked.zoneId !== selectedZoneId.value) selectZone(picked.zoneId)
   // A case comes with what is packed in it; select the case itself, which carries them.
   const ids = picked.deviceIds || []
-  const byId = new Map(store.devices.map(d => [d.id, d]))
-  const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
+  const loose = ids.filter(id => devicesById.value.has(id) && !caseOf(devicesById.value.get(id)))
   selectedDeviceIds.value = loose.length ? loose : ids
   anchorId.value = selectedDeviceIds.value[0] ?? null
   // Units counted by quantity have no devices, but are in the same list.
+  selectedStockKeys.value = scene.value.items.find(item => item.id === picked.itemId)?.stockKeys || []
   if ((picked.deviceIds || []).length || picked.itemId) side.value = 'devices'
 }
 

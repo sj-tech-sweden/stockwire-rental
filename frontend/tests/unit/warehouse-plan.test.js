@@ -292,6 +292,29 @@ describe('stock counted by quantity', () => {
     expect(badge(draw(1, () => ({ base: 'cable' })))).toBe('1')
   })
 
+  it('is highlighted when selected, as models, as a block and in a bin, and the camera goes to it', () => {
+    const colors = (scene, options) => new Set(drawPlan(scene, { products: [one], selectedStockKeys: ['1-1'], ...options }).parts.filter(p => p.itemId && p.kind !== 'badge').map(p => p.color))
+    expect(colors(sceneWith(3), { modelFor: () => ({ base: 'speaker' }) })).toEqual(new Set([HIGHLIGHT_COLOR]))
+    expect(colors(sceneWith(3), {})).toEqual(new Set([HIGHLIGHT_COLOR]))
+    const bin = buildWarehouseScene({ zones: [zone(1, { zone_type: 'bin' })], products: [one], stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }] })
+    expect(colors(bin, {})).toEqual(new Set([HIGHLIGHT_COLOR]))
+    const pile = sceneWith(3).items[0]
+    expect(framingFor(sceneWith(3), [1], [], { stockKeys: ['1-1'] }).target.z).toBeCloseTo(pile.z + pile.h / 2)
+  })
+
+  it('stands out: the floor it is on keeps its colour, and other piles lose their number', () => {
+    const scene = buildWarehouseScene({
+      zones: [zone(1, { zone_type: 'warehouse' }), zone(2, { zone_type: 'warehouse', pos_x: 900 })], products: [one],
+      stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }, { product_id: 1, zone_id: 2, on_hand: 8 }],
+    })
+    const { parts } = drawPlan(scene, { products: [one], highlightZoneIds: [1], selectedStockKeys: ['1-1'] })
+    const own = parts.filter(p => p.zoneId === 1)
+    expect(own.find(p => p.part === 'floor').color).not.toBe(HIGHLIGHT_COLOR)
+    expect(own.find(p => p.part === 'wall').color).toBe(HIGHLIGHT_COLOR)
+    expect(parts.filter(p => p.kind === 'badge').map(p => p.text)).toEqual(['3'])
+    expect(drawPlan(scene, { products: [one], highlightZoneIds: [1] }).parts.find(p => p.part === 'floor').color).toBe(HIGHLIGHT_COLOR)
+  })
+
   it('stops at a number of units, still in the middle and with the real quantity', () => {
     const plan = draw(500, () => ({ base: 'cable' }))
     expect(models(plan)).toHaveLength(MAX_PILE_MODELS)
@@ -315,5 +338,27 @@ describe('stock counted by quantity', () => {
   it('draws fewer units of an uploaded model when they would cost too much', () => {
     expect(models(draw(9, () => ({ fileId: 5, triangles: 100 }), { maxTriangles: 450 }))).toHaveLength(4)
     expect(parts(draw(9, () => ({ fileId: 5, triangles: 100 }), { maxTriangles: 50 }), 'group')).toHaveLength(1)
+  })
+})
+
+describe('trucks, stages, workshops and own types', () => {
+  const plan = (type, { devices = [], more = [], stockLevels = [], over = {} } = {}) => {
+    const scene = buildWarehouseScene({ zones: [zone(1, { zone_type: type, ...over }), ...more], products: [product(1)], devices, stockLevels })
+    return drawPlan(scene, { products: [product(1)] })
+  }
+  const room = p => [parts(p, 'block', 1).length, parts(p, 'floor', 1).length, parts(p, 'wall', 1).length]
+
+  it('are open when something is in them, and solid when empty', () => {
+    for (const type of ['truck', 'stage', 'workshop', 'office']) {
+      expect(room(plan(type))).toEqual([1, 0, 0])
+      expect(room(plan(type, { devices: [device(1, 1, 1)] }))).toEqual([0, 1, 4])
+      expect(room(plan(type, { stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }] }))).toEqual([0, 1, 4])
+      expect(room(plan(type, { more: [zone(2, { zone_type: 'rack', parent_id: 1 })] }))).toEqual([0, 1, 4])
+    }
+  })
+
+  it('keep an outline', () => {
+    const over = { map_width: 200, map_depth: 200, map_shape: { outline: [[0, 0], [200, 0], [0, 200]], holes: [] } }
+    expect(room(plan('stage', { over, devices: [device(1, 1, 1)] }))).toEqual([0, 1, 3])
   })
 })

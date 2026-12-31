@@ -1,8 +1,6 @@
 // Which devices a location holds, for the list beside the 3D view. A device in a case counts as
 // being where its case is, the same rule the 3D view draws by.
-import { effectiveZoneId } from './warehouse-scene'
-
-const IN_STOCK = new Set(['available', 'reserved', 'maintenance', 'quarantine'])
+import { carrierOf, effectiveZoneId, isPlaced, stockKey } from './warehouse-scene'
 
 export function zoneAndDescendants(zones, zoneId) {
   const ids = new Set([zoneId])
@@ -29,17 +27,24 @@ export function devicesIn(zones, devices, products, zoneId) {
   const byId = new Map(devices.map(d => [d.id, d]))
   const productById = new Map(products.map(p => [p.id, p]))
   return devices
-    .filter(d => IN_STOCK.has(d.status || 'available') && ids.has(effectiveZoneId(d, byId)))
+    .filter(d => isPlaced(d) && ids.has(effectiveZoneId(d, byId)))
     .map(d => ({
       id: d.id,
       label: deviceLabel(d),
       product: productById.get(d.product_id)?.name || '',
       isCase: productById.get(d.product_id)?.product_type === 'case',
-      caseLabel: d.case_device_id != null && byId.has(d.case_device_id) ? deviceLabel(byId.get(d.case_device_id)) : '',
-      inCaseId: d.case_device_id != null && byId.has(d.case_device_id) ? d.case_device_id : null,
+      caseLabel: carrierOf(d, byId) ? deviceLabel(byId.get(d.case_device_id)) : '',
+      inCaseId: carrierOf(d, byId)?.id ?? null,
       zoneId: effectiveZoneId(d, byId),
     }))
     .sort((a, b) => a.product.localeCompare(b.product) || a.label.localeCompare(b.label))
+}
+
+// The devices of a product that are in a location now, with that location: not those out on a job.
+export function placedDevicesOf(productId, devices) {
+  const byId = new Map((devices || []).map(d => [d.id, d]))
+  return (devices || []).filter(d => d.product_id === productId && isPlaced(d))
+    .map(d => ({ id: d.id, zoneId: effectiveZoneId(d, byId) })).filter(row => row.zoneId != null)
 }
 
 // The products counted by quantity that a location holds: a row per product and location.
@@ -50,10 +55,28 @@ export function stockRowsIn(zones, stockLevels, products, zoneId) {
   return stockLevels
     .filter(level => level.on_hand > 0 && ids.has(level.zone_id) && productById.has(level.product_id))
     .map(level => ({
-      key: `${level.product_id}-${level.zone_id}`, product: productById.get(level.product_id).name || '', count: level.on_hand,
+      key: stockKey(level.product_id, level.zone_id), product: productById.get(level.product_id).name || '', count: level.on_hand,
       zoneId: level.zone_id, zone: relativeZoneName(zones, level.zone_id, zoneId),
     }))
     .sort((a, b) => a.product.localeCompare(b.product) || a.zone.localeCompare(b.zone))
+}
+
+// How many things there are in each location and in what is inside it: devices in stock and units
+// counted by quantity.
+export function countsByZone(zones, devices, stockLevels) {
+  const byId = new Map(devices.map(d => [d.id, d]))
+  const counts = {}
+  const zoneById = new Map(zones.map(zone => [zone.id, zone]))
+  const add = (zoneId, n) => {
+    let zone = zoneById.get(zoneId)
+    for (let i = 0; zone && i < 20; i += 1) {
+      counts[zone.id] = (counts[zone.id] || 0) + n
+      zone = zoneById.get(zone.parent_id)
+    }
+  }
+  for (const device of devices) if (isPlaced(device)) add(effectiveZoneId(device, byId), 1)
+  for (const level of stockLevels) add(level.zone_id, level.on_hand)
+  return counts
 }
 
 // Name of a location relative to the one being looked at: '' for the location itself, otherwise

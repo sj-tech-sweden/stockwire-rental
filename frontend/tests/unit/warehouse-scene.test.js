@@ -388,3 +388,25 @@ describe('stock counted by quantity', () => {
     expect(dimensionCoverage([], [product(1, dims), product(2)], [{ product_id: 1, on_hand: 1 }, { product_id: 2, on_hand: 2 }])).toMatchObject({ products: 2, withDimensions: 1 })
   })
 })
+
+describe('devices packed in a case that is not there', () => {
+  const speaker = product(1, { width_cm: 40, depth_cm: 40, height_cm: 60 })
+  const flightCase = product(2, { product_type: 'case', width_cm: 80, depth_cm: 60, height_cm: 60 })
+  const build = devices => buildWarehouseScene({ zones: [zone(1)], products: [speaker, flightCase], devices })
+
+  it('stand on their own where they were left when the case is out', () => {
+    const scene = build([device(1, 2, 1, { status: 'in_use' }), device(2, 1, 1, { case_device_id: 1 })])
+    expect(scene.items.map(i => i.id)).toEqual(['device-2'])
+  })
+
+  it('stand on their own when the case has no location, and are reported when they have none either', () => {
+    expect(build([device(1, 2, null), device(2, 1, 1, { case_device_id: 1 })]).items.map(i => i.id)).toEqual(['device-2'])
+    const lost = build([device(1, 2, null), device(2, 1, null, { case_device_id: 1 })])
+    expect(lost.stats.unlocated).toBe(2)
+  })
+
+  it('stay with an inner case that is there when the outer one is out', () => {
+    const scene = build([device(1, 2, 1, { status: 'in_use' }), device(3, 2, 1, { case_device_id: 1 }), device(2, 1, 1, { case_device_id: 3 })])
+    expect(scene.items.map(i => [i.id, i.contents])).toEqual([['device-3', 1]])
+  })
+})

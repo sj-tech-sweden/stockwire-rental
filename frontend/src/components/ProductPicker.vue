@@ -106,6 +106,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useInventoryStore } from '../stores/inventory'
+import { useStockLevels } from '../composables/useStockLevels'
 import { useProductHelpers } from '../utils/product-picker'
 import { translateCategory } from '../utils/translate-helpers'
 
@@ -130,6 +131,7 @@ const requirementBrandFilter = ref(null)
 const requirementManufacturerFilter = ref(null)
 const requirementTypeFilter = ref(null)
 const requirementSort = ref('category_name')
+useStockLevels(() => requirementSort.value === 'location')
 const requirementSortOptions = computed(() => [
   { label: t('jobs.sortCategoryThenName'), value: 'category_name' },
   { label: t('jobs.sortName'), value: 'name' },

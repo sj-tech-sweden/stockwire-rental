@@ -57,3 +57,13 @@ describe('where a product\'s devices are', () => {
     expect(groupProductLocations([{ id: 1, product_id: 3, status: 'available' }], options(true)).has(3)).toBe(false)
   })
 })
+
+describe('where a product counted by quantity is', () => {
+  it('lists each location that has units on the shelf, also when scanning out', () => {
+    const stockLevels = [{ product_id: 20, zone_id: 2, on_hand: 40 }, { product_id: 20, zone_id: 1, on_hand: 6 }, { product_id: 20, zone_id: 3, on_hand: 0 }]
+    expect(groupProductLocations(devices, { ...options(true), stockLevels }).get(20)).toEqual([
+      { key: 'zone:1', label: 'Lager / Hylla A', path: 'Lager / Hylla A', count: 6 },
+      { key: 'zone:2', label: 'Lager / Hylla B', path: 'Lager / Hylla B', count: 40 },
+    ])
+  })
+})
