@@ -3,7 +3,7 @@
 A scan out names the job the gear comes from (``from_job``). On that job it then counts as returned,
 and on the new one as picked, in one transaction and with one ``job_move`` in the stock movements.
 A case takes along everything that was packed in it for the first job, and it all stays in the same
-case. Gear that is reported broken stays on the first job.
+case, broken gear too. Something broken that is scanned on its own stays on the first job.
 
 The caller commits.
 """

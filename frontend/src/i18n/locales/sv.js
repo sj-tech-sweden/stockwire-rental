@@ -5247,10 +5247,10 @@ export default {
     moved: 'Flyttad från jobb {from_job} till jobb {job}',
     caseMoved: 'Flyttat med innehåll från jobb {from_job} till jobb {job}',
     unitsMoved: 'Flyttade {quantity} × {product} från jobb {from_job} till jobb {job}',
-    leftBroken: 'Rapporterat trasigt och därför kvar på jobb {job}: {devices}',
+    broken: 'Rapporterat trasigt: {devices}',
     hired: 'Hyrdes in till jobb {job}, så kontrollera när det ska lämnas tillbaka',
-    errorBroken: '{device} är rapporterad trasig och blir kvar på jobb {job}',
-    reportedBroken: 'Rapporterad trasig. Den blir kvar på det jobbet tills den skannas in.',
+    errorBroken: '{device} är rapporterad trasig och blir kvar på jobb {job}. Den flyttas bara med sitt case.',
+    reportedBroken: 'Rapporterad trasig. Den flyttas bara med sitt case.',
   },
   returns: {
     checkInTitle: 'Returinlämning',
@@ -6077,7 +6077,7 @@ export default {
             body: [
               'Utrustning kan gå från ett jobb till nästa utan att komma hem emellan. Skanna ut den till nästa jobb. Packningsläget frågar om den ska flyttas, och då blir den återlämnad på det första jobbet och packad på det här.',
               'För att flytta mycket väljer du Utrustning från ett annat jobb och sedan jobbet. Allt du skannar som är ute på det flyttas hit, tills du väljer Klar. Ett case tar med sig allt som packades i det för det första jobbet, i samma case. För räknade artiklar väljer du varifrån de kommer och hur många.',
-              'Vad som är kvar där visar det som fortfarande är ute på det första jobbet. Där kan du flytta saker utan att skanna dem och markera dem som Saknas eller Skadad. Det som är skadat blir kvar på det första jobbet och går till Underhåll när det skannas in.',
+              'Vad som är kvar där visar det som fortfarande är ute på det första jobbet. Där kan du flytta saker utan att skanna dem och markera dem som Saknas eller Skadad. Det som är skadat följer med sitt case, med en varning, men blir kvar på det första jobbet om det skannas för sig. Det går till Underhåll när det skannas in.',
               'Om det första jobbet inte är slut när nästa börjar får du en varning, men utrustningen kan flyttas ändå. Tavlan visar hur många som kom från vilket jobb och hur många som fortfarande måste komma från lagret. På det första jobbet står att utrustningen gick vidare till nästa, och det jobbet kan avslutas.',
               'Utan anslutning frågar appen innan den flyttar utrustning som den vet är ute på ett annat jobb. Skanningarna skickas när den är ansluten igen.',
             ],

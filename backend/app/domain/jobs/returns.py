@@ -733,26 +733,29 @@ def device_returned(db: Session, job_id: int | None, device_id: int, user_id: in
     if job_id is None:
         return
     _resolve_open(db, job_id, device_id=device_id, resolution="returned", user_id=user_id, kinds=("return_later",))
-    _repair_if_reported(db, job_id, device_id)
+    _repair_if_reported(db, device_id)
 
 
-def _repair_if_reported(db: Session, job_id: int, device_id: int) -> None:
-    """A device that was reported broken while it was still out goes to maintenance when it is back."""
+def _repair_if_reported(db: Session, device_id: int) -> None:
+    """A device that was reported broken while it was still out goes to maintenance when it is back.
+
+    It can have been reported on an earlier job, and have gone on to the next in its case."""
+    from app.domain.inventory.inventory_rules import RESOLVED_DEFECT_STATUSES, _update_device_on_defect_change
+
     device = db.get(Device, device_id)
     if device is None or device.current_job_id is not None:
         return
     reported = db.scalar(
         select(ReturnException.id)
+        .join(DefectReport, DefectReport.id == ReturnException.defect_report_id)
         .where(
-            ReturnException.job_id == job_id,
             ReturnException.device_id == device_id,
             ReturnException.kind == "damaged",
+            DefectReport.status.notin_(RESOLVED_DEFECT_STATUSES),
         )
         .limit(1)
     )
-    if reported is not None and device.condition == "damaged":
-        from app.domain.inventory.inventory_rules import _update_device_on_defect_change
-
+    if reported is not None:
         _update_device_on_defect_change(db, device_id)
 
 

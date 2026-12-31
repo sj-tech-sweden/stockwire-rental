@@ -5247,10 +5247,10 @@ export default {
     moved: 'Moved from job {from_job} to job {job}',
     caseMoved: 'Moved with its contents from job {from_job} to job {job}',
     unitsMoved: 'Moved {quantity} × {product} from job {from_job} to job {job}',
-    leftBroken: 'Reported broken, so left on job {job}: {devices}',
+    broken: 'Reported broken: {devices}',
     hired: 'It was hired in for job {job}, so check when it has to go back',
-    errorBroken: '{device} is reported broken and stays on job {job}',
-    reportedBroken: 'Reported broken. It stays on that job until it is scanned in.',
+    errorBroken: '{device} is reported broken and stays on job {job}. It only moves along with its case.',
+    reportedBroken: 'Reported broken. It only moves along with its case.',
   },
   returns: {
     checkInTitle: 'Return check-in',
@@ -6077,7 +6077,7 @@ export default {
             body: [
               'Gear can go from one job to the next without coming home first. Scan it out to the next job. Packing mode asks if it should move, and then it is returned on the first job and packed on this one.',
               'To move a lot, choose Gear from another job and pick the job. Everything you scan that is out on it moves here, until you choose Done. A case takes along everything that was packed in it for the first job, in the same cases. For counted items you choose where they come from and how many.',
-              'What is left there lists what is still out on the first job. There you can move things without scanning them, and mark them as Missing or Damaged. Something damaged stays on the first job and goes to Maintenance when it is scanned in.',
+              'What is left there lists what is still out on the first job. There you can move things without scanning them, and mark them as Missing or Damaged. Something damaged moves along with its case, with a warning, but stays on the first job if it is scanned on its own. It goes to Maintenance when it is scanned in.',
               'If the first job is not over when the next one starts, you get a warning, but the gear can still move. The board shows how many came from which job, and how many must still come from the warehouse. On the first job the gear shows as gone on to the next, and that job can be finished.',
               'Without a connection, the app asks before it moves gear that it knows is out on another job. The scans are sent when it reconnects.',
             ],

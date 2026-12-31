@@ -268,10 +268,10 @@ function notifyForResult(result) {
   const code = result.snapshot?.recent_scans?.[0]?.scan_code || ''
   const overPacked = result.warnings?.includes('over_pack')
   if (result.message_params?.from_job) {
-    const { case_not_used: caseNotUsed, left_broken: leftBroken, jobs_overlap: overlap } = result.message_params
+    const { case_not_used: caseNotUsed, broken, jobs_overlap: overlap } = result.message_params
     const text = `${code}: ${translateScanMessage(t, result)}`
     $q.notify({
-      type: caseNotUsed || leftBroken || overlap || overPacked ? 'warning' : 'positive',
+      type: caseNotUsed || broken || overlap || overPacked ? 'warning' : 'positive',
       message: overPacked ? `${text}. ${t('warehouse.packing.overPackWarning')}` : text,
       position: 'top',
     })

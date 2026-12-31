@@ -571,22 +571,24 @@ def _handle_job_move(ctx: ScanContext, source: Job, open_case: Device | None) ->
     broken = job_moves.broken_devices(db, [device.id, *(row.id for row in contents)])
     if device.status in _NOT_READY:
         raise _job_out_blocker(db, device, None)
-    if device.id in broken:
+    if device.id in broken and not case_packing.is_case(db, device):
         label = _device_label(device)
         raise ScanError(
             409, f"{label} is reported broken; it stays on job {source.job_code}", "device_broken_on_job",
             {"device": label, "job": source.job_code},
         )
-    going = [row for row in contents if row.id not in broken and row.status not in _NOT_READY]
+    going = [row for row in contents if row.status not in _NOT_READY]
     moved = job_moves.move_devices(db, source, job, device, going, open_case, ctx.user.id)
 
     message_params = _move_params(source, job, moved.hired)
     is_case = len(moved.devices) > 1 or bool(moved.unit_movements)
     message = f"Moved{' with its contents' if is_case else ''} from job {source.job_code} to job {job.job_code}"
-    left = [_device_label(row) for row in contents if row not in going]
-    if left:
-        message += f" (broken, left on job {source.job_code}: {', '.join(left)})"
-        message_params["left_broken"] = ", ".join(left)
+    if len(going) < len(contents):
+        message_params["skipped"] = len(contents) - len(going)
+    came_along = ", ".join(_device_label(row) for row in moved.devices if row.id in broken)
+    if came_along:
+        message += f" (reported broken: {came_along})"
+        message_params["broken"] = came_along
     if ctx.payload.into_case and (open_case is None or open_case.id != device.id):
         _, message = named_open_case(db, ctx.payload, message, message_params)
     response = _scan_response(

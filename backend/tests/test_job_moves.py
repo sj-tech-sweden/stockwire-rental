@@ -201,7 +201,7 @@ def test_gear_can_go_in_the_case_that_is_open_on_the_next_job(client, gear, scan
     assert _where(client, gear["second"])["CASE-A"][0] is None
 
 
-def test_broken_gear_stays_and_goes_to_repair_when_it_comes_home(client, db_session, gear, scan):
+def test_broken_gear_follows_its_case_and_goes_to_repair_when_it_comes_home(client, db_session, gear, scan):
     db, first = db_session, gear["first"]
     scan("CASE-A", "JM-1")
     scan("MIC-1", "JM-1", into_case="CASE-A")
@@ -216,14 +216,23 @@ def test_broken_gear_stays_and_goes_to_repair_when_it_comes_home(client, db_sess
 
     assert scan("MIC-1", "JM-2", status=409, from_job="JM-1")["message_code"] == "device_broken_on_job"
     moved = scan("CASE-A", "JM-2", from_job="JM-1")
-    assert moved["message_params"]["left_broken"] == "MIC-1"
+    assert moved["message_params"]["broken"] == "MIC-1"
     db.expire_all()
-    assert db.get(Device, gear["ids"]["MIC-1"]).current_job_id == first.id
+    assert db.get(Device, gear["ids"]["MIC-1"]).current_job_id == gear["second"].id
     assert db.get(Device, gear["ids"]["MIC-2"]).current_job_id == gear["second"].id
 
     scan("MIC-1", None, action="job_in")
     db.expire_all()
     assert db.get(Device, gear["ids"]["MIC-1"]).status == "maintenance"
+
+    # A broken case still takes its contents along.
+    client.post(
+        f"{RETURNS}/jobs/{gear['second'].id}/exceptions",
+        json={"kind": "damaged", "device_id": gear["ids"]["CASE-A"], "defect_title": "Lock", "still_out": True},
+    )
+    assert scan("CASE-A", "JM-1", from_job="JM-2")["message_params"]["broken"] == "CASE-A"
+    db.expire_all()
+    assert db.get(Device, gear["ids"]["MIC-2"]).current_job_id == first.id
 
 
 def test_counted_items_move_with_their_owner_and_come_home_to_their_shelf(client, db_session, gear, scan):

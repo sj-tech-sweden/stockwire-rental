@@ -31,7 +31,7 @@
           <q-item-section v-if="canCheckIn" side>
             <div class="row q-gutter-xs" :class="moveTo ? 'justify-end' : 'no-wrap'">
               <q-btn
-                v-if="moveTo && !line.damaged"
+                v-if="moveTo && (!line.damaged || line.is_case)"
                 dense flat no-caps color="primary" icon="sync_alt"
                 :label="t('jobMoves.moveHere')"
                 :disable="disable"
@@ -298,7 +298,7 @@ async function submitDamaged() {
     defect_title: damaged.title.trim(),
     defect_description: damaged.description.trim() || null,
     defect_severity: damaged.severity,
-    // It stays out on the job until it comes home, instead of going on to the next.
+    // It stays out until it comes home, on this job or on the next with its case.
     ...(props.moveTo ? { still_out: true } : {}),
   })
   if (ok) damaged.open = false

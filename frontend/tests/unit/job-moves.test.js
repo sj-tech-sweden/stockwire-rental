@@ -53,8 +53,8 @@ describe('job move rules', () => {
   it('has the same texts in both languages, and says what stayed behind', () => {
     expect(Object.keys(sv.jobMoves)).toEqual(Object.keys(en.jobMoves))
     const { t } = createI18n({ legacy: false, locale: 'en', messages: { en } }).global
-    expect(translateScanMessage(t, { message_code: 'case_moved_from_job', message_params: { from_job: 'A', job: 'B', left_broken: 'SR-9', jobs_overlap: true } }))
-      .toBe('Moved with its contents from job A to job B. Reported broken, so left on job A: SR-9. Job A is not over when this job starts')
+    expect(translateScanMessage(t, { message_code: 'case_moved_from_job', message_params: { from_job: 'A', job: 'B', broken: 'SR-9', jobs_overlap: true } }))
+      .toBe('Moved with its contents from job A to job B. Reported broken: SR-9. Job A is not over when this job starts')
   })
 })
 

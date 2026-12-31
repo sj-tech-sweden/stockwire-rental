@@ -143,7 +143,7 @@ export function translateScanMessage(t, response) {
   if (params.skipped) text += ` (${t('scan.caseContentsSkipped', { count: params.skipped })})`
   if (params.into_case) text += ` (${t('scan.inOpenCase', { case: params.into_case })})`
   if (params.case_not_used) text += ` (${t('scan.openCaseNotUsed', { case: params.case_not_used })})`
-  if (params.left_broken) text += `. ${t('jobMoves.leftBroken', { devices: params.left_broken, job: params.from_job })}`
+  if (params.broken) text += `. ${t('jobMoves.broken', { devices: params.broken })}`
   if (params.hired) text += `. ${t('jobMoves.hired', { job: params.from_job })}`
   if (params.jobs_overlap && params.from_job) text += `. ${t('jobMoves.overlap', { job: params.from_job })}`
   return text
