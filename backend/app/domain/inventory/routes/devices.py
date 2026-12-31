@@ -234,7 +234,7 @@ def list_checked_out_devices(
                 product_id=device.product_id,
                 product_name=product.name if product else None,
                 location_zone_id=device.location_zone_id,
-                location_name=zone.name if zone else None,
+                location_name=zone.path if zone else None,
                 condition=device.condition,
                 status=device.status,
             )
@@ -260,7 +260,7 @@ def list_checked_out_devices(
                 product_id=device.product_id,
                 product_name=product.name if product else None,
                 location_zone_id=device.location_zone_id,
-                location_name=zone.name if zone else None,
+                location_name=zone.path if zone else None,
                 condition=device.condition,
                 status=device.status,
                 job_id=job.id,

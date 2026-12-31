@@ -87,6 +87,7 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import DateField from './DateField.vue'
 import SearchSelect from './SearchSelect.vue'
+import { zonePaths } from '../utils/inventory-helpers'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -215,7 +216,7 @@ const productOptions = computed(() =>
     .map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id }))
 )
 
-const zoneById = computed(() => new Map(store.zones.map(zone => [zone.id, zone])))
+const paths = computed(() => zonePaths(store.zones))
 const productById = computed(() => new Map(store.products.map(product => [product.id, product])))
 
 const deviceSelectOptions = computed(() =>
@@ -223,11 +224,10 @@ const deviceSelectOptions = computed(() =>
     const product = productById.value.get(d.product_id)
     return product?.product_type !== 'rental' && !product?.is_rental_product
   }).map(d => {
-    const zone = zoneById.value.get(d.location_zone_id)
-    const zoneName = zone?.name || 'Unassigned'
+    const place = paths.value.get(d.location_zone_id) || t('inventory.unassigned')
     const product = productById.value.get(d.product_id)
     const productName = product?.name || ''
-    return { label: productName ? `${d.asset_tag} · ${productName} (${zoneName})` : `${d.asset_tag} (${zoneName})`, value: d.id }
+    return { label: productName ? `${d.asset_tag} · ${productName} (${place})` : `${d.asset_tag} (${place})`, value: d.id }
   })
 )
 

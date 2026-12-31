@@ -708,7 +708,7 @@
                 <EcStatusChip :label="zone.zone_type" tone="info" />
               </q-item-section>
               <q-item-section>
-                <q-item-label>{{ zone.name }}</q-item-label>
+                <q-item-label>{{ zonePathById(zone.id) }}</q-item-label>
                 <q-item-label caption>{{ zone.code }}</q-item-label>
               </q-item-section>
               <q-item-section side>
@@ -2274,7 +2274,7 @@ function onMapDrillUp(targetId) {
 
 function onSearchDevicesInZone(zone) {
   const zoneId = zone.id
-  const zoneName = zone.name || zone.code || `#${zoneId}`
+  const zoneName = zonePathById(zoneId) || zone.code || `#${zoneId}`
   const allZoneIds = [zoneId]
   const queue = [zoneId]
   while (queue.length) {

@@ -176,7 +176,7 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { useStocktakeStore } from '../stores/stocktake'
-import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
+import { zoneSelectOptions, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { countableProducts } from '../utils/stocktake-zones'
 import DateRange from '../components/DateRange.vue'
@@ -200,12 +200,7 @@ const today = new Date()
 const dateTo = ref(today.toISOString().slice(0, 10))
 const dateFrom = ref(new Date(today.getFullYear() - 1, today.getMonth(), 1).toISOString().slice(0, 10))
 
-const zoneOptions = computed(() => {
-  const zones = inventory.zones || []
-  return zones
-    .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, zones) || zone.name }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const zoneOptions = computed(() => zoneSelectOptions(inventory.zones))
 
 const productOptions = computed(() => countableProducts(inventory.products)
   .map(product => ({ value: product.id, label: `${product.name} (${product.sku})` })))

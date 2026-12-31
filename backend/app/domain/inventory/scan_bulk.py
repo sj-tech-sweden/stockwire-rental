@@ -251,8 +251,8 @@ def _process_bulk_scan(
         ]
         zone_id = movements[0].to_zone_id
         zone = db.get(Zone, zone_id)
-        message = f"Moved {quantity} × {product.name} to {zone.name}"
-        code, params = "bulk_moved", {"quantity": quantity, "product": product.name, "zone": zone.name}
+        message = f"Moved {quantity} × {product.name} to {zone.path}"
+        code, params = "bulk_moved", {"quantity": quantity, "product": product.name, "zone": zone.path}
 
     db.flush()
     response = respond(True, message, code, params, job_id=job.id if job else None, zone_id=zone_id, quantity=quantity)

@@ -405,7 +405,7 @@ def _build_lookup_details(db: Session, device: Device, product: Product | None) 
             "qr_code": device.qr_code,
             "rfid": device.rfid,
             "location_zone_id": device.location_zone_id,
-            "location_zone_name": zone.name if zone else None,
+            "location_zone_name": zone.path if zone else None,
             "case_device_id": device.case_device_id,
             "case_asset_tag": case_device.asset_tag if case_device else None,
             "status": device.status,

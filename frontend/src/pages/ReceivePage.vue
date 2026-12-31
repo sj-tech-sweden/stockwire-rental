@@ -253,6 +253,7 @@ import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useAuthStore } from '../stores/auth'
 import { useCrewStore } from '../stores/crew'
 import SearchSelect from '../components/SearchSelect.vue'
+import { zoneSelectOptions } from '../utils/inventory-helpers'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -289,10 +290,7 @@ const ownerCrewOptions = computed(() => (crewStore.members || []).map(member => 
   caption: member.company_name || '',
 })))
 
-const zoneOptions = computed(() => {
-  return (store.zones || [])
-    .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
-})
+const zoneOptions = computed(() => zoneSelectOptions(store.zones))
 
 const conditionOptions = [
   { label: t('inventory.conditionExcellent'), value: 'excellent' },

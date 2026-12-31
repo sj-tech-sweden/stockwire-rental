@@ -159,7 +159,7 @@ def create_session(
             raise ScanError(404, "Product not found", "stocktake_product_not_found")
     if zone is None and not ids:
         raise ScanError(400, "Choose a location or products to count", "stocktake_scope_required")
-    default_name = zone.name if zone is not None else f"{len(ids)} products"
+    default_name = f"{len(ids)} products" if zone is None else zone.path if len(zone.path) <= 255 else zone.name
     session = StocktakeSession(
         name=(name or "").strip() or default_name,
         status="open",
@@ -204,7 +204,7 @@ def _require_zone_in_scope(db: Session, session: StocktakeSession, zone_id: int 
     zones = scope_zone_ids(db, session)
     if zones is not None and zone.id not in zones:
         raise ScanError(
-            400, f"{zone.name} is not part of this count", "stocktake_zone_out_of_scope", {"zone": zone.name}
+            400, f"{zone.path} is not part of this count", "stocktake_zone_out_of_scope", {"zone": zone.path}
         )
     return zone
 
@@ -561,7 +561,7 @@ def _audit(
     zone: Zone | None = None,
     **params,
 ) -> InventoryAuditLog:
-    params = {"session": session.name, "zone": zone.name if zone is not None else "", **params}
+    params = {"session": session.name, "zone": zone.path if zone is not None else "", **params}
     row = InventoryAuditLog(
         source="stocktake",
         action="stocktake",
@@ -724,7 +724,7 @@ def session_summary(db: Session, session: StocktakeSession) -> dict:
         "name": session.name,
         "status": session.status,
         "scope_zone_id": session.scope_zone_id,
-        "scope_zone_name": zone.name if zone is not None else None,
+        "scope_zone_name": zone.path if zone is not None else None,
         "scope_product_ids": list(session.scope_product_ids or []),
         "notes": session.notes,
         "created_at": session.created_at,
@@ -754,7 +754,7 @@ def _device_read(device: Device, product: Product | None, zone: Zone | None, cas
         "product_id": device.product_id,
         "product_name": product.name if product is not None else None,
         "zone_id": device.location_zone_id,
-        "zone_name": zone.name if zone is not None else None,
+        "zone_name": zone.path if zone is not None else None,
         "status": device.status,
         "is_case": False,
     }
@@ -834,9 +834,9 @@ def session_view(db: Session, session: StocktakeSession) -> dict:
                 "product_name": product.name if product is not None else None,
                 "sku": product.sku if product is not None else None,
                 "zone_id": line.zone_id,
-                "zone_name": zone.name if zone is not None else None,
+                "zone_name": zone.path if zone is not None else None,
                 "expected_zone_id": line.expected_zone_id,
-                "expected_zone_name": expected_zone.name if expected_zone is not None else None,
+                "expected_zone_name": expected_zone.path if expected_zone is not None else None,
                 "owner_crew_id": line_owner,
                 "owner_name": names.get(line_owner),
                 "is_product_owner": device is None and is_product_owner(line.product_id, line.owner_crew_id),
@@ -981,7 +981,7 @@ def cycle_count_suggestions(db: Session, *, limit: int = 10) -> list[dict]:
         rows.append(
             {
                 "zone_id": zone_id,
-                "zone_name": zone.name,
+                "zone_name": zone.path,
                 "zone_code": zone.code,
                 "devices": info["devices"],
                 "units": info["units"],

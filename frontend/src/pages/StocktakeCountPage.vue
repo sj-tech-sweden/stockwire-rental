@@ -8,7 +8,7 @@
         <div class="text-h6">{{ view?.name || t('app.nav.stocktake') }}</div>
         <div v-if="view" class="text-caption text-grey-7">
           {{ t(`stocktake.status.${view.status}`) }}
-          <span v-if="view.scope_zone_name"> · {{ view.scope_zone_name }}</span>
+          <span v-if="view.scope_zone_name && view.scope_zone_name !== view.name"> · {{ view.scope_zone_name }}</span>
           <span v-if="view.scope_product_ids?.length"> · {{ t('stocktake.productCount', { count: view.scope_product_ids.length }, view.scope_product_ids.length) }}</span>
         </div>
       </div>
@@ -197,7 +197,7 @@ import { flushQueue } from '../boot/orbit-sync'
 import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { matchCode, useStocktakeStore } from '../stores/stocktake'
-import { buildZonePath, formatMoney } from '../utils/inventory-helpers'
+import { zonePaths, zoneSelectOptions, formatMoney } from '../utils/inventory-helpers'
 import { translateScanError } from '../utils/scan-messages'
 import { activeZoneIds, countableProducts, countZoneForDevice, countZoneForProduct, hasSubZones } from '../utils/stocktake-zones'
 import { confirm } from '../utils/confirm'
@@ -239,19 +239,21 @@ const countZones = computed(() => {
   return inventory.zones || []
 })
 
-const zoneOptions = computed(() => {
-  const all = inventory.zones?.length ? inventory.zones : countZones.value
-  return countZones.value
-    .map(zone => ({ value: zone.id, label: buildZonePath(zone.id, all) || zone.name }))
+// The app may not have loaded all zones, such as offline. The count has its own.
+const allZones = computed(() => {
+  const loaded = inventory.zones || []
+  const ids = new Set(loaded.map(zone => zone.id))
+  return [...loaded, ...countZones.value.filter(zone => !ids.has(zone.id))]
 })
+const paths = computed(() => zonePaths(allZones.value))
+const zoneOptions = computed(() => zoneSelectOptions(allZones.value, countZones.value))
 
 const activeIds = computed(() => activeZoneIds(countZones.value, zoneId.value, includeSub.value))
 const subZonesAvailable = computed(() => hasSubZones(countZones.value, zoneId.value))
 watch(includeSub, value => localStorage.setItem(INCLUDE_SUB_KEY, String(value)))
 
 function zoneName(zid) {
-  const zone = countZones.value.find(row => row.id === zid) || (inventory.zones || []).find(row => row.id === zid)
-  return zone?.name || '-'
+  return paths.value.get(zid) || '-'
 }
 
 const deviceLines = computed(() => new Map(
@@ -445,7 +447,7 @@ async function handleCode(raw) {
   const match = matchCode(view.value, code)
   if (match?.kind === 'zone') {
     zoneId.value = match.zone.id
-    $q.notify({ type: 'info', message: t('stocktake.nowCountingIn', { zone: match.zone.name }), timeout: 1200 })
+    $q.notify({ type: 'info', message: t('stocktake.nowCountingIn', { zone: zoneName(match.zone.id) }), timeout: 1200 })
     return
   }
   if (!zoneId.value) {

@@ -439,9 +439,9 @@ def _require_shelf_for(product: Product, zone: Zone, level: StockLevel, stored: 
     if level.on_hand and real_owner(product, level.owner_crew_id) != real_owner(product, stored):
         raise ScanError(
             409,
-            f"{product.name} in {zone.name} belongs to somebody else; choose another location or move those units first",
+            f"{product.name} in {zone.path} belongs to somebody else; choose another location or move those units first",
             "bulk_zone_other_owner",
-            {"product": product.name, "zone": zone.name},
+            {"product": product.name, "zone": zone.path},
         )
 
 
@@ -512,9 +512,9 @@ def _take_from_zone(db: Session, product: Product, zone: Zone, quantity: int) ->
     if level.on_hand < quantity:
         raise ScanError(
             409,
-            f"Only {level.on_hand} of {product.name} in {zone.name}",
+            f"Only {level.on_hand} of {product.name} in {zone.path}",
             "bulk_not_enough_in_zone",
-            {"product": product.name, "zone": zone.name, "on_hand": int(level.on_hand)},
+            {"product": product.name, "zone": zone.path, "on_hand": int(level.on_hand)},
         )
     level.on_hand -= quantity
     return level.owner_crew_id
@@ -696,9 +696,9 @@ def change_owner(
     if not level.on_hand:
         raise ScanError(
             409,
-            f"Only 0 of {product.name} in {zone.name}",
+            f"Only 0 of {product.name} in {zone.path}",
             "bulk_not_enough_in_zone",
-            {"product": product.name, "zone": zone.name, "on_hand": 0},
+            {"product": product.name, "zone": zone.path, "on_hand": 0},
         )
     if real_owner(product, level.owner_crew_id) == real_owner(product, target):
         raise ScanError(400, "Choose another owner to give them to", "bulk_owner_same")
@@ -789,9 +789,9 @@ def send_out(
     if available < quantity and zone is not None:
         raise ScanError(
             409,
-            f"Only {available} of {product.name} in {zone.name}",
+            f"Only {available} of {product.name} in {zone.path}",
             "bulk_not_enough_in_zone",
-            {"product": product.name, "zone": zone.name, "on_hand": available},
+            {"product": product.name, "zone": zone.path, "on_hand": available},
         )
     if available < quantity:
         raise ScanError(

@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
+import { zonePaths } from '../utils/inventory-helpers'
 import { deviceText, matchesQuery, packableDevices } from '../utils/transfers'
 
 // The devices to tap instead of typing a code: those at the sending site that the transfer still
@@ -43,7 +44,7 @@ const search = ref('')
 const LIMIT = 40
 
 const productById = id => (inventory.products || []).find(product => product.id === id)
-const zoneName = id => (inventory.zones || []).find(zone => zone.id === id)?.name || ''
+const paths = computed(() => zonePaths(inventory.zones))
 
 const rows = computed(() => {
   const transfer = props.transfer
@@ -64,7 +65,7 @@ const rows = computed(() => {
       id: device.id,
       code: device.asset_tag || String(device.id),
       label: device.asset_tag || device.serial_number || `#${device.id}`,
-      caption: `${productById(device.product_id)?.name || ''} · ${zoneName(device.location_zone_id)}`,
+      caption: `${productById(device.product_id)?.name || ''} · ${paths.value.get(device.location_zone_id) || ''}`,
     }))
 })
 </script>
