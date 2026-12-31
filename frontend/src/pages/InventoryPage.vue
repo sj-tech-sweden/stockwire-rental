@@ -101,7 +101,7 @@
 
         <SelectionBar
           v-model:selected="selectedProducts" :rows="filteredProducts" :loading="store.loading"
-          :filtered="Boolean(productSearch || activeProductFilters)"
+          :filtered="Boolean(productSearch?.trim() || activeProductFilters)"
         >
           <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('product', selectedProducts)" />
           <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditProducts" />
@@ -488,7 +488,7 @@
               <q-select v-model="deviceConditionFilter" :options="conditionOptions" :label="t('inventory.columnCondition')" outlined dense clearable emit-value map-options />
             </div>
             <div class="col-12 col-md-3">
-              <q-select v-model="deviceLocationFilter" :options="locationSelectOptions" :label="t('inventory.columnLocation')" outlined dense clearable clear-value="undefined" emit-value map-options />
+              <q-select v-model="deviceLocationFilter" :options="deviceLocationFilterOptions" :label="t('inventory.columnLocation')" outlined dense clearable emit-value map-options />
             </div>
             <div class="col-12 col-md-3">
               <SearchSelect v-model="deviceOwnerFilter" :options="ownerCrewOptions" :label="t('inventory.owner')" clearable />
@@ -498,7 +498,7 @@
 
         <SelectionBar
           v-model:selected="selectedDevices" :rows="filteredDevices" :loading="store.loading"
-          :filtered="Boolean(deviceSearch || activeDeviceFilters || deviceZoneFilter)"
+          :filtered="Boolean(deviceSearch?.trim() || activeDeviceFilters || deviceZoneFilter)"
         >
           <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('device', selectedDevices)" />
           <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditDevices" />
@@ -894,6 +894,7 @@ import RentalProductDialog from '../components/RentalProductDialog.vue'
 import RentalProductInfoDialog from '../components/RentalProductInfoDialog.vue'
 import ProductAvailabilityDialog from '../components/ProductAvailabilityDialog.vue'
 import BulkProductDialog from '../components/BulkProductDialog.vue'
+import { currentRows } from '../utils/current-rows'
 import SelectionBar from '../components/SelectionBar.vue'
 import BulkDeviceDialog from '../components/BulkDeviceDialog.vue'
 import InventoryCategoriesTab from '../components/InventoryCategoriesTab.vue'
@@ -967,7 +968,8 @@ const deviceSearch = ref('')
 const deviceProductFilter = ref(null)
 const deviceStatusFilter = ref(null)
 const deviceConditionFilter = ref(null)
-const deviceLocationFilter = ref(undefined)
+const NO_LOCATION = 'none' // null means that the filter is not in use
+const deviceLocationFilter = ref(null)
 const deviceOwnerFilter = ref(null)
 const deviceZoneFilter = ref(null)
 const activeProductFilters = computed(() => countSet(productCategoryFilter, productTypeFilter, productBrandFilter, productManufacturerFilter, productOwnerFilter))
@@ -975,6 +977,12 @@ const activeDeviceFilters = computed(() => countSet(deviceProductFilter, deviceS
 const selectedProducts = ref([])
 const selectedDevices = ref([])
 const selectedLocationIds = ref([])
+// A selection can stand for a while. Keep it to rows that still exist, as they are now.
+for (const [selection, rows] of [[selectedProducts, () => store.products], [selectedDevices, () => store.devices]]) {
+  watch(rows, (current) => {
+    if (selection.value.length) selection.value = currentRows(selection.value, current)
+  })
+}
 const rentalProductSearch = ref('')
 const rentalProductSupplierFilter = ref(null)
 const rentalProductCategoryFilter = ref(null)
@@ -1329,7 +1337,7 @@ const filteredDevices = computed(() => {
     if (deviceProductFilter.value != null && device.product_id !== deviceProductFilter.value) return false
     if (deviceStatusFilter.value != null && device.status !== deviceStatusFilter.value) return false
     if (deviceConditionFilter.value != null && device.condition !== deviceConditionFilter.value) return false
-    if (deviceLocationFilter.value !== undefined && device.location_zone_id !== deviceLocationFilter.value) return false
+    if (deviceLocationFilter.value != null && (device.location_zone_id ?? NO_LOCATION) !== deviceLocationFilter.value) return false
     if (deviceOwnerFilter.value != null && (device.effective_owner?.id ?? null) !== deviceOwnerFilter.value) return false
     if (zoneIds && !zoneIds.includes(device.zone_id)) return false
     if (!needle) return true
@@ -1567,6 +1575,8 @@ function treeToNodes(nodes, prefix = '') {
 
 const locationTreeNodes = computed(() => treeToNodes(store.zoneTree))
 
+// The first one is for devices without a location.
+const deviceLocationFilterOptions = computed(() => locationSelectOptions.value.map(option => ({ ...option, value: option.value ?? NO_LOCATION })))
 const locationSelectOptions = computed(() => {
   const flat = [{ label: t('inventory.infoDialogs.unassigned'), value: null }]
   const walk = (nodes, prefix = '') => {

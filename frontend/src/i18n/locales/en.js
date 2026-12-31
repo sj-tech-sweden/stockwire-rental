@@ -3115,6 +3115,8 @@ export default {
     bulkNothingChosen: 'Choose at least one field to change',
     bulkProductsUpdated: 'Products updated: {count}',
     bulkProductsFailed: 'The products could not be updated',
+    bulkDevicesUpdated: 'Devices updated: {count}',
+    bulkDevicesFailed: 'The devices could not be updated',
     bulkEditDevices: 'Bulk edit devices',
     updatingDevicesCount: 'Updating {count} devices.',
     bulkEditMaintenanceTasks: 'Bulk edit maintenance tasks',

@@ -3115,6 +3115,8 @@ export default {
     bulkNothingChosen: 'Välj minst ett fält att ändra',
     bulkProductsUpdated: 'Uppdaterade produkter: {count}',
     bulkProductsFailed: 'Produkterna kunde inte uppdateras',
+    bulkDevicesUpdated: 'Uppdaterade enheter: {count}',
+    bulkDevicesFailed: 'Enheterna kunde inte uppdateras',
     bulkEditDevices: 'Massredigera enheter',
     updatingDevicesCount: 'Uppdaterar {count} enheter.',
     bulkEditMaintenanceTasks: 'Massredigera underhållsuppgifter',

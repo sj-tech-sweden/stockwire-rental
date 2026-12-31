@@ -4,6 +4,7 @@ import * as QuasarClient from 'quasar/dist/quasar.client.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import en from '../../src/i18n/locales/en'
 import SelectionBar from '../../src/components/SelectionBar.vue'
+import { currentRows } from '../../src/utils/current-rows'
 
 let app
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
@@ -47,5 +48,10 @@ describe('SelectionBar', () => {
     state.rows = []
     await nextTick()
     expect(button()).toBe(null)
+  })
+
+  it('keeps a selection to the rows that still exist, as they are now', () => {
+    const now = [{ id: 1, name: 'new' }, { id: 3 }]
+    expect(currentRows([{ id: 2 }, { id: 1, name: 'old' }], now)).toEqual([{ id: 1, name: 'new' }])
   })
 })

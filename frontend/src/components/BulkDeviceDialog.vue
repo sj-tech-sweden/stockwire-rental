@@ -121,7 +121,7 @@ async function save() {
   if (String(form.value.notes || '').trim()) patch.notes = String(form.value.notes).trim()
 
   if (!Object.keys(patch).length) {
-    error.value = 'Choose at least one field to update'
+    error.value = t('inventory.bulkNothingChosen')
     return
   }
 
@@ -130,10 +130,10 @@ async function save() {
   try {
     const result = await store.bulkUpdateDevices(ids, patch)
     dialog.value = false
-    $q.notify({ type: 'positive', message: `Devices updated: ${result?.updated || 0}` })
+    $q.notify({ type: 'positive', message: t('inventory.bulkDevicesUpdated', { count: result?.updated || 0 }) })
     emit('saved')
   } catch (err) {
-    error.value = err?.response?.data?.detail || 'Bulk device update failed'
+    error.value = err?.response?.data?.detail || t('inventory.bulkDevicesFailed')
   } finally {
     saving.value = false
   }
