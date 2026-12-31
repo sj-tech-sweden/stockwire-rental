@@ -16,6 +16,7 @@ from app.domain.inventory.scan_service import process_scan
 from app.domain.inventory.scan_support import SCAN_ALREADY_OUT_DETAIL
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import InventoryScanRequest
+from app.domain.jobs import prepacking, vehicle_loads
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.jobs.returns import check_in_view
 from app.domain.realtime.events import emit_realtime_event
@@ -45,7 +46,17 @@ RECENT_SCAN_LIMIT = 10
 # A packing session scans gear out to the job; a return session checks it back in.
 MODE_PACK = "pack"
 MODE_RETURN = "return"
-SESSION_MODES = frozenset({MODE_PACK, MODE_RETURN})
+# Packing in two steps: a prepack session leaves the gear in the warehouse. At the venue, a load_home
+# session loads it for the way home.
+MODE_PREPACK = "prepack"
+MODE_LOAD_HOME = "load_home"
+SCAN_ACTIONS = {
+    MODE_PACK: "job_out",
+    MODE_PREPACK: "job_prepack",
+    MODE_LOAD_HOME: "job_load_home",
+    MODE_RETURN: "job_in",
+}
+SESSION_MODES = frozenset(SCAN_ACTIONS)
 
 
 def room_names(job_id: int) -> list[str]:
@@ -190,9 +201,30 @@ def _return_lines(db: Session, job: Job) -> list[PackingLine]:
     return lines
 
 
+def _load_home_lines(db: Session, job: Job) -> list[PackingLine]:
+    """Per product at the venue: cases, loose devices and loose units, and how many are in a vehicle."""
+    lines: dict[int, PackingLine] = {}
+    for entry in vehicle_loads.job_loads(db, job)["entries"]:
+        line = lines.setdefault(
+            entry["product_id"],
+            PackingLine(
+                requirement_id=0, product_id=entry["product_id"], product_name=entry["product_name"],
+                needed=0, packed=0, remaining=0, over=0, complete=False,
+            ),
+        )
+        line.needed += entry["quantity"]
+        line.packed += sum(part["quantity"] for part in entry["home"])
+        line.remaining = line.needed - line.packed
+        line.complete = line.remaining == 0
+    return list(lines.values())
+
+
 def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
     if session.mode == MODE_RETURN:
-        return _build_return_snapshot(db, session, job)
+        return _build_progress_snapshot(db, session, job, _return_lines(db, job))
+    if session.mode == MODE_LOAD_HOME:
+        return _build_progress_snapshot(db, session, job, _load_home_lines(db, job))
+    prepacked_units = prepacking.prepacked_counts(db, [job.id])[job.id]
     requirements = db.scalars(
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
     ).all()
@@ -203,6 +235,7 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
         product = db.get(Product, requirement.product_id) if requirement.product_id else None
         needed = int(requirement.quantity_required or 0)
         packed = int(requirement.quantity_picked or 0)
+        prepacked = prepacked_units.get(requirement.product_id, 0)
         lines.append(
             PackingLine(
                 requirement_id=requirement.id,
@@ -211,9 +244,11 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
                 sku=product.sku if product else None,
                 needed=needed,
                 packed=packed,
-                remaining=max(needed - packed, 0),
-                over=max(packed - needed, 0),
-                complete=packed >= needed,
+                prepacked=prepacked,
+                remaining=max(needed - packed - prepacked, 0),
+                over=max(packed + prepacked - needed, 0),
+                # What is prepacked still has to be loaded.
+                complete=packed + (prepacked if session.mode == MODE_PREPACK else 0) >= needed,
             )
         )
 
@@ -249,6 +284,7 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
         lines=lines,
         units_needed=sum(line.needed for line in lines),
         units_packed=sum(min(line.packed, line.needed) for line in lines),
+        units_prepacked=sum(min(line.prepacked, max(line.needed - line.packed, 0)) for line in lines),
         lines_complete=sum(1 for line in lines if line.complete),
         lines_total=len(lines),
         suggestions=[item.model_dump(mode="json") for item in suggestions],
@@ -273,8 +309,10 @@ def _recent_and_waiting(db: Session, session: PackingSession) -> tuple[list[Pack
     return list(recent), list(waiting)
 
 
-def _build_return_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSnapshot:
-    lines = _return_lines(db, job)
+def _build_progress_snapshot(
+    db: Session, session: PackingSession, job: Job, lines: list[PackingLine]
+) -> PackingSnapshot:
+    """A check-in, or loading at the venue: what is out on the job, and how much of it is done."""
     recent, waiting = _recent_and_waiting(db, session)
     return PackingSnapshot(
         session=_session_read(session, job),
@@ -341,7 +379,8 @@ def _over_pack_warning(db: Session, job: Job, device_product_id: int | None) -> 
     )
     if requirement is None:
         return []
-    if int(requirement.quantity_picked or 0) > int(requirement.quantity_required or 0):
+    prepacked = prepacking.prepacked_counts(db, [job.id])[job.id].get(device_product_id, 0)
+    if int(requirement.quantity_picked or 0) + prepacked > int(requirement.quantity_required or 0):
         return ["over_pack"]
     return []
 
@@ -368,6 +407,7 @@ def submit_scan(
     if claim_scan_lock(lock_key) is False:
         raise ScanError(409, "Scan is already being processed, retry shortly", "scan_in_progress")
 
+    vehicle = vehicle_loads.find_vehicle(db, payload.vehicle_id)
     if answering:
         # The quantity for a bulk scan that asked for one: process it under the same
         # scan_id. Claim the row in one conditional update, so two answers to the
@@ -391,6 +431,7 @@ def submit_scan(
             user_id=user.id,
             scan_code=payload.scan_code.strip(),
             into_case=(payload.into_case or "").strip() or None,
+            vehicle_id=vehicle.id if vehicle is not None else None,
             result=RESULT_PENDING,
             message="",
         )
@@ -408,6 +449,8 @@ def submit_scan(
     row_id = row.id
     row_scan_code = row.scan_code
     row_into_case = row.into_case
+    row_vehicle_id = row.vehicle_id
+    mode = session.mode or MODE_PACK
     result = RESULT_REJECTED
     message = ""
     message_code: str | None = None
@@ -425,12 +468,15 @@ def submit_scan(
             db,
             InventoryScanRequest(
                 scan_code=row_scan_code,
-                action="job_in" if session.mode == MODE_RETURN else "job_out",
+                action=SCAN_ACTIONS[mode],
                 job_code=job.job_code,
                 quantity=payload.quantity,
                 owner_crew_id=payload.owner_crew_id,
-                into_case=None if session.mode == MODE_RETURN else row_into_case,
-                open_case=payload.open_case and session.mode != MODE_RETURN,
+                into_case=None if mode == MODE_RETURN else row_into_case,
+                open_case=payload.open_case and mode != MODE_RETURN,
+                vehicle_id=row_vehicle_id if mode in (MODE_PACK, MODE_LOAD_HOME) else None,
+                take_prepacked=payload.take_prepacked,
+                unload_only=payload.unload_only and mode == MODE_RETURN,
             ),
             user,
             background_tasks,
@@ -444,10 +490,10 @@ def submit_scan(
             product_id = response.product_id
             scanned_case = response.scanned_case
             # Moving something to another case packs nothing new, and a case that gear is packed in is
-            # rarely on the list of what the job needs.
+            # rarely on the list of what the job needs. What was prepacked is counted already.
             packs_more = (
-                session.mode != MODE_RETURN
-                and message_code not in {"packed_in_case", "case_opened"}
+                mode in (MODE_PACK, MODE_PREPACK)
+                and message_code not in {"packed_in_case", "case_opened", "moved_to_vehicle", "loaded", "case_loaded"}
                 and not payload.open_case
             )
             warnings = _over_pack_warning(db, job, product_id) if packs_more else []
@@ -465,7 +511,8 @@ def submit_scan(
     except HTTPException as exc:
         db.rollback()
         # Other conflicts (out on another job, in maintenance) are real rejections.
-        if exc.status_code == 409 and str(exc.detail).startswith(SCAN_ALREADY_OUT_DETAIL):
+        done_before = scan_error_code(exc)[0] in ("already_prepacked", "already_loaded")
+        if exc.status_code == 409 and (done_before or str(exc.detail).startswith(SCAN_ALREADY_OUT_DETAIL)):
             result = RESULT_ALREADY_PACKED
             warnings = ["already_packed"]
         message = str(exc.detail)

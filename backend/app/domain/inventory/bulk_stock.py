@@ -43,7 +43,7 @@ from app.domain.inventory.stock_owners import (
     real_owner,
     require_choice,
 )
-from app.domain.jobs.models import Job
+from app.domain.jobs.models import Job, PackedItem
 
 
 class TrackingMode(StrEnum):
@@ -125,7 +125,7 @@ def resolve_tracking_mode(
                     409,
                 )
         else:
-            if total_on_hand(db, [product.id]).get(product.id, 0) or out_totals(db, [product.id]).get(product.id, 0):
+            if any(totals(db, [product.id]).get(product.id, 0) for totals in (total_on_hand, out_totals, packed_totals)):
                 raise TrackingModeError(
                     "This product still has stock counted by quantity; count it down to zero first",
                     "bulk_product_has_stock",
@@ -255,7 +255,13 @@ def own_owners(db: Session, product_ids: list[int]) -> dict[int, list[int]]:
         .group_by(StockMovement.product_id, StockMovement.owner_crew_id, job_col)
         .having(out > 0)
     )
-    for product_id, owner in [*db.execute(shelves).all(), *db.execute(jobs).all()]:
+    packed = select(PackedItem.product_id, PackedItem.owner_crew_id).where(
+        PackedItem.product_id.in_(product_ids),
+        PackedItem.device_id.is_(None),
+        PackedItem.owner_crew_id.is_not(None),
+        PackedItem.state != "taken",
+    )
+    for product_id, owner in [*db.execute(shelves).all(), *db.execute(jobs).all(), *db.execute(packed).all()]:
         owners[product_id].add(owner)
     return {product_id: sorted(ids) for product_id, ids in owners.items()}
 
@@ -338,7 +344,9 @@ def last_out_zone(db: Session, product_id: int, job_id: int, *owner: int | None)
             *owned,
             StockMovement.product_id == product_id,
             StockMovement.to_job_id == job_id,
-            StockMovement.reason == "scan_out",
+            StockMovement.reason.in_(("scan_out", "prepack")),
+            # Loaded from a case: the zone is on the movement that packed it.
+            StockMovement.from_zone_id.is_not(None),
             StockMovement.device_id.is_(None),
         )
         .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
@@ -378,6 +386,29 @@ def on_transfer_totals(db: Session, product_ids: list[int]) -> dict[int, int]:
     return {int(product_id): max(int(units or 0), 0) for product_id, units in rows}
 
 
+def packed_totals(db: Session, product_ids: list[int], *, zone_ids: set[int] | None = None) -> dict[int, int]:
+    """Units of each bulk product that lie in cases in the warehouse: off their shelf, but not out.
+
+    With ``zone_ids`` only those that came from (and go back to) one of these zones count.
+    """
+    if not product_ids:
+        return {}
+    query = (
+        select(PackedItem.product_id, func.sum(PackedItem.quantity))
+        .join(Product, Product.id == PackedItem.product_id)
+        .where(
+            PackedItem.product_id.in_(product_ids),
+            PackedItem.device_id.is_(None),
+            PackedItem.state != "taken",
+            Product.tracking_mode == TrackingMode.BULK,
+        )
+        .group_by(PackedItem.product_id)
+    )
+    if zone_ids is not None:
+        query = query.where(PackedItem.from_zone_id.in_(zone_ids))
+    return {int(product_id): int(units) for product_id, units in db.execute(query).all()}
+
+
 def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     """Units of each product that you own and will have back, for low-stock and restock.
 
@@ -393,6 +424,9 @@ def stock_for_reorder(db: Session, products: list[Product]) -> dict[int, int]:
     returning = [product.id for product in bulk if not is_consumable(product)]
     for product_id, out in out_totals(db, returning, active_jobs_only=True).items():
         counts[product_id] = counts.get(product_id, 0) + out
+    # In a case in the warehouse, and back on a shelf or out on a job after that.
+    for product_id, units in packed_totals(db, [product.id for product in bulk]).items():
+        counts[product_id] = counts.get(product_id, 0) + units
     # Packed for another site and not yet received: owned, and on its way to a shelf.
     for product_id, units in on_transfer_totals(db, [product.id for product in bulk]).items():
         counts[product_id] = counts.get(product_id, 0) + units
@@ -771,10 +805,11 @@ def send_out(
     *,
     from_zone_id: int | None = None,
     owner: int | None = None,
+    reason: str = "scan_out",
     user_id: int | None = None,
     scan: InventoryAuditLog | None = None,
 ) -> list[StockMovement]:
-    """Take units off the shelf and out on a job.
+    """Take units off the shelf and out on a job, or with the reason ``prepack`` in a case for it.
 
     With ``from_zone_id`` all units come from that zone, and with ``owner`` all are that owner's.
     Otherwise the job owner's units go first, then the product owner's, then the others', each
@@ -813,7 +848,7 @@ def send_out(
     movements = [
         record_movement(
             db,
-            reason="scan_out",
+            reason=reason,
             product_id=product.id,
             owner_crew_id=level.owner_crew_id,
             quantity=units,

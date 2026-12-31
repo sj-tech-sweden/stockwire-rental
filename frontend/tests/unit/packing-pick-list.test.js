@@ -20,6 +20,7 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
   readSnapshot: async key => cache.get(key) ?? null,
   isOnline: () => online.value,
   listQueuedMutations: async () => [],
+  realId: id => id,
   queueMutation: async () => {},
 }))
 

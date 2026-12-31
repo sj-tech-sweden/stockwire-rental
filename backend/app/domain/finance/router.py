@@ -23,7 +23,7 @@ from app.domain.finance.schemas import (
     FinancialTransactionUpdate,
 )
 from app.domain.inventory.models import Device, Product, StockLevel
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import Job, JobRequirement, PackedItem
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.settings.accessors import get_company_profile_currency
 
@@ -226,7 +226,21 @@ def get_finance_summary(db: Session = Depends(get_db)) -> FinanceSummaryRead:
         .join(bulk_on_hand, bulk_on_hand.c.product_id == Product.id)
         .where(*owned_product_filters, Product.tracking_mode == "bulk")
     )
-    warehouse_products_sum = Decimal(str(warehouse_products_sum or 0)) + Decimal(str(warehouse_bulk_sum or 0))
+    # The same for units in cases in the warehouse.
+    warehouse_packed_sum = db.scalar(
+        select(func.coalesce(func.sum(func.coalesce(Product.replace_cost, 0) * PackedItem.quantity), 0))
+        .select_from(PackedItem)
+        .join(Product, Product.id == PackedItem.product_id)
+        .where(
+            *owned_product_filters,
+            Product.tracking_mode == "bulk",
+            PackedItem.device_id.is_(None),
+            PackedItem.state != "taken",
+        )
+    )
+    warehouse_products_sum = sum(
+        Decimal(str(part or 0)) for part in (warehouse_products_sum, warehouse_bulk_sum, warehouse_packed_sum)
+    )
     warehouse_devices_sum = db.scalar(
         select(func.coalesce(func.sum(func.coalesce(Device.purchase_price, Product.replace_cost, 0)), 0))
         .select_from(Device)

@@ -521,7 +521,8 @@ function createdBy(row, data) {
     ? (row?.data?.create || []).map(item => data.created.find(made => made.temp_id === item.temp_id))
     : Array.isArray(data) ? data : [data]
   if (ids.length !== rows.length) return []
-  return ids.map((id, index) => [id, rows[index]?.id]).filter(([, id]) => typeof id === 'number')
+  // A packing session is answered with its whole snapshot.
+  return ids.map((id, index) => [id, rows[index]?.id ?? rows[index]?.session?.id]).filter(([, id]) => typeof id === 'number')
 }
 
 function mapValues(value, change) {

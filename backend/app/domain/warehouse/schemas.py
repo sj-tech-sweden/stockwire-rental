@@ -178,6 +178,12 @@ class PackingScanRequest(BaseModel):
     # The case that is open on this client, and whether this scan opens one (see InventoryScanRequest).
     into_case: str | None = Field(default=None, max_length=255)
     open_case: bool = False
+    # The vehicle that this client is loading.
+    vehicle_id: int | None = None
+    # Take it although it is packed for another job, after the scan was refused for that.
+    take_prepacked: bool = False
+    # Check-in: a case comes back with all that is in it, to unpack later.
+    unload_only: bool = False
 
 
 class CaseContentLine(BaseModel):
@@ -223,6 +229,144 @@ class CaseMoveRequest(BaseModel):
     to_case_id: int | None = None
 
 
+class PrepackedLine(BaseModel):
+    """Something prepacked: a device, or units of a product. Its case can have a line of its own."""
+
+    id: int
+    device_id: int | None = None
+    asset_tag: str | None = None
+    product_id: int
+    product_name: str
+    quantity: int
+    is_case: bool
+    case_device_id: int | None = None
+    case_tag: str | None = None
+    case_name: str | None = None
+    # Whether the job asks for the product.
+    needed: bool = True
+    # The status that keeps it from going out, such as "maintenance".
+    problem: str | None = None
+    waiting_zone_id: int | None = None
+    waiting_place: str | None = None
+
+
+class TakenLine(PrepackedLine):
+    """Something that was prepacked, and that another job took."""
+
+    taken_by_job_id: int | None = None
+    taken_by_job_code: str
+
+
+class PrepackedRead(BaseModel):
+    job_id: int
+    job_code: str
+    job_status: str
+    needed: int
+    prepacked: int
+    loaded: int
+    lines: list[PrepackedLine]
+    taken: list[TakenLine]
+
+
+class PrepackedItemsRequest(BaseModel):
+    """Rows of the prepacked view, by id. A case stands for all that is in it."""
+
+    item_ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class WaitingPlaceRequest(BaseModel):
+    zone_id: int | None = None
+
+
+class UnpackRequest(PrepackedItemsRequest):
+    # Counted units go here. Left out, they go back to the shelf they came from.
+    zone_id: int | None = None
+
+
+class UnpackScanRequest(BaseModel):
+    scan_code: str = Field(min_length=1, max_length=255)
+
+
+class ToUnpackLine(BaseModel):
+    id: int
+    device_id: int | None = None
+    asset_tag: str | None = None
+    product_id: int
+    product_name: str
+    quantity: int
+    # Where it goes: the path of a location, or the case it normally is in.
+    place: str | None = None
+    place_kind: Literal["zone", "case"] | None = None
+
+
+class ToUnpackCase(BaseModel):
+    # Null for gear that was set aside without a case.
+    case_device_id: int | None = None
+    case_tag: str | None = None
+    case_name: str | None = None
+    # Where the case itself belongs.
+    case_place: str | None = None
+    job_id: int | None = None
+    job_code: str | None = None
+    # "unloaded", or what happened to the job: "cancelled", "completed" or "deleted".
+    reason: str
+    # Sorted by where things go.
+    lines: list[ToUnpackLine]
+
+
+class UnpackResult(BaseModel):
+    """The answer to a scan while unpacking: what it was, and where it goes."""
+
+    message: str
+    message_code: str
+    message_params: dict = Field(default_factory=dict)
+    product_name: str | None = None
+
+
+class VehicleShare(BaseModel):
+    vehicle_id: int | None = None
+    quantity: int
+
+
+class JobLoadEntry(BaseModel):
+    """A case, a loose device or a number of loose units that is out on the job."""
+
+    device_id: int | None = None
+    asset_tag: str | None = None
+    product_id: int
+    product_name: str
+    quantity: int
+    is_case: bool
+    # Units in it, for a case.
+    contents: int
+    weight_kg: float
+    volume_m3: float
+    # Products whose weight or size isn't known, so that the figures are too low.
+    unmeasured: list[str]
+    # In which vehicle, from the warehouse and on the way home. Units can be in several.
+    out: list[VehicleShare]
+    home: list[VehicleShare]
+
+
+class JobLoadsRead(BaseModel):
+    job_id: int
+    entries: list[JobLoadEntry]
+    # Cases, loose devices and loose units that nobody loaded for the way home.
+    left_at_venue: int
+    anything_loaded_home: bool
+
+
+class VehicleChangeRequest(BaseModel):
+    """Say in which vehicle something is. Give ``device_id``, or ``product_id`` for its loose units."""
+
+    direction: Literal["out", "home"]
+    device_id: int | None = None
+    product_id: int | None = None
+    vehicle_id: int | None = None
+    # On the way home: it isn't loaded after all.
+    unload: bool = False
+
+
 class PackingPresenceRequest(BaseModel):
     client_id: str = Field(min_length=1, max_length=64)
 
@@ -234,7 +378,11 @@ class PackingLine(BaseModel):
     product_name: str
     sku: str | None = None
     needed: int
+    # Loaded (out on the job), or in a check-in back again.
     packed: int
+    # In a case in the warehouse, and not loaded yet.
+    prepacked: int = 0
+    # Neither loaded nor prepacked.
     remaining: int
     over: int
     complete: bool
@@ -252,6 +400,8 @@ class PickItem(BaseModel):
     asset_tag: str | None = None
     zone_id: int | None = None
     zone_path: str | None = None
+    # The case it still lies in after another job, when it isn't on its shelf.
+    packed_in: str | None = None
     # Bulk units that are not all the product owner's: whose to take.
     owner_crew_id: int | None = None
     owner_name: str | None = None
@@ -310,7 +460,8 @@ class PackingSessionRead(BaseModel):
     job_id: int
     job_code: str
     status: str
-    # "pack" (scan out to the job) or "return" (check-in: scan back in).
+    # "pack" (scan out to the job), "prepack" (pack it in the warehouse), "load_home" (load at the
+    # venue) or "return" (check-in: scan back in).
     mode: str = "pack"
     version: int
     created_at: datetime
@@ -328,6 +479,7 @@ class PackingSnapshot(BaseModel):
     lines: list[PackingLine]
     units_needed: int
     units_packed: int
+    units_prepacked: int = 0
     lines_complete: int
     lines_total: int
     suggestions: list[dict]

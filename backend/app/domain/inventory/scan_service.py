@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.auth.models import User
 from app.domain.integrations.eventory.auto_scan import trigger_auto_scan
-from app.domain.inventory import bulk_stock
+from app.domain.inventory import bulk_stock, scan_prepack
 from app.domain.inventory.device_status import DeviceStatus
 from app.domain.inventory.inventory_rules import (
     _update_device_on_defect_change,
@@ -70,7 +70,7 @@ from app.domain.inventory.scan_support import (
     named_open_case,
 )
 from app.domain.inventory.schemas import InventoryScanRequest, InventoryScanResponse, ScanCandidate, ScannedCase
-from app.domain.jobs import case_packing
+from app.domain.jobs import case_packing, prepacking, vehicle_loads
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.notifications import events as notification_events
@@ -212,7 +212,10 @@ def _handle_rental(ctx: ScanContext) -> InventoryScanResponse:
     # Lock the row so two scans cannot both take the last unit on hand.
     product = ctx.product = lock_rental_product(db, product.id) or product
     balance_before = _rental_scan_balance(product)
-    if action in {"rental_job_out", "rental_return_supplier"} and balance_before["on_hand"] <= 0:
+    # Units that are prepacked are spoken for. Loose ones for this job go out first.
+    loose = prepacking.loose_units(db, job.id, product.id) if action == "rental_job_out" else 0
+    spoken_for = prepacking.rentals_spoken_for(db, product.id, but_loose_for=job.id if job else None)
+    if action in {"rental_job_out", "rental_return_supplier"} and balance_before["on_hand"] - spoken_for <= 0:
         raise ScanError(400, "No received rental units are available for this product", "rental_none_on_hand")
 
     if action == "rental_receive":
@@ -226,6 +229,11 @@ def _handle_rental(ctx: ScanContext) -> InventoryScanResponse:
         open_case, message = named_open_case(db, ctx.payload, message, message_params)
         if open_case is not None:
             case_packing.add_units(db, job.id, product.id, open_case.id, 1, ctx.user.id)
+        if loose:
+            prepacking.drop_loose_unit(db, job.id, product.id)
+        else:
+            prepacking.replaced(db, job.id, product.id, 1)
+        scan_prepack.note_units_vehicle(db, job, product, 1, ctx.payload, message_params, ctx.user.id)
         job_started = _start_job_on_scan_out(job)
     elif action == "rental_job_in":
         req = _job_requirement(db, job.id, product.id)
@@ -298,6 +306,10 @@ def _handle_device_or_bulk(ctx: ScanContext) -> InventoryScanResponse:
                 # Nothing of a refused bulk scan is kept; only its audit row.
                 db.rollback()
                 raise
+        if ctx.action == "job_prepack":
+            rental = _find_rental_product_by_scan_code(db, ctx.scan_code)
+            if rental is not None:
+                return scan_prepack.handle_prepack_rental(ctx, rental)
     if device is None:
         return _not_found(ctx, *not_found, candidates=candidates)
 
@@ -340,6 +352,7 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
         movement = move_device(db, device, case_device.location_zone_id, user_id=ctx.user.id)
         contents = move_case_contents(db, device, case_device.location_zone_id, user_id=ctx.user.id)
         device.case_device_id = case_device.id
+        prepacking.leave_case(db, [device.id])
         db.commit()
         db.refresh(device)
         response = _scan_response(
@@ -358,6 +371,7 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
         movement = move_device(db, device, zone.id, user_id=ctx.user.id)
         contents = move_case_contents(db, device, zone.id, user_id=ctx.user.id)
         device.case_device_id = None
+        prepacking.leave_case(db, [device.id])
         db.commit()
         db.refresh(device)
         response = _scan_response(
@@ -507,10 +521,14 @@ def _repack(ctx: ScanContext, open_case: Device | None) -> InventoryScanResponse
     )
     if moves:
         case_packing.move_to_case(db, job, device, open_case, ctx.user.id)
+    in_vehicle = scan_prepack.note_vehicle(ctx, device, message_params)
+    if moves:
         message, message_code = "Already out on the job", "packed_in_case"
         _, message = named_open_case(db, ctx.payload, message, message_params)
     elif ctx.payload.open_case:
         message, message_code = "The case is out on the job", "case_opened"
+    elif in_vehicle:
+        message, message_code = f"Now in {message_params['vehicle']}", "moved_to_vehicle"
     else:
         return None
     response = _scan_response(
@@ -544,14 +562,22 @@ def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
     blocker = _job_out_blocker(db, device, current_jobs.get(device.id))
     if blocker:
         raise blocker
+    loaded = scan_prepack.load_prepacked(ctx, open_case)
+    if loaded is not None:
+        return loaded
 
-    # Devices inside a case that are already out (on any job) or not usable are
-    # left behind instead of blocking the whole case.
+    # Devices inside a case that are already out (on any job), not usable or packed in another
+    # case in the warehouse are left behind instead of blocking the whole case.
+    elsewhere = prepacking.items_of(db, [target.id for target in targets])
     skipped = [
         target
         for target in targets
         if target.id != device.id
-        and (current_jobs.get(target.id) is not None or target.status not in SCAN_OUT_STATUSES)
+        and (
+            current_jobs.get(target.id) is not None
+            or target.status not in SCAN_OUT_STATUSES
+            or target.id in elsewhere
+        )
     ]
     skipped_ids = {target.id for target in skipped}
     targets = [target for target in targets if target.id not in skipped_ids]
@@ -566,6 +592,8 @@ def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
         req = _job_requirement(db, job.id, product_id, lock=True)
         if req is not None:
             req.quantity_picked = int(req.quantity_picked or 0) + int(picked_by_product[product_id])
+        prepacking.replaced(db, job.id, product_id, picked_by_product[product_id])
+    vehicle_loads.forget(db, job.id, [target.id for target in targets])
 
     db.flush()
     case_packing.place_scanned_out(
@@ -575,6 +603,7 @@ def _handle_job_out(ctx: ScanContext) -> InventoryScanResponse:
     is_case = len(targets) > 1
     message = "Scanned case and contained devices out to job" if is_case else "Scanned out to job"
     message_params: dict[str, Any] = {"job": job.job_code}
+    scan_prepack.note_vehicle(ctx, device, message_params)
     if skipped:
         message += f" ({len(skipped)} inside skipped: already out or in maintenance)"
         message_params["skipped"] = len(skipped)
@@ -624,6 +653,10 @@ def _handle_job_in(ctx: ScanContext) -> InventoryScanResponse:
     db, device = ctx.db, ctx.device
     job_code = (ctx.payload.job_code or "").strip()
     ctx.job = _resolve_job_for_scan(db, job_code) if job_code else None
+    if ctx.payload.unload_only:
+        unloaded = scan_prepack.handle_unload(ctx)
+        if unloaded is not None:
+            return unloaded
     targets, current_jobs = _case_targets(ctx)
 
     return_zone = None
@@ -712,4 +745,6 @@ DEVICE_HANDLERS: dict[str, Callable[[ScanContext], InventoryScanResponse]] = {
     "report_defect": _handle_report_defect,
     "job_out": _handle_job_out,
     "job_in": _handle_job_in,
+    "job_prepack": scan_prepack.handle_prepack,
+    "job_load_home": scan_prepack.handle_load_home,
 }

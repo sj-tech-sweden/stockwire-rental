@@ -266,6 +266,7 @@ def list_products(
     bulk_ids = [product.id for product in products if bulk_stock.is_bulk(product)]
     bulk_on_hand = bulk_stock.total_on_hand(db, bulk_ids)
     bulk_out = bulk_stock.out_totals(db, bulk_ids)
+    bulk_packed = bulk_stock.packed_totals(db, bulk_ids)
     stock_owners = bulk_stock.own_owners(db, bulk_ids)
     owner_ids = {product.owner_crew_id for product in products if product.owner_crew_id is not None}
     owner_ids.update(owner_id for ids in stock_owners.values() for owner_id in ids)
@@ -395,6 +396,7 @@ def list_products(
             "damaged_devices": int(counts.damaged) if counts else 0,
             "on_hand_quantity": bulk_on_hand.get(product.id, 0),
             "out_quantity": bulk_out.get(product.id, 0),
+            "packed_quantity": bulk_packed.get(product.id, 0),
             "eventory_packlists": eventory_packlists,
             "accessories": [_to_product_accessory_read(db, row, product_cache) for row in accessories],
             "components": [_to_product_component_read(db, row, product_cache) for row in components],

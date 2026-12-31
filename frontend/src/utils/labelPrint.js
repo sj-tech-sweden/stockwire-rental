@@ -278,15 +278,17 @@ export function buildRowsByEntityType() {
     const inside = () => [...new Set(devicesOnJob(job.id).flatMap((device) => withAllBelow(device, devicesInCase)))]
     return contents({ id: job.id, name: fields.name, code: fields.code, job: fields }, () => inside().map(asEntry), inside)
   }
+  // On a shelf, or in a case in the warehouse.
+  const inStock = (product) => product.on_hand_quantity + (product.packed_quantity || 0)
   const productRow = (product) => ({
     ...product,
     ...productFields(product),
     product_type: translateProductType(product.product_type, translate),
     out: product.tracking_mode === 'bulk' ? product.out_quantity : product.on_site_devices,
-    total: product.tracking_mode === 'bulk' ? product.on_hand_quantity + product.out_quantity : product.total_devices,
+    total: product.tracking_mode === 'bulk' ? inStock(product) + product.out_quantity : product.total_devices,
     size: sizeOf(product),
     owner_name: product.owner?.name ?? '',
-    in_stock: product.tracking_mode === 'bulk' ? product.on_hand_quantity : product.in_store_devices,
+    in_stock: product.tracking_mode === 'bulk' ? inStock(product) : product.in_store_devices,
     get asset_tags() { return joined(devicesOfProduct(product.id).map((device) => device.asset_tag)) },
     get stored_in() {
       const places = [...devicesOfProduct(product.id).map((device) => zoneOf(device)?.id), ...levelsOfProduct(product.id).map((level) => level.zone_id)]

@@ -10,10 +10,12 @@ import {
   newChangeId,
   queueMutation,
   readSnapshot,
+  realId,
 } from '../services/offline/orbitSync'
-import { isNewerSnapshot, newScanId, packingClientId, packingScansUrl } from '../utils/packing'
+import { isNewerSnapshot, newScanId, openCasesKey, packingClientId, packingScansUrl } from '../utils/packing'
 import { addQueuedScan, moveInView } from '../utils/job-cases'
 import { useModulesStore } from './modules'
+import { usePrepackingStore } from './prepacking'
 
 const WAREHOUSE = '/api/v1/warehouse/packing'
 
@@ -38,11 +40,13 @@ export const usePackingStore = defineStore('packing', () => {
   const LIGHT_COUNT_KEY = 'sw_pick_light_count'
   const LIT_BINS_KEY = 'sw_pick_lit_bins'
   const modulesStore = useModulesStore()
+  const prepackingStore = usePrepackingStore()
   const lightCount = ref(Number(window.localStorage.getItem(LIGHT_COUNT_KEY)) || 0)
   // What is in which case, by job id. Kept fresh while a page follows the job.
   const jobCases = ref({})
   const caseFollowers = new Map()
-  // The cases this device is packing in, by job id: [{ code, name }], each inside the one before.
+  // The cases this device is packing in, by job and mode (see openCasesKey): [{ code, name }], each
+  // inside the one before.
   // Only this device knows: every scan says which case it goes in.
   const OPEN_CASES_KEY = 'sw_open_cases'
   const openCases = ref(readStoredJson(OPEN_CASES_KEY))
@@ -62,7 +66,8 @@ export const usePackingStore = defineStore('packing', () => {
     return true
   }
 
-  // mode "pack" scans gear out to the job; "return" checks it back in.
+  // mode "pack" scans gear out to the job, "prepack" packs it in the warehouse, "load_home" loads it
+  // at the venue, and "return" checks it back in.
   async function openJob(jobId, mode = 'pack') {
     loading.value = true
     try {
@@ -74,6 +79,21 @@ export const usePackingStore = defineStore('packing', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  // Without a connection a session that this device never opened can't be read, but scans can still be
+  // saved for it. The server opens it, or finds the one that is open, before it gets them.
+  async function openJobOffline(jobId, mode, jobCode = '') {
+    const id = -Date.now()
+    await queueMutation({
+      method: 'post', url: `${WAREHOUSE}/jobs/${jobId}/session`, params: { mode }, conflictPolicy: 'guarded', ordered: true, clientTempId: id,
+    })
+    snapshot.value = {
+      session: { id, job_id: Number(jobId), job_code: jobCode, status: 'active', mode, version: 0 },
+      waiting_for_quantity: [], lines: [], units_needed: 0, units_packed: 0, units_prepacked: 0, lines_complete: 0, lines_total: 0,
+      suggestions: [], reclaimable: [], presence: [], recent_scans: [],
+    }
+    fetchSource.value = 'snapshot'
   }
 
   async function loadSnapshot(sessionId) {
@@ -160,23 +180,23 @@ export const usePackingStore = defineStore('packing', () => {
     if (pickFollowers.has(id)) void refreshOnePickList(id)
   }
 
-  function setOpenCases(jobId, stack) {
-    const next = { ...openCases.value, [jobId]: stack }
-    if (!stack.length) delete next[jobId]
+  function setOpenCases(key, stack) {
+    const next = { ...openCases.value, [key]: stack }
+    if (!stack.length) delete next[key]
     openCases.value = next
     window.localStorage.setItem(OPEN_CASES_KEY, JSON.stringify(next))
   }
 
-  function openCase(jobId, { code, name = '' }) {
-    const stack = openCases.value[jobId] || []
+  function openCase(key, { code, name = '' }) {
+    const stack = openCases.value[key] || []
     // Opening one that is open already goes back to it.
     const index = stack.findIndex(item => item.code === code)
-    setOpenCases(jobId, index < 0 ? [...stack, { code, name }] : stack.slice(0, index + 1))
+    setOpenCases(key, index < 0 ? [...stack, { code, name }] : stack.slice(0, index + 1))
   }
 
   // Closes the case being packed. When that one is inside another, that is the open one again.
-  function closeCase(jobId) {
-    setOpenCases(jobId, (openCases.value[jobId] || []).slice(0, -1))
+  function closeCase(key) {
+    setOpenCases(key, (openCases.value[key] || []).slice(0, -1))
   }
 
   function jobCasesCacheKey(jobId) {
@@ -273,12 +293,15 @@ export const usePackingStore = defineStore('packing', () => {
     }
   }
 
-  // Only a pack session takes units out of a pick list; a check-in does not.
+  // Packing and prepacking take units out of a pick list; a check-in and loading at the venue don't.
   function markQueuedScan(sessionId, payload) {
-    const session = snapshot.value?.session
-    if (session && session.id === sessionId && session.mode === 'return') return
-    applyOfflinePick(payload.scan_code)
-    if (session?.id === sessionId) void noteQueuedScan(session.job_id, payload)
+    const session = snapshot.value?.session?.id === sessionId ? snapshot.value.session : null
+    const mode = session?.mode || 'pack'
+    if (mode === 'return') return
+    if (mode !== 'load_home') applyOfflinePick(payload.scan_code)
+    if (!session) return
+    if (mode === 'pack') void noteQueuedScan(session.job_id, payload)
+    void prepackingStore.noteQueuedScan(session.job_id, mode, payload)
   }
 
   function setLightCount(count) {
@@ -395,7 +418,7 @@ export const usePackingStore = defineStore('packing', () => {
   // the order they were taken and stops at the first failure.
   // `quantity` answers a bulk-product scan that came back "needs_quantity":
   // send it with that scan's `scanId`.
-  // `caseFields` say which case is open, or that this scan opens one (see useOpenCase).
+  // `caseFields` say which case is open, or that this scan opens one (see useOpenCase), and the vehicle.
   async function submitScan(sessionId, scanCode, { scanId = null, quantity = null, owner = null, caseFields = {} } = {}) {
     const payload = {
       scan_id: scanId || newScanId(),
@@ -407,7 +430,9 @@ export const usePackingStore = defineStore('packing', () => {
     if (owner != null) payload.owner_crew_id = owner
     if (!payload.scan_code) return { queued: false, result: null }
 
-    if (!isOnline()) {
+    sessionId = realId(sessionId)
+    // The session itself waits to be opened.
+    if (!isOnline() || sessionId < 0) {
       await queueScan(sessionId, payload)
       markQueuedScan(sessionId, payload)
       return { queued: true, result: null }
@@ -448,7 +473,7 @@ export const usePackingStore = defineStore('packing', () => {
   async function closeSession(sessionId) {
     const response = await api.post(`${WAREHOUSE}/sessions/${sessionId}/close`)
     applySnapshot(response.data)
-    if (response.data.session.mode !== 'return') setOpenCases(response.data.session.job_id, [])
+    setOpenCases(openCasesKey(response.data.session.job_id, response.data.session.mode), [])
     return response.data
   }
 
@@ -471,6 +496,7 @@ export const usePackingStore = defineStore('packing', () => {
     loading,
     fetchSource,
     openJob,
+    openJobOffline,
     loadSnapshot,
     followPickList,
     refreshPickList,

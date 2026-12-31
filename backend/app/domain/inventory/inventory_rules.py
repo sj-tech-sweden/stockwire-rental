@@ -35,7 +35,7 @@ from app.domain.inventory.schemas import (
     MAINTENANCE_STATUSES,
     MAINTENANCE_TYPES,
 )
-from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.models import Job, JobRequirement, PackedItem
 
 
 # The order categories and locations are shown in. Moving one must start from the same order.
@@ -297,6 +297,16 @@ def _refuse_product_out_on_jobs(db: Session, product: Product) -> None:
         raise HTTPException(
             status_code=409,
             detail=f"{units_out} units of {product.sku or product.name} are still out on jobs; scan them in first",
+        )
+    packed = db.scalar(
+        select(func.coalesce(func.sum(PackedItem.quantity), 0)).where(
+            PackedItem.product_id == product.id, PackedItem.state != "taken"
+        )
+    )
+    if packed:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{packed} units of {product.sku or product.name} are packed for a job; unpack them first",
         )
 
 

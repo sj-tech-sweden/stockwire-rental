@@ -386,5 +386,6 @@ def test_bulk_products_refuse_device_only_actions(db_session, user):
 
 def test_every_device_action_has_a_handler():
     assert set(scan_service.DEVICE_HANDLERS) == {
-        "lookup", "move", "assign_component", "maintenance", "report_defect", "job_out", "job_in",
+        "lookup", "move", "assign_component", "maintenance", "report_defect", "job_out", "job_in", "job_prepack",
+        "job_load_home",
     }

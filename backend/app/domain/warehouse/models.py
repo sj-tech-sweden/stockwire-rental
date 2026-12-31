@@ -27,7 +27,8 @@ class PackingSession(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", index=True)
-    # "pack" scans gear out to the job; "return" scans it back in (check-in).
+    # "pack" scans gear out to the job and "return" scans it back in (check-in). "prepack" packs it for
+    # the job while it stays in the warehouse, and "load_home" loads it at the venue.
     mode: Mapped[str] = mapped_column(String(10), nullable=False, default="pack", server_default="pack")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_by_user_id: Mapped[int | None] = mapped_column(
@@ -52,6 +53,8 @@ class PackingScan(Base):
     # The case that was open on the client when it scanned this. Kept, because a scan of a
     # bulk product can get its quantity later.
     into_case: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The vehicle it was loading, for the same reason.
+    vehicle_id: Mapped[int | None] = mapped_column(ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True)
     result: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     message: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)

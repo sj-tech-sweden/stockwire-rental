@@ -32,6 +32,7 @@ from app.domain.inventory.movements import record_movement
 from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.sites import site_of_zone_id
 from app.domain.inventory.stock_owners import belongs_to, require_choice
+from app.domain.jobs import prepacking
 
 OPEN_FOR_PACKING = ("draft", "packing")
 PACKABLE_STATUSES = (DeviceStatus.AVAILABLE.value, DeviceStatus.RESERVED.value)
@@ -171,11 +172,13 @@ def pack_device(db: Session, transfer: TransferOrder, device: Device, *, user_id
         raise _fail(
             409, f"{device.asset_tag} is {device.status} and cannot be packed", "transfer_device_unavailable", device=device.asset_tag
         )
+    prepacking.check_can_leave(db, device)
     from_zone_id = device.location_zone_id
     if from_zone_id is None or site_of_zone_id(db, from_zone_id) != transfer.from_site_id:
         raise _fail(
             409, f"{device.asset_tag} is not at the sending site", "transfer_device_wrong_site", device=device.asset_tag
         )
+    prepacking.leave_case(db, [device.id])
     before = device.status
     transition_device(device, DeviceStatus.IN_TRANSIT, by_scan=True)
     device.location_zone_id = None

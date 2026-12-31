@@ -121,6 +121,16 @@ describe('sending changes made offline', () => {
     expect((await listQueuedMutations())[0].data).toEqual({ rows: [{ job_id: 5 }] })
   })
 
+  it('sends scans to a packing session that was opened offline', async () => {
+    const temp = -Date.now()
+    await queueMutation({ method: 'post', url: '/api/v1/warehouse/packing/jobs/3/session', params: { mode: 'load_home' }, clientTempId: temp })
+    await queueMutation({ method: 'post', url: `/api/v1/warehouse/packing/sessions/${temp}/scans`, data: { scan_code: 'CASE-1' }, ordered: true })
+    const sent = []
+    await flushQueuedMutations(async ({ url }) => { sent.push(url); return { data: { session: { id: 8 } } } })
+    expect(sent[1]).toBe('/api/v1/warehouse/packing/sessions/8/scans')
+    expect(realId(temp)).toBe(8)
+  })
+
   it('keeps a product and its devices when the phone was offline for days', async () => {
     const temp = -Date.now()
     const createdAt = new Date(Date.now() - 3 * DAY).toISOString()

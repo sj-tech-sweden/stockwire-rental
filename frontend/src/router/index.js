@@ -69,6 +69,7 @@ const routes = [
       { path: 'scan', component: () => import('../pages/ScanPage.vue') },
       { path: 'packing/:jobId', component: () => import('../pages/PackingModePage.vue') },
       { path: 'check-in/:jobId', component: () => import('../pages/PackingModePage.vue') },
+      { path: 'unpack', component: () => import('../pages/UnpackPage.vue') },
       { path: 'returns/follow-ups', component: () => import('../pages/ReturnFollowUpsPage.vue') },
       { path: 'stocktake', component: () => import('../pages/StocktakePage.vue') },
       { path: 'stocktake/:id', component: () => import('../pages/StocktakeCountPage.vue') },

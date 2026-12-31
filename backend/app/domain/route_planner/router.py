@@ -11,9 +11,10 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory.models import Device, Product, Zone
+from app.domain.jobs import prepacking
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
-from app.domain.route_planner import routing
+from app.domain.route_planner import routing, transport
 from app.domain.route_planner.models import DeliveryRoute, RouteStop, RouteVehicle, Vehicle
 from app.domain.route_planner.routing import StopAddress, compute_drive_times, geocode
 from app.domain.route_planner.schemas import (
@@ -21,6 +22,7 @@ from app.domain.route_planner.schemas import (
     GoogleMapsExportRequest,
     GoogleMapsExportResponse,
     JobStopRead,
+    JobTransportRead,
     PackingListProduct,
     PackingListResponse,
     PackingListStop,
@@ -70,20 +72,6 @@ def _get_vehicle_or_404(vehicle_id: int, db: Session) -> Vehicle:
     return vehicle
 
 
-def _vehicle_effective_volume(v: Vehicle) -> Decimal | None:
-    """Return effective volume: explicit max_volume_m3 or calculated from interior dims."""
-    if v.max_volume_m3:
-        return Decimal(str(v.max_volume_m3))
-    if v.interior_length_cm and v.interior_width_cm and v.interior_height_cm:
-        return (
-            Decimal(str(v.interior_length_cm))
-            * Decimal(str(v.interior_width_cm))
-            * Decimal(str(v.interior_height_cm))
-            / Decimal(1000000)
-        )
-    return None
-
-
 def _route_volume_cm3(product: Product) -> Decimal:
     if product.height_cm and product.width_cm and product.depth_cm:
         return Decimal(str(product.height_cm)) * Decimal(str(product.width_cm)) * Decimal(str(product.depth_cm))
@@ -118,7 +106,9 @@ def _build_full_address(venue) -> str | None:
 
 def _build_route_read(db: Session, route: DeliveryRoute) -> RouteRead:
     stops = []
+    progress = prepacking.progress(db, {s.job_id for s in route.stops if s.job_id})
     for s in route.stops:
+        done = progress.get(s.job_id, {})
         job_read = _build_job_stop_read(s.job) if s.job else None
         vehicle_read = VehicleStopRead(id=s.vehicle.id, name=s.vehicle.name, vehicle_type=s.vehicle.vehicle_type) if s.vehicle else None
         cargo_w, cargo_v = (Decimal(0), Decimal(0))
@@ -132,6 +122,9 @@ def _build_route_read(db: Session, route: DeliveryRoute) -> RouteRead:
             vehicle=vehicle_read,
             cargo_weight_kg=cargo_w,
             cargo_volume_m3=cargo_v,
+            units_needed=done.get("needed", 0),
+            units_prepacked=done.get("prepacked", 0),
+            units_loaded=done.get("loaded", 0),
         ))
     vehicles = []
     for va in route.vehicle_assignments:
@@ -266,7 +259,13 @@ def create_route(payload: RouteCreate, db: Session = Depends(get_db), user: User
         job = db.get(Job, stop_in.job_id)
         if not job:
             raise HTTPException(status_code=404, detail=f"Job {stop_in.job_id} not found")
-        db.add(RouteStop(route_id=route.id, job_id=stop_in.job_id, stop_order=i, notes=stop_in.notes))
+        if stop_in.vehicle_id is not None:
+            _get_vehicle_or_404(stop_in.vehicle_id, db)
+        db.add(
+            RouteStop(
+                route_id=route.id, job_id=stop_in.job_id, stop_order=i, notes=stop_in.notes, vehicle_id=stop_in.vehicle_id
+            )
+        )
     for i, vid in enumerate(payload.vehicle_ids):
         _get_vehicle_or_404(vid, db)
         db.add(RouteVehicle(route_id=route.id, vehicle_id=vid, load_order=i))
@@ -473,7 +472,7 @@ def _make_suggestion(
             combined_max_weight += Decimal(str(v.max_weight_kg))
             weight_known = True
     combined_max_volume: Decimal | None = None
-    volumes = [_vehicle_effective_volume(v) for v in vehicles]
+    volumes = [transport.effective_volume(v) for v in vehicles]
     if any(v is not None for v in volumes):
         combined_max_volume = sum(v for v in volumes if v is not None)
 
@@ -509,7 +508,13 @@ def _make_suggestion(
 
 @router.post("/suggest-vehicles", response_model=list[VehicleSuggestion])
 def suggest_vehicles(payload: SuggestVehiclesRequest, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
-    total_weight, total_volume = _calc_cargo(db, payload.job_ids)
+    route = _load_route_with_joins(payload.route_id, db) if payload.route_id is not None else None
+    if payload.route_id is not None and route is None:
+        raise HTTPException(status_code=404, detail="Route not found")
+    job_ids = list(dict.fromkeys(payload.job_ids))
+    if route is not None:
+        job_ids += [stop.job_id for stop in route.stops if stop.job_id is not None and stop.job_id not in job_ids]
+    total_weight, total_volume = _calc_cargo(db, job_ids)
     vehicles = db.execute(
         select(Vehicle).where(Vehicle.is_active.is_(True)).order_by(Vehicle.name)
     ).scalars().all()
@@ -553,9 +558,44 @@ def suggest_vehicles(payload: SuggestVehiclesRequest, db: Session = Depends(get_
                 combo_description=desc,
             ))
 
-    # Sort: fitting first, then by weight utilization (ascending = best fit)
-    suggestions.sort(key=lambda s: (not s.fits, s.weight_utilization_pct or 9999))
+    own = [row.vehicle for row in route.vehicle_assignments if row.vehicle is not None] if route is not None else []
+    if own:
+        together = _make_suggestion("route", own, total_weight, total_volume, is_combo=len(own) > 1)
+        together.on_route = True
+        suggestions = [together, *(s for s in suggestions if {v.id for v in s.vehicles} != {v.id for v in own})]
+    busy = transport.busy_vehicles(
+        db, payload.day or (route.start_date if route is not None else None), route.id if route is not None else None
+    )
+    unmeasured = transport.unmeasured_products(db, job_ids)
+    for suggestion in suggestions:
+        names = [name for vehicle in suggestion.vehicles for name in busy.get(vehicle.id, [])]
+        suggestion.busy_on = list(dict.fromkeys(names))
+        suggestion.unmeasured = unmeasured
+
+    def rank(suggestion: VehicleSuggestion) -> tuple:
+        # What is on the route already, if it is enough. Then the smallest that fits and is free. A trailer
+        # doesn't drive by itself, and a vehicle that nobody measured can't be compared.
+        return (
+            not suggestion.fits,
+            not suggestion.on_route,
+            all(vehicle.vehicle_type == "trailer" for vehicle in suggestion.vehicles),
+            bool(suggestion.busy_on),
+            not suggestion.total_max_weight_kg and not suggestion.total_max_volume_m3,
+            suggestion.total_max_weight_kg or Decimal("Infinity"),
+            suggestion.total_max_volume_m3 or Decimal("Infinity"),
+        )
+
+    suggestions.sort(key=rank)
     return suggestions
+
+
+@router.get("/jobs/{job_id}/transport", response_model=JobTransportRead)
+def get_job_transport(job_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    """The routes and vehicles of a job, and what is loaded in each."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return transport.job_transport(db, job)
 
 
 @router.post("/export-google-maps", response_model=GoogleMapsExportResponse)
@@ -596,6 +636,7 @@ def get_packing_list(route_id: int, db: Session = Depends(get_db), _user: User =
     if not route:
         raise HTTPException(status_code=404, detail="Route not found")
     sorted_stops = sorted(route.stops, key=lambda s: s.stop_order)
+    progress = prepacking.progress(db, {s.job_id for s in sorted_stops if s.job_id})
     total_weight = Decimal(0)
     total_volume = Decimal(0)
     packing_stops: list[PackingListStop] = []
@@ -631,6 +672,10 @@ def get_packing_list(route_id: int, db: Session = Depends(get_db), _user: User =
             venue_address=venue.address if venue else None,
             vehicle_name=stop.vehicle.name if stop.vehicle else None,
             products=products, stop_weight_kg=stop_weight, stop_volume_m3=stop_volume,
+            units_needed=progress[job.id]["needed"],
+            units_prepacked=progress[job.id]["prepacked"],
+            units_loaded=progress[job.id]["loaded"],
+            cases=transport.job_cases(db, job, transport.direction_of(route, job)),
         ))
     assigned_vehicles = [va.vehicle for va in route.vehicle_assignments if va.vehicle]
     return PackingListResponse(
@@ -638,6 +683,7 @@ def get_packing_list(route_id: int, db: Session = Depends(get_db), _user: User =
         vehicles=[VehicleRead.model_validate(v) for v in assigned_vehicles],
         total_weight_kg=total_weight, total_volume_m3=total_volume,
         stops=packing_stops,
+        vehicle_loads=transport.route_loads(db, route),
     )
 
 

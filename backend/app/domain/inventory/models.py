@@ -632,6 +632,8 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
     "transfer",
     "consume",
     "change_owner",  # bulk units given to another owner: one row for each of the two
+    "prepack",  # bulk units off the shelf, packed for a job that they are not out on yet
+    "unpack",  # bulk units out of a case and back on a shelf
 )
 
 

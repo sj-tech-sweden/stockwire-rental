@@ -5,7 +5,7 @@
         <div class="row items-center q-col-gutter-sm">
           <div class="col-12 col-md">
             <div class="text-subtitle1">
-              <q-icon name="inventory_2" class="q-mr-xs" />{{ t('scan.packingLinkedTo', { job: packingLink.jobCode }) }}<span v-if="packingLink.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span>
+              <q-icon name="inventory_2" class="q-mr-xs" />{{ t('scan.packingLinkedTo', { job: packingLink.jobCode }) }}<span v-if="sessionModeLabel(packingLink.mode)"> · {{ sessionModeLabel(packingLink.mode) }}</span>
             </div>
             <div class="text-caption text-grey-6">{{ t('scan.packingLinkHint') }}</div>
           </div>
@@ -37,7 +37,7 @@
             @click="linkPackingSession(session); packingPickerOpen = false"
           >
             <q-item-section>
-              <q-item-label>{{ session.job_code }}<span v-if="session.mode === 'return'"> · {{ t('returns.checkInTitle') }}</span></q-item-label>
+              <q-item-label>{{ session.job_code }}<span v-if="sessionModeLabel(session.mode)"> · {{ sessionModeLabel(session.mode) }}</span></q-item-label>
               <q-item-label caption>{{ t('scan.packingSessionVersion', { version: session.version }) }}</q-item-label>
             </q-item-section>
             <q-item-section side>
@@ -274,10 +274,12 @@
           </div>
         </div>
 
+        <VehicleBar v-if="packsInCases && sessionMode !== 'prepack'" class="q-mb-sm" :job-id="activeJobId" :direction="sessionMode === 'load_home' ? 'home' : 'out'" />
         <OpenCaseBar
           v-if="packsInCases"
           class="q-mb-md"
           :job-id="activeJobId"
+          :mode="sessionMode"
           :stack="openCases.stack.value"
           :offered="openCases.offered.value"
           :opening="openCases.opening.value"
@@ -422,6 +424,7 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { DEVICE_STATUSES, useInventoryStore } from '../stores/inventory'
 import { useJobsStore } from '../stores/jobs'
 import { usePackingStore } from '../stores/packing'
+import { usePrepackingStore } from '../stores/prepacking'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { useProductImage } from '../composables/useProductImage'
 import { useCameraScanner, useNfcScanner } from '../composables/useScanInputDevices'
@@ -445,8 +448,10 @@ import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
 import { useModulesStore } from '../stores/modules'
 import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
+import VehicleBar from '../components/warehouse/VehicleBar.vue'
 import PickList from '../components/warehouse/PickList.vue'
 import { useOpenCase } from '../composables/useOpenCase'
+import { useTakePrepacked } from '../composables/useTakePrepacked'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { SCAN_PAGE_KEY } from '../components/scan/scanPageContext'
 import ScanWorkflowCard from '../components/scan/ScanWorkflowCard.vue'
@@ -459,6 +464,8 @@ import SearchSelect from '../components/SearchSelect.vue'
 const store = useInventoryStore()
 const jobsStore = useJobsStore()
 const packing = usePackingStore()
+const prepacking = usePrepackingStore()
+const { needsTake, askTake } = useTakePrepacked()
 const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
 // Scan actions that take a quantity for a bulk (counted) product.
 const BULK_SCAN_ACTIONS = ['job_out', 'job_in', 'move']
@@ -1360,7 +1367,8 @@ async function offlineQuantityRequest(product) {
   }
 }
 
-async function submitThroughPacking(code, caseFields = caseScanFields()) {
+async function submitThroughPacking(code, scanFields = caseScanFields()) {
+  const caseFields = { ...vehicleFields(), ...scanFields }
   saving.value = true
   let outcome = null
   // Clear first so an identical result ("Scanned out to job") still shows and vibrates.
@@ -1388,6 +1396,9 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
       scanResultSuccess.value = true
     } else {
       const result = outcome.result
+      if (needsTake(result) && !caseFields.take_prepacked && await askTake(result)) {
+        return await submitThroughPacking(code, { ...caseFields, take_prepacked: true })
+      }
       if (result.duplicate) scanResultMessage.value = t('scan.packingDuplicate')
       else if (result.result === 'already_packed') scanResultMessage.value = t('scan.packingAlreadyPacked')
       else if (result.result === 'rejected') {
@@ -1396,7 +1407,7 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
       }
       else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: translateScanMessage(result) })
       else scanResultMessage.value = t('scan.packingPacked', { message: translateScanMessage(result) })
-      openCases.noteScanned(result.scanned_case)
+      openCases.noteScanned(result)
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
@@ -1428,17 +1439,43 @@ function isPackingJobOut() {
 
 // Scans out to the chosen job go in the case that is open on this device.
 const packsInCases = computed(() => ['job_out', 'rental_job_out'].includes(scanAction.value) && Number(activeJobId.value) > 0)
-const openCases = useOpenCase(computed(() => (packsInCases.value ? activeJobId.value : null)), { scan: scanToOpenCase })
+// The linked packing session decides if a scan of its job prepacks, loads, or loads at the venue.
+const sessionMode = computed(() => (packingLink.value && activeJobCode.value === packingLink.value.jobCode && packingLink.value.mode !== 'return'
+  ? packingLink.value.mode || 'pack'
+  : 'pack'))
+const openCases = useOpenCase(computed(() => (packsInCases.value ? activeJobId.value : null)), { scan: scanToOpenCase, mode: sessionMode })
+
+function sessionModeLabel(mode) {
+  if (mode === 'return') return t('returns.checkInTitle')
+  return ['prepack', 'load_home'].includes(mode) ? t(`warehouse.prepack.mode.${mode}`) : ''
+}
+
+function vehicleFields() {
+  return packsInCases.value ? prepacking.vehicleFields(activeJobId.value, sessionMode.value) : {}
+}
 
 function caseScanFields() {
-  return packsInCases.value ? openCases.scanFields() : {}
+  return packsInCases.value ? { ...openCases.scanFields(), ...vehicleFields() } : {}
 }
 
 // After a scan out that was sent or saved: show it in its case, and offer to pack in a scanned case.
 function noteCaseScan(payload, response) {
   if (!packsInCases.value || !response?.success) return
-  openCases.noteScanned(response.scanned_case)
-  if (response.queued) void packing.noteQueuedScan(activeJobId.value, payload)
+  openCases.noteScanned(response)
+  if (response.queued) {
+    void packing.noteQueuedScan(activeJobId.value, payload)
+    void prepacking.noteQueuedScan(activeJobId.value, 'pack', payload)
+  }
+}
+
+// Something that is packed for another job is refused first. After a yes, the scan is sent again.
+async function scanOrTake(payload) {
+  try {
+    return await store.processScan(payload)
+  } catch (error) {
+    if (!needsTake(error?.response?.data) || !await askTake(error.response.data)) throw error
+    return store.processScan({ ...payload, take_prepacked: true })
+  }
 }
 
 // Opens a case: a normal scan out of the case, that is fine when it is out on the job already.
@@ -1452,8 +1489,8 @@ async function scanToOpenCase(code, caseFields) {
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    const payload = { scan_code: code, action: 'job_out', job_code: activeJobCode.value, ...caseFields }
-    const response = await store.processScan(payload)
+    const payload = { scan_code: code, action: 'job_out', job_code: activeJobCode.value, ...caseFields, ...vehicleFields() }
+    const response = await scanOrTake(payload)
     noteCaseScan(payload, response)
     if (!response.queued) void refreshJobsQuietly(response.affected_job_ids)
     scanResultMessage.value = response.success ? scanResponseMessage(response, 'scan.scanProcessed') : translateScanMessage(response)
@@ -1656,7 +1693,7 @@ async function runScanAction() {
     const offlineBulk = !isOnline() && BULK_SCAN_ACTIONS.includes(scanAction.value) ? findBulkProductByCode(store.products, code) : null
     let response = offlineBulk
       ? await offlineQuantityRequest(offlineBulk)
-      : await store.processScan(payload)
+      : await scanOrTake(payload)
     let bulkQuantity = null
     if (needsBulkQuantity(response)) {
       const answer = await askBulkQuantity(response, {

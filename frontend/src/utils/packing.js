@@ -40,3 +40,8 @@ export function linePercent(line) {
   if (needed <= 0) return 0
   return Math.min(Number(line?.packed || 0) / needed, 1)
 }
+
+// Where the open cases of a job are kept: what is open while prepacking is not open while loading.
+export function openCasesKey(jobId, mode = 'pack') {
+  return !mode || mode === 'pack' ? String(jobId) : `${jobId}:${mode}`
+}

@@ -74,6 +74,27 @@ export const SCAN_MESSAGE_KEYS = {
   bulk_owner_same: 'bulkStock.errorOwnerSame',
   bulk_move_same_zone: 'bulkStock.errorMoveSameZone',
   product_not_consumable: 'bulkStock.errorNotConsumable',
+  // Packing in two steps
+  prepacked: 'warehouse.prepack.msg.prepacked',
+  units_prepacked: 'warehouse.prepack.msg.unitsPrepacked',
+  already_prepacked: 'warehouse.prepack.msg.alreadyPrepacked',
+  prepacked_for_other_job: 'warehouse.prepack.msg.forOtherJob',
+  case_not_unpacked: 'warehouse.prepack.msg.caseNotUnpacked',
+  case_already_loaded: 'warehouse.prepack.msg.caseAlreadyLoaded',
+  already_loaded: 'warehouse.prepack.msg.alreadyLoaded',
+  loaded: 'warehouse.prepack.msg.loaded',
+  case_loaded: 'warehouse.prepack.msg.caseLoaded',
+  loaded_home: 'warehouse.prepack.msg.loadedHome',
+  units_loaded_home: 'warehouse.prepack.msg.unitsLoadedHome',
+  units_not_at_venue: 'warehouse.prepack.msg.unitsNotAtVenue',
+  case_unloaded: 'warehouse.prepack.msg.caseUnloaded',
+  moved_to_vehicle: 'warehouse.prepack.msg.movedToVehicle',
+  not_prepacked: 'warehouse.prepack.msg.notPrepacked',
+  nothing_to_unpack: 'warehouse.prepack.msg.nothingToUnpack',
+  case_unpacked: 'warehouse.prepack.msg.caseUnpacked',
+  unpacked_to: 'warehouse.prepack.msg.unpackedTo',
+  unpacked_no_place: 'warehouse.prepack.msg.unpackedNoPlace',
+  vehicle_not_found: 'warehouse.prepack.msg.vehicleNotFound',
   // Return check-in
   missing_found: 'returns.missingFound',
   return_device_required: 'returns.errorDeviceRequired',
@@ -138,6 +159,8 @@ export function translateScanMessage(t, response) {
   let text = t(key, params)
   if (params.skipped) text += ` (${t('scan.caseContentsSkipped', { count: params.skipped })})`
   if (params.into_case) text += ` (${t('scan.inOpenCase', { case: params.into_case })})`
+  if (params.vehicle && response.message_code !== 'moved_to_vehicle') text += ` (${t('warehouse.prepack.msg.inVehicle', { vehicle: params.vehicle })})`
+  if (params.left) text += ` (${t('warehouse.prepack.msg.left', { items: params.left })})`
   if (params.case_not_used) text += ` (${t('scan.openCaseNotUsed', { case: params.case_not_used })})`
   return text
 }

@@ -39,8 +39,10 @@ def find_open_case(db: Session, code: str | None) -> Device | None:
     That is no reason to refuse the scan: it can have been taken offline, where nothing could
     check the case, and the gear did go out.
     """
+    if not code:
+        return None
     try:
-        device = _find_device_by_scan_code(db, code or "")
+        device = _find_device_by_scan_code(db, code)
     except AmbiguousScanCodeError:
         return None
     return device if device is not None and is_case(db, device) else None
@@ -179,6 +181,15 @@ def _unit_rows(db: Session, job_id: int) -> list[JobCaseItem]:
             .order_by(JobCaseItem.id)
         ).all()
     )
+
+
+def units_in_cases(db: Session, job_id: int, case_ids: set[int]) -> list[tuple[int, int, int]]:
+    """(case, product, units) for the units packed in any of these cases on the job."""
+    return [
+        (row.case_device_id, row.product_id, row.quantity)
+        for row in _unit_rows(db, job_id)
+        if row.case_device_id in case_ids
+    ]
 
 
 def _units_out(db: Session, job_id: int) -> dict[int, int]:

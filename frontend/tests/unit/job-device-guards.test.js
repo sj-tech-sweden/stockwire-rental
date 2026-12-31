@@ -67,7 +67,7 @@ describe('wiring', () => {
     expect(read('src/components/JobDeleteDialog.vue')).toMatch(/:disable="unitsOut > 0"/)
     const page = read('src/pages/JobDetailPage.vue')
     expect(page).toMatch(/:model-value="form\.status"[\s\S]{0,400}@update:model-value="onStatusPicked"/)
-    expect(page).toMatch(/if \(!unitsOut \|\| !closing\) \{\s+apply\(\)\s+return\s+\}\s+closeDialog\.value = \{ open: true, status: value \}/)
+    expect(page).toMatch(/if \(!closing \|\| !\(unitsOut \|\| prepacked\)\) \{\s+applyStatus\(value\)\s+return\s+\}\s+closeDialog\.value = \{ open: true, status: value \}/)
     expect(page).toMatch(/<JobCloseDialog[\s\S]{0,300}@closed="onJobClosed"/)
   })
 

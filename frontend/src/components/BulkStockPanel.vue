@@ -7,6 +7,9 @@
       <div class="col-auto">
         <EcStatusChip :label="t('bulkStock.outTotal', { count: stock?.out ?? 0 })" tone="info" />
       </div>
+      <div v-if="stock?.packed" class="col-auto">
+        <EcStatusChip :label="t('bulkStock.packedTotal', { count: stock.packed })" tone="info" />
+      </div>
       <div v-if="stock?.consumable" class="col-auto">
         <EcStatusChip :label="t('inventory.productTypeConsumable')" />
       </div>
