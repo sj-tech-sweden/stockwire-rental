@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-rc.2](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.1...1.0.0-rc.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **assistant:** don't show internal errors in the chat and mcp server ([#1230](https://github.com/sj-tech-sweden/stockwire-rental/issues/1230)) ([cf5cb0b](https://github.com/sj-tech-sweden/stockwire-rental/commit/cf5cb0b6ceacdb14d9e1f7127b05974974d964f1))
+* **offline:** save the app's files for offline use again ([#1233](https://github.com/sj-tech-sweden/stockwire-rental/issues/1233)) ([063190e](https://github.com/sj-tech-sweden/stockwire-rental/commit/063190e41d9be06ebb0391817ae15666ee68efea))
+
+
+### Documentation
+
+* **assistant:** explain what mcp needs in kubernetes ([#1231](https://github.com/sj-tech-sweden/stockwire-rental/issues/1231)) ([e1f2159](https://github.com/sj-tech-sweden/stockwire-rental/commit/e1f21594c0a4d4aa1e67668f536254e04f3c1207))
+
 ## [1.0.0-rc.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.52.0...1.0.0-rc.1) (2026-12-31)
 
 
