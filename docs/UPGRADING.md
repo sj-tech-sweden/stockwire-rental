@@ -142,8 +142,11 @@ If you run the images without this compose file, for example in Kubernetes:
 - Mount a lasting folder on `/app/data/backups` (`BACKUP_LOCAL_PATH`), which user 1000 can write to.
   Several backend containers must share it, because it also tells them that a restore is running.
 - Set `BACKEND_ORIGIN` on the frontend container, such as `http://backend:8000`, and
-  `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. Neither is needed while your own ingress
-  sends `/api` to the backend, or while `API_BASE_URL` points to it.
+  `STORAGE_MAX_UPLOAD_MB` if you changed it on the backend. The web app itself needs neither while your
+  own ingress sends `/api` to the backend, or while `API_BASE_URL` points to it.
+- To connect the Claude app or another app through [MCP](MCP_SERVER.md), set `BACKEND_ORIGIN` even then,
+  or let your ingress send `/mcp`, `/oauth/` and `/.well-known/` to the backend. Otherwise the app gets
+  HTTP 502.
 - `BACKEND_ORIGIN` and `METRICS_BACKEND_ORIGIN` must be the address inside the cluster, without a path.
   Use the name of the backend's Service, not the public address of an ingress. With a path, or a name
   that doesn't exist, the frontend container doesn't start.
