@@ -55,7 +55,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { hasMapPosition } from '../utils/warehouse-scene'
 import { deviceLabel } from '../utils/warehouse-devices'
-import { screenNudge } from '../utils/device-editor'
+import { isPileId, screenNudge } from '../utils/device-editor'
 
 // Where the selected devices stand in their locations: centimetres from the middle of the
 // location's floor, and a turn. No position means the middle, which is where things stand unless
@@ -63,7 +63,7 @@ import { screenNudge } from '../utils/device-editor'
 // be typed; with several, the buttons move and turn all of them together, each from where it is.
 const ROTATE_STEP = 15
 const props = defineProps({
-  devices: { type: Array, required: true },
+  devices: { type: Array, required: true }, // or a pile counted by quantity, from pilesOf()
   // Where the 3D view draws each device now (cm from the middle of its location), for the ones
   // with no position of their own, so a move or a turn starts from where they are.
   drawn: { type: Map, default: () => new Map() },
@@ -131,7 +131,10 @@ async function persist(changes) {
     emit('change', changes)
     return
   }
-  const results = await Promise.allSettled(changes.map(({ id, payload }) => store.updateDevice(id, payload)))
+  const results = await Promise.allSettled(changes.map(({ id, payload }) => {
+    const pile = isPileId(id) && props.devices.find(item => item.id === id)
+    return pile ? store.placeBulkStock(pile.product_id, pile.zone_id, payload) : store.updateDevice(id, payload)
+  }))
   const failed = results.filter(result => result.status === 'rejected')
   if (!failed.length) return
   const detail = failed[0].reason?.response?.data?.detail

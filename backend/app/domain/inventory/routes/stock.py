@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domain.auth.deps import get_current_user, require_warehouse
+from app.domain.auth.deps import get_current_user, require_editor, require_warehouse
 from app.domain.auth.models import User
 from app.domain.customers.models import Company
 from app.domain.inventory import bulk_stock
@@ -28,6 +28,7 @@ from app.domain.inventory.schemas import (
     JobOwnerRead,
     ProductStockRead,
     StockLevelRead,
+    StockPositionUpdate,
 )
 from app.domain.inventory.serializers import _product_stock_read
 from app.domain.jobs import returns as job_returns
@@ -99,12 +100,12 @@ def _stock_changed(product_id: int, action: str) -> None:
 @router.get("/stock-levels", response_model=list[StockLevelRead])
 def list_stock_levels(db: Session = Depends(get_db)) -> list[StockLevelRead]:
     """The units of every bulk product on the shelf, per location. Labels list the contents of a location with it."""
-    rows = db.execute(
-        select(StockLevel.product_id, StockLevel.zone_id, StockLevel.on_hand)
+    rows = db.scalars(
+        select(StockLevel)
         .where(StockLevel.on_hand > 0)
         .order_by(StockLevel.zone_id, StockLevel.product_id)
     )
-    return [StockLevelRead(product_id=product_id, zone_id=zone_id, on_hand=on_hand) for product_id, zone_id, on_hand in rows]
+    return [StockLevelRead.model_validate(row) for row in rows]
 
 
 @router.get("/products/{product_id}/stock", response_model=ProductStockRead)
@@ -167,6 +168,26 @@ def move_bulk_stock(
     db.commit()
     _stock_changed(product.id, "move")
     return _product_stock_read(db, product)
+
+
+@router.put("/products/{product_id}/stock/position", response_model=StockLevelRead)
+def place_bulk_stock(
+    product_id: int,
+    payload: StockPositionUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_editor),
+) -> StockLevelRead:
+    """Where the 3D map draws the units in one location. No stock is moved."""
+    level = db.scalar(
+        select(StockLevel).where(StockLevel.product_id == product_id, StockLevel.zone_id == payload.zone_id)
+    )
+    if level is None:
+        raise HTTPException(status_code=404, detail="No units of this product in that location")
+    for field, value in payload.model_dump(exclude_unset=True, exclude={"zone_id"}).items():
+        setattr(level, field, value)
+    db.commit()
+    _stock_changed(product_id, "place")
+    return StockLevelRead.model_validate(level)
 
 
 @router.post("/products/{product_id}/stock/change-owner", response_model=ProductStockRead)

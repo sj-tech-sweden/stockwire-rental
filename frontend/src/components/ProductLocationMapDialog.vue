@@ -39,13 +39,9 @@
         :zone-tree="store.zoneTree"
         :devices="store.devices"
         :products="store.products"
-        :highlight-zone-ids="highlightZoneIds"
-        :target-zone-ids="targetZoneIds"
-        :target-device-ids="targetDeviceIds"
-        :target-stock-keys="targetStockKeys"
-        :focus-zone-id="drillDownFocusId"
-        @drill-down="onDrillDown"
-        @drill-up="onDrillUp"
+        v-bind="mapProps"
+        @drill-down="openIn"
+        @drill-up="openIn"
       />
     </div>
     <div v-else>
@@ -54,7 +50,7 @@
     <div v-if="zoneDeviceCounts.length" style="max-height: 200px; overflow: auto" class="q-mt-md">
       <div class="text-subtitle2 q-mb-xs">{{ t('inventory.tabs.locations') }}</div>
       <q-list dense bordered separator class="rounded-borders">
-        <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id" :clickable="zoneDeviceCounts.length > 1" :active="pickedZoneId === zc.zone.id" :data-test="`place-${zc.zone.id}`" @click="pickPlace(zc.zone.id)">
+        <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id" :clickable="zoneDeviceCounts.length > 1" :active="pickedZoneId === zc.zone.id" :data-test="`place-${zc.zone.id}`" @click="pick(zc.zone.id)">
           <q-item-section avatar>
             <q-icon name="place" color="primary" />
           </q-item-section>
@@ -72,12 +68,13 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
+import { useMapPlaces } from '../composables/useMapPlaces'
 import { useStockLevels } from '../composables/useStockLevels'
 import { isBulkProduct } from '../utils/bulk-stock'
 import { stockKey } from '../utils/warehouse-scene'
@@ -93,21 +90,8 @@ const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const store = useInventoryStore()
 
-const drillDownFocusId = ref(null)
 const counted = computed(() => isBulkProduct(props.product)) // by quantity, without devices
 useStockLevels(() => props.modelValue && counted.value)
-
-function onDrillDown(treeNode) {
-  drillDownFocusId.value = treeNode?.id ?? null
-}
-
-function onDrillUp(treeNode) {
-  drillDownFocusId.value = treeNode?.id ?? null
-}
-
-watch(() => props.modelValue, (open) => {
-  if (open) drillDownFocusId.value = pickedZoneId.value = null
-})
 
 // Devices out on a job are not where they were taken from.
 const placedDevices = computed(() => (props.product && !counted.value ? placedDevicesOf(props.product.id, store.devices) : []))
@@ -136,33 +120,10 @@ const zoneDeviceCounts = computed(() => {
 })
 
 // Choosing one in the list shows only that one, also when it is at another address.
-const pickedZoneId = ref(null)
-function pickPlace(id) {
-  if (zoneDeviceCounts.value.length < 2) return
-  pickedZoneId.value = pickedZoneId.value === id ? null : id
-  drillDownFocusId.value = null
-}
-const shownPlaces = computed(() => {
-  const picked = zoneDeviceCounts.value.filter(zc => zc.zone.id === pickedZoneId.value)
-  return picked.length ? picked : zoneDeviceCounts.value
-})
-const targetZoneIds = computed(() => shownPlaces.value.map(zc => zc.zone.id))
-const targetDeviceIds = computed(() => placedDevices.value.filter(device => targetZoneIds.value.includes(device.zoneId)).map(device => device.id))
-const targetStockKeys = computed(() => (counted.value ? targetZoneIds.value.map(id => stockKey(props.product.id, id)) : []))
-
-const highlightZoneIds = computed(() => {
-  const ids = new Set()
-  for (const zc of shownPlaces.value) {
-    ids.add(zc.zone.id)
-    let current = zc.zone
-    while (current?.parent_id) {
-      const parent = store.zones.find(z => z.id === current.parent_id)
-      if (parent) {
-        ids.add(parent.id)
-        current = parent
-      } else break
-    }
-  }
-  return [...ids]
-})
+const { pickedZoneId, pick, reset, openIn, mapProps } = useMapPlaces(() => zoneDeviceCounts.value.map(({ zone }) => ({
+  zoneId: zone.id,
+  deviceIds: placedDevices.value.filter(device => device.zoneId === zone.id).map(device => device.id),
+  stockKeys: counted.value ? [stockKey(props.product.id, zone.id)] : [],
+})), () => store.zones)
+watch(() => props.modelValue, (open) => { if (open) reset() })
 </script>
