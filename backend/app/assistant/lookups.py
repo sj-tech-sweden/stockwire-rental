@@ -5,6 +5,7 @@ from datetime import date
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.assistant.errors import AssistantError
 from app.assistant.finders import find_job, find_product
 from app.domain.crew.models import CrewMember, JobCrewAssignment, JobCrewRequirement
 from app.domain.inventory.inventory_rules import RESOLVED_DEFECT_STATUSES
@@ -99,13 +100,13 @@ def day(args: dict, name: str) -> date | None:
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ValueError(f"{name} must be a date as YYYY-MM-DD") from None
+        raise AssistantError(f"{name} must be a date as YYYY-MM-DD") from None
 
 
 def period(args: dict) -> tuple[date | None, date | None]:
     first, last = day(args, "from_date"), day(args, "to_date")
     if first and last and first > last:
-        raise ValueError("from_date must be on or before to_date")
+        raise AssistantError("from_date must be on or before to_date")
     return first, last
 
 

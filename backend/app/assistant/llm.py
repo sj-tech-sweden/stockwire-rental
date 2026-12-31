@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 
+from app.assistant.errors import AssistantError
+
 CLAUDE_HOST = "api.anthropic.com"
 # Room for thinking and the answer. The answer is streamed, so a high limit costs nothing.
 CLAUDE_MAX_TOKENS = 16_000
@@ -36,10 +38,6 @@ class ToolCall:
     args: dict[str, Any]
 
 
-class LlmError(Exception):
-    """Something the user can read and act on."""
-
-
 def _openai_client(llm: LlmSettings) -> AsyncOpenAI:
     # The library refuses an empty key, but a local server may have none.
     return AsyncOpenAI(base_url=llm.base_url, api_key=llm.api_key or "none")
@@ -47,7 +45,7 @@ def _openai_client(llm: LlmSettings) -> AsyncOpenAI:
 
 def _claude_client(llm: LlmSettings) -> AsyncAnthropic:
     if not llm.api_key:
-        raise LlmError("Enter an API key for Claude in Settings > AI Assistant.")
+        raise AssistantError("Enter an API key for Claude in Settings > AI Assistant.")
     # The library adds /v1 itself.
     return AsyncAnthropic(base_url=llm.base_url.rstrip("/").removesuffix("/v1"), api_key=llm.api_key)
 
@@ -142,10 +140,10 @@ class ClaudeConversation:
             message = await stream.get_final_message()
 
         if message.stop_reason == "refusal":
-            raise LlmError("Claude declined to answer this. Try to ask in another way.")
+            raise AssistantError("Claude declined to answer this. Try to ask in another way.")
         if message.stop_reason not in ("end_turn", "tool_use", "stop_sequence"):
             # Cut off, so a tool call in it may be incomplete.
-            raise LlmError("The answer became too long and was cut off. Try a smaller question.")
+            raise AssistantError("The answer became too long and was cut off. Try a smaller question.")
         # Everything goes back as it came, also the thinking: Claude continues from it after a tool.
         self._messages.append({"role": "assistant", "content": message.content})
         self.tool_calls = [
@@ -216,8 +214,8 @@ async def say_hello(llm: LlmSettings) -> str:
 
 def explain_error(error: Exception, llm: LlmSettings) -> str:
     """What an admin can do about it. Both libraries raise the same kinds of errors, with ``status_code``."""
-    if isinstance(error, LlmError):
-        return str(error)
+    if isinstance(error, AssistantError):
+        return error.message
     kind = type(error).__name__
     if kind == "APITimeoutError":
         return f"Connection to {llm.base_url} timed out."

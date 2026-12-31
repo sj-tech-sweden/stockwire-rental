@@ -19,6 +19,7 @@ from app.domain.auth.finance_access import can_see_finances
 from app.domain.auth.models import User
 from app.domain.settings.models import AppSetting
 from app.domain.settings.store import INTEGRATIONS_KEY, _parse_integrations, same_server
+from app.assistant.errors import AssistantError
 from app.assistant.llm import LlmSettings, explain_error, list_models, say_hello, start_conversation
 from app.assistant.schemas import ChatMessage, ChatRequest, LlmDraft, ToolUse
 from app.assistant.tools import TOOLS, WRITE_TOOLS, change_subject, execute_tool, hide_amounts, may_use
@@ -176,8 +177,8 @@ async def chat(request: ChatRequest, db=Depends(get_db), user: User = Depends(ge
                     if call.name in WRITE_TOOLS and may_use(user.role, call.name):
                         try:
                             subject = change_subject(call.name, call.args, db)
-                        except ValueError as error:
-                            result = {"error": str(error)}
+                        except AssistantError as error:
+                            result = {"error": error.message}
                         else:
                             waiting = True
                             yield _event(type="confirm", tool=call.name, args=call.args, subject=subject)

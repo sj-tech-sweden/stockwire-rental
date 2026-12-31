@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.assistant.errors import AssistantError
 from app.assistant.finders import find_product
 from app.assistant.lookups import day, text, tool
 from app.domain.auth.models import User
@@ -63,7 +64,7 @@ class Item:
 
 def _quantity(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError("quantity must be a positive integer")
+        raise AssistantError("quantity must be a positive integer")
     return value
 
 
@@ -71,11 +72,11 @@ def items_of(args: dict, db: Session) -> list[Item]:
     items = []
     for row in args.get("items") or []:
         if not isinstance(row, dict):
-            raise ValueError("Each item needs item_name and quantity")
+            raise AssistantError("Each item needs item_name and quantity")
         name = str(row.get("item_name") or "")
         product = find_product(name, db)
         if product is None:
-            raise ValueError(f"Product not found: {name}")
+            raise AssistantError(f"Product not found: {name}")
         items.append(Item(product, _quantity(row.get("quantity"))))
     return items
 
@@ -83,9 +84,9 @@ def items_of(args: dict, db: Session) -> list[Item]:
 def dates_of(args: dict):
     start, end = day(args, "start_date"), day(args, "end_date")
     if start is None or end is None:
-        raise ValueError("start_date and end_date are required")
+        raise AssistantError("start_date and end_date are required")
     if start > end:
-        raise ValueError("start_date must be on or before end_date")
+        raise AssistantError("start_date must be on or before end_date")
     return start, end
 
 
@@ -94,9 +95,9 @@ def find_customer(name: str, db: Session) -> Company:
     found = db.scalars(customers.where(func.lower(Company.name) == name.lower()).limit(2)).all()
     found = found or db.scalars(customers.where(Company.name.icontains(name, autoescape=True)).limit(6)).all()
     if not found:
-        raise ValueError(f"Customer not found: {name}. Use create_customer first.")
+        raise AssistantError(f"Customer not found: {name}. Use create_customer first.")
     if len(found) > 1:
-        raise ValueError(f"Several customers match '{name}': {', '.join(company.name for company in found)}")
+        raise AssistantError(f"Several customers match '{name}': {', '.join(company.name for company in found)}")
     return found[0]
 
 

@@ -5,9 +5,10 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from app.assistant.llm import ToolCall
-from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool, may_use
+from app.assistant.tools import INTERNAL_ERROR, TOOLS, WRITE_TOOLS, execute_tool, may_use
 from app.domain.auth.models import User
 from app.domain.crew.models import CrewMember, JobCrewAssignment, JobCrewRequirement
 from app.domain.customers.models import Company, Person
@@ -116,6 +117,18 @@ def test_a_change_that_cannot_be_made_is_not_asked_about(ask, stock):
     events = ask("admin", model, HELLO)
     assert "confirm" not in [event["type"] for event in events]
     assert "Product not found" in model.results[0]["error"]
+
+
+def test_an_unexpected_error_is_logged_and_not_shown(ask, stock, caplog):
+    call = ("list_customers", {})
+    failure = OperationalError("SELECT secret_column FROM companies", {"email": "a@acme.example"}, Exception("db.internal"))
+    model = Model(("", [call]), ("Sorry", []))
+    with patch("app.assistant.tools._list_customers", side_effect=failure):
+        events = ask("viewer", model, HELLO)
+    assert model.results == [{"error": INTERNAL_ERROR}]
+    shown = json.dumps(events)
+    assert not any(text in shown for text in ("secret_column", "acme.example", "db.internal"))
+    assert "secret_column" in caplog.text
 
 
 @pytest.mark.parametrize("role", ["viewer", "warehouse"])

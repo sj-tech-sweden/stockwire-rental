@@ -28,6 +28,7 @@ only (disabling all registered write tools).
 
 import inspect
 import json
+import logging
 import os
 from typing import Annotated, Any
 
@@ -35,7 +36,7 @@ from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.assistant.mcp_oauth import get_mcp_claims
-from app.assistant.tools import TOOLS, WRITE_TOOLS, execute_tool, hide_amounts, may_use
+from app.assistant.tools import INTERNAL_ERROR, TOOLS, WRITE_TOOLS, execute_tool, hide_amounts, may_use
 from app.db import session as db_session
 from app.domain.auth.finance_access import FINANCE_ROLES
 from app.domain.auth.models import User
@@ -51,6 +52,8 @@ try:  # pragma: no cover - exercised only when mcp is installed
 except ImportError:  # pragma: no cover
     MCPServer = None
     _MCP_AVAILABLE = False
+
+logger = logging.getLogger(__name__)
 
 # Map JSON-Schema primitive types to Python types used for the dynamic
 # function signature. Anything unknown falls back to ``str``.
@@ -143,8 +146,9 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
             return json.dumps({"error": "Your role may not use this tool"})
         try:
             db = db_session.SessionLocal()
-        except SQLAlchemyError as exc:  # pragma: no cover - depends on live DB
-            return json.dumps({"error": f"Database connection failed: {exc}"})
+        except SQLAlchemyError:  # pragma: no cover - depends on live DB
+            logger.exception("No database for MCP tool %s", tool_name)
+            return json.dumps({"error": INTERNAL_ERROR})
         try:
             # What the caller left out arrives as None. Passed on, it would empty that field.
             given = {key: value for key, value in kwargs.items() if value is not None}
@@ -152,8 +156,9 @@ def _build_handler(spec: dict[str, Any], trusted: bool = False):
             result = execute_tool(tool_name, given, db, user)
             if not trusted and claims.get("role") not in FINANCE_ROLES:
                 result = hide_amounts(tool_name, result)
-        except SQLAlchemyError as exc:  # execute_tool normally catches, but be safe
-            result = {"error": f"Database error: {exc}"}
+        except SQLAlchemyError:  # execute_tool normally catches, but be safe
+            logger.exception("MCP tool %s failed", tool_name)
+            result = {"error": INTERNAL_ERROR}
         finally:
             db.close()
         return json.dumps(result, default=str)

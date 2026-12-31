@@ -5,14 +5,17 @@ Tools are defined in OpenAI function-calling format and executed
 against the Stockwire database via SQLAlchemy.
 """
 
+import logging
 from datetime import date
 from functools import partial
 
+from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.assistant import job_actions, lookups
+from app.assistant.errors import AssistantError
 from app.assistant.finders import find_device as _find_device
 from app.assistant.finders import find_job as _find_job
 from app.assistant.finders import find_product as _find_product
@@ -38,6 +41,10 @@ from app.domain.inventory.movements import set_device_status
 from app.domain.jobs.models import JOB_STATUSES, Job, JobRequirement
 from app.domain.notifications import events as notification_events
 from app.domain.realtime.events import emit_realtime_event
+
+logger = logging.getLogger(__name__)
+
+INTERNAL_ERROR = "Something went wrong in Stockwire. The server log has the details."
 
 PRODUCT_TYPES = ["equipment", "accessory", "consumable", "case", "bundle", "rental"]
 # Statuses the assistant may set: every device status except in_use (only scanning
@@ -391,12 +398,19 @@ def execute_tool(name: str, arguments: dict, db: Session, user: User | None = No
         return {"error": f"Unknown tool: {name}"}
     try:
         return handler(arguments, db)
-    except Exception as e:  # noqa: BLE001 - tool handlers can fail outside SQLAlchemy.
-        try:
-            db.rollback()
-        except SQLAlchemyError as rollback_error:
-            return {"error": f"{e}; database rollback failed: {rollback_error}"}
-        return {"error": str(e)}
+    except AssistantError as error:
+        message = error.message
+    except HTTPException as error:
+        # From a route that a tool uses, which writes its detail for the user.
+        message = error.detail if isinstance(error.detail, str) else INTERNAL_ERROR
+    except Exception:  # noqa: BLE001 - tool handlers can fail outside SQLAlchemy.
+        logger.exception("Assistant tool %s failed", name)
+        message = INTERNAL_ERROR
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        logger.exception("Rollback after assistant tool %s failed", name)
+    return {"error": message}
 
 
 def _check_stock(args: dict, db: Session) -> dict:
@@ -449,6 +463,8 @@ def _check_date_range_availability(args: dict, db: Session) -> dict:
         end_date = date.fromisoformat(str(args.get("end_date") or ""))
     except ValueError:
         return {"error": "start_date and end_date must be valid ISO dates (YYYY-MM-DD)"}
+    if start_date > end_date:
+        return {"error": "start_date must be on or before end_date"}
 
     site_id = None
     site_name = str(args.get("site") or "").strip()
@@ -994,13 +1010,13 @@ def _update_device_status(args: dict, db: Session) -> dict:
 def change_subject(name: str, args: dict, db: Session) -> list[str]:
     """What a change is about, in names the user knows, for the question before it is saved.
 
-    Raises ValueError when there is nothing to change.
+    Raises AssistantError when there is nothing to change.
     """
 
     def product(query: object) -> str:
         found = _find_product(str(query or ""), db)
         if found is None:
-            raise ValueError(f"Product not found: {query}")
+            raise AssistantError(f"Product not found: {query}")
         return f"{found.name} ({found.sku})"
 
     if name == "create_job":
@@ -1012,12 +1028,12 @@ def change_subject(name: str, args: dict, db: Session) -> list[str]:
     if name in ("add_item_to_job", "update_job_manifest"):
         job = _find_job(str(args.get("job_code") or ""), db)
         if job is None:
-            raise ValueError(f"Job not found: {args.get('job_code')}")
+            raise AssistantError(f"Job not found: {args.get('job_code')}")
         if name == "add_item_to_job":
             return [product(args.get("item_name"))]
         line = db.get(JobRequirement, args.get("requirement_id") or 0)
         if line is None or line.job_id != job.id:
-            raise ValueError(f"Manifest item {args.get('requirement_id')} was not found on job {job.job_code}")
+            raise AssistantError(f"Manifest item {args.get('requirement_id')} was not found on job {job.job_code}")
         found = line.product or line.vendor_product
         return [f"{line.quantity_required} × {found.name if found else line.label or line.id}"]
     if name == "batch_update_manufacturers":
@@ -1027,11 +1043,11 @@ def change_subject(name: str, args: dict, db: Session) -> list[str]:
     if name == "update_customer":
         customer = db.get(Company, args.get("customer_id") or 0)
         if customer is None or not customer.is_customer:
-            raise ValueError(f"Customer not found: {args.get('customer_id')}")
+            raise AssistantError(f"Customer not found: {args.get('customer_id')}")
         return [customer.name]
     if name in ("flag_damaged_device", "update_device_status"):
         device = _find_device(str(args.get("identifier") or ""), db)
         if device is None:
-            raise ValueError(f"Device not found: {args.get('identifier')}")
+            raise AssistantError(f"Device not found: {args.get('identifier')}")
         return [f"{device.product.name} ({device.asset_tag or device.serial_number})"]
     return []
