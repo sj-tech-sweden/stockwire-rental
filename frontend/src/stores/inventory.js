@@ -52,7 +52,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   const defectReports = ref([])
   const auditLogs = ref([])
   const checkedOutDevices = ref([])
-  const locationTypes = ref(['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop'])
+  const locationTypes = ref(['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop', 'floor', 'stairs', 'elevator'])
   const categories = ref([])
   const categoryTree = ref([])
   const categoryById = computed(() => new Map(categories.value.map(category => [category.id, category])))

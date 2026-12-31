@@ -26,6 +26,12 @@
         <q-tooltip>{{ walking ? t('inventory.warehouse3d.walkExit') : t('inventory.warehouse3d.walk') }}</q-tooltip>
       </q-btn>
     </div>
+    <div v-if="walking && elevator" class="warehouse-3d__elevator column q-gutter-xs" data-test="elevator">
+      <q-btn
+        v-for="stop in elevator.stops" :key="stop.z" dense no-caps unelevated icon="elevator" :label="stop.label"
+        :color="stop.here ? 'primary' : 'grey-9'" text-color="white" @click="ride(stop.z)"
+      />
+    </div>
     <template v-if="walking">
       <div class="warehouse-3d__hint text-caption" data-test="walk-hint">{{ t('inventory.warehouse3d.walkHint') }}</div>
       <div class="warehouse-3d__pad" data-test="walk-pad">
@@ -50,9 +56,10 @@ import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
 import { modelToDraw } from '../utils/product-models'
+import { levelName, levelParts, levelWith, levelsOf } from '../utils/building-floors'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
-import { walkBounds, walkColliders, walkStartFor, walkWalls } from '../utils/warehouse-walk'
+import { elevatorAt, walkBounds, walkColliders, walkStartFor, walkSurfaces, walkWalls } from '../utils/warehouse-walk'
 import { webglSupported } from '../utils/warehouse-renderer'
 
 const props = defineProps({
@@ -64,6 +71,8 @@ const props = defineProps({
   openCaseIds: { type: Array, default: () => [] },
   siteId: { type: Number, default: null },
   scope: { type: String, default: '' }, // which part of the site the caller passes: another one moves the camera
+  level: { type: String, default: null }, // the floor shown (see levelsOf); all of them when null
+  drawZ: { type: Number, default: 0 }, // the height of the floor that is drawn on
   // Editing the layout: the location being edited and where its drag handles stand.
   editing: Boolean,
   editZoneId: { type: Number, default: null },
@@ -124,8 +133,30 @@ function release(name) {
 }
 
 function beginWalk() {
-  const start = walkStartFor(scene.value, props.highlightZoneIds)
-  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start), walkWalls(scene.value))
+  const start = walkStartFor(scene.value, props.highlightZoneIds, (shownLevel.value?.floors || []).map(zone => zone.id))
+  const surfaces = walkSurfaces(scene.value)
+  view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start), walkWalls(scene.value, { all: true }), surfaces)
+  walkingIn = surfaces
+  onWalk(start)
+}
+// In an elevator you choose where to go.
+const elevator = shallowRef(null)
+let walkingIn = null
+let walkedTo = null
+function onWalk(at) {
+  walkedTo = at
+  const found = walkingIn && elevatorAt(walkingIn, at)
+  if (!found) { elevator.value = null; return }
+  const here = found.stops.reduce((best, stop) => (Math.abs(stop.z - at.z) < Math.abs(best.z - at.z) ? stop : best))
+  if (elevator.value?.id === found.zoneId && elevator.value.at === here.z) return
+  elevator.value = {
+    id: found.zoneId, at: here.z,
+    stops: [...found.stops].reverse().map(stop => ({ z: stop.z, here: stop === here, label: levelName({ floors: stop.floor ? [stop.floor] : [] }, t) })),
+  }
+}
+function ride(z) {
+  view.value?.rideTo(z)
+  onWalk({ ...walkedTo, z })
 }
 function toggleWalk() {
   if (walking.value) {
@@ -133,9 +164,12 @@ function toggleWalk() {
     pressed.clear()
     walking.value = false
     running.value = false
+    elevator.value = null
+    draw()
     frame(true)
   } else {
     walking.value = true
+    draw() // every floor, so there is something at the top of the stairs
     beginWalk()
   }
 }
@@ -144,6 +178,9 @@ const scene = computed(() => buildWarehouseScene({
   zones: props.zones, devices: props.devices, products: props.products, siteId: props.siteId,
   defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
+
+const shownLevel = computed(() => levelWith(levelsOf(props.zones), props.level))
+const shownParts = computed(() => (shownLevel.value ? levelParts(props.zones, shownLevel.value) : null))
 
 // The model each product is drawn with; a new function when a model or category changes, to draw again.
 const modelFor = computed(() => {
@@ -160,6 +197,7 @@ function draw() {
     devices: props.devices,
     products: props.products,
     modelFor: modelFor.value,
+    ...(walking.value ? { solidFloors: true } : { level: shownParts.value, levelZ: shownLevel.value?.z ?? 0 }),
   })
   view.value?.setPlan(plan.value, scene.value.bounds)
 }
@@ -182,6 +220,7 @@ onMounted(async () => {
   try {
     const { createWarehouseRenderer } = await import('../utils/warehouse-renderer')
     const created = await createWarehouseRenderer(host.value, {
+      onWalk,
       onPick: picked => emit('pick', picked),
       onEditDrag: event => emit('edit-drag', event),
       onAxes: value => { axes.value = value; emit('axes', value) },
@@ -196,7 +235,7 @@ onMounted(async () => {
     }
     view.value = created
     pushEdit()
-    view.value.setDraw(props.drawing, props.drawKind)
+    view.value.setDraw(props.drawing, props.drawKind, props.drawZ)
     pushOverlay()
     view.value.setReference(props.reference)
     draw()
@@ -214,7 +253,7 @@ function pushEdit() {
   view.value?.setEdit(props.editZoneId == null ? null : { zoneId: props.editZoneId, itemId: props.editItemId, handles: props.editHandles, baseZ: props.editBaseZ })
 }
 watch(() => [props.editZoneId, props.editItemId, props.editHandles, props.editBaseZ], pushEdit)
-watch(() => [props.drawing, props.drawKind], ([on, kind]) => view.value?.setDraw(on, kind))
+watch(() => [props.drawing, props.drawKind, props.drawZ], ([on, kind, z]) => view.value?.setDraw(on, kind, z))
 function pushOverlay() {
   view.value?.setOverlay({ sketch: props.sketch, measures: props.measures })
 }
@@ -233,7 +272,9 @@ function scheduleDraw() {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
   else Promise.resolve().then(run)
 }
-watch([scene, modelFor], scheduleDraw)
+watch([scene, modelFor, shownParts], scheduleDraw)
+// Another floor chosen while walking: go there.
+watch(() => props.level, () => { if (walking.value && !props.highlightZoneIds.length) beginWalk() })
 watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
 // Selecting devices: orbit to them, not to the (maybe much larger) location they are in.
 watch(() => props.selectedDeviceIds.join(','), (ids) => {
@@ -273,6 +314,7 @@ onBeforeUnmount(() => {
 .warehouse-3d__cap { position: absolute; left: 8px; bottom: 8px; }
 .warehouse-3d__buttons { position: absolute; right: 8px; top: 8px; }
 .warehouse-3d__hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; background: rgba(17, 24, 29, 0.7); color: #fff; padding: 2px 10px; border-radius: 10px; pointer-events: none; max-width: 90%; text-align: center; }
+.warehouse-3d__elevator { position: absolute; right: 8px; bottom: 40px; max-height: 60%; overflow: auto; flex-wrap: nowrap; }
 .warehouse-3d__pad { position: absolute; left: 12px; bottom: 40px; width: 132px; height: 132px; touch-action: none; user-select: none; }
 .warehouse-3d__pad .q-btn { position: absolute; opacity: 0.85; }
 .warehouse-3d__pad-forward { left: 44px; top: 0; }

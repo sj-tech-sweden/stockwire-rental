@@ -14,6 +14,8 @@ export const TEXTURE_OF = {
   runner: 'wood',
   block: 'wood',
   post: 'metal',
+  step: 'metal',
+  storey: 'concrete',
   'bin-floor': 'plastic',
   'bin-wall': 'plastic',
 }

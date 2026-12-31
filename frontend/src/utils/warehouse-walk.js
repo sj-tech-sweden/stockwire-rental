@@ -2,6 +2,7 @@
 // it meets a rack, a stage or a wall. Pure, in the scene's centimetres (x, y on the floor).
 // The angle `yaw` is the camera's own: 0 looks towards smaller y (the top of the 2D map), and a
 // positive yaw turns to the left, as in three.js.
+import { LANDING_CM, covers, passes } from './building-floors'
 import { framingFor, WALL_CM } from './warehouse-scene'
 import { pointInShape, rectangleRing, toLocal, wallPieces } from './room-shape'
 
@@ -25,7 +26,7 @@ export function rightOf(yaw) {
 export function walkColliders(scene) {
   return scene.boxes
     .filter(box => BLOCKING.has(box.kind) && !((box.kind === 'pallet' || box.kind === 'platform') && box.h <= LOW_PLATFORM_CM))
-    .map(box => ({ zoneId: box.zoneId, ...box.footprint }))
+    .map(box => ({ zoneId: box.zoneId, ...box.footprint, z0: box.z, z1: box.z + box.h }))
 }
 
 const DOOR_CLEARANCE_CM = 150 // a wall piece that starts higher than this (the wall over a door) can be walked under
@@ -41,7 +42,8 @@ export const hasDoors = scene => roomsOf(scene).some(box => box.shape?.openings?
 
 // The walls of every room as segments on the plan (walls with a gap are cut, the wall above a
 // door does not stop you): { x1, y1, x2, y2 }. Empty until a room has a door.
-export function walkWalls(scene) {
+// With `all`, the pieces above the doors come too: they stop you on the floor above.
+export function walkWalls(scene, { all = false } = {}) {
   const doors = hasDoors(scene)
   // Without doors you stay in the main room, and when that room has an outline its walls are what
   // keeps you in (the box round it is wider than the room).
@@ -56,13 +58,64 @@ export function walkWalls(scene) {
       return [box.x + box.w / 2 + dx * Math.cos(a) - dy * Math.sin(a), box.y + box.d / 2 + dx * Math.sin(a) + dy * Math.cos(a)]
     }
     for (const piece of wallPieces(shape, box.h)) {
-      if (piece.z0 >= DOOR_CLEARANCE_CM) continue
+      if (!all && piece.z0 >= DOOR_CLEARANCE_CM) continue
       const [x1, y1] = place(piece.x1, piece.y1)
       const [x2, y2] = place(piece.x2, piece.y2)
-      out.push({ x1, y1, x2, y2 })
+      out.push(all ? { x1, y1, x2, y2, z0: box.z + piece.z0, z1: box.z + piece.z1 } : { x1, y1, x2, y2 })
     }
   }
   return out
+}
+
+// --- Floors, stairs and elevators ---
+
+// What you can stand on: the ground, the floors of rooms and buildings, stairs (as a slope) and the
+// elevators at each of their stops. A floor is open where stairs come up through it.
+export function walkSurfaces(scene) {
+  const zoneOf = box => ({ pos_x: box.x, pos_y: box.y, pos_z: box.z, map_width: box.w, map_depth: box.d, map_height: box.h, rotation: box.rotation, map_shape: box.shape })
+  const of = kind => scene.boxes.filter(box => box.kind === kind)
+  const stairs = of('stairs').map(zoneOf)
+  const elevators = of('elevator').map(box => ({ zoneId: box.zoneId, zone: zoneOf(box), stops: box.stops || [] }))
+  const slabs = [...of('floor'), ...of('storey')].map(box => ({ zone: zoneOf(box), z: box.z }))
+  return { slabs, stairs, elevators }
+}
+// The heights there is something to stand on at a point.
+function heightsAt(surfaces, point) {
+  const climbing = surfaces.stairs.filter(zone => covers(zone, point))
+  const open = z => climbing.some(zone => passes(zone, { pos_z: z }))
+  const out = open(0) ? [] : [0]
+  for (const { zone, z } of surfaces.slabs) if (!open(z) && covers(zone, point)) out.push(z)
+  for (const zone of climbing) {
+    const local = toLocal(zone, point)
+    out.push(zone.pos_z + zone.map_height * Math.min(Math.max(0.5 - local.y / zone.map_depth, 0), 1))
+  }
+  for (const { zone, stops } of surfaces.elevators) if (covers(zone, point)) out.push(...stops.map(stop => stop.z))
+  return out
+}
+// The height you stand at when you step to `point` from height `z`; null when you cannot: a drop, or
+// something over your head.
+export function standingAt(surfaces, point, z) {
+  const heights = heightsAt(surfaces, point)
+  const under = heights.filter(h => h <= z + LANDING_CM)
+  if (!under.length || heights.some(h => h > z + LANDING_CM && h < z + EYE_HEIGHT_CM)) return null
+  const height = Math.max(...under)
+  return z - height > LANDING_CM ? null : height
+}
+export const elevatorAt = (surfaces, point) => surfaces.elevators.find(({ zone, stops }) => stops.length > 1 && covers(zone, point)) || null
+// Only what is beside you stops you, not a rack on another floor or a wall above the door.
+const beside = (z, z0, z1) => z0 < z + DOOR_CLEARANCE_CM && z1 > z + LOW_PLATFORM_CM
+
+// How high the floor is that a location stands on.
+export function floorHeightOf(scene, zoneId) {
+  const byId = new Map(scene.boxes.map(box => [box.zoneId, box]))
+  let box = byId.get(zoneId)
+  let root = box
+  for (let i = 0; box && i < 20; i += 1) {
+    if (box.kind === 'storey') return box.z
+    root = box
+    box = byId.get(box.parentId)
+  }
+  return root?.kind === 'floor' ? root.z : 0
 }
 
 // Where you may walk: inside the room if there is one, otherwise round the whole layout; with
@@ -153,7 +206,24 @@ function clampTo(point, bounds, radius) {
 // Moves `forward` and `right` centimetres from where you are, sliding along whatever is in the
 // way: if a step is blocked on one axis the other still goes. Someone who is inside something can
 // only move towards the nearest way out, not deeper in or through to the other side.
-export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, bounds, radius = RADIUS_CM, walls = []) {
+// With `surfaces` you follow the floor up and down stairs, and stop at an open edge.
+export function walkStep(position, move, yaw, colliders, bounds, radius = RADIUS_CM, walls = [], surfaces = null) {
+  if (!surfaces) return walkFlat(position, move, yaw, colliders, bounds, radius, walls)
+  // In short steps, so that a slow device does not miss the stairs.
+  const parts = Math.max(1, Math.ceil(Math.hypot(move.forward || 0, move.right || 0) / 10))
+  const small = { forward: (move.forward || 0) / parts, right: (move.right || 0) / parts }
+  let at = { ...position, z: position.z || 0 }
+  for (let i = 0; i < parts; i += 1) {
+    const { z } = at
+    const near = walls.filter(wall => beside(z, wall.z0, wall.z1))
+    const solid = colliders.filter(rect => beside(z, rect.z0, rect.z1))
+    const next = walkFlat(at, small, yaw, solid, bounds, radius, near, point => standingAt(surfaces, point, z) != null)
+    if (next.x === at.x && next.y === at.y) break
+    at = { ...next, z: standingAt(surfaces, next, z) ?? z }
+  }
+  return at
+}
+function walkFlat(position, { forward = 0, right = 0 }, yaw, colliders, bounds, radius, walls, stands = () => true) {
   const f = forwardOf(yaw)
   const r = rightOf(yaw)
   const dx = f.x * forward + r.x * right
@@ -162,7 +232,7 @@ export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, b
   // One axis at a time, each from where the other left off.
   for (const axis of ['x', 'y']) {
     const moved = clampTo({ ...next, [axis]: next[axis] + (axis === 'x' ? dx : dy) }, bounds, radius)
-    if (canStep(next, moved, colliders, radius) && !wallStops(next, moved, walls, radius)) next = moved
+    if (stands(moved) && canStep(next, moved, colliders, radius) && !wallStops(next, moved, walls, radius)) next = moved
   }
   // Against a slanted wall neither axis gets anywhere: slide along the wall instead.
   if (walls.length && next.x === position.x && next.y === position.y && (dx || dy)) {
@@ -173,7 +243,7 @@ export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, b
       const len = Math.hypot(tx, ty) || 1
       const along = (dx * tx + dy * ty) / len
       const moved = clampTo({ x: position.x + (tx / len) * along, y: position.y + (ty / len) * along }, bounds, radius)
-      if (canStep(position, moved, colliders, radius) && !wallStops(position, moved, walls, radius)) next = moved
+      if (stands(moved) && canStep(position, moved, colliders, radius) && !wallStops(position, moved, walls, radius)) next = moved
     }
   }
   return next
@@ -181,15 +251,26 @@ export function walkStep(position, { forward = 0, right = 0 }, yaw, colliders, b
 
 // A spot on the floor to start from: in front of the highlighted location (the bottom of the 2D
 // map first), looking at it; with nothing highlighted, the front of the room looking in.
-export function walkStartFor(scene, highlightZoneIds = []) {
-  const colliders = walkColliders(scene)
-  const bounds = roomBounds(scene)
+// `floorIds` are the floors to start on when nothing is highlighted (the ground when there are none).
+export function walkStartFor(scene, highlightZoneIds = [], floorIds = []) {
+  const surfaces = walkSurfaces(scene)
+  const floor = scene.boxes.filter(box => floorIds.includes(box.zoneId)).sort((a, b) => area(b.footprint) - area(a.footprint))[0]
+  const target = scene.boxes.find(box => highlightZoneIds.includes(box.zoneId))
+  const z = target ? floorHeightOf(scene, target.zoneId) : (floor?.z ?? mainRoom(scene)?.z ?? 0)
+  const colliders = walkColliders(scene).filter(rect => beside(z, rect.z0, rect.z1))
+  const upstairs = z !== (mainRoom(scene)?.z ?? 0)
+  const bounds = upstairs && floor && !target ? floor.footprint : roomBounds(scene)
   const framing = highlightZoneIds.length ? framingFor(scene, highlightZoneIds) : null
   // Free of every rack, including the one that holds the target, and inside where you may walk.
   // A target outside the room's outline widens the area, so it can still be reached.
   // With an outline, the start has to be on the room's floor (not in the notch of an L).
   const main = mainRoom(scene)
   const onFloor = (point) => {
+    if (upstairs || scene.boxes.some(box => box.kind === 'stairs')) {
+      const height = standingAt(surfaces, point, z)
+      if (height == null || Math.abs(height - z) > 1) return false
+    }
+    if (upstairs) return true
     if (!main?.shape) return true
     const local = toLocal({ pos_x: main.x, pos_y: main.y, map_width: main.w, map_depth: main.d, rotation: main.rotation }, point)
     return pointInShape({ x: local.x + main.w / 2, y: local.y + main.d / 2 }, main.shape)
@@ -208,16 +289,25 @@ export function walkStartFor(scene, highlightZoneIds = []) {
       for (let i = 0; i < 8; i += 1) {
         const angle = (i * Math.PI) / 4
         const point = { x: framing.target.x + Math.sin(angle) * distance, y: framing.target.y + Math.cos(angle) * distance }
-        if (free(point, area)) return aimAt(point, framing.target)
+        if (free(point, area)) return aimAt({ ...point, z }, framing.target)
       }
     }
   }
   if (bounds) {
     const middle = { x: (bounds.x0 + bounds.x1) / 2, y: bounds.y1 - 120 }
+    if (upstairs) {
+      // The front of a floor can be open or taken: the first free spot, from the front backwards.
+      for (let y = bounds.y1 - 60; y > bounds.y0; y -= 60) {
+        for (let off = 0; middle.x + off < bounds.x1; off += 60) {
+          const spot = [middle.x + off, middle.x - off].map(x => ({ x, y })).find(point => free(point, bounds))
+          if (spot) return { ...spot, z, yaw: 0, pitch: 0 }
+        }
+      }
+    }
     const point = free(middle, bounds) ? middle : { x: bounds.x0 + 120, y: bounds.y1 - 120 }
-    return { x: point.x, y: point.y, yaw: 0, pitch: 0 }
+    return { x: point.x, y: point.y, z: upstairs ? 0 : z, yaw: 0, pitch: 0 }
   }
-  return { x: 0, y: 0, yaw: 0, pitch: 0 }
+  return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
 }
 
 function aimAt(from, target) {
@@ -225,6 +315,6 @@ function aimAt(from, target) {
   const dy = target.y - from.y
   const yaw = Math.atan2(-dx, -dy)
   const flat = Math.max(Math.hypot(dx, dy), 1)
-  const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(target.z - EYE_HEIGHT_CM, flat)))
-  return { x: from.x, y: from.y, yaw, pitch }
+  const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(target.z - EYE_HEIGHT_CM - from.z, flat)))
+  return { x: from.x, y: from.y, z: from.z, yaw, pitch }
 }

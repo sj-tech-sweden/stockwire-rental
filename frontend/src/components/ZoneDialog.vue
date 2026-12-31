@@ -241,6 +241,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { startPosition } from '../utils/layout-editor'
+import { FLOOR, isConnector, newInBuilding } from '../utils/building-floors'
 import { addressKey } from '../utils/map-areas'
 import { slugify } from '../utils/slugify'
 import { ZONE_PRESETS } from '../utils/zone-presets'
@@ -335,7 +336,8 @@ watch(() => props.modelValue, (open) => {
       form.value = { ...emptyForm(), zone_type: locationTypeOptions.value[0]?.value || 'rack', site_id: sitesStore.currentSiteId }
       codeEdited.value = false
       autoGenerateCode.value = true
-      suggested = { pos_x: 0, pos_y: 0, pos_z: 0 }
+      const { map_width, map_depth, map_height, rotation } = form.value
+      suggested = { pos_x: 0, pos_y: 0, pos_z: 0, map_width, map_depth, map_height, rotation }
       suggestPosition()
     }
   }
@@ -344,6 +346,7 @@ watch(() => props.modelValue, (open) => {
 // A new location gets a place of its own: beside the others at its address, or in its parent. A
 // number that somebody has changed is left alone.
 let suggested = {}
+let suggestedShape = null // the outline of the building, for a floor that covers all of it
 function suggestPosition() {
   if (props.zone || !props.modelValue) return
   const next = startPosition(store.zones, {
@@ -353,12 +356,19 @@ function suggestPosition() {
     layout: { map_width: form.value.map_width, map_depth: form.value.map_depth, rotation: form.value.rotation },
     address: { address_line1: form.value.address_line1, postal_code: form.value.postal_code, city: form.value.city },
   })
+  // A floor, stairs or an elevator is as big and as high as the building needs; the others keep the usual size.
+  const { map_width, map_depth, map_height, rotation } = emptyForm()
+  Object.assign(next, { map_width, map_depth, map_height, rotation })
+  const parent = store.zones.find(zone => zone.id === form.value.parent_id) || null
+  if (parent && (form.value.zone_type === FLOOR || isConnector(form.value))) Object.assign(next, newInBuilding(store.zones, form.value.zone_type, parent))
+  suggestedShape = next.map_shape || null
+  delete next.map_shape
   for (const [field, value] of Object.entries(next)) {
     if (form.value[field] === suggested[field]) form.value[field] = value
   }
   suggested = next
 }
-watch(() => [form.value.parent_id, form.value.site_id, form.value.map_width, form.value.map_depth, form.value.rotation, addressKey(form.value), sitesStore.defaultSite?.id], suggestPosition)
+watch(() => [form.value.zone_type, form.value.parent_id, form.value.site_id, form.value.map_width, form.value.map_depth, form.value.rotation, addressKey(form.value), sitesStore.defaultSite?.id], suggestPosition)
 
 watch(() => form.value.name, (newName) => {
   if (!autoGenerateCode.value) return
@@ -369,7 +379,7 @@ watch(() => form.value.name, (newName) => {
 const locationTypeOptions = computed(() => {
   const values = Array.isArray(store.locationTypes) && store.locationTypes.length
     ? store.locationTypes
-    : ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop']
+    : ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop', 'floor', 'stairs', 'elevator']
   return values.map(value => ({
     label: t(`inventory.zoneTypes.${value}`) || value,
     value,
@@ -487,6 +497,7 @@ async function save() {
       city: form.value.city?.trim() || null,
       country: form.value.country?.trim() || null,
     }
+    if (suggestedShape && !props.zone && form.value.zone_type === FLOOR && ['map_width', 'map_depth', 'pos_x', 'pos_y', 'rotation'].every(field => Number(form.value[field]) === Number(suggested[field]))) payload.map_shape = suggestedShape
     if (showSiteSelect.value) payload.site_id = form.value.site_id
 
     if (props.zone) {

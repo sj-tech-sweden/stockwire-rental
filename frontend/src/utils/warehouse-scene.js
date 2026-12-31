@@ -6,6 +6,7 @@
 // floor, z up. A location's `pos_*` is its corner at the lowest x, y and z; `rotation` turns it
 // about its own centre. Children are stored in the same absolute coordinates as their parents.
 
+import { FLOOR, connectorHoles, elevatorStops, insideOutline, isConnector, planShape, shapesOverlap, stairsArrive } from './building-floors'
 import { alikeAreas, areaWith, mapAreas } from './map-areas'
 import { rectInZone, shapeOfZone } from './room-shape'
 import { typeColor } from './zone-colors'
@@ -19,7 +20,7 @@ export const BOARD_THICKNESS_CM = 3 // how thick a shelf board is drawn, whateve
 const BOARD_MAX_HEIGHT_CM = 10 // a "shelf" this thin is a board of a rack, not a standalone unit
 
 // Height used when a location has none, by type (the same sizes the location presets use).
-const TYPE_HEIGHT_CM = { warehouse: 230, rack: 230, shelf: 40, bin: 35, pallet: 15, stage: 100, truck: 250, workshop: 230 }
+const TYPE_HEIGHT_CM = { warehouse: 230, rack: 230, shelf: 40, bin: 35, pallet: 15, stage: 100, truck: 250, workshop: 230, floor: 250, stairs: 300, elevator: 530 }
 const DEFAULT_HEIGHT_CM = 230
 
 // Sizes for things that have no dimensions (width, depth, height), flagged as defaults.
@@ -36,7 +37,9 @@ export function shapeOf(zone, parent) {
   if (type === 'rack') return 'rack'
   if (type === 'shelf') return parent?.zone_type === 'rack' || (height > 0 && height <= BOARD_MAX_HEIGHT_CM) ? 'board' : 'shelf_unit'
   if (type === 'pallet') return 'pallet'
-  if (type === 'warehouse') return 'floor'
+  if (type === 'warehouse') return 'floor' // a room
+  if (type === FLOOR) return 'storey' // a floor of a building with several
+  if (isConnector(zone)) return type
   return 'platform' // stage, truck, workshop and any type added later
 }
 
@@ -70,7 +73,7 @@ function zoneBox(zone, parent, depth) {
     parentId: zone.parent_id ?? null,
     kind,
     // A room that is not a rectangle: its outline (and holes), cm from the box corner.
-    shape: kind === 'floor' || kind === 'platform' ? shapeOfZone(zone) : null,
+    shape: kind === 'floor' || kind === 'platform' || kind === 'storey' ? shapeOfZone(zone) : null,
     type,
     depth,
     label: zone.name || zone.code || '',
@@ -89,6 +92,42 @@ const inside = (inner, outer) => inner.x0 >= outer.x0 - TOLERANCE_CM && inner.y0
   && inner.x1 <= outer.x1 + TOLERANCE_CM && inner.y1 <= outer.y1 + TOLERANCE_CM
 const zOverlap = (a, b) => a.z < b.z + b.h - TOLERANCE_CM && b.z < a.z + a.h - TOLERANCE_CM
 
+const isConnectorBox = box => box.kind === 'stairs' || box.kind === 'elevator'
+const zoneOfBox = box => ({ pos_x: box.x, pos_y: box.y, map_width: box.w, map_depth: box.d, rotation: box.rotation, map_shape: box.shape })
+
+// What goes up through a floor it is under (a rack that is only fine where the building is open to the
+// roof), and stairs and elevators that lead nowhere.
+function checkFloors(zones, boxById, findings) {
+  const boxes = [...boxById.values()]
+  const storeys = boxes.filter(box => box.kind === 'storey')
+  const chain = (box) => {
+    const ids = [box.zoneId]
+    for (let up = boxById.get(box.parentId); up && ids.length < 20; up = boxById.get(up.parentId)) ids.push(up.zoneId)
+    return ids
+  }
+  const chains = storeys.length ? new Map(boxes.map(box => [box.zoneId, chain(box)])) : null
+  const rootOf = box => chains.get(box.zoneId).at(-1)
+  for (const floor of storeys) {
+    const shape = planShape(zoneOfBox(floor))
+    const through = new Set(boxes.filter(box => box !== floor && !isConnectorBox(box) && box.kind !== 'storey' && rootOf(box) === rootOf(floor)
+      && box.z < floor.z - TOLERANCE_CM && box.z + box.h > floor.z + TOLERANCE_CM
+      && !chains.get(box.zoneId).includes(floor.zoneId) && !chains.get(floor.zoneId).includes(box.zoneId)
+      && overlaps(box.footprint, floor.footprint) && shapesOverlap(planShape(zoneOfBox(box), TOLERANCE_CM), shape)).map(box => box.zoneId))
+    for (const id of through) {
+      const box = boxById.get(id)
+      if (through.has(box.parentId)) continue // said once, for the rack and not for each shelf
+      findings.push({ code: 'zone_through_floor', severity: 'warning', zoneId: id, otherZoneId: floor.zoneId, name: box.label, otherName: floor.label })
+    }
+  }
+  for (const zone of zones) {
+    if (!isConnector(zone) || !boxById.has(zone.id)) continue
+    const box = boxById.get(zone.id)
+    const base = { severity: 'warning', zoneId: zone.id, name: box.label }
+    if (box.kind === 'stairs' && !stairsArrive({ ...zone, map_height: box.h }, zones)) findings.push({ code: 'stairs_no_floor', ...base })
+    if (box.kind === 'elevator' && box.stops.length < 2) findings.push({ code: 'elevator_one_stop', ...base })
+  }
+}
+
 function checkLocations(zones, boxById, findings) {
   for (const zone of zones) {
     const box = boxById.get(zone.id)
@@ -102,10 +141,15 @@ function checkLocations(zones, boxById, findings) {
     if (box.rotation % 90 !== 0) findings.push({ code: 'zone_rotation_not_right_angle', severity: 'warning', ...base, rotation: box.rotation })
     const parent = box.parentId != null ? boxById.get(box.parentId) : null
     if (parent) {
-      if (!inside(box.footprint, parent.footprint) || (parent.shape && !rectInZone({ pos_x: parent.x, pos_y: parent.y, map_width: parent.w, map_depth: parent.d, rotation: parent.rotation, map_shape: parent.shape }, box.footprint, TOLERANCE_CM))) {
+      const sticksOut = box.shape
+        ? !insideOutline(zoneOfBox(box), zoneOfBox(parent), 2)
+        : !inside(box.footprint, parent.footprint) || (parent.shape && !rectInZone(zoneOfBox(parent), box.footprint, TOLERANCE_CM))
+      if (sticksOut) {
         findings.push({ code: 'zone_outside_parent', severity: 'warning', ...base, parentId: parent.zoneId })
-      } else if (box.z < parent.z - TOLERANCE_CM || (parent.kind !== 'board' && box.z + box.h > parent.z + parent.h + TOLERANCE_CM)) {
-        // A board is a surface things stand on, so what stands on it may be taller than the board.
+      } else if (isConnectorBox(box)) {
+        // Stairs and elevators reach other floors: their height is checked against those.
+      } else if ((box.z < parent.z - TOLERANCE_CM && box.kind !== 'storey') || (parent.kind !== 'board' && box.z + box.h > parent.z + parent.h + TOLERANCE_CM)) {
+        // A basement floor is below the building. A board is a surface things stand on, so what stands on it may be taller than the board.
         findings.push({ code: 'zone_taller_than_parent', severity: 'warning', ...base, parentId: parent.zoneId })
       }
     }
@@ -116,6 +160,7 @@ function checkLocations(zones, boxById, findings) {
     for (const zone of areas.find(area => !area.key)?.roots || []) findings.push({ code: 'zone_no_address', severity: 'warning', zoneId: zone.id, name: zone.name || zone.code })
     for (const [a, b] of alikeAreas(areas)) findings.push({ code: 'zone_address_alike', severity: 'info', zoneId: a.id, otherZoneId: b.id, name: a.name || a.code, otherName: b.name || b.code })
   }
+  checkFloors(zones, boxById, findings)
   // Siblings that stand on each other: same parent (or address), same floor area and same heights.
   const byParent = new Map()
   for (const box of boxById.values()) {
@@ -128,6 +173,9 @@ function checkLocations(zones, boxById, findings) {
       for (let j = i + 1; j < siblings.length; j += 1) {
         const a = siblings[i]
         const b = siblings[j]
+        // A floor and what stands below it is another check (see checkFloors).
+        if ((a.kind === 'storey') !== (b.kind === 'storey')) continue
+        if (a.kind === 'storey' && !shapesOverlap(planShape(zoneOfBox(a), TOLERANCE_CM), planShape(zoneOfBox(b), TOLERANCE_CM))) continue
         if (overlaps(a.footprint, b.footprint) && zOverlap(a, b)) {
           findings.push({ code: 'zone_overlap', severity: 'warning', zoneId: a.zoneId, otherZoneId: b.zoneId, name: a.label, otherName: b.label })
         }
@@ -452,6 +500,15 @@ export function buildWarehouseScene({ zones = [], devices = [], products = [], s
     const box = zoneBox(zone, zoneById.get(zone.parent_id), depthOf(zone))
     if (box) boxById.set(zone.id, box)
     else omitted.push(zone.id)
+  }
+
+  // The openings stairs and elevators make in the floors they go through, and where elevators stop.
+  const connectors = siteZones.filter(zone => isConnector(zone) && boxById.has(zone.id)).map(zone => ({ ...zone, map_height: boxById.get(zone.id).h }))
+  if (connectors.length) {
+    for (const box of boxById.values()) {
+      if (box.kind === 'storey' || box.kind === 'floor') box.cuts = connectorHoles({ ...zoneOfBox(box), pos_z: box.z }, connectors)
+      if (box.kind === 'elevator') box.stops = elevatorStops({ ...zoneById.get(box.zoneId), map_height: box.h }, siteZones)
+    }
   }
 
   const findings = []

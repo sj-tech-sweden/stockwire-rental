@@ -245,7 +245,7 @@ const importSourceKeyOptions = computed(() => importSourceKeys.value.map(key => 
 const locationTypeOptions = computed(() => {
   const values = Array.isArray(store.locationTypes) && store.locationTypes.length
     ? store.locationTypes
-    : ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop']
+    : ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop', 'floor', 'stairs', 'elevator']
   return values.map(value => ({ label: value, value }))
 })
 

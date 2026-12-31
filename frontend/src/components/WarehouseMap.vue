@@ -76,6 +76,7 @@
       <q-btn flat dense icon="restart_alt" :aria-label="t('inventory.resetView')" @click="resetView"><q-tooltip>{{ t('inventory.resetView') }}</q-tooltip></q-btn>
     </div>
     <MapAreaSelect v-if="!focusZoneId" :areas="areas" :area="area" class="q-mb-sm" style="flex-shrink: 0" @show="showArea" />
+    <FloorSelect v-if="viewMode === 'top' && !focusFloor" :levels="levels" :level="level" class="q-mb-sm" style="flex-shrink: 0" @show="showLevel" />
     <div v-if="breadcrumb.length > 0" class="breadcrumb-bar row items-center q-mb-xs q-gutter-xs" style="flex-shrink: 0">
       <q-btn flat dense no-caps icon="home" :aria-label="t('app.nav.home')" size="sm" color="primary" @click="$emit('drill-up', null)" />
       <template v-for="(crumb, idx) in breadcrumb" :key="crumb.id">
@@ -297,10 +298,13 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import FloorSelect from './FloorSelect.vue'
 import MapAreaSelect from './MapAreaSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMapArea } from '../composables/useMapArea'
+import { useMapLevel } from '../composables/useMapLevel'
+import { FLOOR, floorOf } from '../utils/building-floors'
 import { typeColor } from '../utils/zone-colors'
 
 const props = defineProps({
@@ -319,6 +323,8 @@ const { t } = useI18n()
 
 // On the top level only what is at one address is drawn: positions mean nothing between addresses.
 const { areas, area, areaZones, showArea } = useMapArea({ zones: () => props.zones, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId })
+// Seen from above one floor at a time: the floors would lie on top of each other.
+const { levels, level, levelZones, showLevel } = useMapLevel({ zones: () => areaZones.value, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId })
 
 const viewportRef = ref(null)
 const mapId = `whmap-${Math.random().toString(36).slice(2, 8)}`
@@ -383,7 +389,7 @@ watch(viewMode, (v) => {
   nextTick(() => fitToView())
 })
 
-watch(() => [props.focusZoneId, areas.value.length > 1 ? area.value?.key : null], () => {
+watch(() => [level.value?.key, props.focusZoneId, areas.value.length > 1 ? area.value?.key : null], () => {
   nextTick(() => fitToView())
 })
 
@@ -409,9 +415,13 @@ function zoneColor(z) {
   return typeColor(z.zone_type)
 }
 
-function getChildren(zoneId) {
-  return props.zones.filter(z => z.parent_id === zoneId)
+const focusFloor = computed(() => (props.focusZoneId == null ? null : floorOf(props.zones, props.focusZoneId))) // opened: nothing to choose
+const mapZones = computed(() => (viewMode.value === 'top' ? levelZones.value : areaZones.value))
+function getChildren(zoneId, zones = props.zones) {
+  return zones.filter(z => z.parent_id === zoneId)
 }
+// A floor first, so that the stairs and elevators that come up through it are drawn on top.
+const shownChildren = zoneId => getChildren(zoneId, mapZones.value).sort((a, b) => (b.zone_type === FLOOR) - (a.zone_type === FLOOR))
 
 function cmToPx(cm) {
   return Math.round(Number(cm || 0) / CM_PER_PX)
@@ -521,7 +531,7 @@ const renderMappedZones = computed(() => {
       const pb = getZonePosB(n)
       const sa = getZoneSizeA(n)
       const sb = getZoneSizeB(n)
-      const children = getChildren(n.id)
+      const children = shownChildren(n.id)
       if (pa != null && pb != null) {
         const w = cmToPx(sa) || DEFAULT_W_CM / CM_PER_PX
         const h = cmToPx(sb) || DEFAULT_H_CM / CM_PER_PX
@@ -543,7 +553,7 @@ const renderMappedZones = computed(() => {
           for (const item of laid) {
             const chSA = getZoneSizeA(item.node)
             const chSB = getZoneSizeB(item.node)
-            const chChildren = getChildren(item.node.id)
+            const chChildren = shownChildren(item.node.id)
             result.push({
               id: item.node.id, name: item.node.name, zone_type: item.node.zone_type,
               x: item.a, y: item.b, w: item.w, h: item.h,
@@ -569,12 +579,12 @@ const renderMappedZones = computed(() => {
   }
 
   function collectInside(node, pxA, pxB, pwA, phB, depth) {
-    const children = getChildren(node.id)
+    const children = shownChildren(node.id)
     const laid = autoLayoutChildren(node, children, pxA, pxB, pwA, phB)
     for (const item of laid) {
       const chSA = getZoneSizeA(item.node)
       const chSB = getZoneSizeB(item.node)
-      const chChildren = getChildren(item.node.id)
+      const chChildren = shownChildren(item.node.id)
       result.push({
         id: item.node.id, name: item.node.name, zone_type: item.node.zone_type,
         x: item.a, y: item.b, w: item.w, h: item.h,
@@ -613,7 +623,7 @@ const renderUnmappedZones = computed(() => {
   function walk(nodeList) {
     for (const n of nodeList || []) {
       if (mappedIds.has(n.id)) {
-        const children = getChildren(n.id)
+        const children = shownChildren(n.id)
         if (children.length) walk(children)
         continue
       }
@@ -633,7 +643,7 @@ const renderUnmappedZones = computed(() => {
         })
         idx++
       }
-      const children = getChildren(n.id)
+      const children = shownChildren(n.id)
       if (children.length) walk(children)
     }
   }
@@ -643,9 +653,9 @@ const renderUnmappedZones = computed(() => {
 
 const currentLevelNodes = computed(() => {
   if (props.focusZoneId) {
-    return props.zones.filter(z => z.parent_id === props.focusZoneId)
+    return shownChildren(props.focusZoneId)
   }
-  return areaZones.value.filter(z => z.parent_id == null)
+  return mapZones.value.filter(z => z.parent_id == null)
 })
 
 const parentOutline = computed(() => {

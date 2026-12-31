@@ -564,6 +564,7 @@ class Zone(Base):
     map_shape: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # The floor-plan image of the map this top-level location is on, like Site.floor_plan. Locations
     # at the same address share a map; the site's own plan is for the map of its oldest location.
+    # An upper floor (zone_type "floor") has one of its own too.
     floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # Geolocation for routing: where equipment in this zone is picked up from.

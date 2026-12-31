@@ -7,6 +7,7 @@
 // off the floor), map_width, map_depth, map_height and rotation (degrees, about its own centre).
 // All in centimetres, the same fields the rest of the app already edits.
 
+import { FLOOR, GROUND, covers, floorOf, isConnector, levelParts, newInBuilding } from './building-floors'
 import { addressOfArea, areaWith, mapAreas, zonesInArea } from './map-areas'
 import { scaleShape, shapeKey, shapeOfZone } from './room-shape'
 
@@ -194,7 +195,7 @@ export function placeZone(zones, draft, id, { margin = 100, defaultSiteId = null
   return {
     pos_x: Math.round(snap(x0 - margin, GRID_CM)),
     pos_y: Math.round(snap(y0 - margin, GRID_CM)),
-    pos_z: 0,
+    pos_z: zone.zone_type === FLOOR ? Math.min(...boxes.map(box => n(box.pos_z))) : 0,
     map_width: Math.round(snap(x1 - x0 + 2 * margin, GRID_CM)),
     map_depth: Math.round(snap(y1 - y0 + 2 * margin, GRID_CM)),
     map_height: Math.max(Math.round(snap(top + 50, GRID_CM)), NEW_ZONE_DEFAULTS.warehouse.h),
@@ -340,9 +341,12 @@ export const NEW_ZONE_DEFAULTS = {
   stage: { w: 400, d: 300, h: 100 },
   truck: { w: 240, d: 600, h: 250 },
   workshop: { w: 400, d: 300, h: 230 },
+  floor: { w: 500, d: 400, h: 280 },
+  stairs: { w: 120, d: 420, h: 300 },
+  elevator: { w: 200, d: 200, h: 530 },
 }
 export const NEW_ZONE_TYPES = Object.keys(NEW_ZONE_DEFAULTS)
-const CODE_PREFIX = { warehouse: 'ROOM', rack: 'RACK', shelf: 'SHELF', bin: 'BIN', pallet: 'PALLET', stage: 'STAGE', truck: 'TRUCK', workshop: 'WORKSHOP' }
+const CODE_PREFIX = { warehouse: 'ROOM', rack: 'RACK', shelf: 'SHELF', bin: 'BIN', pallet: 'PALLET', stage: 'STAGE', truck: 'TRUCK', workshop: 'WORKSHOP', floor: 'FLOOR', stairs: 'STAIRS', elevator: 'ELEVATOR' }
 const MAX_CODE_LENGTH = 50
 
 const nextTempId = (draft) => {
@@ -385,10 +389,10 @@ const areaOf = zone => n(zone.map_width) * n(zone.map_depth)
 
 // The smallest location a point (and size) on the floor falls inside, to be the parent of what is
 // drawn there. A bin holds things, not locations, so it is never a parent. Null: top level.
-export function parentFor(zones, point) {
+export function parentFor(zones, point, { largest = false } = {}) {
   let best = null
   for (const zone of zones) {
-    if (zone.zone_type === 'bin') continue
+    if (zone.zone_type === 'bin' || isConnector(zone)) continue
     if (zone.pos_x == null || zone.pos_y == null || !(n(zone.map_width) > 0) || !(n(zone.map_depth) > 0)) continue
     const w = n(zone.map_width)
     const d = n(zone.map_depth)
@@ -397,9 +401,30 @@ export function parentFor(zones, point) {
     const u = (point.x - c.x) * Math.cos(a) + (point.y - c.y) * Math.sin(a)
     const v = -(point.x - c.x) * Math.sin(a) + (point.y - c.y) * Math.cos(a)
     if (Math.abs(u) > w / 2 || Math.abs(v) > d / 2) continue
-    if (!best || areaOf(zone) < areaOf(best)) best = zone
+    if (zone.zone_type === FLOOR && !covers(zone, point)) continue // the part of the building this floor leaves open
+    if (!best || (largest ? areaOf(zone) > areaOf(best) : areaOf(zone) < areaOf(best))) best = zone
   }
   return best
+}
+
+// What a new location drawn at a point of one floor of the map is put in: { parentId, posZ }, posZ only
+// when the parent does not say it. `level` is that floor (see levelsOf), null when there is only the
+// ground. A new floor goes in the building: beside the floor that is shown where that one is open,
+// otherwise above the others. Null when there is no floor to stand on at that point.
+export function placeAt(zones, point, { type = 'rack', level = null } = {}) {
+  const upstairs = level != null && level.key !== GROUND // the ground is there everywhere, whether or not somebody made a floor for it
+  if (type === FLOOR) {
+    // The largest: a room in the building is a warehouse too.
+    const building = parentFor(zones.filter(zone => zone.zone_type === 'warehouse' && !floorOf(zones, zone.id)), point, { largest: true })
+      || parentFor(zones.filter(zone => zone.parent_id == null && zone.zone_type !== FLOOR), point, { largest: true })
+    const open = upstairs && !level.floors.some(zone => covers(zone, point))
+    return { parentId: building?.id ?? null, ...(open ? { posZ: n(level.floors[0].pos_z) } : {}) }
+  }
+  if (!level) return { parentId: parentFor(zones, point)?.id ?? null }
+  const { own } = levelParts(zones, level)
+  const onLevel = zones.filter(zone => own.has(zone.id) && (!upstairs || floorOf(zones, zone.id)))
+  const parent = parentFor(onLevel, point)
+  return !parent && upstairs ? null : { parentId: parent?.id ?? null }
 }
 
 // Where on a parent a new location stands: on a thin board it is on top of it, otherwise on the floor.
@@ -411,7 +436,7 @@ function baseHeightFor(parent) {
 
 // Adds a new location of `type` covering `rect` ({ x, y, w, d }; w and d may be missing to take the
 // type's size, centred on x, y). Returns the new draft and the id of the new location.
-export function createZone(zones, draft, { type = 'rack', rect, parentId = undefined, siteId = null, area = null } = {}) {
+export function createZone(zones, draft, { type = 'rack', rect, parentId = undefined, siteId = null, area = null, posZ = null } = {}) {
   const all = mergeDraft(zones, draft)
   const sizes = NEW_ZONE_DEFAULTS[type] || NEW_ZONE_DEFAULTS.rack
   const w = Math.max(MIN_SIZE_CM, Math.round(rect.w > 0 ? rect.w : sizes.w))
@@ -421,6 +446,11 @@ export function createZone(zones, draft, { type = 'rack', rect, parentId = undef
   const parent = parentId === undefined ? parentFor(all, { x: x + w / 2, y: y + d / 2 }) : all.find(zone => zone.id === parentId) || null
   const id = nextTempId(draft)
   const code = uniqueCode(CODE_PREFIX[type] || 'LOC', takenCodes(all))
+  // Floors, stairs and elevators get their height and size from the building.
+  const fitted = type === FLOOR || isConnector({ zone_type: type }) ? newInBuilding(all, type, parent) : {}
+  const whole = !(rect.w > 0) && !(rect.d > 0)
+  if (!whole) for (const field of ['pos_x', 'pos_y', 'map_width', 'map_depth', 'map_shape', 'rotation']) delete fitted[field]
+  else if (fitted.map_width && fitted.pos_x == null) Object.assign(fitted, { pos_x: Math.round(rect.x - fitted.map_width / 2), pos_y: Math.round(rect.y - fitted.map_depth / 2) })
   const zone = {
     id,
     code,
@@ -435,6 +465,8 @@ export function createZone(zones, draft, { type = 'rack', rect, parentId = undef
     map_height: sizes.h,
     rotation: 0,
     color: null,
+    ...fitted,
+    ...(posZ == null ? {} : { pos_z: posZ }),
     // A new top-level location is at the address of the map it is drawn on.
     ...(parent ? {} : { ...addressOfArea(area), effective_site_id: siteId }),
   }

@@ -25,7 +25,7 @@ export function webglSupported() {
 // z means the view from above matches the 2D map.
 const toThree = (x, y, z) => [x, z, y]
 
-export async function createWarehouseRenderer(host, { onPick, onContextLost, onEditDrag, onAxes, loadModel, onModelsFailed } = {}) {
+export async function createWarehouseRenderer(host, { onPick, onWalk, onContextLost, onEditDrag, onAxes, loadModel, onModelsFailed } = {}) {
   const THREE = await import('three')
   const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
   const { RoundedBoxGeometry } = await import('three/examples/jsm/geometries/RoundedBoxGeometry.js')
@@ -467,7 +467,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     const depth = ref.width / aspect
     referenceMesh.geometry.dispose()
     referenceMesh.geometry = new THREE.PlaneGeometry(ref.width, depth).rotateX(-Math.PI / 2)
-    referenceMesh.position.set(...toThree(ref.x + ref.width / 2, ref.y + depth / 2, 0.2))
+    referenceMesh.position.set(...toThree(ref.x + ref.width / 2, ref.y + depth / 2, (ref.z || 0) + 0.2))
     referenceMesh.rotation.y = -((ref.rotation || 0) * Math.PI) / 180
     referenceMesh.material.opacity = ref.opacity ?? 0.6
     requestRender()
@@ -502,6 +502,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   const sketchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   let edit = null // { zoneId, handles }
   let drawing = false // drawing a new location on the floor
+  let drawZ = 0 // the height of the floor that is drawn on
   let drawKind = 'rect' // 'rect': drag out a rectangle; 'poly': click the corners of an outline
   let drag = null // { id, plane, normal }
   const HANDLE_COLOR = { resize: 0x1976d2, height: 0x2e7d32, rotate: 0xf9a825, vertex: 0x8e24aa, midpoint: 0xce93d8, opening: 0x00acc1 }
@@ -530,8 +531,10 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     requestRender()
   }
   // Draw mode: a drag anywhere on the floor reports the corner points of a new location.
-  function setDraw(on, kind = 'rect') {
+  function setDraw(on, kind = 'rect', z = 0) {
     drawing = Boolean(on)
+    drawZ = z || 0
+    sketchPlane.constant = -drawZ
     drawKind = kind === 'poly' || kind === 'points' ? kind : 'rect'
     renderer.domElement.style.cursor = edit || drawing ? 'crosshair' : ''
   }
@@ -570,12 +573,12 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     if (drawing && drawKind !== 'rect') {
       // Clicking corners: the camera keeps orbiting on a drag, a click that did not move adds a point.
       down = null
-      drag = { id: 'sketch', plane: planeFor('sketch', { x: 0, y: 0, z: 0 }), pointerId: event.pointerId, passive: true, from: { x: event.clientX, y: event.clientY } }
+      drag = { id: 'sketch', plane: planeFor('sketch', { x: 0, y: 0, z: drawZ }), pointerId: event.pointerId, passive: true, from: { x: event.clientX, y: event.clientY } }
       return
     }
     if (drawing) {
       id = 'draw'
-      anchor = { x: 0, y: 0, z: 0 }
+      anchor = { x: 0, y: 0, z: drawZ }
     } else if (handleHit) {
       id = handleHit.object.userData.handleId
       const handle = edit.handles.find(item => item.id === id)
@@ -643,7 +646,7 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   let walkLast = 0
 
   function applyWalkCamera() {
-    camera.position.set(...toThree(walk.x, walk.y, EYE_HEIGHT_CM))
+    camera.position.set(...toThree(walk.x, walk.y, walk.z + EYE_HEIGHT_CM))
     camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ')
   }
 
@@ -661,7 +664,8 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     const right = axis(['d', 'arrowright'], ['a', 'arrowleft'], pad.right)
     if (!forward && !right) return
     const speed = WALK_SPEED_CM_S * (keys.has('shift') || pad.run ? RUN_FACTOR : 1) * dt
-    Object.assign(walk, walkStep(walk, { forward: forward * speed, right: right * speed }, walk.yaw, walk.colliders, walk.bounds, undefined, walk.walls))
+    Object.assign(walk, walkStep(walk, { forward: forward * speed, right: right * speed }, walk.yaw, walk.colliders, walk.bounds, undefined, walk.walls, walk.surfaces))
+    onWalk?.({ x: walk.x, y: walk.y, z: walk.z })
     applyWalkCamera()
     render()
     walkFrame = requestAnimationFrame(walkTick)
@@ -701,10 +705,11 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
   }
   const onLookUp = () => { lookFrom = null }
 
-  function startWalk(start, colliders, bounds, walls) {
+  // `surfaces` are the floors, stairs and elevators (see walkSurfaces); without them the ground is flat.
+  function startWalk(start, colliders, bounds, walls, surfaces) {
     flight = null
     controls.enabled = false
-    walk = { x: start.x, y: start.y, yaw: start.yaw || 0, pitch: start.pitch || 0, colliders: colliders || [], bounds: bounds || null, walls: walls || [] }
+    walk = { x: start.x, y: start.y, z: start.z || 0, yaw: start.yaw || 0, pitch: start.pitch || 0, colliders: colliders || [], bounds: bounds || null, walls: walls || [], surfaces: surfaces || null }
     camera.fov = 70
     camera.near = 2
     camera.updateProjectionMatrix()
@@ -741,6 +746,14 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     requestRender()
   }
 
+  // An elevator takes you to another height, on the same spot.
+  function rideTo(z) {
+    if (!walk) return
+    walk.z = z
+    applyWalkCamera()
+    requestRender()
+  }
+
   // The on-screen buttons: each is held down to move, so they set a direction and a speed.
   function setMove(state) {
     Object.assign(pad, state)
@@ -769,5 +782,5 @@ export async function createWarehouseRenderer(host, { onPick, onContextLost, onE
     renderer.domElement.remove()
   }
 
-  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, setMove, setEdit, setDraw, setOverlay, setReference, retryModels: models.retry, isWalking: () => walk != null }
+  return { setPlan, flyTo, resize, dispose, startWalk, stopWalk, rideTo, setMove, setEdit, setDraw, setOverlay, setReference, retryModels: models.retry, isWalking: () => walk != null }
 }

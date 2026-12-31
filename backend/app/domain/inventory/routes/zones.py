@@ -380,12 +380,12 @@ def set_zone_floor_plan(
     db: Session = Depends(get_db),
     _: User = Depends(require_editor),
 ) -> Zone:
-    """Set, move or (with a null body) remove the reference image of the map this top-level location is on."""
+    """Set, move or (with a null body) remove the reference image of the map this top-level location is on, or of this floor."""
     zone = db.get(Zone, zone_id)
     if zone is None:
         raise HTTPException(status_code=404, detail="Location not found")
-    if zone.parent_id is not None and payload is not None:
-        raise HTTPException(status_code=400, detail="Only a top-level location has a reference image")
+    if zone.parent_id is not None and zone.zone_type != "floor" and payload is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location or a floor has a reference image")
     fallback = default_site(db)
     site_id = effective_site_id(db, zone) or (fallback.id if fallback else None)
     try:

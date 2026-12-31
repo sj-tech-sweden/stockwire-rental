@@ -19,8 +19,8 @@
         @click="drawing ? emit('cancel-draw') : emit('draw', type, 'rect')"
       />
       <q-btn
-        v-if="!drawing" dense flat no-caps color="primary" icon="polyline" :label="t('inventory.warehouse3d.editor.drawRoom')" data-test="draw-room"
-        @click="emit('draw', 'warehouse', 'poly')"
+        v-if="!drawing" dense flat no-caps color="primary" icon="polyline" :label="type === 'floor' ? t('inventory.floors.drawOutline') : t('inventory.warehouse3d.editor.drawRoom')" data-test="draw-room"
+        @click="emit('draw', type === 'floor' ? 'floor' : 'warehouse', 'poly')"
       />
       <q-btn
         v-if="!drawing" dense flat no-caps color="primary" icon="upload_file" :label="t('inventory.warehouse3d.dxf.open')" data-test="dxf-open"
@@ -31,7 +31,7 @@
         :label="t('inventory.warehouse3d.editor.finishOutline')" data-test="finish-outline" @click="emit('finish-outline')"
       />
     </div>
-    <div v-if="drawing" class="text-caption text-orange-9 q-mb-sm" data-test="draw-hint">{{ drawKind === 'poly' ? t('inventory.warehouse3d.editor.outlineHint') : t('inventory.warehouse3d.editor.drawHint') }}</div>
+    <div v-if="drawing" class="text-caption text-orange-9 q-mb-sm" data-test="draw-hint">{{ drawKind === 'poly' ? t('inventory.warehouse3d.editor.outlineHint') : drawType === 'floor' ? t('inventory.floors.drawHint') : t('inventory.warehouse3d.editor.drawHint') }} {{ drawNote }}</div>
 
     <div v-if="!zone" class="text-caption text-grey-7" data-test="editor-pick-hint">{{ t('inventory.warehouse3d.editor.pickHint') }}</div>
     <template v-else>
@@ -159,6 +159,7 @@ const props = defineProps({
   saving: Boolean,
   drawing: Boolean,
   drawType: { type: String, default: 'rack' },
+  drawNote: { type: String, default: '' }, // more to say while drawing
   parentOptions: { type: Array, default: () => [] }, // where a new location can be put
   codeProblem: { type: String, default: null }, // empty | long | taken, for a new location
   unplaced: Boolean, // the location has no position or size yet

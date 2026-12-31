@@ -9,7 +9,7 @@ vi.mock('quasar', async () => await import('quasar/dist/quasar.client.js'))
 const seen = []
 let noWebgl = false
 vi.mock('../../src/components/Warehouse3DView.vue', () => ({
-  default: { name: 'Warehouse3DView', props: ['zones', 'devices', 'products', 'highlightZoneIds', 'selectedDeviceIds', 'siteId'], emits: ['unsupported'], setup(props, { emit }) { seen.push(props); if (noWebgl) Promise.resolve().then(() => emit('unsupported')); return () => h('div', { 'data-test': 'view-3d' }) } },
+  default: { name: 'Warehouse3DView', props: ['zones', 'devices', 'products', 'highlightZoneIds', 'selectedDeviceIds', 'siteId', 'level'], emits: ['unsupported'], setup(props, { emit }) { seen.push(props); if (noWebgl) Promise.resolve().then(() => emit('unsupported')); return () => h('div', { 'data-test': 'view-3d' }) } },
 }))
 vi.mock('../../src/components/WarehouseMap.vue', () => ({ default: { name: 'WarehouseMap', render: () => h('div', { 'data-test': 'map-2d' }) } }))
 
@@ -58,6 +58,15 @@ describe('WarehouseMapSwitch', () => {
     expect(seen.at(-1).zones.map(zone => zone.id)).toEqual([1])
     expect(seen.at(-1).highlightZoneIds).toEqual([1])
     expect(el.querySelector('[data-test="map-area"]')).not.toBeNull()
+  })
+
+  it('shows the floor the target is on', async () => {
+    localStorage.setItem('warehouseViewMode', '3d')
+    seen.length = 0
+    const zones = [{ id: 1, parent_id: null, zone_type: 'warehouse' }, { id: 2, parent_id: 1, zone_type: 'floor', pos_z: 300 }, { id: 3, parent_id: 2 }]
+    const el = await mount({ zones, targetZoneIds: [3] })
+    expect(seen.at(-1).level).toBe('2')
+    expect(el.querySelector('[data-test="floor-select"]')).not.toBeNull()
   })
 
   it('points the 3D view at the target, not at the 2D highlight with its parents', async () => {
