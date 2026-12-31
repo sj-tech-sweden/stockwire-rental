@@ -191,6 +191,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useInventoryStore } from '../stores/inventory'
 import { filterRequirementSourceProducts, isRentalProduct } from '../utils/job-requirements'
 import ProductPicker from './ProductPicker.vue'
+import { isBulkProduct } from '../utils/bulk-stock'
 import { useProductHelpers } from '../utils/product-picker'
 import { bufferedWindow, windowsOverlap } from '../utils/date-buffers'
 import ProductLocationMapDialog from './ProductLocationMapDialog.vue'
@@ -240,8 +241,8 @@ const siteDeviceCounts = computed(() => {
 
 // What can be taken from the site: devices that are in stock there, or the units on hand for bulk.
 function siteStockLabel(product) {
-  const bulk = product?.tracking_mode === 'bulk'
-  const count = bulk ? Number(product.on_hand_quantity || 0) : (siteDeviceCounts.value.get(product?.id) || 0)
+  const bulk = isBulkProduct(product)
+  const count = bulk ? bulkOnHand(product) : (siteDeviceCounts.value.get(product?.id) || 0)
   return t(bulk ? 'transfers.pick.onHandAt' : 'transfers.pick.atSiteName', { count, site: siteName.value })
 }
 
@@ -525,8 +526,12 @@ function removeRequirementRow(productId) {
   syncRows()
 }
 
+// Units of a product counted by quantity: on the shelf and out on jobs.
+const bulkOnHand = product => Number(product.on_hand_quantity || 0)
+const bulkTotal = product => bulkOnHand(product) + Number(product.out_quantity || 0)
+
 function productTotalCount(product) {
-  return Number(product?.total_devices || 0)
+  return isBulkProduct(product) ? bulkTotal(product) : Number(product?.total_devices || 0)
 }
 
 function productAvailableByMap(product, reservedMap) {
@@ -537,9 +542,9 @@ function productAvailableByMap(product, reservedMap) {
   const startDate = normalizeDate(props.startDate)
   const endDate = normalizeDate(props.endDate)
   if (!startDate || !endDate) {
-    return Number(availableNowCountsByProduct.value.get(product.id) || 0)
+    return isBulkProduct(product) ? bulkOnHand(product) : Number(availableNowCountsByProduct.value.get(product.id) || 0)
   }
-  const total = Number(operationalDeviceCountsByProduct.value.get(product.id) || 0)
+  const total = isBulkProduct(product) ? bulkTotal(product) : Number(operationalDeviceCountsByProduct.value.get(product.id) || 0)
   const reserved = Number(reservedMap.get(product.id) || 0)
   return Math.max(total - reserved, 0)
 }
