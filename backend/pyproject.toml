@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stockwire-rental-backend"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 description = "Stockwire Rental backend"
 readme = "README.md"
 requires-python = ">=3.12"
