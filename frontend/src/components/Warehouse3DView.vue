@@ -54,6 +54,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useI18n } from 'vue-i18n'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
+import { useStockLevels } from '../composables/useStockLevels'
 import { useSitesStore } from '../stores/sites'
 import { modelToDraw } from '../utils/product-models'
 import { isConnector, levelChoiceOf, levelName, levelParts, levelWith, levelsOf } from '../utils/building-floors'
@@ -91,6 +92,7 @@ const { t } = useI18n()
 const sitesStore = useSitesStore()
 const modelsStore = useProductModelsStore()
 const inventoryStore = useInventoryStore()
+useStockLevels()
 let unmounted = false
 const host = ref(null)
 const loading = ref(true)
@@ -181,7 +183,7 @@ function toggleWalk() {
 }
 
 const scene = computed(() => buildWarehouseScene({
-  zones: props.zones, devices: props.devices, products: props.products, siteId: props.siteId,
+  zones: props.zones, devices: props.devices, products: props.products, stockLevels: inventoryStore.stockLevels, siteId: props.siteId,
   defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 

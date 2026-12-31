@@ -129,8 +129,8 @@ export const useInventoryStore = defineStore('inventory', () => {
   async function fetchStockLevels() {
     try {
       const { data } = await api.get('/api/v1/inventory/stock-levels')
-      stockLevels.value = data
-      await cacheSnapshot('inventory.stockLevels', data)
+      stockLevels.value = Array.isArray(data) ? data : []
+      await cacheSnapshot('inventory.stockLevels', stockLevels.value)
     } catch {
       // Offline, the last known ones are better than none.
       const cached = await readSnapshot('inventory.stockLevels')
@@ -945,12 +945,29 @@ export const useInventoryStore = defineStore('inventory', () => {
         productOwner: products.value.find(product => product.id === productId)?.owner_crew_id,
       })
       await cacheSnapshot(key, next)
+      await patchStockLevels(productId, next)
       return { ...next, _offline_queued: true }
     }
     const { data } = await api.post(url, payload)
     await cacheSnapshot(key, data)
+    await patchStockLevels(productId, data)
     patchProductQuantities(productId, data)
     return data
+  }
+
+  // The same change in the list of every product's units per location, which the maps show.
+  async function patchStockLevels(productId, stock) {
+    if (!Array.isArray(stock?.levels)) return
+    if (!stockLevels.value.length) {
+      const cached = await readSnapshot('inventory.stockLevels')
+      if (!Array.isArray(cached)) return // never read here, so one product would pass for all of them
+      stockLevels.value = cached
+    }
+    stockLevels.value = [
+      ...stockLevels.value.filter(level => level.product_id !== productId),
+      ...stock.levels.map(level => ({ product_id: productId, zone_id: level.zone_id, on_hand: level.on_hand })),
+    ]
+    await cacheSnapshot('inventory.stockLevels', stockLevels.value)
   }
 
   function patchProductQuantities(productId, stock) {
