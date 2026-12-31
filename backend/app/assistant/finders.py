@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.assistant.errors import AssistantError
 from app.domain.inventory.models import Device, Product
 from app.domain.jobs.models import Job
 
@@ -42,12 +43,12 @@ def find_product(query: str, db: Session) -> Product | None:
     return None
 
 
-def _ambiguous_product_error(query: str, products: Sequence[Product]) -> ValueError:
+def _ambiguous_product_error(query: str, products: Sequence[Product]) -> AssistantError:
     examples = ", ".join(
         f"{product.name} (SKU: {product.sku})" for product in products[:5]
     )
     suffix = " and more" if len(products) > 5 else ""
-    return ValueError(
+    return AssistantError(
         f"Multiple products match '{query}': {examples}{suffix}. Please specify exact SKU."
     )
 
@@ -67,5 +68,5 @@ def find_device(identifier: str, db: Session) -> Device | None:
         .limit(2)
     ).all()
     if len(matches) > 1:
-        raise ValueError(f"Multiple devices match identifier '{value}'; use the asset tag.")
+        raise AssistantError(f"Multiple devices match identifier '{value}'; use the asset tag.")
     return matches[0] if matches else None
