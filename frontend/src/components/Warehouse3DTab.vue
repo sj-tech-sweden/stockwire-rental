@@ -7,11 +7,20 @@
           data-test="site-select"
         />
       </div>
-      <div v-if="rootOptions.length > 1" class="col-12 col-sm-4 col-md-3">
+      <div v-if="mapOptions.length > 1" class="col-12 col-sm-4 col-md-3">
         <q-select
-          :model-value="activeRootId" :options="[{ label: t('common.all'), value: null }, ...rootOptions]" :label="t('inventory.warehouse3d.topLocation')"
-          outlined dense emit-value map-options data-test="root-select" @update:model-value="showRoot"
-        />
+          :model-value="mapChoice" :options="mapOptions" :label="areas.length > 1 ? t('venues.address') : t('inventory.warehouse3d.topLocation')"
+          outlined dense emit-value map-options data-test="root-select" @update:model-value="showMap"
+        >
+          <template #option="{ itemProps, opt }">
+            <q-item v-bind="itemProps" :inset-level="opt.inside ? 0.3 : 0">
+              <q-item-section>
+                <q-item-label>{{ opt.label }}</q-item-label>
+                <q-item-label v-if="opt.caption" caption>{{ opt.caption }}</q-item-label>
+              </q-item-section>
+            </q-item>
+          </template>
+        </q-select>
       </div>
       <div class="col">
         <SearchSelect
@@ -52,7 +61,7 @@
             v-else
             :zones="shownZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :root-id="activeRootId" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
+            :site-id="activeSiteId" :scope="`${area?.key}:${activeRootId}`" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -205,6 +214,7 @@ import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
+import { areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
@@ -422,7 +432,7 @@ function onDrawDrag(event) {
     : null
   if (event.phase === 'end') {
     const made = createZone(store.zones, drawDrag.baseDraft, {
-      type: drawType.value, siteId: newSiteId.value, parentId: drawParent(rect),
+      type: drawType.value, siteId: newSiteId.value, area: area.value, parentId: drawParent(rect),
       rect: rect || { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) },
     })
     history.push(drawDrag.baseDraft)
@@ -434,7 +444,7 @@ function onDrawDrag(event) {
     return
   }
   // Moving: show the rectangle so far.
-  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, parentId: drawParent(rect), rect }).draft)
+  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, area: area.value, parentId: drawParent(rect), rect }).draft)
 }
 function drawParent(rect) {
   const at = rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.d / 2 } : { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) }
@@ -454,11 +464,56 @@ function stopDraw() {
 }
 watch(drawing, (on) => { if (!on) sketch.value = { points: [], hover: null } })
 
+// --- One address, or one warehouse, at a time ---------------------------------------------------
+// Every address at the site has a map of its own. A map with several top-level locations shows all of
+// them until one is chosen.
+const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
+const areaRootId = ref(null) // a top-level location at the chosen address
+const rootId = ref(null)
+const areas = computed(() => mapAreas(siteZones.value))
+const area = computed(() => areaWith(areas.value, areaRootId.value) || areas.value[0] || null)
+const savedRoots = one => (one?.roots || []).filter(z => !isNew(z.id))
+const activeRootId = computed(() => (savedRoots(area.value).length > 1 && savedRoots(area.value).some(z => z.id === rootId.value) ? rootId.value : null))
+// An address with one location is one choice; one with several can be opened whole or one by one.
+const mapOptions = computed(() => areas.value.flatMap((one) => {
+  const roots = savedRoots(one)
+  if (!roots.length) return []
+  const nameOf = z => z.name || z.code
+  const address = one.label || t('inventory.noAddress')
+  if (areas.value.length > 1 && roots.length === 1) return [{ value: `map ${roots[0].id}`, label: nameOf(roots[0]), caption: address }]
+  const whole = areas.value.length > 1 ? { label: address, caption: roots.map(nameOf).join(', ') } : { label: t('common.all') }
+  if (roots.length === 1) return []
+  return [{ value: `map ${roots[0].id}`, ...whole }, ...roots.map(z => ({ value: `one ${z.id}`, label: nameOf(z), inside: areas.value.length > 1 }))]
+}))
+const mapChoice = computed(() => (activeRootId.value != null ? `one ${activeRootId.value}` : `map ${savedRoots(area.value)[0]?.id}`))
+const rootOf = id => zonePath(viewZones.value, id)[0]?.id ?? null
+const shownZones = computed(() => {
+  const onMap = areas.value.length > 1 ? zonesInArea(siteZones.value, area.value) : siteZones.value
+  if (activeRootId.value == null) return onMap
+  // New top-level locations that are not saved yet stay in view, so none is forgotten in the draft.
+  const roots = [activeRootId.value, ...onMap.filter(z => z.parent_id == null && isNew(z.id)).map(z => z.id)]
+  const ids = new Set(roots.flatMap(id => [...zoneAndDescendants(onMap, id)]))
+  return onMap.filter(z => ids.has(z.id))
+})
+function showMap(choice) {
+  const [kind, id] = choice.split(' ')
+  stopModes()
+  areaRootId.value = Number(id)
+  rootId.value = kind === 'one' ? Number(id) : null
+  if (selectedZoneId.value != null && !shownZones.value.some(z => z.id === selectedZoneId.value)) selectZone(null)
+}
+
 // --- The reference image to trace over ---------------------------------------------------------
-// It belongs to the site, not to the layout draft: each change is saved on its own, last save wins.
+// It belongs to the map of an address, not to the layout draft: each change is saved on its own, last save
+// wins. The site keeps the image of the map with its oldest location (the only one while there is one
+// address), the other maps have it on a location.
 const MAX_PLAN_BYTES = 15 * 1024 * 1024
 const planSite = computed(() => sitesStore.sites.find(item => item.id === newSiteId.value) || null)
-const planSaved = computed(() => planSite.value?.floor_plan || null)
+const planRoots = computed(() => (area.value?.roots || []).filter(z => z.id > 0).sort((a, b) => a.id - b.id))
+const isFirstMap = computed(() => areas.value.length < 2 || planRoots.value[0]?.id === Math.min(...areas.value.flatMap(a => a.roots).map(z => z.id).filter(id => id > 0)))
+// The location that holds the image of this map; none when the site does.
+const planZone = computed(() => planRoots.value.find(z => z.floor_plan) || (isFirstMap.value ? null : planRoots.value[0]) || null)
+const planSaved = computed(() => (planZone.value ? planZone.value.floor_plan : planSite.value?.floor_plan) || null)
 const planVisible = ref(true)
 const planPreview = ref(null) // a change in flight (the opacity slider), shown before it is saved
 const planUploading = ref(false)
@@ -496,10 +551,11 @@ watch(() => planSaved.value?.file_id, async (fileId) => {
 }, { immediate: true })
 onBeforeUnmount(revokePlanUrl)
 
-async function savePlan(plan) {
+async function savePlan(plan, zoneId = planZone.value?.id) {
   if (!planSite.value) return
   try {
-    await sitesStore.setFloorPlan(planSite.value.id, plan)
+    if (zoneId != null) await store.setZoneFloorPlan(zoneId, plan)
+    else await sitesStore.setFloorPlan(planSite.value.id, plan)
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
   } finally {
@@ -517,6 +573,7 @@ async function onPlanFile(file) {
   if (file.size > MAX_PLAN_BYTES) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.tooLarge') }); return }
   if (!isOnline()) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.needsConnection') }); return }
   planUploading.value = true
+  const zoneId = planZone.value?.id // another map can be chosen while the image is sent
   try {
     const uploaded = await sitesStore.uploadFloorPlanImage(planSite.value.id, file)
     const url = URL.createObjectURL(file)
@@ -527,7 +584,7 @@ async function onPlanFile(file) {
     const centre = planCentreOfRooms()
     const next = old ? { ...old, file_id: uploaded.id, width: old.width } : newFloorPlan(uploaded.id, aspect, { centre })
     planAspect.value = aspect
-    await savePlan(next)
+    await savePlan(next, zoneId)
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.plan.saved') })
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.plan.loadFailed') })
@@ -541,7 +598,7 @@ async function onPlanRemove() {
   $q.notify({ type: 'info', message: t('inventory.warehouse3d.plan.removed') })
 }
 function planCentreOfRooms() {
-  const rooms = siteZones.value.filter(z => z.parent_id == null && z.map_width && z.map_depth && z.pos_x != null && z.pos_y != null)
+  const rooms = shownZones.value.filter(z => z.parent_id == null && z.map_width && z.map_depth && z.pos_x != null && z.pos_y != null)
   if (!rooms.length) return { x: 0, y: 0 }
   const x0 = Math.min(...rooms.map(z => z.pos_x)), x1 = Math.max(...rooms.map(z => z.pos_x + z.map_width))
   const y0 = Math.min(...rooms.map(z => z.pos_y)), y1 = Math.max(...rooms.map(z => z.pos_y + z.map_depth))
@@ -662,7 +719,7 @@ function finishSketch() {
     return
   }
   const made = createZone(store.zones, draft.value, {
-    type: 'warehouse', siteId: newSiteId.value, parentId: null,
+    type: 'warehouse', siteId: newSiteId.value, area: area.value, parentId: null,
     rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
   })
   const next = new Map(made.draft)
@@ -685,7 +742,7 @@ function onDxfImport(imported) {
     const patch = shapeFromPlan(room.points)
     if (shapeProblems(patch.map_shape).length) { skipped += 1; continue }
     const made = createZone(store.zones, next, {
-      type: 'warehouse', siteId: newSiteId.value, parentId: null,
+      type: 'warehouse', siteId: newSiteId.value, area: area.value, parentId: null,
       rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
     })
     next = new Map(made.draft)
@@ -1019,29 +1076,10 @@ const sceneOf = zones => buildWarehouseScene({
   zones, devices: viewDevices.value, products: store.products,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 })
-const siteZones = computed(() => viewZones.value.filter(z => activeSiteId.value == null || (z.effective_site_id ?? sitesStore.defaultSite?.id) === activeSiteId.value))
 
-// --- One warehouse at a time ------------------------------------------------------------------
-// A site can hold several top-level locations. All of them are shown until one is chosen.
-const rootId = ref(null)
-const rootOptions = computed(() => siteZones.value.filter(z => z.parent_id == null && !isNew(z.id)).map(z => ({ label: z.name || z.code, value: z.id })))
-const activeRootId = computed(() => (rootOptions.value.length > 1 && rootOptions.value.some(o => o.value === rootId.value) ? rootId.value : null))
-const rootOf = id => zonePath(viewZones.value, id)[0]?.id ?? null
-const shownZones = computed(() => {
-  if (activeRootId.value == null) return siteZones.value
-  // New top-level locations that are not saved yet stay in view, so none is forgotten in the draft.
-  const roots = [activeRootId.value, ...viewZones.value.filter(z => z.parent_id == null && isNew(z.id)).map(z => z.id)]
-  const ids = new Set(roots.flatMap(id => [...zoneAndDescendants(viewZones.value, id)]))
-  return viewZones.value.filter(z => ids.has(z.id))
-})
-function showRoot(id) {
-  stopModes()
-  rootId.value = id
-  if (id != null && selectedZoneId.value != null && !shownZones.value.some(z => z.id === selectedZoneId.value)) selectZone(null)
-}
 const scene = computed(() => sceneOf(shownZones.value))
-// The data check is about the whole site, also when one warehouse is shown.
-const siteScene = computed(() => (activeRootId.value == null ? scene.value : sceneOf(viewZones.value)))
+// The data check is about the whole site, also when one address or warehouse is shown.
+const siteScene = computed(() => (activeRootId.value == null && areas.value.length < 2 ? scene.value : sceneOf(viewZones.value)))
 const coverage = computed(() => dimensionCoverage(store.devices, store.products))
 // Uploaded 3D models the view could not load, by the products that are drawn with them.
 const failedModels = ref([])
@@ -1146,8 +1184,12 @@ function selectZone(id) {
   selectedZoneId.value = id ?? null
   selectedDeviceIds.value = []
   anchorId.value = null
-  // A location in another warehouse than the one shown: go to that warehouse.
-  if (id != null && activeRootId.value != null && !shownZones.value.some(z => z.id === id)) rootId.value = rootOf(id)
+  // A location on another map, or in another warehouse than the one shown: go there.
+  if (id != null && !shownZones.value.some(z => z.id === id)) {
+    const root = rootOf(id)
+    if (activeRootId.value != null) rootId.value = root
+    areaRootId.value = root
+  }
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))

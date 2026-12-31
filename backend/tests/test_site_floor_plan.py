@@ -112,3 +112,56 @@ def test_deleting_a_site_removes_its_pictures(client, db_session):
     assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(AssetFile, file_id).is_deleted is True
+
+
+def _warehouse(client, site_id, **extra):
+    code = f"W-{uuid.uuid4().hex[:6]}"
+    response = client.post("/api/v1/inventory/zones", json={"code": code, "name": code, "zone_type": "warehouse", "site_id": site_id, **extra})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_warehouse_has_a_floor_plan_of_its_own(client, db_session):
+    site = _site(client)
+    zone = _warehouse(client, site["id"])
+    first, second = _upload(db_session, site["id"]), _upload(db_session, site["id"])
+    url = f"/api/v1/inventory/zones/{zone['id']}/floor-plan"
+    saved = client.put(url, json={"file_id": first, "x": 5})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["floor_plan"]["x"] == 5
+    listed = next(z for z in client.get("/api/v1/inventory/zones").json() if z["id"] == zone["id"])
+    assert listed["floor_plan"]["file_id"] == first
+    assert next(s for s in client.get("/api/v1/sites").json() if s["id"] == site["id"])["floor_plan"] is None
+
+    assert client.put(url, json={"file_id": second}).status_code == 200
+    db_session.expire_all()
+    assert db_session.get(AssetFile, first).is_deleted is True
+
+    # Moved to another site it keeps its image, which can still be adjusted there.
+    other = _site(client)
+    assert client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"site_id": other["id"]}).status_code == 200
+    assert client.put(url, json={"file_id": second, "x": 9}).json()["floor_plan"]["x"] == 9
+
+    deleted = client.post("/api/v1/inventory/locations/bulk-delete", json={"ids": [zone["id"]]})
+    assert deleted.json()["deleted"] == 1, deleted.text
+    db_session.expire_all()
+    assert db_session.get(AssetFile, second).is_deleted is True
+
+
+def test_a_floor_plan_on_a_location_is_checked(client, db_session):
+    site, other = _site(client), _site(client)
+    zone = _warehouse(client, site["id"])
+    rack = client.post("/api/v1/inventory/zones", json={"code": f"R-{uuid.uuid4().hex[:6]}", "name": "R", "parent_id": zone["id"]}).json()
+    own, foreign = _upload(db_session, site["id"]), _upload(db_session, other["id"])
+    assert client.put(f"/api/v1/inventory/zones/{zone['id']}/floor-plan", json={"file_id": foreign}).status_code == 400
+    assert client.put(f"/api/v1/inventory/zones/{rack['id']}/floor-plan", json={"file_id": own}).status_code == 400
+    assert client.put("/api/v1/inventory/zones/999999/floor-plan", json={"file_id": own}).status_code == 404
+
+
+def test_a_room_drawn_on_a_map_is_saved_with_the_address_of_that_map(client):
+    code = f"D-{uuid.uuid4().hex[:6]}"
+    item = {"temp_id": -1, "code": code, "name": code, "zone_type": "warehouse", "address_line1": "Storgatan 1", "postal_code": "111 47", "city": "Stockholm", "latitude": 59.3, "longitude": 18.1}
+    response = client.post("/api/v1/inventory/zones/layout/batch", json={"create": [item]})
+    assert response.status_code == 200, response.text
+    zone = response.json()["zones"][0]
+    assert (zone["address_line1"], zone["city"], zone["latitude"]) == ("Storgatan 1", "Stockholm", 59.3)

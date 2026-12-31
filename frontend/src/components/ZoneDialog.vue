@@ -241,6 +241,7 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { startPosition } from '../utils/layout-editor'
+import { addressKey } from '../utils/map-areas'
 import { slugify } from '../utils/slugify'
 import { ZONE_PRESETS } from '../utils/zone-presets'
 import { googleMapsEmbedUrl, googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
@@ -340,7 +341,7 @@ watch(() => props.modelValue, (open) => {
   }
 })
 
-// A new location gets a place of its own: beside the others at the site, or in its parent. A
+// A new location gets a place of its own: beside the others at its address, or in its parent. A
 // number that somebody has changed is left alone.
 let suggested = {}
 function suggestPosition() {
@@ -350,13 +351,14 @@ function suggestPosition() {
     siteId: form.value.site_id,
     defaultSiteId: sitesStore.defaultSite?.id ?? null,
     layout: { map_width: form.value.map_width, map_depth: form.value.map_depth, rotation: form.value.rotation },
+    address: { address_line1: form.value.address_line1, postal_code: form.value.postal_code, city: form.value.city },
   })
   for (const [field, value] of Object.entries(next)) {
     if (form.value[field] === suggested[field]) form.value[field] = value
   }
   suggested = next
 }
-watch(() => [form.value.parent_id, form.value.site_id, form.value.map_width, form.value.map_depth, form.value.rotation, sitesStore.defaultSite?.id], suggestPosition)
+watch(() => [form.value.parent_id, form.value.site_id, form.value.map_width, form.value.map_depth, form.value.rotation, addressKey(form.value), sitesStore.defaultSite?.id], suggestPosition)
 
 watch(() => form.value.name, (newName) => {
   if (!autoGenerateCode.value) return

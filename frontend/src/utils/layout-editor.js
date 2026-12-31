@@ -7,6 +7,7 @@
 // off the floor), map_width, map_depth, map_height and rotation (degrees, about its own centre).
 // All in centimetres, the same fields the rest of the app already edits.
 
+import { addressOfArea, areaWith, mapAreas, zonesInArea } from './map-areas'
 import { scaleShape, shapeKey, shapeOfZone } from './room-shape'
 
 export const LAYOUT_FIELDS = ['pos_x', 'pos_y', 'pos_z', 'map_width', 'map_depth', 'map_height', 'rotation']
@@ -130,23 +131,26 @@ function floorArea(zone) {
 }
 
 // Where a new location is put when nobody has said where. In another location: at its corner. On
-// the top level: to the right of everything at the same site, so two warehouses do not end up on
-// top of each other. `layout` is the size and rotation of the new location.
-export function startPosition(zones, { parentId = null, siteId = null, defaultSiteId = null, layout = {} } = {}) {
+// the top level: to the right of everything at the same site and address, so two warehouses do not
+// end up on top of each other. `layout` is the size and rotation of the new location, `address` a
+// location with its address fields.
+export function startPosition(zones, { parentId = null, siteId = null, defaultSiteId = null, layout = {}, address = {} } = {}) {
   if (parentId != null) {
     const parent = zones.find(zone => zone.id === parentId)
     return { pos_x: n(parent?.pos_x), pos_y: n(parent?.pos_y), pos_z: n(parent?.pos_z) }
   }
   const siteOf = zone => zone.effective_site_id ?? zone.site_id ?? defaultSiteId
   const site = siteId ?? defaultSiteId
-  const areas = zones
-    .filter(zone => siteOf(zone) === site && zone.pos_x != null && zone.pos_y != null && n(zone.map_width) > 0 && n(zone.map_depth) > 0)
+  const own = { ...address, id: address.id ?? 'new', parent_id: null }
+  const atSite = [...zones.filter(zone => siteOf(zone) === site && zone.id !== own.id), own]
+  const areas = zonesInArea(atSite, areaWith(mapAreas(atSite), own.id))
+    .filter(zone => zone.id !== own.id && zone.pos_x != null && zone.pos_y != null && n(zone.map_width) > 0 && n(zone.map_depth) > 0)
     .map(floorArea)
   if (!areas.length) return { pos_x: 0, pos_y: 0, pos_z: 0 }
-  const own = floorArea({ ...layout, pos_x: 0, pos_y: 0 })
+  const area = floorArea({ ...layout, pos_x: 0, pos_y: 0 })
   return {
-    pos_x: Math.ceil((Math.max(...areas.map(area => area.x1)) + START_GAP_CM - own.x0) / GRID_CM) * GRID_CM,
-    pos_y: Math.round(snap(Math.min(...areas.map(area => area.y0)) - own.y0, GRID_CM)),
+    pos_x: Math.ceil((Math.max(...areas.map(area => area.x1)) + START_GAP_CM - area.x0) / GRID_CM) * GRID_CM,
+    pos_y: Math.round(snap(Math.min(...areas.map(other => other.y0)) - area.y0, GRID_CM)),
     pos_z: 0,
   }
 }
@@ -164,7 +168,7 @@ export function placeZone(zones, draft, id, { margin = 100, defaultSiteId = null
   const boxes = descendantsOf(all, id).map(childId => all.find(z => z.id === childId)).filter(z => z && z.pos_x != null && z.pos_y != null && n(z.map_width) > 0 && n(z.map_depth) > 0)
   if (!boxes.length) {
     const sizes = NEW_ZONE_DEFAULTS[zone.zone_type] || NEW_ZONE_DEFAULTS.warehouse
-    const start = startPosition(all, { parentId: zone.parent_id, siteId: zone.effective_site_id, defaultSiteId, layout: { map_width: sizes.w, map_depth: sizes.d } })
+    const start = startPosition(all, { parentId: zone.parent_id, siteId: zone.effective_site_id, defaultSiteId, address: zone, layout: { map_width: sizes.w, map_depth: sizes.d } })
     return { ...start, pos_z: zone.pos_z == null ? start.pos_z : n(zone.pos_z), map_width: sizes.w, map_depth: sizes.d, map_height: sizes.h, rotation: 0 }
   }
   let x0 = Infinity
@@ -407,7 +411,7 @@ function baseHeightFor(parent) {
 
 // Adds a new location of `type` covering `rect` ({ x, y, w, d }; w and d may be missing to take the
 // type's size, centred on x, y). Returns the new draft and the id of the new location.
-export function createZone(zones, draft, { type = 'rack', rect, parentId = undefined, siteId = null } = {}) {
+export function createZone(zones, draft, { type = 'rack', rect, parentId = undefined, siteId = null, area = null } = {}) {
   const all = mergeDraft(zones, draft)
   const sizes = NEW_ZONE_DEFAULTS[type] || NEW_ZONE_DEFAULTS.rack
   const w = Math.max(MIN_SIZE_CM, Math.round(rect.w > 0 ? rect.w : sizes.w))
@@ -431,7 +435,8 @@ export function createZone(zones, draft, { type = 'rack', rect, parentId = undef
     map_height: sizes.h,
     rotation: 0,
     color: null,
-    ...(parent ? {} : { effective_site_id: siteId }),
+    // A new top-level location is at the address of the map it is drawn on.
+    ...(parent ? {} : { ...addressOfArea(area), effective_site_id: siteId }),
   }
   const next = new Map(draft)
   next.set(id, zone)
@@ -524,6 +529,7 @@ export function createsFrom(draft, siteId = null) {
       rotation: normalDegrees(zone.rotation),
       ...(zone.map_shape ? { map_shape: zone.map_shape } : {}),
       ...(top && siteId != null ? { site_id: siteId } : {}),
+      ...(top ? addressOfArea({ roots: [zone] }) : {}),
     })
   }
   return items

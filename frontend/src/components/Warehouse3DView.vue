@@ -63,7 +63,7 @@ const props = defineProps({
   selectedDeviceIds: { type: Array, default: () => [] },
   openCaseIds: { type: Array, default: () => [] },
   siteId: { type: Number, default: null },
-  rootId: { type: Number, default: null }, // the one top-level location shown, when the caller passes only that
+  scope: { type: String, default: '' }, // which part of the site the caller passes: another one moves the camera
   // Editing the layout: the location being edited and where its drag handles stand.
   editing: Boolean,
   editZoneId: { type: Number, default: null },
@@ -254,7 +254,7 @@ watch(() => props.highlightZoneIds.join(','), () => {
   else frame(true)
 })
 // A different site or warehouse, or zones arriving after the view opened, need the camera to find them.
-watch(() => `${props.siteId}:${props.rootId}:${scene.value.boxes.length ? 1 : 0}`, () => {
+watch(() => `${props.siteId}:${props.scope}:${scene.value.boxes.length ? 1 : 0}`, () => {
   if (walking.value) beginWalk()
   else frame(false)
 })

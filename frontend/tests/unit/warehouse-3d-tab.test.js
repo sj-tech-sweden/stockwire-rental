@@ -997,11 +997,11 @@ describe('Warehouse3DTab with several warehouses at one site', () => {
     const { el, state } = await open()
     expect(el.querySelector('[data-test="root-select"]')).not.toBeNull()
     expect(shown(state)).toEqual([1, 2, 3, 4])
-    state.showRoot(2)
+    state.showMap(`one ${2}`)
     await flush()
     expect(shown(state)).toEqual([2, 4])
     expect(state.scene.items.flatMap(item => item.deviceIds)).toEqual([2])
-    state.showRoot(null)
+    state.showMap('map 1')
     expect(shown(state)).toEqual([1, 2, 3, 4])
   })
 
@@ -1012,16 +1012,16 @@ describe('Warehouse3DTab with several warehouses at one site', () => {
 
   it('still checks the whole site', async () => {
     const { state } = await open()
-    state.showRoot(2)
+    state.showMap(`one ${2}`)
     expect(state.findings.some(f => f.code === 'zone_overlap' && f.zoneId === 1 && f.otherZoneId === 2)).toBe(true)
   })
 
   it('lets go of a selection that is no longer shown, and goes to a location found elsewhere', async () => {
     const { state } = await open()
     state.selectZone(3)
-    state.showRoot(1)
+    state.showMap(`one ${1}`)
     expect(state.selectedZoneId).toBe(3)
-    state.showRoot(2)
+    state.showMap(`one ${2}`)
     expect(state.selectedZoneId).toBeNull()
     state.selectZone(3)
     expect(state.activeRootId).toBe(1)
@@ -1031,7 +1031,7 @@ describe('Warehouse3DTab with several warehouses at one site', () => {
     const { state } = await open()
     state.toggleEdit()
     for (const root of [2, 1]) {
-      state.showRoot(root)
+      state.showMap(`one ${root}`)
       state.startDraw('rack')
       state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 700, y: 400, z: 0 } })
       state.onEditDrag({ phase: 'move', id: 'draw', point: { x: 800, y: 500, z: 0 } })
@@ -1045,12 +1045,86 @@ describe('Warehouse3DTab with several warehouses at one site', () => {
   it('keeps a new top-level location that is not saved yet in view', async () => {
     const { state } = await open()
     state.toggleEdit()
-    state.showRoot(2)
+    state.showMap(`one ${2}`)
     state.startDraw('warehouse')
     state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 3000, y: 0, z: 0 } })
     state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 3000, y: 0, z: 0 } })
     await flush()
     expect(state.activeRootId).toBe(2)
     expect(shown(state)).toEqual([state.selectedZoneId, 2, 4])
+  })
+})
+
+describe('Warehouse3DTab with several addresses at one site', () => {
+  const at = (address_line1, over) => ({ zone_type: 'warehouse', map_width: 1000, map_depth: 800, address_line1, city: 'Stockholm', ...over })
+  // All on the same spot: North and Annex at one address, South at another, Shed without one.
+  const extra = (store) => {
+    store.zones = [
+      zone(1, at('Storgatan 1', { name: 'North' })), zone(2, at('Hamnvägen 5', { name: 'South' })),
+      zone(3, at('storgatan  1', { name: 'Annex', pos_x: 2000 })), zone(4, at(null, { name: 'Shed', city: null })),
+      zone(5, { name: 'Rack S', parent_id: 2, pos_x: 500 }),
+    ]
+    store.devices = []
+    store.setZoneFloorPlan = vi.fn(async () => ({}))
+    store.saveZoneLayoutBatch = vi.fn(async ({ create }) => ({ created: create.map((c, i) => ({ temp_id: c.temp_id, id: 100 + i })), zones: [] }))
+  }
+  const open = async () => {
+    await mountTab({}, { role: 'admin', extra })
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, name: 'Main', is_default: true, floor_plan: null }]
+    useSitesStore().setFloorPlan = vi.fn(async () => ({}))
+    return { state: tabRef.value.$.setupState, sites: useSitesStore() }
+  }
+  const shown = state => state.scene.boxes.map(box => box.zoneId).sort((a, b) => a - b)
+
+  it('opens on the first address and lists the others', async () => {
+    const { state } = await open()
+    expect(shown(state)).toEqual([1, 3])
+    expect(state.mapOptions.map(o => [o.value, o.label, o.caption])).toEqual([
+      ['map 1', 'Storgatan 1, Stockholm', 'North, Annex'], ['one 1', 'North', undefined], ['one 3', 'Annex', undefined],
+      ['map 2', 'South', 'Hamnvägen 5, Stockholm'], ['map 4', 'Shed', 'No address'],
+    ])
+    state.showMap('map 2')
+    expect(shown(state)).toEqual([2, 5])
+    state.showMap('one 3')
+    expect(shown(state)).toEqual([3])
+  })
+
+  it('does not call locations at different addresses overlapping, and lists the one without an address', async () => {
+    const { state } = await open()
+    expect(state.findings.map(f => f.code)).not.toContain('zone_overlap')
+    expect(state.findings.filter(f => f.code === 'zone_no_address').map(f => f.zoneId)).toEqual([4])
+  })
+
+  it('goes to the address of a location that is found', async () => {
+    const { state } = await open()
+    state.selectZone(5)
+    expect(shown(state)).toEqual([2, 5])
+    expect(state.mapChoice).toBe('map 2')
+  })
+
+  it('gives a room that is drawn the address of the map', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showMap('map 2')
+    state.startDraw('warehouse')
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x: 5000, y: 0, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x: 5000, y: 0, z: 0 } })
+    await flush()
+    expect(shown(state)).toEqual([state.selectedZoneId, 2, 5])
+    await state.saveLayout()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(useInventoryStore().saveZoneLayoutBatch.mock.calls[0][0].create[0]).toMatchObject({ address_line1: 'Hamnvägen 5', city: 'Stockholm' })
+  })
+
+  it('keeps the reference image of the first map on the site and of the others on a location', async () => {
+    const { state, sites } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    await state.savePlan({ file_id: 7 })
+    expect(sites.setFloorPlan).toHaveBeenCalledWith(1, { file_id: 7 })
+    state.showMap('map 2')
+    expect(state.planSaved).toBeNull()
+    await state.savePlan({ file_id: 8 })
+    expect(useInventoryStore().setZoneFloorPlan).toHaveBeenCalledWith(2, { file_id: 8 })
   })
 })

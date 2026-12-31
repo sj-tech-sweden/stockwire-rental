@@ -81,6 +81,30 @@ describe('WarehouseMap view', () => {
   })
 })
 
+describe('WarehouseMap with several addresses', () => {
+  const zones = [{ ...ROOM, address_line1: 'Storgatan 1' }, { ...ROOM, id: 3, name: 'South', address_line1: 'Hamnvägen 5' }]
+  const drawn = () => [...document.querySelectorAll('.warehouse-zone-label')].map(node => node.textContent.trim())
+  it('draws one address, that of what is highlighted, and offers the others', async () => {
+    const { default: WarehouseMap } = await import('../../src/components/WarehouseMap.vue')
+    await mount(WarehouseMap, { zones })
+    expect(document.querySelector('[data-test="map-area"]')).not.toBeNull()
+    expect(drawn().join()).toContain('Room')
+    expect(drawn().join()).not.toContain('South')
+    app.unmount()
+    document.body.innerHTML = ''
+    await mount(WarehouseMap, { zones, highlightZoneIds: [3] })
+    expect(drawn().join()).toContain('South')
+    expect(drawn().join()).not.toContain('Room')
+    expect(errors).toEqual([])
+  })
+  it('has nothing to choose with one address', async () => {
+    const { default: WarehouseMap } = await import('../../src/components/WarehouseMap.vue')
+    await mount(WarehouseMap, { zones: [ROOM, zones[1]] })
+    expect(document.querySelector('[data-test="map-area"]')).toBeNull()
+    expect(drawn().join()).toContain('South')
+  })
+})
+
 describe('LocateDeviceMapDialog', () => {
   it.each([['placed', ROOM], ['not placed', UNPLACED]])('marks a location that has no parent and nothing in it (%s)', async (_, zone) => {
     const pinia = createPinia()

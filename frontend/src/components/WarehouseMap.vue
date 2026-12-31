@@ -75,6 +75,7 @@
       <q-btn flat dense icon="zoom_out" :aria-label="t('inventory.zoomOut')" @click="zoomOut" :disable="scale <= 0.3"><q-tooltip>{{ t('inventory.zoomOut') }}</q-tooltip></q-btn>
       <q-btn flat dense icon="restart_alt" :aria-label="t('inventory.resetView')" @click="resetView"><q-tooltip>{{ t('inventory.resetView') }}</q-tooltip></q-btn>
     </div>
+    <MapAreaSelect v-if="!focusZoneId" :areas="areas" :area="area" class="q-mb-sm" style="flex-shrink: 0" @show="showArea" />
     <div v-if="breadcrumb.length > 0" class="breadcrumb-bar row items-center q-mb-xs q-gutter-xs" style="flex-shrink: 0">
       <q-btn flat dense no-caps icon="home" :aria-label="t('app.nav.home')" size="sm" color="primary" @click="$emit('drill-up', null)" />
       <template v-for="(crumb, idx) in breadcrumb" :key="crumb.id">
@@ -296,8 +297,10 @@
 
 <script setup>
 import CalcInput from './CalcInput.vue'
+import MapAreaSelect from './MapAreaSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMapArea } from '../composables/useMapArea'
 import { typeColor } from '../utils/zone-colors'
 
 const props = defineProps({
@@ -313,6 +316,9 @@ const props = defineProps({
 const emit = defineEmits(['zone-click', 'zone-dblclick', 'zone-move', 'zone-resize', 'drill-down', 'drill-up', 'align-zones', 'distribute-zones', 'zone-properties', 'selection-change', 'search-devices-in-zone'])
 
 const { t } = useI18n()
+
+// On the top level only what is at one address is drawn: positions mean nothing between addresses.
+const { areas, area, areaZones, showArea } = useMapArea({ zones: () => props.zones, highlightIds: () => props.highlightZoneIds, focusId: () => props.focusZoneId })
 
 const viewportRef = ref(null)
 const mapId = `whmap-${Math.random().toString(36).slice(2, 8)}`
@@ -377,7 +383,7 @@ watch(viewMode, (v) => {
   nextTick(() => fitToView())
 })
 
-watch(() => props.focusZoneId, () => {
+watch(() => [props.focusZoneId, areas.value.length > 1 ? area.value?.key : null], () => {
   nextTick(() => fitToView())
 })
 
@@ -639,7 +645,7 @@ const currentLevelNodes = computed(() => {
   if (props.focusZoneId) {
     return props.zones.filter(z => z.parent_id === props.focusZoneId)
   }
-  return props.zones.filter(z => z.parent_id == null)
+  return areaZones.value.filter(z => z.parent_id == null)
 })
 
 const parentOutline = computed(() => {

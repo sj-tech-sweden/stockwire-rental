@@ -6,12 +6,13 @@
         :options="[{ label: t('inventory.warehouse3d.view2d'), value: '2d' }, { label: t('inventory.warehouse3d.view3d'), value: '3d' }]"
         data-test="view-toggle"
       />
+      <MapAreaSelect v-if="mode === '3d'" :areas="areas" :area="area" class="col q-ml-sm" @show="showArea" />
       <span v-if="fellBack" class="text-caption text-orange q-ml-sm" data-test="view-fallback">{{ t('inventory.warehouse3d.unsupported') }}</span>
     </div>
     <div class="col" style="min-height: 0">
       <Warehouse3DView
         v-if="mode === '3d'"
-        v-bind="threeProps"
+        v-bind="threeProps" :scope="areas.length > 1 ? area.key : ''"
         @unsupported="onUnsupported"
       />
       <WarehouseMap v-else v-bind="$attrs" />
@@ -22,8 +23,10 @@
 <script setup>
 import { computed, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MapAreaSelect from './MapAreaSelect.vue'
 import WarehouseMap from './WarehouseMap.vue'
 import Warehouse3DView from './Warehouse3DView.vue'
+import { useMapArea } from '../composables/useMapArea'
 
 defineOptions({ inheritAttrs: false })
 
@@ -60,11 +63,14 @@ function onUnsupported() {
 }
 
 // The 3D view takes the same data as the 2D map, under the names the map uses.
+const targets = computed(() => props.targetZoneIds || attrs.highlightZoneIds || attrs['highlight-zone-ids'] || [])
+const { areas, area, areaZones, showArea } = useMapArea({ zones: () => attrs.zones || [], highlightIds: () => targets.value })
 const threeProps = computed(() => ({
-  zones: attrs.zones || [],
+  zones: areaZones.value,
   devices: attrs.devices || [],
   products: attrs.products || [],
-  highlightZoneIds: props.targetZoneIds || attrs.highlightZoneIds || attrs['highlight-zone-ids'] || [],
+  // Only what is on this map: the camera would otherwise go to where the others would be.
+  highlightZoneIds: areas.value.length > 1 ? targets.value.filter(id => areaZones.value.some(z => z.id === id)) : targets.value,
   selectedDeviceIds: props.targetDeviceIds,
   siteId: attrs.siteId ?? attrs['site-id'] ?? null,
 }))

@@ -6,6 +6,7 @@
 // floor, z up. A location's `pos_*` is its corner at the lowest x, y and z; `rotation` turns it
 // about its own centre. Children are stored in the same absolute coordinates as their parents.
 
+import { alikeAreas, areaWith, mapAreas } from './map-areas'
 import { rectInZone, shapeOfZone } from './room-shape'
 import { typeColor } from './zone-colors'
 
@@ -109,10 +110,16 @@ function checkLocations(zones, boxById, findings) {
       }
     }
   }
-  // Siblings that stand on each other: same parent, same floor area and same heights.
+  // With more than one address, each has a map of its own: say what that needs to be right.
+  const areas = mapAreas(zones)
+  if (areas.length > 1) {
+    for (const zone of areas.find(area => !area.key)?.roots || []) findings.push({ code: 'zone_no_address', severity: 'warning', zoneId: zone.id, name: zone.name || zone.code })
+    for (const [a, b] of alikeAreas(areas)) findings.push({ code: 'zone_address_alike', severity: 'info', zoneId: a.id, otherZoneId: b.id, name: a.name || a.code, otherName: b.name || b.code })
+  }
+  // Siblings that stand on each other: same parent (or address), same floor area and same heights.
   const byParent = new Map()
   for (const box of boxById.values()) {
-    const key = box.parentId ?? 'root'
+    const key = box.parentId ?? `address ${areaWith(areas, box.zoneId)?.key}`
     if (!byParent.has(key)) byParent.set(key, [])
     byParent.get(key).push(box)
   }

@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_editor
 from app.domain.auth.models import User
 from app.domain.inventory import bulk_stock
+from app.domain.inventory.floor_plans import FloorPlanError, replace_floor_plan, retire_file
 from app.domain.inventory.inventory_rules import (
     ZONE_ORDER,
     _normalize_zone_sibling_sort_orders,
@@ -23,6 +24,7 @@ from app.domain.inventory.models import (
 from app.domain.inventory.schemas import (
     BulkDeleteRequest,
     BulkOperationResult,
+    FloorPlan,
     GenerateShelvesRequest,
     ZoneBulkUpdate,
     ZoneCreate,
@@ -37,9 +39,10 @@ from app.domain.inventory.schemas import (
     ZoneUpdate,
 )
 from app.domain.inventory.serializers import _build_zone_tree
-from app.domain.inventory.sites import SiteError, effective_site_id, settle_zone_site
+from app.domain.inventory.sites import SiteError, default_site, effective_site_id, settle_zone_site
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.route_planner.routing import geocode
+from app.domain.storage.service import StorageService
 
 router = APIRouter(prefix="/inventory", tags=["inventory"], dependencies=[Depends(get_current_user)])
 
@@ -92,6 +95,7 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
     linked_device_zone_ids |= bulk_stock.zone_holds_bulk_stock(db, row_ids)
 
     deleted = 0
+    retired_keys: list[str] = []
     skipped = max(len(ids) - len(rows), 0)
     for row in rows:
         if row.id in linked_device_zone_ids:
@@ -100,6 +104,9 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
         if row.id in child_parent_ids:
             skipped += 1
             continue
+        retired_key = retire_file(db, row.floor_plan)
+        if retired_key:
+            retired_keys.append(retired_key)
         db.delete(row)
         deleted += 1
 
@@ -111,6 +118,8 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to bulk delete locations") from exc
+    for key in retired_keys:  # the stored files go only once the change is saved
+        StorageService().delete(storage_key=key)
     if deleted:
         emit_realtime_event("inventory.updated", {"entity": "zone", "action": "bulk_delete", "count": deleted})
     return BulkOperationResult(deleted=deleted, skipped=skipped)
@@ -360,6 +369,34 @@ def update_zone_layout(
     db.commit()
     db.refresh(zone)
     emit_realtime_event("inventory.updated", {"entity": "zone", "action": "layout_update", "id": zone.id})
+    _apply_effective_zone_coords(zone)
+    return zone
+
+
+@router.put("/zones/{zone_id}/floor-plan", response_model=ZoneRead)
+def set_zone_floor_plan(
+    zone_id: int,
+    payload: FloorPlan | None = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+) -> Zone:
+    """Set, move or (with a null body) remove the reference image of the map this top-level location is on."""
+    zone = db.get(Zone, zone_id)
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Location not found")
+    if zone.parent_id is not None and payload is not None:
+        raise HTTPException(status_code=400, detail="Only a top-level location has a reference image")
+    fallback = default_site(db)
+    site_id = effective_site_id(db, zone) or (fallback.id if fallback else None)
+    try:
+        retired_key = replace_floor_plan(db, zone, payload, site_id=site_id)
+    except FloorPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    db.commit()
+    if retired_key:  # the stored file goes only once the change is saved
+        StorageService().delete(storage_key=retired_key)
+    db.refresh(zone)
+    emit_realtime_event("inventory.updated", {"entity": "zone", "action": "floor_plan", "id": zone.id})
     _apply_effective_zone_coords(zone)
     return zone
 
