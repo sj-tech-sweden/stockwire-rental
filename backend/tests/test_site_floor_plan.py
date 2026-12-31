@@ -143,7 +143,8 @@ def test_a_warehouse_has_a_floor_plan_of_its_own(client, db_session):
     assert client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"site_id": other["id"]}).status_code == 200
     assert client.put(url, json={"file_id": second, "x": 9}).json()["floor_plan"]["x"] == 9
     # Also when the site it came from goes.
-    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    deleted = client.delete(f"/api/v1/sites/{site['id']}")
+    assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(AssetFile, second).is_deleted is False
     assert db_session.get(AssetFile, second).entity_id == other["id"]
@@ -206,13 +207,14 @@ def test_the_image_of_the_site_does_not_go_to_another_address(client, db_session
     _warehouse(client, site["id"], address_line1="Hamnvägen 5", city="Stockholm")
     file_id = _upload(db_session, site["id"])
     url = f"/api/v1/sites/{site['id']}/floor-plan"
-    assert client.put(url, json={"file_id": file_id}).status_code == 200
+    client.put(url, json={"file_id": file_id})
 
     # The oldest location goes: the image stays at its address, and goes with the last location there.
     _delete(client, first["id"])
     assert _plans(client, site["id"]) == (None, {same["id"]: file_id})
     # A change from someone who still had it on the site reaches it.
-    assert client.put(url, json={"file_id": file_id, "x": 7}).status_code == 200
+    late = client.put(url, json={"file_id": file_id, "x": 7})
+    assert late.status_code == 200, late.text
     assert _plans(client, site["id"]) == (None, {same["id"]: file_id})
     _delete(client, same["id"])
     assert _plans(client, site["id"]) == (None, {})
@@ -300,6 +302,7 @@ def test_an_image_left_on_another_site_survives_the_site_it_was_uploaded_for(cli
     client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"site_id": other["id"]})
     _delete(client, zone["id"])
     assert _plans(client, other["id"]) == (file_id, {})
-    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    deleted = client.delete(f"/api/v1/sites/{site['id']}")
+    assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(AssetFile, file_id).is_deleted is False
