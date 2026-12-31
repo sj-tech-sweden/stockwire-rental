@@ -1128,3 +1128,115 @@ describe('Warehouse3DTab with several addresses at one site', () => {
     expect(useInventoryStore().setZoneFloorPlan).toHaveBeenCalledWith(2, { file_id: 8 })
   })
 })
+
+describe('Warehouse3DTab with several floors', () => {
+  const extra = (store) => {
+    store.zones = [
+      zone(1, { name: 'Hall', zone_type: 'warehouse', map_width: 2000, map_depth: 1000, map_height: 700 }),
+      zone(2, { name: 'Upper', zone_type: 'floor', parent_id: 1, pos_z: 300, map_width: 1000, map_depth: 1000, map_height: 280 }),
+      zone(3, { name: 'Ground rack', parent_id: 1, pos_x: 100, pos_y: 100 }),
+      zone(4, { name: 'Upper rack', parent_id: 2, pos_x: 100, pos_y: 100, pos_z: 300 }),
+    ]
+    store.devices = []
+    store.saveZoneLayoutBatch = vi.fn(async () => ({ created: [] }))
+    store.setZoneFloorPlan = vi.fn(async () => ({}))
+  }
+  const open = async () => {
+    const el = await mountTab({}, { role: 'admin', extra })
+    const { useSitesStore } = await import('../../src/stores/sites')
+    useSitesStore().sites = [{ id: 1, name: 'Main', is_default: true, floor_plan: { file_id: 3 } }]
+    useSitesStore().setFloorPlan = vi.fn(async () => ({}))
+    return { el, state: tabRef.value.$.setupState }
+  }
+  const click = (state, type, x, y) => {
+    state.startDraw(type)
+    state.onEditDrag({ phase: 'start', id: 'draw', point: { x, y, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'draw', point: { x, y, z: 0 } })
+  }
+
+  it('offers the floors, and goes to the floor of what is picked', async () => {
+    const { el, state } = await open()
+    expect(el.querySelector('[data-test="floor-select"]')).not.toBeNull()
+    expect(state.level).toBeNull()
+    state.showLevel('ground')
+    state.selectZone(4)
+    expect(state.level.key).toBe('2')
+    state.selectZone(1)
+    expect(state.level.key).toBe('2') // the building is on every floor
+    state.selectZone(4)
+    state.showLevel('ground')
+    expect(state.selectedZoneId).toBeNull()
+  })
+
+  it('draws on the floor that is shown, and not where it is open', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showLevel('2')
+    expect(state.drawZ).toBe(300)
+    click(state, 'rack', 800, 800)
+    expect(state.draft.get(state.selectedZoneId)).toMatchObject({ parent_id: 2, pos_z: 300 })
+    const before = state.changeCount
+    click(state, 'rack', 1700, 800)
+    expect(state.changeCount).toBe(before)
+    state.stopDraw()
+    state.showLevel(null)
+    click(state, 'rack', 800, 200) // all floors: on the ground
+    expect(state.draft.get(state.selectedZoneId)).toMatchObject({ parent_id: 1, pos_z: 0 })
+  })
+
+  it('adds a floor over the building with one click and shows it', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showLevel('ground')
+    click(state, 'floor', 1500, 500)
+    expect(state.draft.get(state.selectedZoneId)).toMatchObject({ zone_type: 'floor', parent_id: 1, pos_z: 600, map_width: 2000 })
+    expect(state.level.floors[0].id).toBe(state.selectedZoneId)
+    state.onRemoveNew()
+    expect(state.level).toBeNull()
+  })
+
+  it('draws an outline of a floor in the building', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showLevel('2')
+    state.startDraw('floor', 'poly')
+    for (const [x, y] of [[1100, 100], [1900, 100], [1900, 900]]) state.onEditDrag({ phase: 'end', id: 'sketch', point: { x, y, z: 300 } })
+    state.finishSketch()
+    expect(state.draft.get(state.selectedZoneId)).toMatchObject({ zone_type: 'floor', parent_id: 1, pos_z: 300, pos_x: 1100 })
+    expect(state.draft.get(state.selectedZoneId).map_shape.outline).toHaveLength(3)
+  })
+
+  it('still shows a new floor once it is saved', async () => {
+    const { state } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    state.toggleEdit()
+    state.showLevel('ground')
+    click(state, 'floor', 1500, 500)
+    store.saveZoneLayoutBatch = vi.fn(async ({ create }) => {
+      store.zones = [...store.zones, { ...create[0], id: 50, parent_id: 1 }]
+      return { created: [{ temp_id: create[0].temp_id, id: 50 }] }
+    })
+    expect(await state.saveLayout()).toBe(true)
+    expect(state.level.key).toBe('50')
+  })
+
+  it('imports rooms onto the floor that is shown', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showLevel('2')
+    const square = x => ({ points: [[x, 200], [x + 200, 200], [x + 200, 400], [x, 400]].map(([px, y]) => ({ x: px, y })) })
+    state.onDxfImport([square(400), square(1500)])
+    expect([...state.draft.values()].map(z => [z.parent_id, z.pos_z])).toEqual([[2, 300]])
+  })
+
+  it('keeps the reference image of an upper floor on that floor', async () => {
+    const { state } = await open()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(state.planSaved).toEqual({ file_id: 3 })
+    state.showLevel('2')
+    expect(state.planSaved).toBeNull()
+    await state.savePlan({ file_id: 8 })
+    expect(useInventoryStore().setZoneFloorPlan).toHaveBeenCalledWith(2, { file_id: 8 })
+  })
+})

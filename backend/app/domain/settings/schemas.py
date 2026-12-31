@@ -12,6 +12,9 @@ DEFAULT_LOCATION_TYPES = [
     "truck",
     "warehouse",
     "workshop",
+    "floor",
+    "stairs",
+    "elevator",
 ]
 
 DEFAULT_CATEGORY_PREFILL_PATHS = [

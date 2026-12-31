@@ -22,6 +22,9 @@
           </template>
         </q-select>
       </div>
+      <div v-if="levels.length" class="col-12 col-sm-4 col-md-2">
+        <FloorSelect all :levels="levels" :level="level" @show="showLevel" />
+      </div>
       <div class="col">
         <SearchSelect
           :model-value="selectedZoneId"
@@ -61,7 +64,7 @@
             v-else
             :zones="shownZones" :devices="viewDevices" :products="store.products"
             :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
-            :site-id="activeSiteId" :scope="`${area?.key}:${activeRootId}`" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
+            :site-id="activeSiteId" :scope="`${area?.key}:${activeRootId}`" :level="level?.key ?? null" :draw-z="drawZ" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
         </div>
@@ -133,7 +136,7 @@
           <LayoutEditorPanel
             :zone="editZone" :findings="editFindings" :change-count="changeCount" :can-undo="canUndo" :can-redo="canRedo" :saving="saving"
               :unplaced="editUnplaced" @place="onPlace"
-            :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :parent-options="parentOptions" :code-problem="editCodeProblem"
+            :drawing="drawing" :draw-kind="drawKind" :draw-type="drawType" :draw-note="drawNote" :parent-options="parentOptions" :code-problem="editCodeProblem"
             @patch="onPatch" @undo="undo" @redo="redo" @save="saveLayout" @discard="discardLayout"
             @draw="startDraw" @cancel-draw="stopDraw" @finish-outline="finishSketch" @import-dxf="dxfOpen = true" @shape="onShape"
             :shape-problems="editShapeProblems" :hole-count="editHoleCount" :has-shape="editHasShape" :can-shape="editCanShape" :corner-picked="vertexPicked != null" :sketch-count="sketch.points.length" :view-axes="viewAxes" :can-openings="editCanOpenings" :openings="editOpenings" :placing-kind="placingKind" @opening="onOpening" @update-new="onUpdateNew" @add-levels="onAddLevels" @duplicate="onDuplicate" @remove="onRemoveNew"
@@ -214,6 +217,7 @@ import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
+import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
 import { areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
@@ -222,12 +226,13 @@ import Warehouse3DView from './Warehouse3DView.vue'
 import WarehouseDataCheck from './WarehouseDataCheck.vue'
 import DevicePositionEditor from './DevicePositionEditor.vue'
 import LayoutEditorPanel from './LayoutEditorPanel.vue'
+import FloorSelect from './FloorSelect.vue'
 import FloorPlanPanel from './FloorPlanPanel.vue'
 import DxfImportDialog from './DxfImportDialog.vue'
 import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
   GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, isPending, duplicateZone,
-  handlesFor, isNew, parentFor, layoutOf, mergeDraft, placeZone, removeNewZone, snap,
+  handlesFor, isNew, layoutOf, mergeDraft, placeAt, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
   addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
@@ -334,7 +339,7 @@ const frameRotation = computed(() => {
 })
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
 // Racks, shelves, bins and pallets stay rectangles; rooms, stages, trucks and workshops can have an outline.
-const editCanShape = computed(() => editZone.value != null && ['warehouse', 'workshop', 'stage', 'truck'].includes(editZone.value.zone_type))
+const editCanShape = computed(() => editZone.value != null && ['warehouse', FLOOR, 'workshop', 'stage', 'truck'].includes(editZone.value.zone_type))
 // Doors, windows and openings are cut into the walls of a room (a warehouse), not into a stage or truck.
 const editCanOpenings = computed(() => editZone.value != null && editZone.value.zone_type === 'warehouse')
 const editOpenings = computed(() => (editHasShape.value ? shapeOfZone(editZone.value).openings : []))
@@ -419,7 +424,7 @@ let drawDrag = null
 function onDrawDrag(event) {
   if (event.phase === 'start') {
     // What it is drawn in is looked for among the locations that are shown, not in a hidden warehouse on the same spot.
-    drawDrag = event.point ? { baseDraft: new Map(draft.value), start: event.point, shown: shownZones.value, result: null } : null
+    drawDrag = event.point ? { baseDraft: new Map(draft.value), start: event.point, shown: shownZones.value, level: drawLevel.value, result: null } : null
     return
   }
   if (!drawDrag) return
@@ -431,8 +436,15 @@ function onDrawDrag(event) {
     }
     : null
   if (event.phase === 'end') {
+    const place = drawPlace(rect)
+    if (!place) {
+      setDraft(drawDrag.baseDraft)
+      drawDrag = null
+      $q.notify({ type: 'warning', message: t('inventory.floors.openHere') })
+      return
+    }
     const made = createZone(store.zones, drawDrag.baseDraft, {
-      type: drawType.value, siteId: newSiteId.value, area: area.value, parentId: drawParent(rect),
+      type: drawType.value, siteId: newSiteId.value, area: area.value, ...place,
       rect: rect || { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) },
     })
     history.push(drawDrag.baseDraft)
@@ -444,17 +456,19 @@ function onDrawDrag(event) {
     return
   }
   // Moving: show the rectangle so far.
-  if (rect) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, area: area.value, parentId: drawParent(rect), rect }).draft)
+  const place = rect && drawPlace(rect)
+  if (place) setDraft(createZone(store.zones, drawDrag.baseDraft, { type: drawType.value, siteId: newSiteId.value, area: area.value, ...place, rect }).draft)
+  else if (rect) setDraft(drawDrag.baseDraft)
 }
-function drawParent(rect) {
+function drawPlace(rect) {
   const at = rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.d / 2 } : { x: snap(drawDrag.start.x, GRID_CM), y: snap(drawDrag.start.y, GRID_CM) }
-  return parentFor(drawDrag.shown, at)?.id ?? null
+  return placeAt(drawDrag.shown, at, { type: drawType.value, level: drawDrag.level })
 }
 function startDraw(type, kind = 'rect') {
   if (saving.value) return // the draft is being saved: nothing may change under it
   stopModes()
   drawKind.value = kind
-  drawType.value = kind === 'poly' ? 'warehouse' : (type || drawType.value)
+  drawType.value = kind === 'poly' ? (type === FLOOR ? FLOOR : 'warehouse') : (type || drawType.value)
   sketch.value = { points: [], hover: null }
   drawing.value = true
 }
@@ -503,6 +517,22 @@ function showMap(choice) {
   if (selectedZoneId.value != null && !shownZones.value.some(z => z.id === selectedZoneId.value)) selectZone(null)
 }
 
+// --- One floor at a time ----------------------------------------------------------------------------
+// In a building with several floors: all of them, or one with what is above it hidden and what is
+// below it faded. Drawing happens on the floor that is shown, or on the ground when all are.
+const levelChoice = ref(null)
+const levels = computed(() => levelsOf(shownZones.value))
+const level = computed(() => levelWith(levels.value, levelChoice.value))
+const drawLevel = computed(() => level.value || levelWith(levels.value, GROUND))
+const drawZ = computed(() => Number(level.value?.floors[0]?.pos_z) || 0)
+const drawNote = computed(() => (levels.value.length && !level.value && drawType.value !== FLOOR ? t('inventory.floors.drawsOnGround') : ''))
+function showLevel(key) {
+  stopModes()
+  levelChoice.value = key
+  const hidden = level.value && selectedZoneId.value != null && levelParts(shownZones.value, level.value).above.has(selectedZoneId.value)
+  if (hidden) selectZone(null)
+}
+
 // --- The reference image to trace over ---------------------------------------------------------
 // It belongs to the map of an address, not to the layout draft: each change is saved on its own, last save
 // wins. The site keeps the image of the map with its oldest location (the only one while there is one
@@ -512,15 +542,18 @@ const planSite = computed(() => sitesStore.sites.find(item => item.id === newSit
 const planRoots = computed(() => (area.value?.roots || []).filter(z => z.id > 0).sort((a, b) => a.id - b.id))
 const isFirstMap = computed(() => areas.value.length < 2 || planRoots.value[0]?.id === Math.min(...areas.value.flatMap(a => a.roots).map(z => z.id).filter(id => id > 0)))
 // The location that holds the image of this map; none when the site does.
-const planZone = computed(() => planRoots.value.find(z => z.floor_plan) || (isFirstMap.value ? null : planRoots.value[0]) || null)
-const planSaved = computed(() => (planZone.value ? planZone.value.floor_plan : planSite.value?.floor_plan) || null)
+// An upper floor has an image of its own, kept on that floor.
+const planFloors = computed(() => (level.value?.floors || []).filter(z => z.id > 0).sort((a, b) => a.id - b.id))
+const planUpstairs = computed(() => Boolean(level.value && level.value.key !== GROUND))
+const planZone = computed(() => (planUpstairs.value ? planFloors.value.find(z => z.floor_plan) || planFloors.value[0] || null : planRoots.value.find(z => z.floor_plan) || (isFirstMap.value ? null : planRoots.value[0]) || null))
+const planSaved = computed(() => (planZone.value ? planZone.value.floor_plan : planUpstairs.value ? null : planSite.value?.floor_plan) || null)
 const planVisible = ref(true)
 const planPreview = ref(null) // a change in flight (the opacity slider), shown before it is saved
 const planUploading = ref(false)
 const planUrl = ref('')
 const planAspect = ref(1)
 const planShown = computed(() => (planSaved.value ? { ...planSaved.value, ...(planPreview.value || {}) } : null))
-const referenceView = computed(() => (side.value === 'layout' && planVisible.value && planShown.value && planUrl.value ? { ...planShown.value, url: planUrl.value } : null))
+const referenceView = computed(() => (side.value === 'layout' && planVisible.value && planShown.value && planUrl.value ? { ...planShown.value, z: drawZ.value, url: planUrl.value } : null))
 let planLoad = 0
 function revokePlanUrl() {
   if (planUrl.value) URL.revokeObjectURL(planUrl.value)
@@ -571,6 +604,7 @@ async function onPlanFile(file) {
   if (!planSite.value) return
   if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.notImage') }); return }
   if (file.size > MAX_PLAN_BYTES) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.tooLarge') }); return }
+  if (planUpstairs.value && !planZone.value) { $q.notify({ type: 'warning', message: t('inventory.floors.saveFirst') }); return }
   if (!isOnline()) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.needsConnection') }); return }
   planUploading.value = true
   const zoneId = planZone.value?.id // another map can be chosen while the image is sent
@@ -628,11 +662,11 @@ function stopScale() {
 }
 function onScalePoint(event) {
   if (event.phase === 'hover') {
-    if (scalePoints.value.length === 1 && event.point) sketch.value = { ...sketch.value, hover: { x: event.point.x, y: event.point.y } }
+    if (scalePoints.value.length === 1 && event.point) sketch.value = { ...sketch.value, hover: { x: event.point.x, y: event.point.y, z: drawZ.value + 0.5 } }
     return
   }
   if (event.phase !== 'end' || !event.point) return
-  const point = { x: Math.round(event.point.x), y: Math.round(event.point.y) }
+  const point = { x: Math.round(event.point.x), y: Math.round(event.point.y), z: drawZ.value + 0.5 }
   scalePoints.value = [...scalePoints.value, point].slice(0, 2)
   sketch.value = { points: scalePoints.value, hover: null }
   if (scalePoints.value.length === 2) {
@@ -695,7 +729,7 @@ watch(drawing, (on) => { if (!on) { movingPlan.value = false; planDragFrom = nul
 const CLOSE_CM = 30
 function onSketch(event) {
   if (event.phase === 'hover') {
-    if (sketch.value.points.length && event.point) sketch.value = { ...sketch.value, hover: { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM) } }
+    if (sketch.value.points.length && event.point) sketch.value = { ...sketch.value, hover: { x: snap(event.point.x, GRID_CM), y: snap(event.point.y, GRID_CM), z: drawZ.value + 0.5 } }
     return
   }
   if (event.phase !== 'end' || !event.point) return
@@ -707,7 +741,12 @@ function onSketch(event) {
   }
   const last = sketch.value.points[sketch.value.points.length - 1]
   if (last && last.x === point.x && last.y === point.y) return
-  sketch.value = { points: [...sketch.value.points, point], hover: null }
+  sketch.value = { points: [...sketch.value.points, { ...point, z: drawZ.value + 0.5 }], hover: null }
+}
+// A room on the ground stands by itself; one on an upper floor is in that floor, and a floor in its building.
+function outlinePlace(patch, type) {
+  if (type !== FLOOR && !planUpstairs.value) return { parentId: null }
+  return placeAt(shownZones.value, { x: patch.pos_x + patch.map_width / 2, y: patch.pos_y + patch.map_depth / 2 }, { type, level: drawLevel.value })
 }
 function finishSketch() {
   if (saving.value) return // the draft is being saved: nothing may change under it
@@ -718,8 +757,13 @@ function finishSketch() {
     $q.notify({ type: 'negative', message: t('inventory.warehouse3d.editor.shape_crossing') })
     return
   }
+  const place = outlinePlace(patch, drawType.value)
+  if (!place) {
+    $q.notify({ type: 'warning', message: t('inventory.floors.openHere') })
+    return
+  }
   const made = createZone(store.zones, draft.value, {
-    type: 'warehouse', siteId: newSiteId.value, area: area.value, parentId: null,
+    type: drawType.value, siteId: newSiteId.value, area: area.value, ...place,
     rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
   })
   const next = new Map(made.draft)
@@ -738,11 +782,14 @@ function onDxfImport(imported) {
   let next = draft.value
   let last = null
   let skipped = 0
+  let open = 0 // where the floor that is shown does not reach
   for (const room of imported) {
     const patch = shapeFromPlan(room.points)
     if (shapeProblems(patch.map_shape).length) { skipped += 1; continue }
+    const place = outlinePlace(patch, 'warehouse')
+    if (!place) { open += 1; continue }
     const made = createZone(store.zones, next, {
-      type: 'warehouse', siteId: newSiteId.value, area: area.value, parentId: null,
+      type: 'warehouse', siteId: newSiteId.value, area: area.value, ...place,
       rect: { x: patch.pos_x, y: patch.pos_y, w: patch.map_width, d: patch.map_depth },
     })
     next = new Map(made.draft)
@@ -755,7 +802,8 @@ function onDxfImport(imported) {
     selectZone(last)
     side.value = 'layout'
   }
-  const count = imported.length - skipped
+  if (open) $q.notify({ type: 'warning', message: t('inventory.floors.openHere') })
+  const count = imported.length - skipped - open
   $q.notify({ type: count ? 'positive' : 'warning', message: t('inventory.warehouse3d.dxf.imported', { count }) + (skipped ? ` ${t('inventory.warehouse3d.dxf.crossing', { count: skipped })}` : '') })
 }
 
@@ -811,7 +859,14 @@ function onUpdateNew(patch) {
   const id = selectedZoneId.value
   if (id == null || !draft.value.has(id)) return
   const next = new Map(draft.value)
-  next.set(id, { ...draft.value.get(id), ...patch })
+  const zone = { ...draft.value.get(id), ...patch }
+  if ('zone_type' in patch && (zone.zone_type === FLOOR || isConnector(zone))) {
+    // Now a floor, stairs or an elevator: as high as the building needs.
+    const fit = newInBuilding(viewZones.value.filter(z => z.id !== id), zone.zone_type, viewZones.value.find(z => z.id === zone.parent_id) || null)
+    zone.map_height = fit.map_height
+    if (fit.pos_z != null) zone.pos_z = fit.pos_z
+  }
+  next.set(id, zone)
   if (sameDraft(next, draft.value)) return
   history.push(draft.value)
   setDraft(next)
@@ -981,6 +1036,9 @@ async function saveLayout() {
     if (create.length) {
       const result = await store.saveZoneLayoutBatch({ create, update })
       const made = new Map((result?.created || []).map(item => [item.temp_id, item.id]))
+      // The floor that is shown can be one of the new ones.
+      const shownFloor = made.get(Number(levelChoice.value))
+      if (shownFloor != null) levelChoice.value = String(shownFloor)
       if (isNew(selectedZoneId.value)) selectZone(made.get(selectedZoneId.value) ?? null)
     } else if (update.length) {
       await store.bulkUpdateZoneLayout(update)
@@ -1119,7 +1177,7 @@ const measures = computed(() => {
     rect = box.footprint
     z = box.z
     height = box.h
-    obstacles = boxes.filter(b => b.parentId === box.parentId && b.zoneId !== box.zoneId && b.kind !== 'board').map(b => ({ ...b.footprint, label: b.label }))
+    obstacles = boxes.filter(b => b.parentId === box.parentId && b.zoneId !== box.zoneId && b.kind !== 'board' && (b.kind === 'storey') === (box.kind === 'storey')).map(b => ({ ...b.footprint, label: b.label }))
     container = parent ? (parent.shape ? { shape: parent.shape, x: parent.x, y: parent.y, w: parent.w, d: parent.d, rotation: parent.rotation } : { rect: parent.footprint }) : null
   } else if (selectedDevices.value.length === 1) {
     const device = selectedDevices.value[0]
@@ -1190,6 +1248,8 @@ function selectZone(id) {
     if (activeRootId.value != null) rootId.value = root
     areaRootId.value = root
   }
+  // On another floor than the one shown: go there too.
+  if (id != null && level.value && !levelParts(shownZones.value, level.value).own.has(id)) levelChoice.value = levelChoiceOf(viewZones.value, id)
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))

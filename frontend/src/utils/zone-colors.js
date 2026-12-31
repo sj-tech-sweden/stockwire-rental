@@ -9,6 +9,9 @@ export const TYPE_COLORS = {
   stage: '#3c3a38', // black stage plywood
   truck: '#dfe3e6', // white box body
   workshop: '#6f8577', // grey-green workshop floor paint
+  floor: '#b9ada0', // screed
+  stairs: '#8d949b', // steel
+  elevator: '#5f7f96', // blue-grey shaft
 }
 const FALLBACK_COLOR = '#8a9099'
 

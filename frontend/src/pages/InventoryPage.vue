@@ -2018,6 +2018,9 @@ function zoneTypeLabel(value) {
     truck: t('inventory.zoneTypeTruck'),
     warehouse: t('inventory.zoneTypeWarehouse'),
     workshop: t('inventory.zoneTypeWorkshop'),
+    floor: t('inventory.zoneTypes.floor'),
+    stairs: t('inventory.zoneTypes.stairs'),
+    elevator: t('inventory.zoneTypes.elevator'),
   }
   return mapping[value] || value
 }

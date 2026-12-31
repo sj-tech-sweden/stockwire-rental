@@ -142,6 +142,21 @@ describe('zone dialog position of a new location', () => {
     expect([form.pos_x, form.pos_y]).toEqual([2400, 0])
   })
 
+  it('fits a floor, stairs and an elevator to the building', async () => {
+    const form = await open()
+    const usual = [form.map_width, form.map_depth, form.map_height]
+    form.parent_id = 2
+    form.zone_type = 'floor'
+    await flush()
+    expect([form.pos_x, form.pos_z]).toEqual([1200, 300])
+    form.zone_type = 'stairs'
+    await flush()
+    expect([form.pos_z, form.map_width, form.map_height]).toEqual([0, 120, 300])
+    form.zone_type = 'rack'
+    await flush()
+    expect([form.map_width, form.map_depth, form.map_height]).toEqual(usual)
+  })
+
   it('keeps a number that was typed', async () => {
     const form = await open()
     form.pos_x = 5000

@@ -158,6 +158,17 @@ def test_a_floor_plan_on_a_location_is_checked(client, db_session):
     assert client.put("/api/v1/inventory/zones/999999/floor-plan", json={"file_id": own}).status_code == 404
 
 
+def test_a_floor_has_a_reference_image_of_its_own(client, db_session):
+    site = _site(client)
+    zone = _warehouse(client, site["id"])
+    code = f"F-{uuid.uuid4().hex[:6]}"
+    floor = client.post("/api/v1/inventory/zones", json={"code": code, "name": code, "zone_type": "floor", "parent_id": zone["id"], "pos_z": 300}).json()
+    own = _upload(db_session, site["id"])
+    saved = client.put(f"/api/v1/inventory/zones/{floor['id']}/floor-plan", json={"file_id": own})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["floor_plan"]["file_id"] == own
+
+
 def test_a_room_drawn_on_a_map_is_saved_with_the_address_of_that_map(client):
     code = f"D-{uuid.uuid4().hex[:6]}"
     item = {"temp_id": -1, "code": code, "name": code, "zone_type": "warehouse", "address_line1": "Storgatan 1", "postal_code": "111 47", "city": "Stockholm", "latitude": 59.3, "longitude": 18.1}

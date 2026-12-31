@@ -7,12 +7,13 @@
         data-test="view-toggle"
       />
       <MapAreaSelect v-if="mode === '3d'" :areas="areas" :area="area" class="col q-ml-sm" @show="showArea" />
+      <FloorSelect v-if="mode === '3d'" all :levels="levels" :level="level" class="col q-ml-sm" @show="showLevel" />
       <span v-if="fellBack" class="text-caption text-orange q-ml-sm" data-test="view-fallback">{{ t('inventory.warehouse3d.unsupported') }}</span>
     </div>
     <div class="col" style="min-height: 0">
       <Warehouse3DView
         v-if="mode === '3d'"
-        v-bind="threeProps" :scope="areas.length > 1 ? area.key : ''"
+        v-bind="threeProps" :scope="areas.length > 1 ? area.key : ''" :level="level?.key ?? null"
         @unsupported="onUnsupported"
       />
       <WarehouseMap v-else v-bind="$attrs" />
@@ -23,10 +24,12 @@
 <script setup>
 import { computed, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import FloorSelect from './FloorSelect.vue'
 import MapAreaSelect from './MapAreaSelect.vue'
 import WarehouseMap from './WarehouseMap.vue'
 import Warehouse3DView from './Warehouse3DView.vue'
 import { useMapArea } from '../composables/useMapArea'
+import { useMapLevel } from '../composables/useMapLevel'
 
 defineOptions({ inheritAttrs: false })
 
@@ -65,6 +68,7 @@ function onUnsupported() {
 // The 3D view takes the same data as the 2D map, under the names the map uses.
 const targets = computed(() => props.targetZoneIds || attrs.highlightZoneIds || attrs['highlight-zone-ids'] || [])
 const { areas, area, areaZones, showArea } = useMapArea({ zones: () => attrs.zones || [], highlightIds: () => targets.value })
+const { levels, level, showLevel } = useMapLevel({ zones: () => areaZones.value, highlightIds: () => targets.value, all: true })
 const threeProps = computed(() => ({
   zones: areaZones.value,
   devices: attrs.devices || [],

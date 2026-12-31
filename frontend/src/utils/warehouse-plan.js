@@ -4,7 +4,7 @@
 // the floor, z up); the renderer maps them to its own axes.
 import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
-import { wallPieces } from './room-shape'
+import { rectangleRing, wallPieces } from './room-shape'
 import { partColor } from './zone-colors'
 import { CASE_FRAME, DEFAULT_CASE, caseLift } from '@sj-tech-sweden/3d-models'
 
@@ -14,6 +14,8 @@ export const MAX_MODEL_TRIANGLES = 1_500_000
 const POST_CM = 4
 const BOARD_CM = 3
 const CASE_RADIUS_CM = 2
+const SLAB_CM = 20 // how thick an upper floor is drawn, below the height you stand on
+const STEP_CM = 18
 
 const ROLE_OPACITY = { solid: 1, dim: 0.3, shell: 0.12, highlight: 1 }
 export const HIGHLIGHT_COLOR = '#ffb300'
@@ -31,15 +33,21 @@ function local(box, ox, oy, oz, sx, sy, sz, extra) {
   return part({ cx: mx, cy: my, cz: box.z + oz + sz / 2, sx, sy, sz, rotation: box.rotation, ...extra })
 }
 
+// A floor as one polygon: its outline, with its own holes and those that stairs and elevators need.
+function floorSlab(box, extra, thickness = 1, cz = box.z + 0.5, name = 'floor') {
+  const { w, d } = box
+  const centred = ring => ring.map(([x, y]) => [x - w / 2, y - d / 2])
+  return part({
+    kind: 'poly', cx: box.x + w / 2, cy: box.y + d / 2, cz, sz: thickness, rotation: box.rotation,
+    outline: centred(box.shape?.outline || rectangleRing(w, d)), holes: [...(box.shape?.holes || []), ...(box.cuts || [])].map(centred), ...extra, part: name, opacity: 0.6,
+  })
+}
+
 // A room that is not a rectangle: the floor as one polygon and a wall along each edge of the
 // outline and of the holes. Points are given from the box centre so the mesh turns with the room.
 function shapedFloor(box, extra) {
   const { w, d, h } = box
-  const centred = ring => ring.map(([x, y]) => [x - w / 2, y - d / 2])
-  const floor = part({
-    kind: 'poly', cx: box.x + w / 2, cy: box.y + d / 2, cz: box.z + 0.5, sz: 1, rotation: box.rotation,
-    outline: centred(box.shape.outline), holes: box.shape.holes.map(centred), ...extra, part: 'floor', opacity: 0.6,
-  })
+  const floor = floorSlab(box, extra)
   const a = (box.rotation * Math.PI) / 180
   const walls = wallPieces(box.shape, h).map((segment) => {
     const mx = (segment.x1 + segment.x2) / 2 - w / 2
@@ -65,10 +73,27 @@ function zonePrimitives(box, extra) {
   const { w, d, h } = box
   const post = Math.min(POST_CM, w / 2, d / 2)
   switch (box.kind) {
+    case 'storey':
+      return [floorSlab(box, extra, SLAB_CM, box.z - SLAB_CM / 2, 'storey')]
+    case 'stairs': {
+      // Up towards the back: the first step is at the front.
+      const steps = Math.min(Math.max(Math.round(h / STEP_CM), 2), 60)
+      return Array.from({ length: steps }, (_, i) => {
+        const rise = h / steps
+        const deep = d / steps
+        return local(box, 0, d - (i + 1) * deep, (i + 1) * rise - Math.min(rise, 5), w, deep, Math.min(rise, 5), { ...extra, part: 'step' })
+      })
+    }
+    case 'elevator': {
+      const posts = [[0, 0], [w - post, 0], [0, d - post], [w - post, d - post]].map(([ox, oy]) => local(box, ox, oy, 0, post, post, h, { ...extra, part: 'post' }))
+      const walls = [[0, 0, w, WALL_CM], [0, 0, WALL_CM, d], [w - WALL_CM, 0, WALL_CM, d]].map(([ox, oy, sx, sy]) => local(box, ox, oy, 0, sx, sy, h, { ...extra, part: 'shaft', opacity: 0.25 }))
+      const plates = (box.stops || []).map(stop => local(box, 0, 0, stop.z - box.z, w, d, 2, { ...extra, part: 'board', opacity: 0.8 }))
+      return [...posts, ...walls, ...plates]
+    }
     case 'floor':
       if (box.shape) return shapedFloor(box, extra)
       return [
-        local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
+        box.cuts?.length ? floorSlab(box, extra) : local(box, 0, 0, 0, w, d, 1, { ...extra, part: 'floor', opacity: 0.6 }),
         local(box, 0, 0, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),
         local(box, 0, d - WALL_CM, 0, w, WALL_CM, h, { ...extra, part: 'wall', opacity: 0.12 }),
         local(box, 0, 0, 0, WALL_CM, d, h, { ...extra, part: 'wall', opacity: 0.12 }),
@@ -219,6 +244,9 @@ function descendantSet(ids, scene) {
 export function drawPlan(scene, {
   highlightZoneIds = [], selectedDeviceIds = [], openCaseIds = [], devices = [], products = [], maxItems = MAX_ITEMS,
   modelFor = null, maxTriangles = MAX_MODEL_TRIANGLES,
+  // Which floor is shown, from levelParts(): what is above it is left out and what is below it faded.
+  level = null, levelZ = 0,
+  solidFloors = false, // walking: a floor you stand on is not see-through
 } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const highlighted = new Set(highlightZoneIds.filter(id => boxById.has(id)))
@@ -226,22 +254,29 @@ export function drawPlan(scene, {
   const inside = descendantSet(highlighted, scene)
   const selected = new Set(selectedDeviceIds)
   const focusing = highlighted.size > 0
+  const hidden = id => level?.above.has(id) && !highlighted.has(id)
+  const faded = id => Boolean(level?.below.has(id))
 
   const parts = []
   for (const box of scene.boxes) {
-    let role = 'solid'
+    if (hidden(box.zoneId)) continue
+    let role = faded(box.zoneId) ? 'dim' : 'solid'
     if (highlighted.has(box.zoneId)) role = 'highlight'
     else if (focusing && shells.has(box.zoneId)) role = 'shell'
     else if (focusing && !inside.has(box.zoneId)) role = 'dim'
-    const pieces = zonePrimitives(box, {
+    let pieces = zonePrimitives(box, {
       zoneId: box.zoneId, role, color: role === 'highlight' ? HIGHLIGHT_COLOR : box.color, deviceIds: [],
     })
+    // The floor that is shown hides most of what is under it.
+    if (box.kind === 'storey' && role === 'solid' && (solidFloors || level?.own.has(box.zoneId))) for (const p of pieces) p.opacity = solidFloors ? 1 : 0.85
+    // The ground floor would cover a basement.
+    if (level && levelZ < 0 && box.kind === 'floor') pieces = pieces.filter(p => p.part !== 'floor')
     if (role !== 'highlight' && !box.ownColor) for (const p of pieces) p.color = partColor(box.kind, p.part) || p.color
     parts.push(...pieces)
   }
 
   // Items in a highlighted location always count; the rest are the nearest to the focus.
-  let items = scene.items
+  let items = level ? scene.items.filter(item => !hidden(item.zoneId)) : scene.items
   const total = items.length
   if (total > maxItems) {
     const focus = [...highlighted].map(id => boxById.get(id)).filter(Boolean)
@@ -256,7 +291,7 @@ export function drawPlan(scene, {
   const isSelected = item => item.deviceIds.some(id => selected.has(id))
   const drawn = chooseModels(items, { products, modelFor, maxTriangles, first: item => isSelected(item) || highlighted.has(item.zoneId) })
   for (const item of items) {
-    const zoneRole = focusing && !inside.has(item.zoneId) && !shells.has(item.zoneId) ? 'dim' : 'solid'
+    const zoneRole = faded(item.zoneId) ? 'dim' : focusing && !inside.has(item.zoneId) && !shells.has(item.zoneId) ? 'dim' : 'solid'
     const role = isSelected(item) ? 'highlight' : zoneRole
     const fields = { zoneId: item.zoneId, deviceIds: item.deviceIds, itemId: item.id, role }
     const from = parts.length

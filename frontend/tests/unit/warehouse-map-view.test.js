@@ -105,6 +105,55 @@ describe('WarehouseMap with several addresses', () => {
   })
 })
 
+describe('WarehouseMap with several floors', () => {
+  const zones = [
+    { ...PLACED, id: 1, name: 'Hall', zone_type: 'warehouse', parent_id: null, pos_x: 0, pos_y: 0, pos_z: 0 },
+    { ...PLACED, id: 2, name: 'Upper', zone_type: 'floor', parent_id: 1, pos_x: 0, pos_y: 0, pos_z: 300 },
+    { ...PLACED, id: 3, name: 'Down', zone_type: 'rack', parent_id: 1, pos_x: 0, pos_y: 0, pos_z: 0, map_width: 100, map_depth: 100 },
+    { ...PLACED, id: 4, name: 'Up', zone_type: 'rack', parent_id: 2, pos_x: 0, pos_y: 0, pos_z: 300, map_width: 100, map_depth: 100 },
+  ]
+  const count = () => document.querySelectorAll('.warehouse-zone-rect').length
+
+  it('shows the ground floor first, and the floor of what is pointed out', async () => {
+    const { default: WarehouseMap } = await import('../../src/components/WarehouseMap.vue')
+    const props = reactive({ zones, highlightZoneIds: [] })
+    const el = await mount(WarehouseMap, props)
+    expect(errors).toEqual([])
+    expect(el.querySelector('[data-test="floor-select"]')).not.toBeNull()
+    expect(count()).toBe(2) // the hall and the rack in it
+    props.highlightZoneIds = [1, 2, 4]
+    await flush()
+    expect(count()).toBe(3)
+    expect(document.querySelectorAll('.warehouse-zone-rect.highlighted')).toHaveLength(3)
+    props.highlightZoneIds = [1]
+    await flush()
+    expect(count()).toBe(3) // the hall is on this floor too: stay
+  })
+
+  it('goes to the ground when a location there is opened, and stays when the building is', async () => {
+    const { default: WarehouseMap } = await import('../../src/components/WarehouseMap.vue')
+    const props = reactive({ zones: [...zones, { ...zones[2], id: 5, name: 'Shelf', zone_type: 'shelf', parent_id: 3 }], highlightZoneIds: [4], focusZoneId: null })
+    await mount(WarehouseMap, props)
+    props.focusZoneId = 1
+    await flush()
+    expect(count()).toBe(2) // the upper floor and its rack
+    props.focusZoneId = 3
+    await flush()
+    expect(count()).toBe(1)
+  })
+
+  it('has nothing to choose inside a floor, and shows all heights from the side', async () => {
+    const { default: WarehouseMap } = await import('../../src/components/WarehouseMap.vue')
+    const el = await mount(WarehouseMap, { zones, focusZoneId: 2 })
+    expect(el.querySelector('[data-test="floor-select"]')).toBeNull()
+    expect(count()).toBe(1)
+    app.unmount()
+    localStorage.setItem('warehouseMapViewMode', 'front')
+    await mount(WarehouseMap, { zones })
+    expect(count()).toBe(4)
+  })
+})
+
 describe('LocateDeviceMapDialog', () => {
   it.each([['placed', ROOM], ['not placed', UNPLACED]])('marks a location that has no parent and nothing in it (%s)', async (_, zone) => {
     const pinia = createPinia()

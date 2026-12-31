@@ -116,6 +116,7 @@ const zoneTypeOptions = computed(() => [
   { label: t('inventory.zoneTypeTruck'), value: 'truck' },
   { label: t('inventory.zoneTypeWarehouse'), value: 'warehouse' },
   { label: t('inventory.zoneTypeWorkshop'), value: 'workshop' },
+  ...['floor', 'stairs', 'elevator'].map(value => ({ label: t(`inventory.zoneTypes.${value}`), value })),
 ])
 
 const parentOptions = computed(() => {

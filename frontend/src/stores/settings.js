@@ -6,7 +6,7 @@ import { cacheSnapshot, isOnline, queueMutation, readSnapshot } from '../service
 import { withAutoSaveMeta } from '../services/autosave/meta'
 import { useCalendarFeedsStore } from './calendarFeeds'
 
-export const DEFAULT_LOCATION_TYPES = ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop']
+export const DEFAULT_LOCATION_TYPES = ['rack', 'shelf', 'bin', 'pallet', 'stage', 'truck', 'warehouse', 'workshop', 'floor', 'stairs', 'elevator']
 export const DEFAULT_CATEGORY_PREFILL_PATHS = [
   ['Audio', 'Speakers'],
   ['Audio', 'Microphones'],
