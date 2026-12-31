@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_profile
 from app.domain.auth.models import User
-from app.domain.inventory.floor_plans import FloorPlanError, owner_for_site, replace_floor_plan
+from app.domain.inventory.floor_plans import FloorPlanError, owner_for_change, replace_floor_plan
 from app.domain.inventory.models import Site, Zone
 from app.domain.inventory.schemas import FloorPlan
 from app.domain.inventory.sites import default_site, effective_site_id
@@ -152,15 +152,19 @@ def update_site(site_id: int, payload: SiteUpdate, db: Session = Depends(get_db)
 def set_floor_plan(
     site_id: int,
     payload: FloorPlan | None = None,
+    file_id: int | None = None,
     db: Session = Depends(get_db),
     _: User = Depends(require_editor),
 ) -> SiteRead:
-    """Set, move or (with a null body) remove the site's reference image. Managers may do it, as they edit the layout."""
+    """Set, move or (with a null body) remove the site's reference image. Managers may do it, as they edit the layout.
+
+    `file_id` says which image a removal is for."""
     site = db.get(Site, site_id)
     if site is None:
         raise HTTPException(status_code=404, detail="Site not found")
     try:
-        retired_key = replace_floor_plan(db, owner_for_site(db, site, payload), payload, site_id=site.id)
+        owner = owner_for_change(db, site, payload, file_id)
+        retired_key = replace_floor_plan(db, owner, payload, site_id=site.id) if owner is not None else None
     except FloorPlanError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()

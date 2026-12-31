@@ -137,6 +137,7 @@ function outsideBounds(scene, include) {
   }
   return bounds
 }
+const inRect = (point, r) => point.x > r.x0 && point.x < r.x1 && point.y > r.y0 && point.y < r.y1
 // The main room: the walking area until there are doors, and where a walk starts.
 export function roomBounds(scene, include = []) {
   let bounds = null
@@ -150,6 +151,10 @@ export function roomBounds(scene, include = []) {
   }
   if (!bounds) return null
   for (const point of [].concat(include)) {
+    // In another building or on a floor of it: all of that one too.
+    for (const { footprint: r } of scene.boxes.filter(box => (box.kind === 'floor' || box.kind === 'storey') && inRect(point, box.footprint))) {
+      bounds = { x0: Math.min(bounds.x0, r.x0), y0: Math.min(bounds.y0, r.y0), x1: Math.max(bounds.x1, r.x1), y1: Math.max(bounds.y1, r.y1) }
+    }
     bounds = {
       x0: Math.min(bounds.x0, point.x - 2 * RADIUS_CM), y0: Math.min(bounds.y0, point.y - 2 * RADIUS_CM),
       x1: Math.max(bounds.x1, point.x + 2 * RADIUS_CM), y1: Math.max(bounds.y1, point.y + 2 * RADIUS_CM),
@@ -256,7 +261,9 @@ export function walkStartFor(scene, highlightZoneIds = [], floorIds = []) {
   const surfaces = walkSurfaces(scene)
   const floor = scene.boxes.filter(box => floorIds.includes(box.zoneId)).sort((a, b) => area(b.footprint) - area(a.footprint))[0]
   const target = scene.boxes.find(box => highlightZoneIds.includes(box.zoneId))
-  const z = target ? floorHeightOf(scene, target.zoneId) : (floor?.z ?? mainRoom(scene)?.z ?? 0)
+  // Beside stairs or an elevator you stand on the floor that is shown.
+  const passes = floor && (target?.kind === 'stairs' || target?.kind === 'elevator')
+  const z = target && !passes ? floorHeightOf(scene, target.zoneId) : (floor?.z ?? mainRoom(scene)?.z ?? 0)
   const colliders = walkColliders(scene).filter(rect => beside(z, rect.z0, rect.z1))
   const upstairs = z !== (mainRoom(scene)?.z ?? 0)
   const bounds = upstairs && floor && !target ? floor.footprint : roomBounds(scene)

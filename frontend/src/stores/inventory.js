@@ -1238,17 +1238,19 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
-  // The reference image of the map this top-level location is on (null removes it).
-  async function setZoneFloorPlan(id, plan) {
+  // The reference image of the map this top-level location is on (null removes it: the one in `removedFileId`,
+  // so that a late removal does not take another).
+  async function setZoneFloorPlan(id, plan, removedFileId = null) {
+    const params = plan == null && removedFileId != null ? { file_id: removedFileId } : undefined
     await ensureHydrated()
     const url = `/api/v1/inventory/zones/${id}/floor-plan`
     if (!isOnline()) {
       zones.value = zones.value.map(item => (item.id === id ? { ...item, floor_plan: plan, _offline_queued: true } : item))
-      await queueMutation({ method: 'put', url, data: plan, conflictPolicy: 'lww' })
+      await queueMutation({ method: 'put', url, data: plan, params, conflictPolicy: 'lww' })
       await persistFetchAllSnapshot()
       return zones.value.find(item => item.id === id)
     }
-    const { data } = await api.put(url, plan == null ? 'null' : plan, { headers: { 'Content-Type': 'application/json' } })
+    const { data } = await api.put(url, plan == null ? 'null' : plan, { params, headers: { 'Content-Type': 'application/json' } })
     zones.value = zones.value.map(item => (item.id === id ? { ...item, ...data } : item))
     await persistFetchAllSnapshot()
     return data

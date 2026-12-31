@@ -102,6 +102,26 @@ export function pointInRing(point, ring) {
 // Inside the outline and not in a hole; both in the same frame.
 export const pointInShape = (point, shape) => pointInRing(point, shape.outline) && !shape.holes.some(hole => pointInRing(point, hole))
 
+// A point well inside a shape: the middle of the widest piece on a line across it. The middle of the box
+// can be outside, in the bend of an L or a U.
+export function pointInside(shape) {
+  const ys = [...new Set(shape.outline.map(p => p[1]))].sort((a, b) => a - b)
+  const rings = [shape.outline, ...(shape.holes || [])]
+  let best = null
+  for (let i = 1; i < ys.length; i += 1) {
+    const y = (ys[i - 1] + ys[i]) / 2
+    const xs = rings.flatMap(ring => ring.flatMap(([x1, y1], j) => {
+      const [x2, y2] = ring[(j + 1) % ring.length]
+      return (y1 > y) !== (y2 > y) ? [x1 + ((x2 - x1) * (y - y1)) / (y2 - y1)] : []
+    })).sort((a, b) => a - b)
+    for (let k = 1; k < xs.length; k += 2) {
+      const room = Math.min(xs[k] - xs[k - 1], ys[i] - ys[i - 1])
+      if (!best || room > best.room) best = { x: (xs[k - 1] + xs[k]) / 2, y, room }
+    }
+  }
+  return best && { x: best.x, y: best.y }
+}
+
 function segmentsCross(a, b, c, d) {
   const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
   const d1 = cross(c, d, a)

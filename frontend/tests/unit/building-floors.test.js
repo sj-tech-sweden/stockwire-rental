@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   GROUND, connectorHoles, elevatorStops, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding, stairsArrive,
 } from '../../src/utils/building-floors'
-import { createZone, placeAt } from '../../src/utils/layout-editor'
+import { createZone, placeAt, placeZone } from '../../src/utils/layout-editor'
+import { pointInShape, pointInside } from '../../src/utils/room-shape'
 import { drawPlan } from '../../src/utils/warehouse-plan'
 import { buildWarehouseScene } from '../../src/utils/warehouse-scene'
 import { elevatorAt, standingAt, walkBounds, walkColliders, walkStartFor, walkStep, walkSurfaces, walkWalls } from '../../src/utils/warehouse-walk'
@@ -133,6 +134,46 @@ describe('drawing on a floor', () => {
   it('puts it in the building, not in a room on the ground floor', () => {
     const room = zone(8, 'warehouse', { pos_x: 400, pos_y: 400, map_width: 300, map_depth: 300 })
     expect(placeAt([...zones, room], { x: 500, y: 500 }, { type: 'floor', level: ground })).toEqual({ parentId: 1 })
+  })
+  it('fills only the open half with a click there, as high as a floor should be', () => {
+    const place = placeAt(zones, { x: 1500, y: 500 }, { type: 'floor', level: upper })
+    const made = createZone(zones, new Map(), { type: 'floor', rect: { x: 1500, y: 500 }, ...place })
+    expect(made.draft.get(made.id)).toMatchObject({ parent_id: 1, pos_x: 1000, pos_y: 0, pos_z: 300, map_width: 1000, map_depth: 1000, map_height: 280 })
+    // An outline is not that simple: the usual size where it was clicked.
+    const odd = [{ ...building, map_shape: { outline: [[0, 0], [2000, 0], [2000, 1000], [0, 900]], holes: [] } }, half]
+    const one = createZone(odd, new Map(), { type: 'floor', rect: { x: 1500, y: 500 }, ...placeAt(odd, { x: 1500, y: 500 }, { type: 'floor', level: upper }) })
+    expect(one.draft.get(one.id)).toMatchObject({ pos_x: 1250, pos_y: 300, pos_z: 300, map_width: 500, map_depth: 400 })
+  })
+  it('does not make a floor of no size on the edge, or at a height counted twice', () => {
+    const full = { ...half, map_width: 2000 }
+    expect(placeAt([building, full], { x: 2000, y: 500 }, { type: 'floor', level: levelsOf([building, full])[1] }).fill).toBeNull()
+    const nested = [zone(1, 'warehouse', { parent_id: null, pos_x: null }), zone(8, 'warehouse', { ...building, id: 8, parent_id: 1, pos_z: 100 }), { ...half, parent_id: 8, pos_z: 400 }]
+    expect(placeAt(nested, { x: 1500, y: 500 }, { type: 'floor', level: levelsOf(nested)[1] }).posZ).toBe(400)
+  })
+  it('starts beside an elevator on the floor that is shown', () => {
+    const start = walkStartFor(buildWarehouseScene({ zones }), [7], [2])
+    expect(start.z).toBe(300)
+    expect(Math.hypot(start.x - 800, start.y - 600)).toBeLessThan(500)
+    expect(walkStartFor(buildWarehouseScene({ zones }), [7], []).z).toBe(0)
+  })
+  it('leaves a floor on the ground when there is no building', () => {
+    expect(newInBuilding([], 'floor', null)).toEqual({ pos_z: 0, map_height: 280 })
+  })
+  it('gives a floor without a place the height of what is on it', () => {
+    const list = [building, { ...half, pos_x: null, pos_y: null }, upperRack]
+    expect(placeZone(list, new Map(), 2)).toMatchObject({ pos_z: 300, map_height: 280 })
+  })
+  it('finds a point inside a U, not in its bend', () => {
+    const shape = { outline: [[0, 0], [300, 0], [300, 300], [200, 300], [200, 100], [100, 100], [100, 300], [0, 300]], holes: [] }
+    expect(pointInShape({ x: 150, y: 150 }, shape)).toBe(false)
+    expect(pointInShape(pointInside(shape), shape)).toBe(true)
+  })
+  it('lets you walk all of a floor in another building', () => {
+    const other = [zone(20, 'warehouse', { parent_id: null, pos_x: 2200, map_width: 1000, map_depth: 1000, map_height: 700 }), zone(21, 'floor', { parent_id: 20, pos_x: 2200, pos_z: 300, map_width: 1000, map_depth: 1000 })]
+    const both = buildWarehouseScene({ zones: [building, ...other] })
+    const start = walkStartFor(both, [], [21])
+    expect(start.z).toBe(300)
+    expect(walkBounds(both, start).x1).toBe(3200)
   })
   it('puts a room or stairs on the floor, not in the rack that stands there', () => {
     const list = [...zones, zone(8, 'rack', { parent_id: 2, pos_x: 850, pos_y: 850, pos_z: 300, map_width: 100, map_depth: 100 })]
