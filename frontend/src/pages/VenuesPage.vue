@@ -150,7 +150,7 @@ const venuesWithAddress = computed(() => store.venues.filter(v => v.address || v
 const venuesWithContact = computed(() => store.venues.filter(v => v.phone || v.email).length)
 
 const filteredVenues = computed(() => {
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   if (!term) return store.venues
   return store.venues.filter((venue) =>
     [venue.name, venue.address, venue.city, venue.phone, venue.email, venue.contact_person, venue.country, venue.notes]

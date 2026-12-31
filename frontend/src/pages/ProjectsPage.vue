@@ -189,7 +189,7 @@ const completedProjectsCount = computed(() => projectsStore.projects.filter(p =>
 const cancelledProjectsCount = computed(() => projectsStore.projects.filter(p => p.status === 'cancelled').length)
 
 const filteredProjects = computed(() => {
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   if (!term) return projectsWithCounts.value
   return projectsWithCounts.value.filter(p => {
     return [p.name, p.description, p.company_name, p.venue_name, p.status]

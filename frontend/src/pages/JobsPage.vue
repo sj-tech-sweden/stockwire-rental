@@ -443,7 +443,7 @@ const jobStatusCounts = computed(() => {
 })
 
 const visibleJobs = computed(() => {
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   return jobsWithProject.value.filter(job => {
     if (filterProjectId.value && job.project_id !== filterProjectId.value) return false
     if (selectedStatuses.value?.length && !selectedStatuses.value.includes(job.status)) return false
@@ -466,7 +466,7 @@ const hasActiveFilters = computed(() =>
   projectFilter.value !== null ||
   filterStartDateFrom.value !== '' ||
   filterStartDateTo.value !== '' ||
-  search.value.trim() !== ''
+  (search.value || '').trim() !== ''
 )
 
 // The search stands outside the filters, so it isn't counted here.

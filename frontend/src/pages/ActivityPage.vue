@@ -111,7 +111,7 @@ const updateCount = computed(() => store.logs.filter(log => log.action === 'upda
 const deleteCount = computed(() => store.logs.filter(log => log.action === 'delete').length)
 
 const filteredLogs = computed(() => {
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   if (!term) return store.logs
   return store.logs.filter((log) =>
     [

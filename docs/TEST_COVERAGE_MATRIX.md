@@ -35,7 +35,7 @@ warehouse-management rows follow the issues tracked in
 | Domain / feature | Backend tests | Frontend tests | E2E tests |
 | --- | --- | --- | --- |
 | Health, bootstrap, auth | `test_health.py`, `test_modules.py`, `test_api_crud.py::test_auth_crud`, `test_auth_*.py`, `test_oidc_jwt_migration.py` | `router.smoke.test.js`, `stores.smoke.test.js`, `users.spec.js`, `users.store.spec.js` | `setup-login-create-user.spec.ts` |
-| Inventory products, devices, zones, categories | `test_api_crud.py::test_inventory_crud`, `test_product_links.py`, `test_product_supplier_links.py` | `inventory-overview.test.js`, `inventory.bulk.*.test.js`, `inventory-snapshot-safety.test.js` | `inventory-settings-custom-fields.spec.ts` |
+| Inventory products, devices, zones, categories | `test_api_crud.py::test_inventory_crud`, `test_product_links.py`, `test_product_supplier_links.py` | `inventory-overview.test.js`, `selection-bar.test.js`, `inventory.bulk.*.test.js`, `inventory-snapshot-safety.test.js` | `inventory-settings-custom-fields.spec.ts` |
 | Defects and maintenance | `test_scan_service.py` (scan actions), `test_api_crud.py` | `inventory-defects-offline.test.js`, `orbit-sync-defects.test.js`, `maintenance-links.test.js` | n/a |
 | Jobs and requirements | `test_jobs_single.py`, `test_jobs_bulk.py`, `test_job_linked_records.py`, `test_job_external_links.py` | `jobs-store-requirements.test.js`, `job-requirements-*.test.js`, `job-pricing.test.js` | route smoke |
 | Case suggestions | `test_case_suggestions.py` | `case-suggestions.test.js`, `case-settings-page.test.js` | n/a |
