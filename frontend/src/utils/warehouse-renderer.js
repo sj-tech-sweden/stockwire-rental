@@ -376,7 +376,7 @@ export async function createWarehouseRenderer(host, { onPick, onWalk, onContextL
     // Walking: a tap on nothing (floor, wall, a tiny look-drag) must not clear the selection and
     // send you back to the start.
     if (!hit && walk) return
-    onPick?.(hit ? { zoneId: dataOf(hit).zoneId ?? null, deviceIds: dataOf(hit).deviceIds || [] } : null)
+    onPick?.(hit ? { zoneId: dataOf(hit).zoneId ?? null, deviceIds: dataOf(hit).deviceIds || [], itemId: dataOf(hit).itemId ?? null } : null)
   }
   renderer.domElement.addEventListener('pointerdown', onDown)
   renderer.domElement.addEventListener('pointerup', onUp)

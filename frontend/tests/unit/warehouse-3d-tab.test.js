@@ -1316,3 +1316,34 @@ describe('Warehouse3DTab with several floors', () => {
     expect(useInventoryStore().setZoneFloorPlan).toHaveBeenCalledWith(2, { file_id: 8 })
   })
 })
+
+describe('stock counted by quantity', () => {
+  const levels = [{ product_id: 2, zone_id: 3, on_hand: 40 }, { product_id: 2, zone_id: 2, on_hand: 6 }]
+  const extra = (store) => {
+    store.zones = [zone(1), zone(2, { pos_x: 300 }), zone(3, { parent_id: 1, zone_type: 'shelf', map_height: 3 })]
+    store.devices = []
+    store.stockLevels = levels
+  }
+
+  it('is listed for the chosen location, and a row goes to where it is', async () => {
+    const { api } = await import('../../src/boot/axios')
+    api.get.mockImplementation(async url => ({ data: url.endsWith('/stock-levels') ? levels : [] }))
+    const el = await mountTab({}, { extra })
+    const state = tabRef.value.$.setupState
+    state.selectZone(1)
+    await flush()
+    const row = el.querySelector('[data-test="stock-2-3"]')
+    expect(row.textContent).toContain('Cable')
+    expect(row.textContent).toContain('Zone 3')
+    expect(row.textContent).toContain('40')
+    expect(el.querySelector('[data-test="stock-2-2"]')).toBeNull()
+    expect(el.querySelector('[data-test="tab-devices"]').textContent).toContain('Contents (1)')
+    row.click()
+    await flush()
+    expect(state.selectedZoneId).toBe(3)
+    state.side = 'check'
+    state.onPick({ zoneId: 2, deviceIds: [], itemId: 'stock-2-2' })
+    expect([state.selectedZoneId, state.side]).toEqual([2, 'devices'])
+    api.get.mockReset()
+  })
+})
