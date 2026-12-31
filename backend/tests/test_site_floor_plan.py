@@ -277,7 +277,7 @@ def test_a_late_change_reaches_the_image_where_it_is_now(client, db_session):
     client.put(url, json={"file_id": new})
     assert _plans(client, site["id"]) == (None, {second["id"]: new})
     null = {"content": "null", "headers": {"Content-Type": "application/json"}}
-    client.put(url, **null)
+    client.put(url, params={"file_id": new}, **null)
     assert _plans(client, site["id"]) == (None, {})
 
 
@@ -306,3 +306,38 @@ def test_an_image_left_on_another_site_survives_the_site_it_was_uploaded_for(cli
     assert deleted.status_code == 204
     db_session.expire_all()
     assert db_session.get(AssetFile, file_id).is_deleted is False
+
+
+def test_a_late_removal_reaches_the_location_that_took_the_image_over(client, db_session):
+    site = _site(client)
+    first, second = (_warehouse(client, site["id"], address_line1="Storgatan 1") for _ in range(2))
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{second['id']}/floor-plan", json={"file_id": file_id})
+    url = f"/api/v1/inventory/zones/{first['id']}/floor-plan"
+    null = {"content": "null", "headers": {"Content-Type": "application/json"}}
+    # The removal of an image that is gone already leaves the other one alone.
+    client.put(url, params={"file_id": file_id + 1000}, **null)
+    client.put(url, **null)
+    assert _plans(client, site["id"]) == (None, {second["id"]: file_id})
+    removed = client.put(url, params={"file_id": file_id}, **null)
+    assert removed.json()["id"] == first["id"]
+    assert _plans(client, site["id"]) == (None, {})
+
+
+def test_the_image_of_a_floor_stays_while_a_part_of_it_does(client, db_session):
+    site = _site(client)
+    building = _warehouse(client, site["id"])
+
+    def floor(pos_z):
+        code = f"F-{uuid.uuid4().hex[:6]}"
+        return client.post("/api/v1/inventory/zones", json={"code": code, "name": code, "zone_type": "floor", "parent_id": building["id"], "pos_z": pos_z}).json()
+
+    # 340 belongs with 300, although it is as near to 380.
+    above, left, right = floor(380), floor(340), floor(300)
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{left['id']}/floor-plan", json={"file_id": file_id})
+    _delete(client, left["id"])
+    assert _plans(client, site["id"]) == (None, {right["id"]: file_id})
+    _delete(client, right["id"])
+    assert _plans(client, site["id"]) == (None, {})
+    assert above["id"]

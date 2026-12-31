@@ -56,7 +56,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
 import { useSitesStore } from '../stores/sites'
 import { modelToDraw } from '../utils/product-models'
-import { levelChoiceOf, levelName, levelParts, levelWith, levelsOf } from '../utils/building-floors'
+import { isConnector, levelChoiceOf, levelName, levelParts, levelWith, levelsOf } from '../utils/building-floors'
 import { buildWarehouseScene, framingFor } from '../utils/warehouse-scene'
 import { drawPlan } from '../utils/warehouse-plan'
 import { elevatorAt, walkBounds, walkColliders, walkStartFor, walkSurfaces, walkWalls } from '../utils/warehouse-walk'
@@ -132,7 +132,13 @@ function release(name) {
   applyPad()
 }
 
-function beginWalk(highlights = props.highlightZoneIds) {
+function beginWalk() {
+  // What is highlighted on another floor than the one shown, or the building itself, would hold you there.
+  const levels = levelsOf(props.zones)
+  // Stairs and elevators are on every floor they reach.
+  const passing = new Set(props.zones.filter(zone => isConnector(zone) && shownParts.value?.own.has(zone.id)).map(zone => zone.id))
+  const isHere = id => passing.has(id) || levelWith(levels, levelChoiceOf(props.zones, id))?.key === shownLevel.value.key
+  const highlights = shownLevel.value ? props.highlightZoneIds.filter(isHere) : props.highlightZoneIds
   const start = walkStartFor(scene.value, highlights, (shownLevel.value?.floors || []).map(zone => zone.id))
   const surfaces = walkSurfaces(scene.value)
   view.value?.startWalk(start, walkColliders(scene.value), walkBounds(scene.value, start), walkWalls(scene.value, { all: true }), surfaces)
@@ -276,11 +282,7 @@ watch([scene, modelFor, shownParts], scheduleDraw)
 // Another floor chosen while walking: go there.
 watch(() => props.level, () => {
   if (!walking.value) return
-  // What is highlighted on another floor, or the building itself, would hold you there.
-  const levels = levelsOf(props.zones)
-  const isHere = id => levelWith(levels, levelChoiceOf(props.zones, id))?.key === shownLevel.value.key
-  if (shownLevel.value) beginWalk(props.highlightZoneIds.filter(isHere))
-  else if (!props.highlightZoneIds.length) beginWalk()
+  if (shownLevel.value || !props.highlightZoneIds.length) beginWalk()
 })
 watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
 // Selecting devices: orbit to them, not to the (maybe much larger) location they are in.

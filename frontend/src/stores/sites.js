@@ -86,16 +86,17 @@ export const useSitesStore = defineStore('sites', () => {
 
   // The reference image to trace over in the layout editor (null removes it). Managers may set it,
   // so it has its own endpoint; offline it is queued like any other save.
-  async function setFloorPlan(id, plan) {
+  async function setFloorPlan(id, plan, removedFileId = null) {
+    const params = plan == null && removedFileId != null ? { file_id: removedFileId } : undefined // a late removal does not take another image
     const url = `/api/v1/sites/${id}/floor-plan`
     const body = plan == null ? 'null' : plan
     if (!isOnline()) {
       sites.value = sites.value.map(site => (site.id === id ? { ...site, floor_plan: plan, _offline_queued: true } : site))
-      await queueMutation({ method: 'put', url, data: plan == null ? null : plan, conflictPolicy: 'lww' })
+      await queueMutation({ method: 'put', url, data: plan == null ? null : plan, params, conflictPolicy: 'lww' })
       await persist()
       return sites.value.find(site => site.id === id)
     }
-    const { data } = await api.put(url, body, { headers: { 'Content-Type': 'application/json' } })
+    const { data } = await api.put(url, body, { params, headers: { 'Content-Type': 'application/json' } })
     sites.value = sites.value.map(site => (site.id === id ? { ...site, ...data } : site))
     await persist()
     return data

@@ -235,7 +235,7 @@ import {
   handlesFor, isNew, layoutOf, mergeDraft, placeAt, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
-  addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
+  addHole, addOpening, clearShape, dragVertex, moveOpening, openingHandles, parseHandle, parseOpeningHandle, removeOpening, updateOpening, removeHole, removeVertex, pointInside, shapeFromPlan, shapeOfZone, shapeProblems, startShape, vertexHandles,
 } from '../utils/room-shape'
 import { measureRect } from '../utils/layout-measure'
 import {
@@ -595,9 +595,10 @@ onBeforeUnmount(revokePlanUrl)
 
 async function savePlan(plan, target = planTarget.value) {
   if (!target) return
+  const args = plan ? [plan] : [null, planOf(target)?.file_id]
   try {
-    if (target.zoneId != null) await store.setZoneFloorPlan(target.zoneId, plan)
-    else await sitesStore.setFloorPlan(target.siteId, plan)
+    if (target.zoneId != null) await store.setZoneFloorPlan(target.zoneId, ...args)
+    else await sitesStore.setFloorPlan(target.siteId, ...args)
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
   } finally {
@@ -756,7 +757,8 @@ function onSketch(event) {
 // A room on the ground stands by itself; one on an upper floor is in that floor, and a floor in its building.
 function outlinePlace(patch, type) {
   if (type !== FLOOR && !planUpstairs.value) return { parentId: null }
-  return placeAt(shownZones.value, { x: patch.pos_x + patch.map_width / 2, y: patch.pos_y + patch.map_depth / 2 }, { type, level: drawLevel.value })
+  const inside = pointInside(patch.map_shape)
+  return placeAt(shownZones.value, { x: patch.pos_x + inside.x, y: patch.pos_y + inside.y }, { type, level: drawLevel.value })
 }
 function finishSketch() {
   if (saving.value) return // the draft is being saved: nothing may change under it

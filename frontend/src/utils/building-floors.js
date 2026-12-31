@@ -37,6 +37,9 @@ function rootOf(byId, zone) {
   return root
 }
 
+// How high the ground is of the building a location is in.
+export const groundOf = (zones, zone) => n(rootOf(byIdOf(zones), zone).pos_z)
+
 // The floors to choose from, lowest first: [{ key, z, floors }]. z is the height above the ground of the
 // building. Floors at the same height (two halves, or the first floors of two buildings) are one choice.
 // Empty while there is no floor but the ground.
@@ -132,6 +135,26 @@ export const covers = (zone, point) => {
   return pointInShape({ x: local.x + n(zone.map_width) / 2, y: local.y + n(zone.map_depth) / 2 }, localShape(zone))
 }
 
+// The part of a building that the floors at one height leave open round a point, as a rectangle; null
+// when it is not that simple.
+export function openPart(building, floors, point) {
+  const boxOf = zone => ({ x0: n(zone.pos_x), y0: n(zone.pos_y), x1: n(zone.pos_x) + n(zone.map_width), y1: n(zone.pos_y) + n(zone.map_depth) })
+  if (!building || !drawable(building) || [building, ...floors].some(zone => n(zone.rotation) % 360 !== 0) || shapeOfZone(building)) return null
+  const open = boxOf(building)
+  const boxes = floors.filter(drawable).map(boxOf)
+  for (const box of boxes.filter(b => b.y0 < point.y && b.y1 > point.y)) {
+    if (box.x1 <= point.x) open.x0 = Math.max(open.x0, box.x1)
+    else if (box.x0 >= point.x) open.x1 = Math.min(open.x1, box.x0)
+    else return null
+  }
+  for (const box of boxes.filter(b => b.x0 < open.x1 && b.x1 > open.x0)) {
+    if (box.y1 <= point.y) open.y0 = Math.max(open.y0, box.y1)
+    else if (box.y0 >= point.y) open.y1 = Math.min(open.y1, box.y0)
+  }
+  const part = { x: open.x0, y: open.y0, w: open.x1 - open.x0, d: open.y1 - open.y0 }
+  return part.w >= 10 && part.d >= 10 ? part : null
+}
+
 // --- Stairs and elevators ---------------------------------------------------------------------------
 
 // Does a stairway or elevator go through (or up to) the floor of `slab`, so that floor is open there?
@@ -198,7 +221,7 @@ export const STOREY_CM = 300 // from one floor to the next, when nothing else sa
 const HEADROOM_CM = 230
 
 // The height and size a new one starts with in `building` (the location it is put in), at the height
-// `from` where it is drawn: a floor goes above the highest one and covers the building, stairs reach
+// `from` where it is drawn: a floor goes there, or above the highest one, and covers the building; stairs reach
 // the next floor up and an elevator all of them.
 export function newInBuilding(zones, type, building, from = null) {
   const byId = byIdOf(zones)
@@ -209,7 +232,8 @@ export function newInBuilding(zones, type, building, from = null) {
   if (building?.zone_type === FLOOR) heights.push(n(building.pos_z))
   if (type === FLOOR) {
     const holder = building?.zone_type === FLOOR ? ground : building
-    const z = Math.max(base, ...heights) + STOREY_CM
+    // Without a building there is nothing to be above.
+    const z = from ?? (ground ? Math.max(base, ...heights) + STOREY_CM : 0)
     const room = n(ground?.pos_z) + n(ground?.map_height) - z
     const shape = holder ? shapeOfZone(holder) : null
     return {

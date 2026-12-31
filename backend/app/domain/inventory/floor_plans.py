@@ -83,6 +83,45 @@ def map_mates(db: Session, zone: Zone) -> list[Zone]:
     return [root for root in _on_same_map(zone, _roots(db, effective_site_id(db, zone))) if root.id != zone.id]
 
 
+LANDING_CM = 45  # floors closer than this are one floor of the map, as in building-floors.js
+
+
+def _root(zone: Zone) -> Zone:
+    seen: set[int] = set()
+    while zone.parent is not None and zone.id not in seen:
+        seen.add(zone.id)
+        zone = zone.parent
+    return zone
+
+
+def _floor_mates(db: Session, floor: Zone) -> list[Zone]:
+    """The other floors at this height on the same map: they are shown as one. Those in the same building first."""
+    root = _root(floor)
+    roots = {root.id} | {mate.id for mate in map_mates(db, root)}
+
+    def height(zone: Zone) -> int:
+        return (zone.pos_z or 0) - (_root(zone).pos_z or 0)
+
+    floors = db.scalars(select(Zone).where(Zone.zone_type == "floor", Zone.parent_id.is_not(None))).all()
+    # Grouped as levelsOf in building-floors.js does: round the ground and the lowest floor of each level.
+    levels: list[tuple[int, list[Zone]]] = [(0, [])]
+    for zone in sorted((zone for zone in floors if _root(zone).id in roots), key=lambda zone: (height(zone), zone.id)):
+        level = next((level for level in levels if abs(level[0] - height(zone)) <= LANDING_CM), None)
+        if level is None:
+            level = (height(zone), [])
+            levels.append(level)
+        level[1].append(zone)
+    mates = next((zones for _, zones in levels if floor in zones), [])
+    return sorted((zone for zone in mates if zone is not floor), key=lambda zone: (_root(zone).id != root.id, zone.id))
+
+
+def sharing(db: Session, zone: Zone) -> list[Zone]:
+    """The locations that show the same image as this one."""
+    if zone.parent_id is None:
+        return map_mates(db, zone)
+    return _floor_mates(db, zone) if zone.zone_type == "floor" else []
+
+
 def settle_site_plans(db: Session) -> list[int]:
     """Give an image that is kept on a site to the location whose map shows it.
 
@@ -135,16 +174,22 @@ class PlanKeeper:
                 hand_over(zone, staying)
 
 
-def owner_of_file(db: Session, file_id: int) -> Zone | None:
-    zones = db.scalars(select(Zone).where(Zone.floor_plan.is_not(None))).all()
-    return next((zone for zone in zones if zone.floor_plan.get("file_id") == file_id), None)
+def owner_of_file(db: Session, file_id: int) -> Zone | Site | None:
+    for model in (Zone, Site):
+        for owner in db.scalars(select(model).where(model.floor_plan.is_not(None))).all():
+            if owner.floor_plan.get("file_id") == file_id:
+                return owner
+    return None
 
 
-def owner_for_site(db: Session, site: Site, payload: FloorPlan | None) -> Site | Zone:
-    """Who a change to the site's image is for. A location can have got the image since the change was
-    made, for example offline."""
-    owner = owner_of_file(db, payload.file_id) if payload is not None else None
-    if owner is None and not site.floor_plan:
-        roots = _roots(db, site.id)
+def owner_for_change(db: Session, asked: Site | Zone, payload: FloorPlan | None, removed_file_id: int | None) -> Site | Zone | None:
+    """Who a change to an image is for. Another one can have got the image since the change was made, for
+    example offline. A removal says which image it means: None when that one is gone already."""
+    if payload is None:
+        return asked if removed_file_id is None else owner_of_file(db, removed_file_id)
+    owner = owner_of_file(db, payload.file_id)
+    if owner is None and isinstance(asked, Site) and not asked.floor_plan:
+        # A new image for the first map, when a location there has the old one.
+        roots = _roots(db, asked.id)
         owner = next((root for root in _on_same_map(roots[0], roots) if root.floor_plan), None) if roots else None
-    return owner or site
+    return owner or asked

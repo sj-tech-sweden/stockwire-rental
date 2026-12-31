@@ -16,11 +16,11 @@ from app.domain.inventory.floor_plans import (
     PlanKeeper,
     hand_over,
     has_locations_left,
-    map_mates,
-    owner_of_file,
+    owner_for_change,
     replace_floor_plan,
     retire_file,
     settle_site_plans,
+    sharing,
 )
 from app.domain.inventory.inventory_rules import (
     ZONE_ORDER,
@@ -117,11 +117,11 @@ def bulk_delete_locations(payload: BulkDeleteRequest, db: Session = Depends(get_
         if row.id in child_parent_ids:
             skipped += 1
             continue
-        if row.floor_plan and row.parent_id is None:
-            # The image belongs to the map: it stays when another location there does, or with the site
-            # when this was its last location.
+        if row.floor_plan:
+            # The image belongs to the map (or floor): it stays when another location there does, or with the
+            # site when this was its last location.
             site_id = effective_site_id(db, row)
-            if not hand_over(row, [mate for mate in map_mates(db, row) if mate.id not in leaving]):
+            if not hand_over(row, [mate for mate in sharing(db, row) if mate.id not in leaving]) and row.parent_id is None:
                 site = db.get(Site, site_id) if site_id is not None else None
                 if site is not None and not site.floor_plan and not has_locations_left(db, site_id, leaving):
                     site.floor_plan, row.floor_plan = row.floor_plan, None
@@ -414,10 +414,13 @@ def update_zone_layout(
 def set_zone_floor_plan(
     zone_id: int,
     payload: FloorPlan | None = None,
+    file_id: int | None = None,
     db: Session = Depends(get_db),
     _: User = Depends(require_editor),
 ) -> Zone:
-    """Set, move or (with a null body) remove the reference image of the map this top-level location is on, or of this floor."""
+    """Set, move or (with a null body) remove the reference image of the map this top-level location is on, or of this floor.
+
+    `file_id` says which image a removal is for."""
     zone = db.get(Zone, zone_id)
     if zone is None:
         raise HTTPException(status_code=404, detail="Location not found")
@@ -426,9 +429,8 @@ def set_zone_floor_plan(
     fallback = default_site(db)
     site_id = effective_site_id(db, zone) or (fallback.id if fallback else None)
     try:
-        # Another location can have taken the image over since this change was made, for example offline.
-        owner = (owner_of_file(db, payload.file_id) if payload is not None else None) or zone
-        retired_key = replace_floor_plan(db, owner, payload, site_id=site_id)
+        owner = owner_for_change(db, zone, payload, file_id)
+        retired_key = replace_floor_plan(db, owner, payload, site_id=site_id) if owner is not None else None
     except FloorPlanError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
