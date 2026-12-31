@@ -1347,7 +1347,7 @@ describe('stock counted by quantity', () => {
     store.stockLevels = levels
   }
 
-  it('is listed for the chosen location, and a row goes to where it is', async () => {
+  it('is listed for the chosen location, and is selected in the list and in the view alike', async () => {
     const { api } = await import('../../src/boot/axios')
     api.get.mockImplementation(async url => ({ data: url.endsWith('/stock-levels') ? levels : [] }))
     const el = await mountTab({}, { extra })
@@ -1362,10 +1362,15 @@ describe('stock counted by quantity', () => {
     expect(el.querySelector('[data-test="tab-devices"]').textContent).toContain('Contents (1)')
     row.click()
     await flush()
-    expect(state.selectedZoneId).toBe(3)
+    expect([state.selectedZoneId, state.selectedStockKeys]).toEqual([1, ['2-3']])
+    expect(row.classList.contains('warehouse-3d-tab__active')).toBe(true)
+    row.click()
+    expect(state.selectedStockKeys).toEqual([])
     state.side = 'check'
     state.onPick({ zoneId: 2, deviceIds: [], itemId: 'stock-2-2' })
-    expect([state.selectedZoneId, state.side]).toEqual([2, 'devices'])
+    expect([state.selectedZoneId, state.side, state.selectedStockKeys]).toEqual([2, 'devices', ['2-2']])
+    state.selectZone(1)
+    expect(state.selectedStockKeys).toEqual([])
     api.get.mockReset()
   })
 })

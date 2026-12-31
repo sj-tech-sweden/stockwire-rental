@@ -212,6 +212,9 @@ export function carrierOf(device, devicesById, depth = 0) {
   return parent && isPlaced(parent) && effectiveZoneId(parent, devicesById, depth + 1) != null ? parent : null
 }
 
+// How the units of a product in one location are named, to select and highlight them.
+export const stockKey = (productId, zoneId) => `${productId}-${zoneId}`
+
 // The location a device is drawn in: that of the case it is in, otherwise its own.
 export function effectiveZoneId(device, devicesById, depth = 0) {
   const parent = carrierOf(device, devicesById, depth)
@@ -495,7 +498,7 @@ function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, f
         const fraction = Math.min(1, filled)
         placed.length = 0
         items.push({
-          id: `fill-${zoneId}`, kind: 'fill', zoneId, deviceIds: ids, count: ids.length + stock.reduce((sum, row) => sum + row.count, 0), productId: null,
+          id: `fill-${zoneId}`, kind: 'fill', zoneId, deviceIds: ids, stockKeys: stock.map(({ product }) => stockKey(product.id, zoneId)), count: ids.length + stock.reduce((sum, row) => sum + row.count, 0), productId: null,
           x: box.footprint.x0 + WALL_CM, y: box.footprint.y0 + WALL_CM, z: box.z + WALL_CM,
           w: Math.max(box.footprint.x1 - box.footprint.x0 - 2 * WALL_CM, 1), d: Math.max(box.footprint.y1 - box.footprint.y0 - 2 * WALL_CM, 1),
           h: Math.max(innerH * fraction, 1), defaulted: false, fraction,
@@ -527,7 +530,7 @@ function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, f
       const room = { w: ((area || inner).x1 - (area || inner).x0) / stock.length, d: (area || inner).y1 - (area || inner).y0, h: roomAbove(box, boxById) - (from - floorZ) }
       const piles = stock.map(({ product, count }, i) => {
         const { w, d, h } = pileOf(units[i], count, room)
-        return { id: `stock-${zoneId}-${product.id}`, kind: 'group', stock: true, zoneId, deviceIds: [], productId: product.id, count, unit: units[i], w, d, h, defaulted: !productDims(product) }
+        return { id: `stock-${zoneId}-${product.id}`, kind: 'group', stock: true, stockKeys: [stockKey(product.id, zoneId)], zoneId, deviceIds: [], productId: product.id, count, unit: units[i], w, d, h, defaulted: !productDims(product) }
       })
       const piled = layout(piles, area || inner, from)
       result.top = Math.max(result.top, piled.top)
@@ -684,18 +687,24 @@ const ancestorsOf = (box, boxById) => {
   return ids
 }
 
+// Is an item one of the chosen devices or piles, or does it hold one (a case, a bin)?
+export function isChosen(deviceIds, stockKeys) {
+  const devices = new Set(deviceIds)
+  const stock = new Set(stockKeys)
+  return item => Boolean(item.deviceIds?.some(id => devices.has(id)) || item.stockKeys?.some(key => stock.has(key)))
+}
+
 // Where to put the camera so the highlighted locations are in view: looking at their centre from
 // a distance that fits them, from the side with the least in the way. The parents of a
 // highlighted location do not count as in the way (the view draws them as a see-through shell).
-export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
+export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8, stockKeys = [] } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const targets = (highlightZoneIds || []).map(id => boxById.get(id)).filter(Boolean)
   const items = (scene.items || []).filter(item => (highlightZoneIds || []).includes(item.zoneId))
   if (!targets.length) return null
-  // Selected devices that are drawn: frame those, not the whole location they stand in (a room would
+  // Selected devices and piles that are drawn: frame those, not the whole location they stand in (a room would
   // put the camera in the middle of the room, far from the device).
-  const wanted = new Set(focusDeviceIds || [])
-  const focused = wanted.size ? (scene.items || []).filter(item => item.deviceIds?.some(id => wanted.has(id))) : []
+  const focused = (scene.items || []).filter(isChosen(focusDeviceIds || [], stockKeys))
   const rects = focused.length ? focused.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })) : [
     ...targets.map(box => ({ x0: box.footprint.x0, y0: box.footprint.y0, z0: box.z, x1: box.footprint.x1, y1: box.footprint.y1, z1: box.z + box.h })),
     ...items.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })),

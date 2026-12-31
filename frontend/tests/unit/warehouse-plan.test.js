@@ -292,6 +292,29 @@ describe('stock counted by quantity', () => {
     expect(badge(draw(1, () => ({ base: 'cable' })))).toBe('1')
   })
 
+  it('is highlighted when selected, as models, as a block and in a bin, and the camera goes to it', () => {
+    const colors = (scene, options) => new Set(drawPlan(scene, { products: [one], selectedStockKeys: ['1-1'], ...options }).parts.filter(p => p.itemId && p.kind !== 'badge').map(p => p.color))
+    expect(colors(sceneWith(3), { modelFor: () => ({ base: 'speaker' }) })).toEqual(new Set([HIGHLIGHT_COLOR]))
+    expect(colors(sceneWith(3), {})).toEqual(new Set([HIGHLIGHT_COLOR]))
+    const bin = buildWarehouseScene({ zones: [zone(1, { zone_type: 'bin' })], products: [one], stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }] })
+    expect(colors(bin, {})).toEqual(new Set([HIGHLIGHT_COLOR]))
+    const pile = sceneWith(3).items[0]
+    expect(framingFor(sceneWith(3), [1], [], { stockKeys: ['1-1'] }).target.z).toBeCloseTo(pile.z + pile.h / 2)
+  })
+
+  it('stands out: the floor it is on keeps its colour, and other piles lose their number', () => {
+    const scene = buildWarehouseScene({
+      zones: [zone(1, { zone_type: 'warehouse' }), zone(2, { zone_type: 'warehouse', pos_x: 900 })], products: [one],
+      stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 3 }, { product_id: 1, zone_id: 2, on_hand: 8 }],
+    })
+    const { parts } = drawPlan(scene, { products: [one], highlightZoneIds: [1], selectedStockKeys: ['1-1'] })
+    const own = parts.filter(p => p.zoneId === 1)
+    expect(own.find(p => p.part === 'floor').color).not.toBe(HIGHLIGHT_COLOR)
+    expect(own.find(p => p.part === 'wall').color).toBe(HIGHLIGHT_COLOR)
+    expect(parts.filter(p => p.kind === 'badge').map(p => p.text)).toEqual(['3'])
+    expect(drawPlan(scene, { products: [one], highlightZoneIds: [1] }).parts.find(p => p.part === 'floor').color).toBe(HIGHLIGHT_COLOR)
+  })
+
   it('stops at a number of units, still in the middle and with the real quantity', () => {
     const plan = draw(500, () => ({ base: 'cable' }))
     expect(models(plan)).toHaveLength(MAX_PILE_MODELS)

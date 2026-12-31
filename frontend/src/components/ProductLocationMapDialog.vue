@@ -41,6 +41,8 @@
         :products="store.products"
         :highlight-zone-ids="highlightZoneIds"
         :target-zone-ids="targetZoneIds"
+        :target-device-ids="targetDeviceIds"
+        :target-stock-keys="targetStockKeys"
         :focus-zone-id="drillDownFocusId"
         @drill-down="onDrillDown"
         @drill-up="onDrillUp"
@@ -50,9 +52,9 @@
       <EcBanner tone="warning" :text="counted ? t('bulkStock.noneOnShelves') : t('inventory.productLocationMap.noLocations')" />
     </div>
     <div v-if="zoneDeviceCounts.length" style="max-height: 200px; overflow: auto" class="q-mt-md">
-      <div class="text-subtitle2 q-mb-xs">Locations</div>
+      <div class="text-subtitle2 q-mb-xs">{{ t('inventory.tabs.locations') }}</div>
       <q-list dense bordered separator class="rounded-borders">
-        <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id">
+        <q-item v-for="zc in zoneDeviceCounts" :key="zc.zone.id" :clickable="zoneDeviceCounts.length > 1" :active="pickedZoneId === zc.zone.id" :data-test="`place-${zc.zone.id}`" @click="pickPlace(zc.zone.id)">
           <q-item-section avatar>
             <q-icon name="place" color="primary" />
           </q-item-section>
@@ -61,7 +63,7 @@
             <q-item-label caption>{{ zc.zone.name }} ({{ zc.zone.zone_type }})</q-item-label>
           </q-item-section>
           <q-item-section side>
-            <EcStatusChip :label="counted ? String(zc.count) : `${zc.count} device${zc.count !== 1 ? 's' : ''}`" tone="info" />
+            <EcStatusChip :label="String(zc.count)" tone="info" />
           </q-item-section>
         </q-item>
       </q-list>
@@ -78,6 +80,8 @@ import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useStockLevels } from '../composables/useStockLevels'
 import { isBulkProduct } from '../utils/bulk-stock'
+import { stockKey } from '../utils/warehouse-scene'
+import { placedDevicesOf } from '../utils/warehouse-devices'
 import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
 const props = defineProps({
@@ -102,20 +106,19 @@ function onDrillUp(treeNode) {
 }
 
 watch(() => props.modelValue, (open) => {
-  if (open) drillDownFocusId.value = null
+  if (open) drillDownFocusId.value = pickedZoneId.value = null
 })
+
+// Devices out on a job are not where they were taken from.
+const placedDevices = computed(() => (props.product && !counted.value ? placedDevicesOf(props.product.id, store.devices) : []))
 
 const zoneDeviceCounts = computed(() => {
   if (!props.product) return []
-  const devices = store.devices.filter(d => d.product_id === props.product.id && d.location_zone_id)
   const counts = {}
   if (counted.value) {
     for (const level of store.stockLevels) if (level.product_id === props.product.id && level.on_hand > 0) counts[level.zone_id] = level.on_hand
   }
-  for (const d of devices) {
-    const zid = d.location_zone_id
-    counts[zid] = (counts[zid] || 0) + 1
-  }
+  for (const { zoneId } of placedDevices.value) counts[zoneId] = (counts[zoneId] || 0) + 1
   return Object.entries(counts)
     .map(([zid, count]) => {
       const zone = store.zones.find(z => z.id === Number(zid))
@@ -132,11 +135,24 @@ const zoneDeviceCounts = computed(() => {
     .sort((a, b) => a.path.localeCompare(b.path))
 })
 
-const targetZoneIds = computed(() => zoneDeviceCounts.value.map(zc => zc.zone.id))
+// Choosing one in the list shows only that one, also when it is at another address.
+const pickedZoneId = ref(null)
+function pickPlace(id) {
+  if (zoneDeviceCounts.value.length < 2) return
+  pickedZoneId.value = pickedZoneId.value === id ? null : id
+  drillDownFocusId.value = null
+}
+const shownPlaces = computed(() => {
+  const picked = zoneDeviceCounts.value.filter(zc => zc.zone.id === pickedZoneId.value)
+  return picked.length ? picked : zoneDeviceCounts.value
+})
+const targetZoneIds = computed(() => shownPlaces.value.map(zc => zc.zone.id))
+const targetDeviceIds = computed(() => placedDevices.value.filter(device => targetZoneIds.value.includes(device.zoneId)).map(device => device.id))
+const targetStockKeys = computed(() => (counted.value ? targetZoneIds.value.map(id => stockKey(props.product.id, id)) : []))
 
 const highlightZoneIds = computed(() => {
   const ids = new Set()
-  for (const zc of zoneDeviceCounts.value) {
+  for (const zc of shownPlaces.value) {
     ids.add(zc.zone.id)
     let current = zc.zone
     while (current?.parent_id) {

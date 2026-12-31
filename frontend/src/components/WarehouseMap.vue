@@ -181,7 +181,7 @@
                 dominant-baseline="middle"
                 class="warehouse-zone-subcount"
                 style="pointer-events:none"
-              >{{ zone.childCount }} sub-zone{{ zone.childCount !== 1 ? 's' : '' }}</text>
+              >{{ t('inventory.productLocationMap.locationsCount', { count: zone.childCount }) }}</text>
               <text
                 v-if="showDimensions"
                 :x="zone.x + zone.w / 2"
