@@ -50,6 +50,16 @@ describe('WarehouseMapSwitch', () => {
     expect(localStorage.getItem('warehouseViewMode')).toBe('3d')
   })
 
+  it('gives the 3D view only what is at the address of the target', async () => {
+    localStorage.setItem('warehouseViewMode', '3d')
+    seen.length = 0
+    const zones = [{ id: 1, parent_id: null, address_line1: 'A 1' }, { id: 2, parent_id: null, address_line1: 'B 2' }, { id: 3, parent_id: 2 }]
+    const el = await mount({ zones, targetZoneIds: [3, 1] })
+    expect(seen.at(-1).zones.map(zone => zone.id)).toEqual([1])
+    expect(seen.at(-1).highlightZoneIds).toEqual([1])
+    expect(el.querySelector('[data-test="map-area"]')).not.toBeNull()
+  })
+
   it('points the 3D view at the target, not at the 2D highlight with its parents', async () => {
     localStorage.setItem('warehouseViewMode', '3d')
     seen.length = 0

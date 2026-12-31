@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.domain.auth.deps import get_current_user, require_admin, require_editor, require_profile
 from app.domain.auth.models import User
+from app.domain.inventory.floor_plans import FloorPlanError, replace_floor_plan
 from app.domain.inventory.models import Site, Zone
+from app.domain.inventory.schemas import FloorPlan
 from app.domain.inventory.sites import default_site
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.storage.models import AssetFile
@@ -32,18 +34,6 @@ class SiteBase(BaseModel):
 
 class SiteCreate(SiteBase):
     is_default: bool = False
-
-
-class FloorPlan(BaseModel):
-    """The reference image: where its top-left corner sits in the plan, how wide it is in real life."""
-
-    file_id: int
-    x: float = 0
-    y: float = 0
-    width: float = Field(default=1000, gt=0, le=1_000_000)  # cm
-    rotation: float = Field(default=0, ge=-360, le=360)
-    opacity: float = Field(default=0.6, ge=0.05, le=1)
-    locked: bool = False
 
 
 class SiteUpdate(BaseModel):
@@ -169,19 +159,10 @@ def set_floor_plan(
     site = db.get(Site, site_id)
     if site is None:
         raise HTTPException(status_code=404, detail="Site not found")
-    if payload is not None:
-        file = db.get(AssetFile, payload.file_id)
-        if file is None or file.is_deleted or file.entity_type != "site" or file.entity_id != site.id:
-            raise HTTPException(status_code=400, detail="The image has to be uploaded for this site first")
-    old_id = (site.floor_plan or {}).get("file_id")
-    site.floor_plan = payload.model_dump() if payload is not None else None
-    new_id = payload.file_id if payload is not None else None
-    retired_key = None
-    if old_id and old_id != new_id:
-        old = db.get(AssetFile, old_id)
-        if old is not None and not old.is_deleted:
-            old.is_deleted = True
-            retired_key = old.storage_key
+    try:
+        retired_key = replace_floor_plan(db, site, payload, site_id=site.id)
+    except FloorPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     if retired_key:  # the stored file goes only once the change is saved
         StorageService().delete(storage_key=retired_key)

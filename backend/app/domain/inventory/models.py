@@ -502,7 +502,7 @@ class Site(Base):
     # controllers' topics have no warehouse level.
     mqtt_warehouse_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # The floor-plan image to trace over in the 3D layout editor: {file_id, x, y, width, rotation,
-    # opacity, locked} (cm in plan coordinates). One per site.
+    # opacity, locked} (cm in plan coordinates). A site with several addresses has the others on Zone.
     floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -562,6 +562,9 @@ class Zone(Base):
     # from the top-left corner (pos_x, pos_y) of the box. pos_x/pos_y/map_width/map_depth stay the
     # bounding box of the outline, so everything that works on boxes still works.
     map_shape: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # The floor-plan image of the map this top-level location is on, like Site.floor_plan. Locations
+    # at the same address share a map; the site's own plan is for the map of its oldest location.
+    floor_plan: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # Geolocation for routing: where equipment in this zone is picked up from.
     # When empty, the effective coordinates are inherited from the parent zone

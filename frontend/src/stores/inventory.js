@@ -1238,6 +1238,22 @@ export const useInventoryStore = defineStore('inventory', () => {
     return data
   }
 
+  // The reference image of the map this top-level location is on (null removes it).
+  async function setZoneFloorPlan(id, plan) {
+    await ensureHydrated()
+    const url = `/api/v1/inventory/zones/${id}/floor-plan`
+    if (!isOnline()) {
+      zones.value = zones.value.map(item => (item.id === id ? { ...item, floor_plan: plan, _offline_queued: true } : item))
+      await queueMutation({ method: 'put', url, data: plan, conflictPolicy: 'lww' })
+      await persistFetchAllSnapshot()
+      return zones.value.find(item => item.id === id)
+    }
+    const { data } = await api.put(url, plan == null ? 'null' : plan, { headers: { 'Content-Type': 'application/json' } })
+    zones.value = zones.value.map(item => (item.id === id ? { ...item, ...data } : item))
+    await persistFetchAllSnapshot()
+    return data
+  }
+
   async function bulkUpdateZoneLayout(items) {
     await ensureHydrated()
     if (!isOnline()) {
@@ -1502,6 +1518,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     updateZone,
     moveZone,
     updateZoneLayout,
+    setZoneFloorPlan,
     bulkUpdateZoneLayout,
     saveZoneLayoutBatch,
     bulkUpdateZones,

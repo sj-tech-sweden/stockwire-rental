@@ -286,6 +286,7 @@ The 3D model a product, category or product type is drawn with in the 3D warehou
 | `map_depth` | FLOAT | Map depth |
 | `map_height` | FLOAT | Map height |
 | `rotation` | FLOAT | Rotation degrees |
+| `floor_plan` | JSON | The image to trace over on the map of this top-level location's address (the site has its own) |
 | `created_at` | TIMESTAMP | Creation time |
 
 ---

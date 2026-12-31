@@ -874,6 +874,18 @@ class MapShape(BaseModel):
         return value
 
 
+class FloorPlan(BaseModel):
+    """The reference image: where its top-left corner sits in the plan, how wide it is in real life."""
+
+    file_id: int
+    x: float = 0
+    y: float = 0
+    width: float = Field(default=1000, gt=0, le=1_000_000)  # cm
+    rotation: float = Field(default=0, ge=-360, le=360)
+    opacity: float = Field(default=0.6, ge=0.05, le=1)
+    locked: bool = False
+
+
 class ZoneBase(BaseModel):
     code: str
     name: str
@@ -952,6 +964,7 @@ class ZoneRead(ZoneBase):
     effective_city: str | None = None
     effective_country: str | None = None
     effective_site_id: int | None = None
+    floor_plan: FloorPlan | None = None
 
     model_config = {"from_attributes": True}
 
@@ -1054,6 +1067,14 @@ class ZoneLayoutCreateItem(BaseModel):
     rotation: _Degrees = 0
     map_shape: MapShape | None = None
     sort_order: int = 0
+    # A new top-level location is at the address of the map it was drawn on.
+    latitude: float | None = None
+    longitude: float | None = None
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    postal_code: str | None = Field(default=None, max_length=20)
+    city: str | None = Field(default=None, max_length=100)
+    country: str | None = Field(default=None, max_length=100)
 
 
 class ZoneLayoutBatch(BaseModel):

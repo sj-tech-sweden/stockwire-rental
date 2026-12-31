@@ -19,7 +19,7 @@ function rowsFor(group) {
       rows.push({ key: `p${finding.productId}`, label: finding.name || `#${finding.productId}`, productId: finding.productId })
     } else if (group.code === 'case_no_dimensions') {
       rows.push({ key: `p${finding.productId}-${finding.deviceId}`, label: finding.name || `#${finding.productId}`, productId: finding.productId })
-    } else if (group.code === 'zone_overlap') {
+    } else if (group.code === 'zone_overlap' || group.code === 'zone_address_alike') {
       rows.push({ key: `z${finding.zoneId}-${finding.otherZoneId}`, label: finding.name, other: finding.otherName, zoneId: finding.zoneId })
     } else {
       rows.push({ key: `z${finding.zoneId}-${rows.length}`, label: finding.name || `#${finding.zoneId}`, count: finding.count, zoneId: finding.zoneId })
