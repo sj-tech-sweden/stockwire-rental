@@ -435,7 +435,7 @@ export function placeAt(zones, point, { type = 'rack', level = null } = {}) {
 }
 
 // Where on a parent a new location stands: on a thin board it is on top of it, otherwise on the floor.
-function baseHeightFor(parent) {
+export function baseHeightFor(parent) {
   if (!parent) return 0
   const board = parent.zone_type === 'shelf' && n(parent.map_height) > 0 && n(parent.map_height) <= 10
   return n(parent.pos_z) + (board ? n(parent.map_height) : 0)

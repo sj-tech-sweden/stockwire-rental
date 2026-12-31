@@ -231,7 +231,7 @@ import FloorPlanPanel from './FloorPlanPanel.vue'
 import DxfImportDialog from './DxfImportDialog.vue'
 import { calibrate, newFloorPlan, sanitizeFloorPlan } from '../utils/floor-plan'
 import {
-  GRID_CM, MIN_SIZE_CM, addLevels, applyLayout, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, isPending, duplicateZone,
+  GRID_CM, MIN_SIZE_CM, NEW_ZONE_DEFAULTS, addLevels, applyLayout, baseHeightFor, changesFrom, codeProblems, createHistory, createZone, createsFrom, dragResult, isPending, duplicateZone,
   handlesFor, isNew, layoutOf, mergeDraft, placeAt, placeZone, removeNewZone, snap,
 } from '../utils/layout-editor'
 import {
@@ -865,22 +865,33 @@ function onOpening({ action, index, change }) {
 }
 watch(drawing, (on) => { if (!on) placingKind.value = null })
 
+const rootOfZone = zone => (zone ? rootOf(zone.id) : null)
 // Name, code, type and parent of a location that has not been saved yet.
 function onUpdateNew(patch) {
   if (saving.value) return // the draft is being saved: nothing may change under it
   const id = selectedZoneId.value
   if (id == null || !draft.value.has(id)) return
-  const next = new Map(draft.value)
-  const zone = { ...draft.value.get(id), ...patch }
+  const before = draft.value.get(id)
+  const zone = { ...before, ...patch }
   // At the top level it is at the address of the map it is on, like one that is drawn there.
   if ('parent_id' in patch && patch.parent_id == null) Object.assign(zone, addressOfArea(area.value), { effective_site_id: newSiteId.value })
-  if ('zone_type' in patch && (zone.zone_type === FLOOR || isConnector(zone))) {
-    // Now a floor, stairs or an elevator: as high as the building needs.
-    const fit = newInBuilding(viewZones.value.filter(z => z.id !== id), zone.zone_type, viewZones.value.find(z => z.id === zone.parent_id) || null)
-    zone.map_height = fit.map_height
-    if (fit.pos_z != null) zone.pos_z = fit.pos_z
+  const special = one => one.zone_type === FLOOR || isConnector(one)
+  const moved = zone.parent_id !== before.parent_id
+  let height = null // how high it stands, when that changes
+  if (moved || (zone.zone_type !== before.zone_type && (special(zone) || special(before)))) {
+    const parent = viewZones.value.find(z => z.id === zone.parent_id) || null
+    // A floor, stairs or an elevator is as high as the building needs; the rest stands on what it is in.
+    const fit = special(zone) ? newInBuilding(viewZones.value.filter(z => z.id !== id), zone.zone_type, parent) : {}
+    const oldParent = viewZones.value.find(z => z.id === before.parent_id) || null
+    if (zone.zone_type !== before.zone_type || isConnector(zone)) height = fit.pos_z ?? baseHeightFor(parent)
+    // As high in the new one as it was in the old one; a floor only gets another height in another building.
+    else if (zone.zone_type !== FLOOR) height = Number(before.pos_z || 0) - baseHeightFor(oldParent) + baseHeightFor(parent)
+    else if (rootOfZone(parent) !== rootOfZone(oldParent)) height = fit.pos_z
+    if (fit.map_height != null && (height != null || isConnector(zone))) zone.map_height = fit.map_height
+    else if (special(before)) zone.map_height = NEW_ZONE_DEFAULTS[zone.zone_type]?.h ?? zone.map_height
   }
-  next.set(id, zone)
+  let next = new Map(draft.value).set(id, zone)
+  if (height != null) next = applyLayout(store.zones, next, id, { pos_z: height }) // with what is in it
   if (sameDraft(next, draft.value)) return
   history.push(draft.value)
   setDraft(next)

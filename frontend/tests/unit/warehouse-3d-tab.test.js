@@ -1278,6 +1278,34 @@ describe('Warehouse3DTab with several floors', () => {
     expect([...state.draft.values()].map(z => [z.parent_id, z.pos_z])).toEqual([[2, 300]])
   })
 
+  it('puts a new location at the height of what it is in, and of its type', async () => {
+    const { state } = await open()
+    state.toggleEdit()
+    state.showLevel('2')
+    click(state, 'rack', 700, 700)
+    await flush()
+    const id = state.selectedZoneId
+    const now = () => { const { parent_id, pos_z, map_height } = state.draft.get(id); return [parent_id, pos_z, map_height] }
+    expect(now()).toEqual([2, 300, 200])
+    state.onAddLevels(2)
+    state.selectZone(id)
+    state.onUpdateNew({ parent_id: 1 })
+    expect(now()).toEqual([1, 0, 200])
+    expect(Math.min(...[...state.draft.values()].filter(z => z.parent_id === id).map(z => z.pos_z))).toBeLessThan(100) // the shelves too
+    // As high in the new parent as in the old one.
+    state.onPatch({ pos_z: 50 })
+    state.onUpdateNew({ parent_id: 2 })
+    expect(now()).toEqual([2, 350, 200])
+    state.onUpdateNew({ parent_id: 1 })
+    expect(now()).toEqual([1, 50, 200])
+    state.onUpdateNew({ zone_type: 'floor' })
+    expect(now()[1]).toBe(600)
+    state.onUpdateNew({ zone_type: 'stairs' })
+    expect(now()).toEqual([1, 0, 300])
+    state.onUpdateNew({ zone_type: 'rack' })
+    expect(now()).toEqual([1, 0, 200])
+  })
+
   it('keeps the reference image of an upper floor on that floor', async () => {
     const { state } = await open()
     const { useInventoryStore } = await import('../../src/stores/inventory')

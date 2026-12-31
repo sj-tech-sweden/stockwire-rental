@@ -401,8 +401,10 @@ def update_zone_layout(
         raise HTTPException(status_code=404, detail="Zone not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    plans = PlanKeeper(db, [zone], layout_only=True)
     for key, value in updates.items():
         setattr(zone, key, value)
+    plans.settle()
     db.commit()
     db.refresh(zone)
     emit_realtime_event("inventory.updated", {"entity": "zone", "action": "layout_update", "id": zone.id})
@@ -457,6 +459,7 @@ def bulk_update_zone_layout(
     if missing:  # not a silent partial save: the client has to know what was not changed
         raise HTTPException(status_code=404, detail=f"Location not found: {', '.join(str(i) for i in missing)}")
 
+    plans = PlanKeeper(db, rows, layout_only=True)
     for item in payload.items:
         zone = rows_by_id[item.id]
         layout_data = item.model_dump(exclude_unset=True)
@@ -464,6 +467,7 @@ def bulk_update_zone_layout(
             if key != "id":
                 setattr(zone, key, value)
 
+    plans.settle()
     db.commit()
     for zone in rows:
         db.refresh(zone)
@@ -507,6 +511,12 @@ def save_zone_layout_batch(
         if taken:
             raise HTTPException(status_code=409, detail={"message": "Code conflict", "conflicts": taken})
 
+    update_ids = [item.id for item in payload.update]
+    if len(set(update_ids)) != len(update_ids):
+        raise HTTPException(status_code=422, detail="A location can only be given once")
+    # Before the new ones are there: a new floor does not take the image of one that is raised.
+    plans = PlanKeeper(db, list(db.scalars(select(Zone).where(Zone.id.in_(update_ids))).all()), layout_only=True)
+
     # Parents first: a new location can only be created once the one it sits in exists.
     pending = {item.temp_id: item for item in payload.create}
     created_ids: dict[int, int] = {}
@@ -536,9 +546,6 @@ def save_zone_layout_batch(
             del pending[item.temp_id]
 
     updated: list[Zone] = []
-    update_ids = [item.id for item in payload.update]
-    if len(set(update_ids)) != len(update_ids):
-        raise HTTPException(status_code=422, detail="A location can only be given once")
     for item in payload.update:
         zone = db.get(Zone, item.id)
         if zone is None:
@@ -549,6 +556,7 @@ def save_zone_layout_batch(
         updated.append(zone)
 
     try:
+        plans.settle()
         db.commit()
     except IntegrityError as exc:
         db.rollback()

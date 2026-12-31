@@ -341,3 +341,57 @@ def test_the_image_of_a_floor_stays_while_a_part_of_it_does(client, db_session):
     _delete(client, right["id"])
     assert _plans(client, site["id"]) == (None, {})
     assert above["id"]
+
+
+def test_the_image_of_a_floor_stays_when_the_part_that_holds_it_leaves(client, db_session):
+    site = _site(client)
+    building = _warehouse(client, site["id"])
+
+    def floor():
+        code = f"F-{uuid.uuid4().hex[:6]}"
+        return client.post("/api/v1/inventory/zones", json={"code": code, "name": code, "zone_type": "floor", "parent_id": building["id"], "pos_z": 300}).json()
+
+    left, right = floor(), floor()
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{left['id']}/floor-plan", json={"file_id": file_id})
+    zones = "/api/v1/inventory/zones"
+    on_left, on_right = (None, {left["id"]: file_id}), (None, {right["id"]: file_id})
+
+    # Both raised together, or only made larger: nothing changes.
+    client.put(f"{zones}/layout/bulk", json={"items": [{"id": left["id"], "pos_z": 350}, {"id": right["id"], "pos_z": 350}]})
+    client.put(f"{zones}/{left['id']}/layout", json={"map_width": 900})
+    assert _plans(client, site["id"]) == on_left
+    # The other one a little too, in the same save.
+    client.put(f"{zones}/layout/bulk", json={"items": [{"id": left["id"], "pos_z": 900}, {"id": right["id"], "pos_z": 360}]})
+    assert _plans(client, site["id"]) == on_right
+    client.put(f"{zones}/layout/bulk", json={"items": [{"id": right["id"], "pos_z": 900}, {"id": left["id"], "pos_z": 350}]})
+    client.put(f"{zones}/{right['id']}/floor-plan", json={"file_id": file_id})
+    assert _plans(client, site["id"]) == on_right
+    client.put(f"{zones}/{right['id']}/layout", json={"pos_z": 350})
+    client.put(f"{zones}/{right['id']}", json={"zone_type": "warehouse"})
+    client.put(f"{zones}/{right['id']}", json={"zone_type": "floor"})
+    assert _plans(client, site["id"]) == on_left
+    # Raised alone, no longer a floor, moved to another building.
+    client.post(f"{zones}/layout/batch", json={"update": [{"id": left["id"], "pos_z": 700}]})
+    assert _plans(client, site["id"]) == on_right
+    client.put(f"{zones}/{left['id']}/layout", json={"pos_z": 350})
+    client.put(f"{zones}/{right['id']}", json={"zone_type": "warehouse"})
+    assert _plans(client, site["id"]) == on_left
+    client.put(f"{zones}/{right['id']}", json={"zone_type": "floor"})
+    other = _warehouse(client, _site(client)["id"])
+    client.post(f"{zones}/{left['id']}/move", json={"parent_id": other["id"]})
+    assert _plans(client, site["id"]) == on_right
+
+
+def test_a_raised_floor_keeps_its_image_when_a_new_one_is_drawn_below(client, db_session):
+    site = _site(client)
+    building = _warehouse(client, site["id"])
+    code = f"F-{uuid.uuid4().hex[:6]}"
+    floor = {"name": "F", "zone_type": "floor", "pos_z": 300}
+    old = client.post("/api/v1/inventory/zones", json={**floor, "code": code, "parent_id": building["id"]}).json()
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{old['id']}/floor-plan", json={"file_id": file_id})
+    batch = {"create": [{**floor, "code": f"{code}-2", "temp_id": -1, "parent_ref": building["id"]}], "update": [{"id": old["id"], "pos_z": 600}]}
+    saved = client.post("/api/v1/inventory/zones/layout/batch", json=batch)
+    assert saved.status_code == 200, saved.text
+    assert _plans(client, site["id"]) == (None, {old["id"]: file_id})

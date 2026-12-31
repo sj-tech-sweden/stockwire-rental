@@ -86,33 +86,49 @@ def map_mates(db: Session, zone: Zone) -> list[Zone]:
 LANDING_CM = 45  # floors closer than this are one floor of the map, as in building-floors.js
 
 
-def _root(zone: Zone) -> Zone:
+def _root(db: Session, zone: Zone) -> Zone:
+    # By parent_id: `zone.parent` still is the old one until a change is committed.
     seen: set[int] = set()
-    while zone.parent is not None and zone.id not in seen:
+    while zone.parent_id is not None and zone.id not in seen:
         seen.add(zone.id)
-        zone = zone.parent
+        parent = db.get(Zone, zone.parent_id)
+        if parent is None:
+            break
+        zone = parent
     return zone
+
+
+def _floor_place(db: Session, zone: Zone) -> tuple[int, int] | None:
+    """The building a floor is in and its height there; None for what is not a floor in a building."""
+    if zone.zone_type != "floor" or zone.parent_id is None:
+        return None
+    root = _root(db, zone)
+    return root.id, (zone.pos_z or 0) - (root.pos_z or 0)
+
+
+def _same_floor(a: tuple[int, int] | None, b: tuple[int, int] | None) -> bool:
+    return a is not None and b is not None and a[0] == b[0] and abs(a[1] - b[1]) <= LANDING_CM
 
 
 def _floor_mates(db: Session, floor: Zone) -> list[Zone]:
     """The other floors at this height on the same map: they are shown as one. Those in the same building first."""
-    root = _root(floor)
+    root = _root(db, floor)
     roots = {root.id} | {mate.id for mate in map_mates(db, root)}
 
     def height(zone: Zone) -> int:
-        return (zone.pos_z or 0) - (_root(zone).pos_z or 0)
+        return (zone.pos_z or 0) - (_root(db, zone).pos_z or 0)
 
     floors = db.scalars(select(Zone).where(Zone.zone_type == "floor", Zone.parent_id.is_not(None))).all()
     # Grouped as levelsOf in building-floors.js does: round the ground and the lowest floor of each level.
     levels: list[tuple[int, list[Zone]]] = [(0, [])]
-    for zone in sorted((zone for zone in floors if _root(zone).id in roots), key=lambda zone: (height(zone), zone.id)):
+    for zone in sorted((zone for zone in floors if _root(db, zone).id in roots), key=lambda zone: (height(zone), zone.id)):
         level = next((level for level in levels if abs(level[0] - height(zone)) <= LANDING_CM), None)
         if level is None:
             level = (height(zone), [])
             levels.append(level)
         level[1].append(zone)
     mates = next((zones for _, zones in levels if floor in zones), [])
-    return sorted((zone for zone in mates if zone is not floor), key=lambda zone: (_root(zone).id != root.id, zone.id))
+    return sorted((zone for zone in mates if zone is not floor), key=lambda zone: (_root(db, zone).id != root.id, zone.id))
 
 
 def sharing(db: Session, zone: Zone) -> list[Zone]:
@@ -146,17 +162,23 @@ def hand_over(zone: Zone, mates: list[Zone]) -> bool:
 
 
 class PlanKeeper:
-    """Keeps images on their maps while top-level locations change: make it before, call `settle` after."""
+    """Keeps images on their maps and floors while locations change: make it before, call `settle` after."""
 
-    def __init__(self, db: Session, zones: list[Zone]):
+    def __init__(self, db: Session, zones: list[Zone], *, layout_only: bool = False):
         self.db = db
-        self.sites = settle_site_plans(db)
+        self.sites = [] if layout_only else settle_site_plans(db)  # a layout does not change which map it is on
         self.before = [
             (zone, effective_site_id(db, zone), [(mate, _address_key(mate)) for mate in map_mates(db, zone)], _address_key(zone))
-            for zone in zones if zone.floor_plan and zone.parent_id is None
+            for zone in zones if zone.floor_plan and zone.parent_id is None and not layout_only
+        ]
+        self.floors = [
+            (zone, _floor_place(db, zone), [(mate, _floor_place(db, mate)) for mate in _floor_mates(db, zone)])
+            for zone in zones if zone.floor_plan and _floor_place(db, zone)
         ]
 
     def settle(self) -> None:
+        if not self.before and not self.floors:
+            return
         self.db.flush()  # the session does not autoflush, and the queries must see the change
         for zone, site_id, mates, key in self.before:
             moved = zone.parent_id is not None or effective_site_id(self.db, zone) != site_id
@@ -170,6 +192,13 @@ class PlanKeeper:
                 and (moved or mate_key == key)
             ]
             now = {mate.id for mate in map_mates(self.db, zone)}
+            if not any(mate.id in now for mate in staying):
+                hand_over(zone, staying)
+        for zone, place, mates in self.floors:
+            if _floor_place(self.db, zone) == place:
+                continue
+            now = {mate.id for mate in _floor_mates(self.db, zone)} if _floor_place(self.db, zone) else set()
+            staying = [mate for mate, mate_place in mates if _same_floor(_floor_place(self.db, mate), mate_place)]
             if not any(mate.id in now for mate in staying):
                 hand_over(zone, staying)
 

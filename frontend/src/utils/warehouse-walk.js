@@ -105,17 +105,28 @@ export const elevatorAt = (surfaces, point) => surfaces.elevators.find(({ zone, 
 // Only what is beside you stops you, not a rack on another floor or a wall above the door.
 const beside = (z, z0, z1) => z0 < z + DOOR_CLEARANCE_CM && z1 > z + LOW_PLATFORM_CM
 
-// How high the floor is that a location stands on.
-export function floorHeightOf(scene, zoneId) {
+const unionOf = rects => ({ x0: Math.min(...rects.map(r => r.x0)), y0: Math.min(...rects.map(r => r.y0)), x1: Math.max(...rects.map(r => r.x1)), y1: Math.max(...rects.map(r => r.y1)) })
+
+// The upper floor a location is on (itself when it is one), or the top of what it is in.
+function homeOf(scene, zoneId) {
   const byId = new Map(scene.boxes.map(box => [box.zoneId, box]))
   let box = byId.get(zoneId)
   let root = box
   for (let i = 0; box && i < 20; i += 1) {
-    if (box.kind === 'storey') return box.z
+    if (box.kind === 'storey') return box
     root = box
     box = byId.get(box.parentId)
   }
-  return root?.kind === 'floor' ? root.z : 0
+  return root
+}
+function storeyOf(scene, zoneId) {
+  const home = homeOf(scene, zoneId)
+  return home?.kind === 'storey' ? home : null
+}
+// How high the floor is that a location stands on.
+export function floorHeightOf(scene, zoneId) {
+  const home = homeOf(scene, zoneId)
+  return home?.kind === 'storey' || home?.kind === 'floor' ? home.z : 0
 }
 
 // Where you may walk: inside the room if there is one, otherwise round the whole layout; with
@@ -258,6 +269,8 @@ function walkFlat(position, { forward = 0, right = 0 }, yaw, colliders, bounds, 
 // map first), looking at it; with nothing highlighted, the front of the room looking in.
 // `floorIds` are the floors to start on when nothing is highlighted (the ground when there are none).
 export function walkStartFor(scene, highlightZoneIds = [], floorIds = []) {
+  const picked = scene.boxes.find(box => highlightZoneIds.includes(box.zoneId))
+  if (picked?.kind === 'storey' && Math.abs(picked.z - (mainRoom(scene)?.z ?? 0)) > LANDING_CM) return walkStartFor(scene, [], [picked.zoneId]) // on it, not in front of it
   const surfaces = walkSurfaces(scene)
   const floor = scene.boxes.filter(box => floorIds.includes(box.zoneId)).sort((a, b) => area(b.footprint) - area(a.footprint))[0]
   const target = scene.boxes.find(box => highlightZoneIds.includes(box.zoneId))
@@ -266,7 +279,8 @@ export function walkStartFor(scene, highlightZoneIds = [], floorIds = []) {
   const z = target && !passes ? floorHeightOf(scene, target.zoneId) : (floor?.z ?? mainRoom(scene)?.z ?? 0)
   const colliders = walkColliders(scene).filter(rect => beside(z, rect.z0, rect.z1))
   const upstairs = z !== (mainRoom(scene)?.z ?? 0)
-  const bounds = upstairs && floor && !target ? floor.footprint : roomBounds(scene)
+  const standsOn = target && !passes ? storeyOf(scene, target.zoneId) : floor
+  const bounds = upstairs && standsOn ? standsOn.footprint : roomBounds(scene)
   const framing = highlightZoneIds.length ? framingFor(scene, highlightZoneIds) : null
   // Free of every rack, including the one that holds the target, and inside where you may walk.
   // A target outside the room's outline widens the area, so it can still be reached.
@@ -291,7 +305,9 @@ export function walkStartFor(scene, highlightZoneIds = [], floorIds = []) {
     const span = START_DISTANCE_CM + reach + 600
     const t = framing.target
     const inRoom = !bounds || (t.x > bounds.x0 && t.x < bounds.x1 && t.y > bounds.y0 && t.y < bounds.y1)
-    const area = inRoom ? bounds : roomBounds(scene, [{ x: t.x - span, y: t.y - span }, { x: t.x + span, y: t.y + span }])
+    // The next floor at this height will do as well as its own.
+    const level = upstairs && standsOn ? unionOf(scene.boxes.filter(box => box.kind === 'storey' && Math.abs(box.z - z) <= 1).map(box => box.footprint)) : bounds
+    const area = inRoom ? level : roomBounds(scene, [{ x: t.x - span, y: t.y - span }, { x: t.x + span, y: t.y + span }])
     for (let distance = START_DISTANCE_CM + reach; distance <= span; distance += 100) {
       for (let i = 0; i < 8; i += 1) {
         const angle = (i * Math.PI) / 4
