@@ -400,7 +400,6 @@ const {
   submitThroughPacking,
   translateScanError,
   workflowDeviceSelections,
-  zoneById,
   zonePathById,
 } = inject(SCAN_PAGE_KEY)
 
@@ -667,10 +666,10 @@ const workflowDeviceOptionsByProduct = computed(() => {
     if (scanAction.value === 'job_out') {
       const options = (availableWorkflowDevicesByProduct.value.get(row.product_id) || [])
         .map((device) => {
-          const zoneName = zoneById.value.get(device.location_zone_id)?.name || t('scan.unassigned')
+          const place = zonePathById(device.location_zone_id) || t('scan.unassigned')
           const scanCode = resolveDeviceScanCode(device)
           return {
-            label: `${device.asset_tag || device.serial_number || `#${device.id}`} · ${zoneName}`,
+            label: `${device.asset_tag || device.serial_number || `#${device.id}`} · ${place}`,
             value: device.id,
             scan_code: scanCode || null,
           }

@@ -755,7 +755,7 @@ const moveDestinationLabel = computed(() => {
   }
   const zone = zoneById.value.get(scanZoneId.value)
   if (!zone) return `${t('scan.location')} #${scanZoneId.value}`
-  return zone.code ? `${zone.name} (${zone.code})` : zone.name
+  return zone.code ? `${zonePathById(zone.id)} (${zone.code})` : zonePathById(zone.id)
 })
 
 const componentDestinationReady = computed(() => scanAction.value === 'assign_component' && !!scanComponentDeviceId.value)
@@ -1494,7 +1494,7 @@ async function runScanAction() {
       // Global check-in refreshes the unscoped list since processScan skips this for move actions.
       // The move is saved already, so a failed refresh is not an error.
       await store.fetchCheckedOutDevices(jobCode || null).catch(() => {})
-      scanResultMessage.value = t('scan.deviceMovedToZone', { zone: zone.name })
+      scanResultMessage.value = t('scan.deviceMovedToZone', { zone: zonePathById(zone.id) })
       scanResultSuccess.value = true
     } catch (error) {
       scanResultMessage.value = translateScanError(error, t('scan.scanFailed'))
@@ -1529,7 +1529,7 @@ async function runScanAction() {
       scanZoneCode.value = ''
       scanCode.value = ''
       const zone = zoneById.value.get(resolvedZoneId)
-      scanResultMessage.value = t('scan.destinationSetToLocationStep2', { location: zone?.name || `${t('scan.location').toLowerCase()} #${resolvedZoneId}` })
+      scanResultMessage.value = t('scan.destinationSetToLocationStep2', { location: zonePathById(zone?.id) || `${t('scan.location').toLowerCase()} #${resolvedZoneId}` })
       scanResultSuccess.value = true
       focusScanCodeInput()
       return

@@ -471,3 +471,28 @@ def test_layout_numbers_are_bounded(client, db_session):
         assert result.status_code == 422, bad
     result = client.put(url, json={"items": [{"id": room.id, "pos_x": 500, "color": "#ff0000"}]})
     assert result.status_code == 200
+
+
+def test_locations_are_named_with_their_full_path(client, db_session):
+    """Many racks have a shelf called "2", so only the path says which one is meant."""
+    db = db_session
+    racks = [_zone(db, f"PATH-{letter}") for letter in "AB"]
+    shelves = []
+    for rack in racks:
+        shelf = Zone(name="2", code=f"{rack.code}-2", parent_id=rack.id)
+        db.add(shelf)
+        db.commit()
+        shelves.append(shelf)
+    product = _product(db, "PATH-P")
+    _device(db, product, "PATH-1", shelves[0])
+
+    session = _create(client, scope_zone_id=shelves[0].id)
+    assert session["name"] == session["scope_zone_name"] == "Shelf PATH-A / 2"
+    view = client.get(f"{URL}/{session['id']}").json()
+    assert view["expected_devices"][0]["zone_name"] == "Shelf PATH-A / 2"
+
+    refused = _scan(client, session["id"], "PATH-1", shelves[1].id)
+    assert refused.json()["message_params"]["zone"] == "Shelf PATH-B / 2"
+
+    moved = client.post(SCAN_URL, json={"scan_code": "PATH-1", "action": "move", "zone_id": shelves[1].id}).json()
+    assert moved["message_params"]["zone"] == "Shelf PATH-B / 2"

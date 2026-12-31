@@ -23,7 +23,7 @@
       <q-item-label header>{{ t('bulkStock.onShelves') }}</q-item-label>
       <q-item v-for="level in stock?.levels || []" :key="level.zone_id">
         <q-item-section>
-          <q-item-label>{{ level.zone_name || level.zone_code }}</q-item-label>
+          <q-item-label>{{ placeOf(level) }}</q-item-label>
           <q-item-label v-if="level.owner" caption>{{ level.owner.owner_name || t('inventory.noOwner') }}</q-item-label>
         </q-item-section>
         <q-item-section side>{{ level.on_hand }}</q-item-section>
@@ -100,6 +100,7 @@ import { useAuthStore } from '../stores/auth'
 import { useInventoryStore } from '../stores/inventory'
 import { subscribeRealtime } from '../services/realtime/client'
 import { translateScanError } from '../utils/scan-messages'
+import { zonePaths, zoneSelectOptions } from '../utils/inventory-helpers'
 import SearchSelect from './SearchSelect.vue'
 import { useCrewStore } from '../stores/crew'
 import { ownersText, ownerValue, PRODUCT_OWNER } from '../utils/bulk-stock'
@@ -138,14 +139,13 @@ const actionTitle = computed(() => ({
   'change-owner': t('bulkStock.changeOwnerTitle'),
 })[action.value])
 
+const paths = computed(() => zonePaths(store.zones))
+const placeOf = level => paths.value.get(level.zone_id) || level.zone_name || level.zone_code
 const levelOptions = computed(() => (stock.value?.levels || []).map(level => ({
-  label: `${level.zone_name || level.zone_code} (${level.on_hand})`,
+  label: `${placeOf(level)} (${level.on_hand})`,
   value: level.zone_id,
 })))
-const zoneOptions = computed(() => {
-  return (store.zones || [])
-    .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
-})
+const zoneOptions = computed(() => zoneSelectOptions(store.zones))
 const takesFromShelf = computed(() => action.value === 'move' || action.value === 'change-owner')
 // The units in one location have one owner. Units for an empty one can be anybody's.
 const levelHere = computed(() => {
@@ -163,7 +163,7 @@ const otherOwner = computed(() => {
   const target = action.value === 'move' && (stock.value?.levels || []).find(level => level.zone_id === form.zone_id)
   if (!target || !levelHere.value || ownerValue(target.owner) === ownerValue(levelHere.value.owner)) return ''
   const product = store.products.find(row => row.id === props.productId)
-  return t('bulkStock.errorZoneOtherOwner', { product: product?.name || '', zone: target.zone_name || target.zone_code })
+  return t('bulkStock.errorZoneOtherOwner', { product: product?.name || '', zone: placeOf(target) })
 })
 const crewOptions = computed(() => (crew.members || []).map(member => ({
   label: member.name || `#${member.id}`,

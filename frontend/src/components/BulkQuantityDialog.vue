@@ -61,6 +61,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import SearchSelect from './SearchSelect.vue'
 import StockOwnerSelect from './StockOwnerSelect.vue'
 import { ownersInLevels, ownerValue } from '../utils/bulk-stock'
+import { zonePaths, zoneSelectOptions } from '../utils/inventory-helpers'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -118,14 +119,12 @@ watch(owner, value => {
   if (value != null && Number(quantity.value) > units) quantity.value = units
 })
 
+const paths = computed(() => zonePaths(props.zones))
 const levelOptions = computed(() => props.levels.map(level => ({
-  label: `${level.zone_name || level.zone_code || level.zone_id} (${level.on_hand})`,
+  label: `${paths.value.get(level.zone_id) || level.zone_name || level.zone_code || level.zone_id} (${level.on_hand})`,
   value: level.zone_id,
 })))
-const zoneOptions = computed(() => {
-  return props.zones
-    .map(zone => ({ label: zone.code ? `${zone.name} (${zone.code})` : zone.name, value: zone.id }))
-})
+const zoneOptions = computed(() => zoneSelectOptions(props.zones))
 const showFromZone = computed(() => (props.action === 'move' || props.action === 'job_out') && props.levels.length > 1)
 const showToZone = computed(() => props.action === 'job_in' || (props.action === 'move' && !props.presetToZoneId))
 const canSubmit = computed(() => {

@@ -37,7 +37,7 @@ def _record_scan_audit(
         source="scan",
         action=action,
         success=success,
-        message=message,
+        message=message[:500],
         scan_code=scan_code,
         user_id=user_id,
         device_id=device_id,

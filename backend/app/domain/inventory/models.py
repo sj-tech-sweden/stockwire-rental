@@ -580,6 +580,21 @@ class Zone(Base):
     children: Mapped[list["Zone"]] = relationship("Zone", back_populates="parent")
     devices: Mapped[list["Device"]] = relationship(back_populates="location_zone")
 
+    @property
+    def path(self) -> str:
+        """The names from the outermost zone down to this one, such as "Hall / Rack 1 / 2".
+
+        Use this for texts people read: names like "2" are often used on many racks.
+        """
+        names: list[str] = []
+        seen: set[int] = set()
+        zone: Zone | None = self
+        while zone is not None and zone.id not in seen:
+            seen.add(zone.id)
+            names.insert(0, zone.name)
+            zone = zone.parent
+        return " / ".join(names)
+
 
 class InventoryAuditLog(Base):
     __tablename__ = "inventory_audit_logs"

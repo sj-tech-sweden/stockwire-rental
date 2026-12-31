@@ -61,6 +61,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import FileField from './FileField.vue'
 import SearchSelect from './SearchSelect.vue'
+import { zonePaths } from '../utils/inventory-helpers'
 
 const { t } = useI18n()
 const inventoryStore = useInventoryStore()
@@ -110,17 +111,16 @@ const selectedDeviceId = ref(null)
 const needsDeviceSelect = computed(() => !props.deviceId)
 const deviceOptions = computed(() => {
   const productById = new Map(inventoryStore.products.map(p => [p.id, p]))
-  const zoneById = new Map(inventoryStore.zones.map(z => [z.id, z]))
+  const paths = zonePaths(inventoryStore.zones)
   return inventoryStore.devices.filter(d => {
     const product = productById.get(d.product_id)
     return product?.product_type !== 'rental' && !product?.is_rental_product
   }).map(d => {
     const product = productById.get(d.product_id)
     const productName = product?.name || ''
-    const zone = zoneById.get(d.location_zone_id)
-    const zoneName = zone?.name || 'Unassigned'
+    const place = paths.get(d.location_zone_id) || t('inventory.unassigned')
     return {
-      label: productName ? `${d.asset_tag} · ${productName} (${zoneName})` : `${d.asset_tag} (${zoneName})`,
+      label: productName ? `${d.asset_tag} · ${productName} (${place})` : `${d.asset_tag} (${place})`,
       value: d.id,
     }
   })

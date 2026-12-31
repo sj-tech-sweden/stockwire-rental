@@ -188,7 +188,7 @@
     <!-- Zone Assignment Dialog -->
     <EcDialog v-model="zoneDialogOpen" persistent :title="t('warehouseLeds.assignZones')" :close-label="t('app.actions.close')">
       <div class="text-caption q-mb-sm">{{ t('warehouseLeds.zoneAssignDesc') }}</div>
-      <q-select v-model="selectedZones" :options="availableZones" option-label="name" option-value="id" :label="t('warehouseLeds.form.zones')" outlined multiple emit-value use-chips class="q-mb-sm" />
+      <SearchSelect v-model="selectedZones" :options="zoneOptions" :label="t('warehouseLeds.form.zones')" multiple class="q-mb-sm" />
       <template #actions>
         <q-btn flat :label="t('common.cancel')" @click="zoneDialogOpen = false" />
         <q-btn color="primary" :label="t('common.save')" @click="onSaveZones" />
@@ -208,7 +208,9 @@ import { displayLocale } from '../utils/display-locale'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
 import { api } from '../boot/axios'
 import ColorField from './ColorField.vue'
+import SearchSelect from './SearchSelect.vue'
 import { confirm } from '../utils/confirm'
+import { zoneSelectOptions } from '../utils/inventory-helpers'
 import DataTable from './DataTable.vue'
 
 const $q = useQuasar()
@@ -252,6 +254,7 @@ const zoneDialogOpen = ref(false)
 const zoneController = ref(null)
 const selectedZones = ref([])
 const availableZones = ref([])
+const zoneOptions = computed(() => zoneSelectOptions(availableZones.value))
 
 const locateDeviceId = ref(null)
 const returnZoneId = ref(null)

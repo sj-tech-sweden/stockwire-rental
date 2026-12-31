@@ -28,7 +28,7 @@
         <q-item-section avatar><q-checkbox :model-value="row.selected" dense @click.stop="toggleDevice(row.device)" /></q-item-section>
         <q-item-section>
           <q-item-label>{{ row.device.asset_tag || row.device.serial_number || `#${row.device.id}` }}</q-item-label>
-          <q-item-label caption>{{ row.productName }} · {{ row.zoneName }}</q-item-label>
+          <q-item-label caption>{{ row.productName }} · {{ row.zonePath }}</q-item-label>
         </q-item-section>
       </q-item>
       <q-item v-if="!deviceRows.length"><q-item-section class="text-grey-7">{{ t('transfers.pick.noDevices') }}</q-item-section></q-item>
@@ -46,6 +46,7 @@ import { useI18n } from 'vue-i18n'
 import FieldScanDialog from './FieldScanDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
+import { zonePaths } from '../utils/inventory-helpers'
 import { deviceForCode, deviceText, isTransferable, matchesQuery, packableDevices } from '../utils/transfers'
 
 // Pick single devices at the sending site, by searching or scanning, to be packed at once.
@@ -71,7 +72,7 @@ const defaultSiteId = computed(() => sites.defaultSite?.id ?? null)
 const atSite = computed(() => packableDevices(inventory.devices, inventory.zones, props.fromSiteId, defaultSiteId.value))
 const productById = id => (inventory.products || []).find(product => product.id === id)
 
-const zoneName = id => (inventory.zones || []).find(zone => zone.id === id)?.name || ''
+const paths = computed(() => zonePaths(inventory.zones))
 const deviceRows = computed(() => atSite.value
   .filter(device => matchesQuery(deviceText(device, productById(device.product_id)), search.value))
   .slice(0, LIMIT)
@@ -79,7 +80,7 @@ const deviceRows = computed(() => atSite.value
     device,
     selected: props.deviceIds.includes(device.id),
     productName: productById(device.product_id)?.name || '',
-    zoneName: zoneName(device.location_zone_id),
+    zonePath: paths.value.get(device.location_zone_id) || '',
   })))
 
 function setLine(productId, quantity) {

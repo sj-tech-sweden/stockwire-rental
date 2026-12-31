@@ -416,7 +416,7 @@
               <q-item-section>
                 <q-item-label>{{ row.asset_tag }}</q-item-label>
                 <q-item-label caption>
-                  Status: {{ row.status }} · Condition: {{ row.condition || 'n/a' }} · Location: {{ row.case_asset_tag ? `Case: ${row.case_asset_tag}` : (zoneNameById(row.location_zone_id) || 'Unassigned') }}
+                  Status: {{ row.status }} · Condition: {{ row.condition || 'n/a' }} · Location: {{ row.case_asset_tag ? `Case: ${row.case_asset_tag}` : (paths.get(row.location_zone_id) || 'Unassigned') }}
                 </q-item-label>
                 <q-item-label caption v-if="row.current_job_code">Current job: {{ row.current_job_code }}</q-item-label>
               </q-item-section>
@@ -1184,6 +1184,7 @@ import { usePurchasingStore } from '../stores/purchasing'
 import { translateMaybePrefillCustomFieldLabel, translateMaybePrefillCustomFieldOption } from '../i18n/prefillContent'
 import { normalizeCurrencyCode } from '../constants/currencies'
 import { categoryOptions } from '../utils/categories'
+import { zonePaths } from '../utils/inventory-helpers'
 import { isRentalProduct } from '../utils/inventory-overview'
 import { BULK_PRODUCT_TYPES, trackingModeForType } from '../utils/bulk-stock'
 import {
@@ -1694,16 +1695,7 @@ const manufacturerLinks = computed(() => settingsStore.manufacturerLinks || {})
 const categorySelectOptions = computed(() => categoryOptions(store.categoryTree, t, { activeOnly: true, keep: productForm.value.category_id }))
 
 
-const zoneById = computed(() => {
-  const map = new Map()
-  for (const zone of store.zones) map.set(zone.id, zone)
-  return map
-})
-
-function zoneNameById(id) {
-  if (!id) return null
-  return zoneById.value.get(id)?.name ?? null
-}
+const paths = computed(() => zonePaths(store.zones))
 
 const productLinkedDevices = computed(() => {
   if (!productEditing.value?.id) return []

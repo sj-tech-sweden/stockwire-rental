@@ -226,6 +226,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { useSitesStore } from '../stores/sites'
 import { useTransfersStore } from '../stores/transfers'
 import { translateScanError } from '../utils/scan-messages'
+import { zoneSelectOptionsWithCode } from '../utils/inventory-helpers'
 import { ownersOnTheWay, statusTone, zonesAtSite } from '../utils/transfers'
 
 const { t } = useI18n()
@@ -268,8 +269,7 @@ const hasPacked = computed(() => (transfer.value?.items?.length || 0) > 0 || (tr
 const zoneOptions = computed(() => {
   if (!transfer.value) return []
   const siteId = inTransit.value ? transfer.value.to_site_id : transfer.value.from_site_id
-  return zonesAtSite(inventory.zones, siteId, sitesStore.defaultSite?.id ?? null)
-    .map(zone => ({ label: `${zone.code} · ${zone.name}`, value: zone.id }))
+  return zoneSelectOptionsWithCode(inventory.zones, zonesAtSite(inventory.zones, siteId, sitesStore.defaultSite?.id ?? null))
 })
 
 const productById = id => (inventory.products || []).find(product => product.id === id)

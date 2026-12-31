@@ -87,6 +87,7 @@ import { useInventoryStore } from '../stores/inventory'
 import { subscribeRealtime } from '../services/realtime/client'
 import { translateScanError } from '../utils/scan-messages'
 import { ownersText, ownerValue } from '../utils/bulk-stock'
+import { zoneSelectOptionsWithCode } from '../utils/inventory-helpers'
 
 const props = defineProps({
   jobId: { type: Number, required: true },
@@ -105,10 +106,7 @@ let unsubscribe = null
 
 const canEdit = computed(() => !auth.isViewer)
 const consumablesOut = computed(() => lines.value.filter(line => line.consumable && line.out_quantity > 0))
-const zoneOptions = computed(() => (store.zones || []).map(zone => ({
-  label: zone.code ? `${zone.name} (${zone.code})` : zone.name,
-  value: zone.id,
-})))
+const zoneOptions = computed(() => zoneSelectOptionsWithCode(store.zones))
 
 async function load() {
   try {

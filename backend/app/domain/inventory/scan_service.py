@@ -361,8 +361,8 @@ def _handle_move(ctx: ScanContext) -> InventoryScanResponse:
         db.commit()
         db.refresh(device)
         response = _scan_response(
-            ctx.action, device, ctx.product, f"Moved device to {zone.name}",
-            zone_id=zone.id, message_code="moved_to_zone", message_params={"zone": zone.name},
+            ctx.action, device, ctx.product, f"Moved device to {zone.path}",
+            zone_id=zone.id, message_code="moved_to_zone", message_params={"zone": zone.path},
         )
         moved_ids = [device.id, *(row.device_id for row in contents)]
         scan_row = ctx.audit(response, details={"affected_device_ids": moved_ids})
