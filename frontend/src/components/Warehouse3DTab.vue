@@ -218,7 +218,7 @@ import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
 import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
-import { areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
+import { addressOfArea, areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
 import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
@@ -540,13 +540,22 @@ function showLevel(key) {
 const MAX_PLAN_BYTES = 15 * 1024 * 1024
 const planSite = computed(() => sitesStore.sites.find(item => item.id === newSiteId.value) || null)
 const planRoots = computed(() => (area.value?.roots || []).filter(z => z.id > 0).sort((a, b) => a.id - b.id))
-const isFirstMap = computed(() => areas.value.length < 2 || planRoots.value[0]?.id === Math.min(...areas.value.flatMap(a => a.roots).map(z => z.id).filter(id => id > 0)))
+const isFirstMap = computed(() => {
+  const saved = areas.value.flatMap(a => a.roots).map(z => z.id).filter(id => id > 0)
+  return !saved.length || planRoots.value[0]?.id === Math.min(...saved)
+})
 // The location that holds the image of this map; none when the site does.
 // An upper floor has an image of its own, kept on that floor.
 const planFloors = computed(() => (level.value?.floors || []).filter(z => z.id > 0).sort((a, b) => a.id - b.id))
 const planUpstairs = computed(() => Boolean(level.value && level.value.key !== GROUND))
 const planZone = computed(() => (planUpstairs.value ? planFloors.value.find(z => z.floor_plan) || planFloors.value[0] || null : planRoots.value.find(z => z.floor_plan) || (isFirstMap.value ? null : planRoots.value[0]) || null))
-const planSaved = computed(() => (planZone.value ? planZone.value.floor_plan : planUpstairs.value ? null : planSite.value?.floor_plan) || null)
+// Where the image of this map is kept (no zoneId: on the site); null while what it would be kept on is not saved.
+const planTarget = computed(() => {
+  if (!planSite.value || (!planZone.value && (planUpstairs.value || !isFirstMap.value))) return null
+  return { siteId: planSite.value.id, zoneId: planZone.value?.id ?? null }
+})
+const planOf = target => (!target ? null : target.zoneId != null ? store.zones.find(z => z.id === target.zoneId)?.floor_plan : sitesStore.sites.find(s => s.id === target.siteId)?.floor_plan) || null
+const planSaved = computed(() => planOf(planTarget.value))
 const planVisible = ref(true)
 const planPreview = ref(null) // a change in flight (the opacity slider), shown before it is saved
 const planUploading = ref(false)
@@ -584,11 +593,11 @@ watch(() => planSaved.value?.file_id, async (fileId) => {
 }, { immediate: true })
 onBeforeUnmount(revokePlanUrl)
 
-async function savePlan(plan, zoneId = planZone.value?.id) {
-  if (!planSite.value) return
+async function savePlan(plan, target = planTarget.value) {
+  if (!target) return
   try {
-    if (zoneId != null) await store.setZoneFloorPlan(zoneId, plan)
-    else await sitesStore.setFloorPlan(planSite.value.id, plan)
+    if (target.zoneId != null) await store.setZoneFloorPlan(target.zoneId, plan)
+    else await sitesStore.setFloorPlan(target.siteId, plan)
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.editor.saveFailed') })
   } finally {
@@ -604,21 +613,22 @@ async function onPlanFile(file) {
   if (!planSite.value) return
   if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.notImage') }); return }
   if (file.size > MAX_PLAN_BYTES) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.tooLarge') }); return }
-  if (planUpstairs.value && !planZone.value) { $q.notify({ type: 'warning', message: t('inventory.floors.saveFirst') }); return }
+  if (!planTarget.value) { $q.notify({ type: 'warning', message: t('inventory.floors.saveFirst') }); return }
   if (!isOnline()) { $q.notify({ type: 'warning', message: t('inventory.warehouse3d.plan.needsConnection') }); return }
   planUploading.value = true
-  const zoneId = planZone.value?.id // another map can be chosen while the image is sent
+  // Another map can be chosen while the image is sent.
+  const target = planTarget.value
+  const centre = planCentreOfRooms()
   try {
-    const uploaded = await sitesStore.uploadFloorPlanImage(planSite.value.id, file)
+    const uploaded = await sitesStore.uploadFloorPlanImage(target.siteId, file)
     const url = URL.createObjectURL(file)
     const aspect = await measureImage(url)
     URL.revokeObjectURL(url)
     // A replacement keeps the place and scale it had; a first image starts around the rooms.
-    const old = planSaved.value
-    const centre = planCentreOfRooms()
+    const old = planOf(target)
     const next = old ? { ...old, file_id: uploaded.id, width: old.width } : newFloorPlan(uploaded.id, aspect, { centre })
-    planAspect.value = aspect
-    await savePlan(next, zoneId)
+    if (planTarget.value?.siteId === target.siteId && planTarget.value.zoneId === target.zoneId) planAspect.value = aspect
+    await savePlan(next, target)
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.plan.saved') })
   } catch (error) {
     $q.notify({ type: 'negative', message: error?.response?.data?.detail || t('inventory.warehouse3d.plan.loadFailed') })
@@ -860,6 +870,8 @@ function onUpdateNew(patch) {
   if (id == null || !draft.value.has(id)) return
   const next = new Map(draft.value)
   const zone = { ...draft.value.get(id), ...patch }
+  // At the top level it is at the address of the map it is on, like one that is drawn there.
+  if ('parent_id' in patch && patch.parent_id == null) Object.assign(zone, addressOfArea(area.value), { effective_site_id: newSiteId.value })
   if ('zone_type' in patch && (zone.zone_type === FLOOR || isConnector(zone))) {
     // Now a floor, stairs or an elevator: as high as the building needs.
     const fit = newInBuilding(viewZones.value.filter(z => z.id !== id), zone.zone_type, viewZones.value.find(z => z.id === zone.parent_id) || null)

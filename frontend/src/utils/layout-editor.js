@@ -407,6 +407,9 @@ export function parentFor(zones, point, { largest = false } = {}) {
   return best
 }
 
+// What stands in a room or on a floor: no room, stairs or elevator is inside it.
+const FURNITURE = new Set(['rack', 'shelf', 'bin', 'pallet'])
+
 // What a new location drawn at a point of one floor of the map is put in: { parentId, posZ }, posZ only
 // when the parent does not say it. `level` is that floor (see levelsOf), null when there is only the
 // ground. A new floor goes in the building: beside the floor that is shown where that one is open,
@@ -420,9 +423,10 @@ export function placeAt(zones, point, { type = 'rack', level = null } = {}) {
     const open = upstairs && !level.floors.some(zone => covers(zone, point))
     return { parentId: building?.id ?? null, ...(open ? { posZ: n(level.floors[0].pos_z) } : {}) }
   }
-  if (!level) return { parentId: parentFor(zones, point)?.id ?? null }
+  const holds = type === 'warehouse' || isConnector({ zone_type: type }) ? zone => !FURNITURE.has(zone.zone_type) : () => true
+  if (!level) return { parentId: parentFor(zones.filter(holds), point)?.id ?? null }
   const { own } = levelParts(zones, level)
-  const onLevel = zones.filter(zone => own.has(zone.id) && (!upstairs || floorOf(zones, zone.id)))
+  const onLevel = zones.filter(zone => own.has(zone.id) && holds(zone) && (!upstairs || floorOf(zones, zone.id)))
   const parent = parentFor(onLevel, point)
   return !parent && upstairs ? null : { parentId: parent?.id ?? null }
 }

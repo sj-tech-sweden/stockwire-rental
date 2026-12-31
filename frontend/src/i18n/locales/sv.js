@@ -2751,7 +2751,7 @@ export default {
       drawHint: 'Klicka i byggnaden för en våning över hela, eller dra för en våning över en del. Esc avbryter.',
       drawsOnGround: 'Den hamnar på bottenvåningen. Välj en våning för att rita där i stället.',
       openHere: 'Här finns inget golv: den här delen är öppen. Rita där våningen finns.',
-      saveFirst: 'Spara den nya våningen innan du lägger till en bild på den.',
+      saveFirst: 'Spara det som är nytt här innan du lägger till en bild.',
     },
     identifiers: 'Identifikatorer',
     barcode: 'Streckkod',

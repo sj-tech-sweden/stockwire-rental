@@ -644,6 +644,7 @@
           :highlight-zone-ids="mapHighlightZoneIds"
           :selected-zone-ids="mapSelectedZoneIds"
           :focus-zone-id="mapFocusZoneId"
+          :pointed-zone="mapPointedZone"
           :breadcrumb="mapBreadcrumb"
           @zone-click="onMapZoneClick"
           @zone-dblclick="onMapZoneDblClick"
@@ -1005,6 +1006,7 @@ const subrentalRequestKeys = ref({})
 const partnerAvailability = ref({})
 
 const mapHighlightZoneIds = ref([])
+const mapPointedZone = ref(null)
 const mapSelectedZoneId = ref(null)
 const mapSelectedZoneIds = ref([])
 const mapSearchQuery = ref('')
@@ -2436,6 +2438,7 @@ function highlightMapZone(zone) {
   if (!mapHighlightZoneIds.value.includes(zone.id)) {
     mapHighlightZoneIds.value = [...mapHighlightZoneIds.value, zone.id]
   }
+  mapPointedZone.value = { id: zone.id }
   mapSelectedZoneId.value = zone.id
 }
 

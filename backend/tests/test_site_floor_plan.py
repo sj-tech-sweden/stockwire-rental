@@ -122,6 +122,7 @@ def _warehouse(client, site_id, **extra):
 
 
 def test_a_warehouse_has_a_floor_plan_of_its_own(client, db_session):
+    _site(client)  # the first site is the default and cannot be deleted
     site = _site(client)
     zone = _warehouse(client, site["id"])
     first, second = _upload(db_session, site["id"]), _upload(db_session, site["id"])
@@ -141,7 +142,15 @@ def test_a_warehouse_has_a_floor_plan_of_its_own(client, db_session):
     other = _site(client)
     assert client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"site_id": other["id"]}).status_code == 200
     assert client.put(url, json={"file_id": second, "x": 9}).json()["floor_plan"]["x"] == 9
+    # Also when the site it came from goes.
+    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    db_session.expire_all()
+    assert db_session.get(AssetFile, second).is_deleted is False
+    assert db_session.get(AssetFile, second).entity_id == other["id"]
 
+    # The other address there keeps the site from being empty, so nothing is left to use the image.
+    _warehouse(client, other["id"], address_line1="Storgatan 1")
+    client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"address_line1": "Hamnvägen 5"})
     deleted = client.post("/api/v1/inventory/locations/bulk-delete", json={"ids": [zone["id"]]})
     assert deleted.json()["deleted"] == 1, deleted.text
     db_session.expire_all()
@@ -176,3 +185,121 @@ def test_a_room_drawn_on_a_map_is_saved_with_the_address_of_that_map(client):
     assert response.status_code == 200, response.text
     zone = response.json()["zones"][0]
     assert (zone["address_line1"], zone["city"], zone["latitude"]) == ("Storgatan 1", "Stockholm", 59.3)
+
+
+def _plans(client, site_id):
+    """The image on the site and on each of its locations."""
+    site = next(s for s in client.get("/api/v1/sites").json() if s["id"] == site_id)
+    zones = {z["id"]: z["floor_plan"]["file_id"] for z in client.get("/api/v1/inventory/zones").json() if z["floor_plan"] and z["effective_site_id"] == site_id}
+    return (site["floor_plan"] or {}).get("file_id"), zones
+
+
+def _delete(client, *ids):
+    response = client.post("/api/v1/inventory/locations/bulk-delete", json={"ids": list(ids)})
+    assert response.json()["deleted"] == len(ids), response.text
+
+
+def test_the_image_of_the_site_does_not_go_to_another_address(client, db_session):
+    site = _site(client)
+    first = _warehouse(client, site["id"], address_line1="Storgatan 1", city="Stockholm")
+    same = _warehouse(client, site["id"], address_line1="storgatan  1", city="Stockholm")
+    _warehouse(client, site["id"], address_line1="Hamnvägen 5", city="Stockholm")
+    file_id = _upload(db_session, site["id"])
+    url = f"/api/v1/sites/{site['id']}/floor-plan"
+    assert client.put(url, json={"file_id": file_id}).status_code == 200
+
+    # The oldest location goes: the image stays at its address, and goes with the last location there.
+    _delete(client, first["id"])
+    assert _plans(client, site["id"]) == (None, {same["id"]: file_id})
+    # A change from someone who still had it on the site reaches it.
+    assert client.put(url, json={"file_id": file_id, "x": 7}).status_code == 200
+    assert _plans(client, site["id"]) == (None, {same["id"]: file_id})
+    _delete(client, same["id"])
+    assert _plans(client, site["id"]) == (None, {})
+    db_session.expire_all()
+    assert db_session.get(AssetFile, file_id).is_deleted is True
+
+
+def test_an_image_stays_with_the_site_when_its_last_location_goes(client, db_session):
+    site = _site(client)
+    rooms = [_warehouse(client, site["id"]) for _ in range(2)]
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id})
+    _delete(client, *[room["id"] for room in rooms])
+    assert _plans(client, site["id"]) == (file_id, {})
+
+
+def test_an_image_stays_on_the_map_when_its_location_leaves(client, db_session):
+    site, other = _site(client), _site(client)
+    first, second = (_warehouse(client, site["id"], address_line1="Storgatan 1") for _ in range(2))
+    _warehouse(client, site["id"], address_line1="Hamnvägen 5")
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{first['id']}/floor-plan", json={"file_id": file_id})
+    # Another address, or another site.
+    client.put(f"/api/v1/inventory/zones/{first['id']}", json={"address_line1": "Nygatan 3"})
+    assert _plans(client, site["id"]) == (None, {second["id"]: file_id})
+    client.put(f"/api/v1/inventory/zones/{first['id']}", json={"address_line1": "Storgatan 1"})
+    client.put(f"/api/v1/inventory/zones/{second['id']}", json={"site_id": other["id"]})
+    assert _plans(client, site["id"]) == (None, {first["id"]: file_id})
+    # Put inside another location.
+    third = _warehouse(client, site["id"], address_line1="Storgatan 1")
+    client.post(f"/api/v1/inventory/zones/{first['id']}/move", json={"parent_id": third["id"]})
+    assert _plans(client, site["id"]) == (None, {third["id"]: file_id})
+
+
+def test_filling_in_addresses_keeps_the_image_on_its_location(client, db_session):
+    site = _site(client)
+    first, second = _warehouse(client, site["id"]), _warehouse(client, site["id"])
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/sites/{site['id']}/floor-plan", json={"file_id": file_id})
+    client.put(f"/api/v1/inventory/zones/{second['id']}", json={"address_line1": "Hamnvägen 5"})
+    client.put("/api/v1/inventory/zones/bulk", json={"ids": [first["id"]], "address_line1": "Storgatan 1"})
+    client.put(f"/api/v1/inventory/zones/{first['id']}", json={"address_line1": "Storgatan 1"})
+    assert _plans(client, site["id"]) == (None, {first["id"]: file_id})
+
+
+def test_a_late_change_reaches_the_image_where_it_is_now(client, db_session):
+    site = _site(client)
+    first, second = (_warehouse(client, site["id"], address_line1="Storgatan 5 Ö") for _ in range(2))
+    _warehouse(client, site["id"], address_line1="Hamnvägen 5")
+    old, new = _upload(db_session, site["id"]), _upload(db_session, site["id"])
+    url = f"/api/v1/sites/{site['id']}/floor-plan"
+    client.put(url, json={"file_id": old})
+    client.put(f"/api/v1/inventory/zones/{first['id']}", json={"address_line1": "Nygatan 3"})
+    assert _plans(client, site["id"]) == (None, {second["id"]: old})
+    # Sent for the location that had it: it is not put on two of them.
+    client.put(f"/api/v1/inventory/zones/{first['id']}/floor-plan", json={"file_id": old, "x": 4})
+    assert _plans(client, site["id"]) == (None, {second["id"]: old})
+    # Sent for the site, when its oldest location has the image.
+    client.put(f"/api/v1/inventory/zones/{first['id']}", json={"address_line1": "storgatan 5ö"})
+    client.put(url, json={"file_id": new})
+    assert _plans(client, site["id"]) == (None, {second["id"]: new})
+    null = {"content": "null", "headers": {"Content-Type": "application/json"}}
+    client.put(url, **null)
+    assert _plans(client, site["id"]) == (None, {})
+
+
+def test_moving_some_of_the_locations_leaves_the_image_with_the_rest(client, db_session):
+    site, other = _site(client), _site(client)
+    first, second, third = (_warehouse(client, site["id"], address_line1="Storgatan 1") for _ in range(3))
+    _warehouse(client, site["id"], address_line1="Hamnvägen 5")
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{first['id']}/floor-plan", json={"file_id": file_id})
+    ids = [first["id"], second["id"]]
+    parent = _warehouse(client, other["id"])
+    client.put("/api/v1/inventory/zones/bulk", json={"ids": ids, "parent_id": parent["id"]})
+    assert _plans(client, site["id"]) == (None, {third["id"]: file_id})
+
+
+def test_an_image_left_on_another_site_survives_the_site_it_was_uploaded_for(client, db_session):
+    _site(client)
+    site, other = _site(client), _site(client)
+    zone = _warehouse(client, site["id"])
+    file_id = _upload(db_session, site["id"])
+    client.put(f"/api/v1/inventory/zones/{zone['id']}/floor-plan", json={"file_id": file_id})
+    client.put(f"/api/v1/inventory/zones/{zone['id']}", json={"site_id": other["id"]})
+    _delete(client, zone["id"])
+    assert _plans(client, other["id"]) == (file_id, {})
+    assert client.delete(f"/api/v1/sites/{site['id']}").status_code == 204
+    db_session.expire_all()
+    assert db_session.get(AssetFile, file_id).is_deleted is False

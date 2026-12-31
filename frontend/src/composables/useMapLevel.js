@@ -4,7 +4,7 @@ import { zonePath } from '../utils/warehouse-devices'
 
 // Which floor a map shows: that of what is pointed out or opened, until another is chosen. With `all`,
 // every floor is shown until then; otherwise the ground floor.
-export function useMapLevel({ zones, highlightIds, focusId = () => null, all = false }) {
+export function useMapLevel({ zones, highlightIds, focusId = () => null, pointed = () => null, all = false }) {
   const choice = ref(all ? null : GROUND)
   const levels = computed(() => levelsOf(zones()))
   const level = computed(() => levelWith(levels.value, choice.value) || (all ? null : levelWith(levels.value, GROUND)))
@@ -20,11 +20,13 @@ export function useMapLevel({ zones, highlightIds, focusId = () => null, all = f
     const target = ids.reduce((best, id) => (best == null || depth(id) > depth(best) ? id : best), null)
     if (target != null && !parts.value.own.has(target)) choice.value = levelChoiceOf(zones(), target)
   }, { immediate: true })
-  watch(focusId, (id) => {
+  const show = (id) => {
     if (id == null || !known(id)) return
     // The building itself is on every floor: opening it keeps the one that is shown.
     if (!parts.value.own.has(id)) choice.value = levelChoiceOf(zones(), id)
-  }, { immediate: true })
+  }
+  watch(focusId, show, { immediate: true })
+  watch(pointed, one => show(one?.id))
 
   return { levels, level, levelZones, showLevel: (key) => { choice.value = key } }
 }
