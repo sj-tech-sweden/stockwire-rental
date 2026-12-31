@@ -2,7 +2,7 @@
 // open shelf units, bins with an open top, flight cases with lids and latches, and so on. Still
 // no WebGL, so what gets drawn is testable. Coordinates stay in the scene's centimetres (x, y on
 // the floor, z up); the renderer maps them to its own axes.
-import { productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
+import { pileOf, productDims, WALL_CM, BOARD_THICKNESS_CM } from './warehouse-scene'
 import { TEXTURE_OF } from './warehouse-textures'
 import { rectangleRing, wallPieces } from './room-shape'
 import { partColor } from './zone-colors'
@@ -11,6 +11,8 @@ import { CASE_FRAME, DEFAULT_CASE, caseLift } from '@sj-tech-sweden/3d-models'
 export const MAX_ITEMS = 400 // items drawn at once; the rest stay in the device list
 // Triangles of uploaded models drawn at once. Past this the rest are boxes, so a phone keeps up.
 export const MAX_MODEL_TRIANGLES = 1_500_000
+export const MAX_PILE_MODELS = 24 // units drawn of a product counted by quantity, in one place
+export const MAX_UNIT_MODELS = 1200 // and in all places at once, so a phone keeps up
 const POST_CM = 4
 const BOARD_CM = 3
 const CASE_RADIUS_CM = 2
@@ -191,25 +193,45 @@ function turn(parts, from, item) {
   }
 }
 
+// The units of a pile that are drawn as models: a smaller pile in the middle of the space of the
+// whole one, when not every unit is drawn.
+function unitsOf(item, wanted) {
+  const { w, d, h } = item.unit
+  const pile = pileOf(item.unit, wanted, item)
+  const x0 = item.x + (item.w - pile.w) / 2
+  const y0 = item.y + (item.d - pile.d) / 2
+  return Array.from({ length: Math.min(wanted, pile.holds) }, (_, i) => ({
+    ...item, w, d, h, x: x0 + (i % pile.nx) * w, y: y0 + (Math.floor(i / pile.nx) % pile.ny) * d, z: item.z + Math.floor(i / (pile.nx * pile.ny)) * h,
+  }))
+}
+
 // Which model each item is drawn with. Only things drawn on their own get one (not a block of
-// several, nor the fill of a bin), and only at a known size; a case is a case even at a guessed
-// size, but then not with an uploaded model. Uploaded models share a budget of triangles, spent on
-// what is selected or highlighted first.
+// several devices, nor the fill of a bin), and only at a known size. A case is a case even at a
+// guessed size, and so is what is counted by quantity, but then not with an uploaded model.
+// Uploaded models share a budget of triangles, spent on what is selected or highlighted first.
 function chooseModels(items, { products, modelFor, maxTriangles, first }) {
   const productById = new Map((products || []).map(p => [p.id, p]))
   const out = new Map()
   let left = maxTriangles
+  let unitsLeft = MAX_UNIT_MODELS
   const ordered = [...items.filter(first), ...items.filter(item => !first(item))]
   for (const item of ordered) {
-    if (item.kind !== 'case' && (item.kind !== 'device' || item.defaulted)) continue
+    if (item.kind !== 'case' && !item.stock && (item.kind !== 'device' || item.defaulted)) continue
     const draw = modelFor ? modelFor(productById.get(item.productId)) : (item.kind === 'case' ? { base: DEFAULT_CASE } : null)
     if (!draw) continue
-    if (draw.fileId && (item.defaulted || draw.triangles > left)) {
-      if (draw.base) out.set(item.id, { base: draw.base })
+    let units = 1
+    if (item.stock) {
+      // As many as there is room for in the budgets; with none left it is a block.
+      units = Math.min(item.count, MAX_PILE_MODELS, unitsLeft, draw.fileId && draw.triangles ? Math.floor(left / draw.triangles) : Infinity)
+      if (!units) continue
+    }
+    if (draw.fileId && (item.defaulted || draw.triangles * units > left)) {
+      if (draw.base) out.set(item.id, { base: draw.base, units })
       continue
     }
-    if (draw.fileId) left -= draw.triangles
-    out.set(item.id, draw)
+    if (draw.fileId) left -= draw.triangles * units
+    if (item.stock) unitsLeft -= units
+    out.set(item.id, { ...draw, units })
   }
   return out
 }
@@ -315,6 +337,13 @@ export function drawPlan(scene, {
       turn(parts, from, item)
       continue
     }
+    const badge = (top = item.z + item.h) => parts.push({ kind: 'badge', text: String(item.count), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: top + 6, itemId: item.id })
+    if (draw && item.stock) {
+      const units = unitsOf(item, draw.units)
+      for (const unit of units) parts.push(modelOf(unit, draw, { ...fields, part: 'device', color: hue(item.productId), count: 1 }))
+      badge(units.at(-1).z + item.unit.h)
+      continue
+    }
     if (draw) {
       parts.push(modelOf(item, draw, { ...fields, part: item.kind, color: amber || hue(item.productId), count: item.count }))
       turn(parts, from, item)
@@ -325,9 +354,7 @@ export function drawPlan(scene, {
       color: isSelected(item) ? HIGHLIGHT_COLOR : (item.kind === 'fill' ? '#7a9a8a' : hue(item.productId)),
       dashed: item.defaulted, count: item.count,
     }))
-    if (item.count > 1 && item.kind !== 'fill') {
-      parts.push({ kind: 'badge', text: String(item.count), cx: item.x + item.w / 2, cy: item.y + item.d / 2, cz: item.z + item.h + 6, itemId: item.id })
-    }
+    if ((item.count > 1 || item.stock) && item.kind !== 'fill') badge()
     turn(parts, from, item)
   }
   for (const p of parts) if (p.kind === 'box' && p.texture == null && TEXTURE_OF[p.part]) p.texture = TEXTURE_OF[p.part]

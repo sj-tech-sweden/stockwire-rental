@@ -78,7 +78,7 @@
           </template>
         </EcBanner>
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
-          <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
+          <q-tab name="devices" :label="t('inventory.warehouse3d.contentsTab', { count: rows.length + stockRows.length })" data-test="tab-devices" />
           <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
@@ -88,14 +88,14 @@
         <div class="warehouse-3d-tab__side">
           <template v-if="side === 'devices'">
             <div v-if="selectedZoneId == null" class="text-caption text-grey-6" data-test="pick-hint">{{ t('inventory.warehouse3d.pickHint') }}</div>
-            <div v-else-if="!rows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.noDevices') }}</div>
+            <div v-else-if="!rows.length && !stockRows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.nothingHere') }}</div>
             <template v-else>
               <div v-if="selectedDeviceIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
                 <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: selectedDeviceIds.length }, selectedDeviceIds.length) }}</div>
                 <q-btn v-if="auth.canEdit && selectedLoose.length" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
                 <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="clearSelection" />
               </div>
-              <q-list dense separator>
+              <q-list v-if="rows.length" dense separator>
                 <template v-for="group in groups" :key="`zone-${group.zoneId}`">
                   <q-item-label v-if="showGroups" header class="row items-center q-py-xs warehouse-3d-tab__group" :data-test="`group-${group.zoneId}`">
                     <q-checkbox
@@ -125,6 +125,17 @@
                     </q-item-section>
                   </q-item>
                 </template>
+              </q-list>
+              <q-list v-if="stockRows.length" dense separator data-test="stock-list">
+                <q-item-label header class="q-py-xs warehouse-3d-tab__group text-weight-medium">{{ t('bulkStock.trackingBulk') }}</q-item-label>
+                <q-item v-for="row in stockRows" :key="row.key" :clickable="row.zoneId !== selectedZoneId" :data-test="`stock-${row.key}`" @click="row.zoneId !== selectedZoneId && selectZone(row.zoneId)">
+                  <q-item-section avatar><q-icon name="inventory_2" size="xs" /></q-item-section>
+                  <q-item-section>
+                    <q-item-label>{{ row.product }}</q-item-label>
+                    <q-item-label v-if="row.zone" caption>{{ row.zone }}</q-item-label>
+                  </q-item-section>
+                  <q-item-section side class="text-weight-medium">{{ row.count }}</q-item-section>
+                </q-item>
               </q-list>
             </template>
           </template>
@@ -213,13 +224,14 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
+import { useStockLevels } from '../composables/useStockLevels'
 import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
 import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
 import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
 import { addressOfArea, areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
-import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
+import { devicesIn, deviceLabel, groupByZone, relativeZoneName, stockRowsIn, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
@@ -364,7 +376,7 @@ const stackOptions = computed(() => {
   const productById = new Map(store.products.map(p => [p.id, p]))
   const carried = itemsStandingOn(scene.value.items, device.id)
   return scene.value.items
-    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && !carried.has(item.id))
+    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && item.deviceIds.length && !carried.has(item.id))
     .map((item) => {
       const first = byId.get(item.deviceIds[0])
       const name = productById.get(first?.product_id)?.name || ''
@@ -1156,14 +1168,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // The same scene the view builds, for the data check (cheap: it is memoised by the inputs).
 const sceneOf = zones => buildWarehouseScene({
-  zones, devices: viewDevices.value, products: store.products,
+  zones, devices: viewDevices.value, products: store.products, stockLevels: store.stockLevels,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 })
 
 const scene = computed(() => sceneOf(shownZones.value))
 // The data check is about the whole site, also when one address or warehouse is shown.
 const siteScene = computed(() => (activeRootId.value == null && areas.value.length < 2 ? scene.value : sceneOf(viewZones.value)))
-const coverage = computed(() => dimensionCoverage(store.devices, store.products))
+const coverage = computed(() => dimensionCoverage(store.devices, store.products, store.stockLevels))
 // Uploaded 3D models the view could not load, by the products that are drawn with them.
 const failedModels = ref([])
 const findings = computed(() => {
@@ -1261,6 +1273,8 @@ const openCaseIds = computed(() => {
   return store.products.find(p => p.id === device.product_id)?.product_type === 'case' ? [device.id] : []
 })
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
+const stockRows = computed(() => stockRowsIn(store.zones, store.stockLevels, store.products, selectedZoneId.value))
+useStockLevels()
 
 function selectZone(id) {
   vertexPicked.value = null
@@ -1365,7 +1379,8 @@ function onPick(picked) {
   const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
   selectedDeviceIds.value = loose.length ? loose : ids
   anchorId.value = selectedDeviceIds.value[0] ?? null
-  if ((picked.deviceIds || []).length) side.value = 'devices'
+  // Units counted by quantity have no devices, but are in the same list.
+  if ((picked.deviceIds || []).length || picked.itemId) side.value = 'devices'
 }
 
 // Every mode that takes clicks on the floor (draw, outline, scale, move image, place an opening), ended
