@@ -19,6 +19,10 @@ export const SCAN_MESSAGE_KEYS = {
   case_scanned_out: 'scan.caseScannedOutToJob',
   packed_in_case: 'scan.alreadyOutNowInCase',
   case_opened: 'scan.caseOpened',
+  moved_from_job: 'jobMoves.moved',
+  case_moved_from_job: 'jobMoves.caseMoved',
+  bulk_moved_from_job: 'jobMoves.unitsMoved',
+  device_broken_on_job: 'jobMoves.errorBroken',
   scanned_in: 'scan.scannedInFromJob',
   case_scanned_in: 'scan.caseScannedInFromJob',
   scanned_in_global: 'scan.scannedInGlobal',
@@ -139,6 +143,9 @@ export function translateScanMessage(t, response) {
   if (params.skipped) text += ` (${t('scan.caseContentsSkipped', { count: params.skipped })})`
   if (params.into_case) text += ` (${t('scan.inOpenCase', { case: params.into_case })})`
   if (params.case_not_used) text += ` (${t('scan.openCaseNotUsed', { case: params.case_not_used })})`
+  if (params.left_broken) text += `. ${t('jobMoves.leftBroken', { devices: params.left_broken, job: params.from_job })}`
+  if (params.hired) text += `. ${t('jobMoves.hired', { job: params.from_job })}`
+  if (params.jobs_overlap && params.from_job) text += `. ${t('jobMoves.overlap', { job: params.from_job })}`
   return text
 }
 

@@ -285,6 +285,17 @@
           @open="openCases.open"
           @close="openCases.close"
         />
+        <SourceJobBar
+          v-if="packsInCases"
+          class="q-mb-md"
+          :job-id="activeJobId"
+          :source="sourceJob.source.value"
+          :overlaps="sourceJob.overlaps.value"
+          :refresh-key="movedCount"
+          :disable="saving"
+          @choose="sourceJob.choose"
+          @move="scanFromList"
+        />
 
         <q-form @submit.prevent="runScanAction">
           <div class="row q-col-gutter-sm items-end">
@@ -445,8 +456,10 @@ import LocateDeviceMapDialog from '../components/LocateDeviceMapDialog.vue'
 import PickLightToggle from '../components/warehouse/PickLightToggle.vue'
 import { useModulesStore } from '../stores/modules'
 import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
+import SourceJobBar from '../components/warehouse/SourceJobBar.vue'
 import PickList from '../components/warehouse/PickList.vue'
 import { useOpenCase } from '../composables/useOpenCase'
+import { useSourceJob } from '../composables/useSourceJob'
 import { useCaseSuggestionsStore } from '../stores/caseSuggestions'
 import { SCAN_PAGE_KEY } from '../components/scan/scanPageContext'
 import ScanWorkflowCard from '../components/scan/ScanWorkflowCard.vue'
@@ -1357,6 +1370,7 @@ async function offlineQuantityRequest(product) {
     product_id: product.id,
     product_name: product.name,
     ...stockForQuantity(stock || { on_hand: product.on_hand_quantity }, scanAction.value, job),
+    out_on_jobs: scanAction.value === 'job_out' ? (stock?.out_on_jobs || []).filter(row => row !== job) : [],
   }
 }
 
@@ -1367,10 +1381,14 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
   scanResultMessage.value = ''
   scanResultSuccess.value = false
   try {
-    outcome = await packing.submitScan(packingLink.value.sessionId, code, { caseFields })
+    let used = caseFields
+    outcome = await sourceJob.send(code, fromJob => {
+      used = { ...caseFields, ...fromJob }
+      return packing.submitScan(packingLink.value.sessionId, code, { caseFields: used })
+    })
     if (!outcome.queued && needsBulkQuantity(outcome.result)) {
       // A bulk product: ask how many and send the same scan again with the quantity.
-      const answer = await askBulkQuantity(outcome.result, { action: 'job_out' })
+      const answer = await askBulkQuantity(outcome.result, { action: 'job_out', fromJob: used.from_job })
       if (!answer) {
         scanResultMessage.value = t('bulkStock.scanCancelled')
         scanCode.value = ''
@@ -1380,7 +1398,7 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
         scanId: outcome.result.scan_id,
         quantity: answer.quantity,
         owner: answer.owner_crew_id,
-        caseFields,
+        caseFields: { ...caseFields, from_job: answer.from_job },
       })
     }
     if (outcome.queued) {
@@ -1397,6 +1415,7 @@ async function submitThroughPacking(code, caseFields = caseScanFields()) {
       else if (result.warnings.includes('over_pack')) scanResultMessage.value = t('scan.packingOverPack', { message: translateScanMessage(result) })
       else scanResultMessage.value = t('scan.packingPacked', { message: translateScanMessage(result) })
       openCases.noteScanned(result.scanned_case)
+      movedCount.value += 1
       scanResultSuccess.value = result.result === 'packed' && !result.warnings.includes('over_pack')
     }
     scanCode.value = ''
@@ -1430,6 +1449,23 @@ function isPackingJobOut() {
 const packsInCases = computed(() => ['job_out', 'rental_job_out'].includes(scanAction.value) && Number(activeJobId.value) > 0)
 const openCases = useOpenCase(computed(() => (packsInCases.value ? activeJobId.value : null)), { scan: scanToOpenCase })
 
+const sourceJob = useSourceJob(computed(() => (packsInCases.value ? activeJobId.value : null)))
+// Goes up with every scan out, so that the list of what is left on the other job is read again.
+const movedCount = ref(0)
+
+// A scan, with the job that the gear comes from when it goes out to a job.
+function processScan(payload) {
+  if (!packsInCases.value) return store.processScan(payload)
+  return sourceJob.send(payload.scan_code, fields => store.processScan({ ...payload, ...fields }))
+}
+
+// Something chosen on the list of the other job: the same as scanning it.
+async function scanFromList(code) {
+  if (saving.value) return
+  scanCode.value = code
+  await runScanAction()
+}
+
 function caseScanFields() {
   return packsInCases.value ? openCases.scanFields() : {}
 }
@@ -1437,6 +1473,7 @@ function caseScanFields() {
 // After a scan out that was sent or saved: show it in its case, and offer to pack in a scanned case.
 function noteCaseScan(payload, response) {
   if (!packsInCases.value || !response?.success) return
+  movedCount.value += 1
   openCases.noteScanned(response.scanned_case)
   if (response.queued) void packing.noteQueuedScan(activeJobId.value, payload)
 }
@@ -1453,7 +1490,7 @@ async function scanToOpenCase(code, caseFields) {
   scanResultSuccess.value = false
   try {
     const payload = { scan_code: code, action: 'job_out', job_code: activeJobCode.value, ...caseFields }
-    const response = await store.processScan(payload)
+    const response = await processScan(payload)
     noteCaseScan(payload, response)
     if (!response.queued) void refreshJobsQuietly(response.affected_job_ids)
     scanResultMessage.value = response.success ? scanResponseMessage(response, 'scan.scanProcessed') : translateScanMessage(response)
@@ -1656,13 +1693,14 @@ async function runScanAction() {
     const offlineBulk = !isOnline() && BULK_SCAN_ACTIONS.includes(scanAction.value) ? findBulkProductByCode(store.products, code) : null
     let response = offlineBulk
       ? await offlineQuantityRequest(offlineBulk)
-      : await store.processScan(payload)
+      : await processScan(payload)
     let bulkQuantity = null
     if (needsBulkQuantity(response)) {
       const answer = await askBulkQuantity(response, {
         action: scanAction.value,
         zones: store.zones,
         presetToZoneId: scanAction.value === 'move' ? scanZoneId.value : null,
+        fromJob: sourceJob.source.value?.code,
       })
       if (!answer) {
         scanResultMessage.value = t('bulkStock.scanCancelled')
@@ -1677,6 +1715,7 @@ async function runScanAction() {
         from_zone_id: answer.from_zone_id,
         owner_crew_id: answer.owner_crew_id,
         zone_id: answer.zone_id ?? payload.zone_id,
+        ...(scanAction.value === 'job_out' ? { from_job: answer.from_job } : {}),
       })
     }
     if (!response.success) offerScanCandidates(code, response.candidates)
@@ -1930,6 +1969,7 @@ provide(SCAN_PAGE_KEY, {
   noteCaseScan,
   packingCompact,
   pendingLocationForDevice,
+  processScan,
   productById,
   productLocationMapOpen,
   productLocationMapProduct,

@@ -17,6 +17,7 @@ from app.domain.inventory.scan_support import SCAN_ALREADY_OUT_DETAIL
 from app.domain.inventory.scan_errors import ScanError, scan_error_code
 from app.domain.inventory.schemas import InventoryScanRequest
 from app.domain.jobs.models import Job, JobRequirement
+from app.domain.jobs.job_moves import came_from
 from app.domain.jobs.returns import check_in_view
 from app.domain.realtime.events import emit_realtime_event
 from app.domain.warehouse.models import PackingScan, PackingSession
@@ -196,6 +197,7 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
     requirements = db.scalars(
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
     ).all()
+    from_jobs = came_from(db, job.id)
     lines: list[PackingLine] = []
     for requirement in requirements:
         if int(requirement.quantity_required or 0) <= 0:
@@ -214,6 +216,7 @@ def build_snapshot(db: Session, session: PackingSession, job: Job) -> PackingSna
                 remaining=max(needed - packed, 0),
                 over=max(packed - needed, 0),
                 complete=packed >= needed,
+                from_jobs=from_jobs.get(requirement.product_id, []),
             )
         )
 
@@ -391,6 +394,7 @@ def submit_scan(
             user_id=user.id,
             scan_code=payload.scan_code.strip(),
             into_case=(payload.into_case or "").strip() or None,
+            from_job_code=(payload.from_job or "").strip() or None,
             result=RESULT_PENDING,
             message="",
         )
@@ -408,6 +412,8 @@ def submit_scan(
     row_id = row.id
     row_scan_code = row.scan_code
     row_into_case = row.into_case
+    # The answer with a quantity can also say where the units come from.
+    from_job = payload.from_job if "from_job" in payload.model_fields_set else row.from_job_code
     result = RESULT_REJECTED
     message = ""
     message_code: str | None = None
@@ -419,6 +425,8 @@ def submit_scan(
     candidates: list = []
     suggested_quantity: int | None = None
     owners: list = []
+    out_on_jobs: list = []
+    on_hand: int | None = None
     scanned_case = None
     try:
         response = process_scan(
@@ -431,6 +439,7 @@ def submit_scan(
                 owner_crew_id=payload.owner_crew_id,
                 into_case=None if session.mode == MODE_RETURN else row_into_case,
                 open_case=payload.open_case and session.mode != MODE_RETURN,
+                from_job=None if session.mode == MODE_RETURN else from_job,
             ),
             user,
             background_tasks,
@@ -447,7 +456,7 @@ def submit_scan(
             # rarely on the list of what the job needs.
             packs_more = (
                 session.mode != MODE_RETURN
-                and message_code not in {"packed_in_case", "case_opened"}
+                and message_code not in {"packed_in_case", "case_opened", "case_moved_from_job"}
                 and not payload.open_case
             )
             warnings = _over_pack_warning(db, job, product_id) if packs_more else []
@@ -458,6 +467,8 @@ def submit_scan(
             product_id = response.product_id
             suggested_quantity = response.suggested_quantity
             owners = response.owners
+            out_on_jobs = response.out_on_jobs
+            on_hand = response.on_hand
         else:
             message = response.message
             message_code, message_params = response.message_code, response.message_params
@@ -501,5 +512,7 @@ def submit_scan(
         product_id=product_id,
         suggested_quantity=suggested_quantity,
         owners=owners,
+        out_on_jobs=out_on_jobs,
+        on_hand=on_hand,
         snapshot=build_snapshot(db, session, job),
     )

@@ -1,8 +1,8 @@
 <template>
-  <div class="return-check-in">
+  <div class="return-check-in" :class="{ 'return-check-in--move': moveTo }">
     <div class="row items-center q-mb-sm q-col-gutter-sm">
-      <div class="col text-subtitle1">{{ t('returns.checkInTitle') }}</div>
-      <div v-if="view" class="col-auto row q-gutter-xs">
+      <div class="col text-subtitle1">{{ moveTo ? t('jobMoves.stillOnJob', { job: view?.job_code || '' }) : t('returns.checkInTitle') }}</div>
+      <div v-if="view && !moveTo" class="col-auto row q-gutter-xs">
         <EcStatusChip :label="t('returns.returnedCount', { returned: view.returned_units, expected: view.expected_units })" tone="success" />
         <EcStatusChip v-if="view.accounted_units" :label="t('returns.accountedCount', { count: view.accounted_units })" />
         <EcStatusChip v-if="view.outstanding_units" :label="t('returns.outstandingCount', { count: view.outstanding_units })" tone="warning" />
@@ -10,9 +10,9 @@
     </div>
 
     <q-inner-loading :showing="loading && !view" />
-    <EcEmptyState v-if="view && !view.groups.length && !view.product_lines.length" :text="t('returns.nothingWentOut')" dense />
+    <EcEmptyState v-if="view && !groups.length && !productLines.length" :text="moveTo ? t('jobMoves.nothingLeft') : t('returns.nothingWentOut')" dense />
 
-    <div v-for="group in view?.groups || []" :key="group.case_device_id ?? 'loose'" class="q-mb-md">
+    <div v-for="group in groups" :key="group.case_device_id ?? 'loose'" class="q-mb-md">
       <div class="return-check-in__group">{{ group.label || t('returns.looseItems') }}</div>
       <q-list dense separator bordered class="rounded-borders">
         <q-item v-for="line in group.lines" :key="line.device_id">
@@ -29,7 +29,14 @@
             </q-item-label>
           </q-item-section>
           <q-item-section v-if="canCheckIn" side>
-            <div class="row q-gutter-xs no-wrap">
+            <div class="row q-gutter-xs" :class="moveTo ? 'justify-end' : 'no-wrap'">
+              <q-btn
+                v-if="moveTo && !line.damaged"
+                dense flat no-caps color="primary" icon="sync_alt"
+                :label="t('jobMoves.moveHere')"
+                :disable="disable"
+                @click="emit('move', line.label)"
+              />
               <q-btn
                 v-if="line.state === 'out'"
                 dense flat no-caps color="negative" icon="help_outline"
@@ -37,7 +44,7 @@
                 @click="markDeviceMissing(line)"
               />
               <q-btn
-                v-if="line.state !== 'missing' && !line.damaged"
+                v-if="line.state !== 'missing' && !line.damaged && !line.moved_to_job_code"
                 dense flat no-caps color="warning" icon="report_problem"
                 :label="t('returns.markDamaged')"
                 @click="openDamaged(line)"
@@ -48,10 +55,10 @@
       </q-list>
     </div>
 
-    <div v-if="view?.product_lines?.length" class="q-mb-md">
+    <div v-if="productLines.length" class="q-mb-md">
       <div class="return-check-in__group">{{ t('returns.countedItems') }}</div>
       <q-list dense separator bordered class="rounded-borders">
-        <q-item v-for="line in view.product_lines" :key="line.product_id">
+        <q-item v-for="line in productLines" :key="line.product_id">
           <q-item-section avatar>
             <q-icon :name="line.outstanding_quantity ? 'schedule' : 'check_circle'" :color="line.outstanding_quantity ? 'warning' : 'positive'" />
           </q-item-section>
@@ -63,11 +70,19 @@
               <span v-if="line.missing_quantity"> · {{ t('returns.missingQuantity', { count: line.missing_quantity }) }}</span>
               <span v-if="line.partner_returned_quantity"> · {{ t('returns.partnerReturnedQuantity', { count: line.partner_returned_quantity }) }}</span>
               <span v-if="line.expected_later"> · {{ t('returns.expectedLater') }}</span>
+              <span v-for="row in line.moved_on || []" :key="row.job_code"> · {{ t('jobMoves.unitsWentOnTo', { count: row.quantity, job: row.job_code }) }}</span>
             </q-item-label>
             <q-item-label v-if="line.owners?.length" caption>{{ t('bulkStock.stillOutBy', { owners: ownersText(t, line.owners) }) }}</q-item-label>
           </q-item-section>
           <q-item-section v-if="canCheckIn && line.outstanding_quantity > 0" side>
-            <div class="row q-gutter-xs no-wrap">
+            <div class="row q-gutter-xs" :class="moveTo ? 'justify-end' : 'no-wrap'">
+              <q-btn
+                v-if="moveTo && line.sku && line.kind !== 'subrental'"
+                dense flat no-caps color="primary" icon="sync_alt"
+                :label="t('jobMoves.moveHere')"
+                :disable="disable"
+                @click="emit('move', line.sku)"
+              />
               <q-btn
                 v-if="line.kind === 'consumable'"
                 dense flat no-caps color="primary" icon="local_fire_department"
@@ -91,7 +106,7 @@
       </q-list>
     </div>
 
-    <div v-if="chargeableExceptions.length" class="q-mb-md">
+    <div v-if="chargeableExceptions.length && !moveTo" class="q-mb-md">
       <div class="return-check-in__group">{{ t('returns.lostAndDamaged') }}</div>
       <q-list dense separator bordered class="rounded-borders">
         <q-item v-for="row in chargeableExceptions" :key="row.id">
@@ -152,7 +167,12 @@ const props = defineProps({
   jobId: { type: Number, required: true },
   // Bumped by the page after each return scan, so the lines refresh at once.
   refreshKey: { type: Number, default: 0 },
+  // The code of the job that the gear goes straight on to. The list then holds what is still out,
+  // with a button that asks the page to scan it out to that job.
+  moveTo: { type: String, default: '' },
+  disable: { type: Boolean, default: false },
 })
+const emit = defineEmits(['move'])
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -162,6 +182,14 @@ const returns = useReturnsStore()
 const loading = ref(false)
 const saving = ref(false)
 const view = computed(() => returns.checkIns[props.jobId] || null)
+const groups = computed(() => {
+  const all = view.value?.groups || []
+  if (!props.moveTo) return all
+  return all
+    .map(group => ({ ...group, lines: group.lines.filter(line => line.state === 'out') }))
+    .filter(group => group.lines.length)
+})
+const productLines = computed(() => (view.value?.product_lines || []).filter(line => !props.moveTo || line.outstanding_quantity > 0))
 const canCheckIn = computed(() => authStore.canScan)
 const damaged = reactive({ open: false, line: null, title: '', description: '', severity: 'medium' })
 const { askChargeBack } = useChargeBackPrompt()
@@ -210,6 +238,7 @@ function stateColor(line) {
 }
 
 function stateLabel(line) {
+  if (line.moved_to_job_code) return t('jobMoves.wentOnTo', { job: line.moved_to_job_code })
   return t(`returns.state.${line.state}`)
 }
 
@@ -219,7 +248,7 @@ async function apply(payload) {
     const result = await returns.recordException(props.jobId, payload)
     $q.notify({
       type: result.queued ? 'info' : 'positive',
-      message: result.queued ? t('warehouse.packing.savedOffline') : t(`returns.recorded.${payload.kind}`),
+      message: result.queued ? t('warehouse.packing.savedOffline') : t(payload.still_out ? 'jobMoves.reportedBroken' : `returns.recorded.${payload.kind}`),
       position: 'top',
     })
     return true
@@ -269,6 +298,8 @@ async function submitDamaged() {
     defect_title: damaged.title.trim(),
     defect_description: damaged.description.trim() || null,
     defect_severity: damaged.severity,
+    // It stays out on the job until it comes home, instead of going on to the next.
+    ...(props.moveTo ? { still_out: true } : {}),
   })
   if (ok) damaged.open = false
 }
@@ -296,5 +327,15 @@ onBeforeUnmount(() => {
 .return-check-in__group {
   font-weight: 600;
   margin-bottom: 4px;
+}
+/* Three buttons don't fit next to the name on a phone. */
+@media (max-width: 599px) {
+  .return-check-in--move .q-item {
+    flex-wrap: wrap;
+  }
+  .return-check-in--move .q-item__section--side:last-child {
+    flex-basis: 100%;
+    padding-left: 0;
+  }
 }
 </style>

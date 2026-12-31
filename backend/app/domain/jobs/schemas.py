@@ -309,6 +309,13 @@ class CheckInDeviceLine(BaseModel):
     damaged: bool = False
     expected_later: bool = False
     is_case: bool = False
+    # Returned, but not to the warehouse: it went straight on to this job.
+    moved_to_job_code: str | None = None
+
+
+class UnitsOnJob(BaseModel):
+    job_code: str
+    quantity: int
 
 
 class CheckInGroup(BaseModel):
@@ -333,6 +340,8 @@ class CheckInProductLine(BaseModel):
     # Whose units are still out, when units of the product have an owner of their own.
     owners: list[OwnerUnits] = Field(default_factory=list)
     expected_later: bool = False
+    # Units that went straight on to other jobs. They are in returned_quantity too.
+    moved_on: list[UnitsOnJob] = Field(default_factory=list)
 
 
 class ReturnExceptionRead(BaseModel):
@@ -389,6 +398,8 @@ class ReturnExceptionCreate(BaseModel):
     defect_description: str | None = None
     defect_severity: Literal["low", "medium", "high", "critical"] | None = None
     zone_id: int | None = None
+    # Damaged: only report it. The device stays out on the job until it is scanned in.
+    still_out: bool = False
 
 
 class JobCloseRequest(BaseModel):

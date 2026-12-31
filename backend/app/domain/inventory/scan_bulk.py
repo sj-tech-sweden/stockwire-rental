@@ -26,9 +26,9 @@ from app.domain.inventory.schemas import (
     InventoryScanResponse,
     OwnerUnits,
 )
-from app.domain.inventory.serializers import _bulk_levels_read
+from app.domain.inventory.serializers import _bulk_levels_read, _out_on_jobs_read
 from app.domain.inventory.stock_owners import products_with_owners
-from app.domain.jobs import case_packing
+from app.domain.jobs import case_packing, job_moves
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
@@ -73,9 +73,17 @@ def _bulk_from_zone(levels: list[BulkZoneLevelRead], payload: InventoryScanReque
 
 
 def _bulk_suggested_quantity(
-    db: Session, action: str, product: Product, job: Job | None, levels: list[BulkZoneLevelRead], payload: InventoryScanRequest
+    db: Session,
+    action: str,
+    product: Product,
+    job: Job | None,
+    levels: list[BulkZoneLevelRead],
+    payload: InventoryScanRequest,
+    source: Job | None,
 ) -> int | None:
     on_hand = sum(level.on_hand for level in levels if payload.from_zone_id in (None, level.zone_id))
+    if source is not None:
+        return bulk_stock.out_on_job(db, product.id, source.id) or None
     if action == "job_out" and job is not None:
         req = db.scalar(
             select(JobRequirement).where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
@@ -181,7 +189,11 @@ def _process_bulk_scan(
     if action == "job_out" and payload.open_case:
         raise ScanError(400, f"{product.name} is not a case", "target_not_a_case")
     job = _bulk_scan_job(db, action, payload, product)
+    # Units that come straight from another job, instead of off a shelf.
+    source = job_moves.find_source(db, payload.from_job, job) if action == "job_out" else None
     if payload.quantity is None:
+        if source is not None and not bulk_stock.out_on_job(db, product.id, source.id):
+            source = None  # None of it is there, so it comes off a shelf.
         # Not an error and not a stock change: the client asks how many and scans again.
         return respond(
             False,
@@ -190,8 +202,13 @@ def _process_bulk_scan(
             {"product": product.name},
             job_id=job.id if job else None,
             zone_id=payload.from_zone_id,
-            suggested_quantity=_bulk_suggested_quantity(db, action, product, job, levels, payload),
-            owners=_owners_to_choose(db, action, product, job, levels, payload.from_zone_id),
+            suggested_quantity=_bulk_suggested_quantity(db, action, product, job, levels, payload, source),
+            owners=_owners_to_choose(db, "job_in", product, source, levels, None)
+            if source is not None
+            else _owners_to_choose(db, action, product, job, levels, payload.from_zone_id),
+            out_on_jobs=[row for row in _out_on_jobs_read(db, product) if row.job_id != job.id]
+            if action == "job_out"
+            else [],
         )
 
     product = bulk_stock.lock_product(db, product.id) or product
@@ -199,7 +216,21 @@ def _process_bulk_scan(
     movements: list[StockMovement] = []
     job_started = None
     zone_id = None
-    if action == "job_out":
+    if source is not None:
+        movements = job_moves.move_units(
+            db, source, job, product, quantity, owner=payload.owner_crew_id, user_id=current_user.id
+        )
+        message = f"{quantity} × {product.name} moved from job {source.job_code} to job {job.job_code}"
+        code = "bulk_moved_from_job"
+        params = {
+            "quantity": quantity, "product": product.name, "from_job": source.job_code, "job": job.job_code,
+            **({"jobs_overlap": True} if job_moves.jobs_overlap(source, job) else {}),
+        }
+        open_case, message = named_open_case(db, payload, message, params)
+        if open_case is not None:
+            case_packing.add_units(db, job.id, product.id, open_case.id, quantity, current_user.id)
+        job_started = _start_job_on_scan_out(job)
+    elif action == "job_out":
         _ensure_job_requirement(db, job.id, product.id)
         movements = bulk_stock.send_out(
             db,
@@ -256,7 +287,7 @@ def _process_bulk_scan(
 
     db.flush()
     response = respond(True, message, code, params, job_id=job.id if job else None, zone_id=zone_id, quantity=quantity)
-    response.affected_job_ids = [job.id] if job else []
+    response.affected_job_ids = [row.id for row in (job, source) if row is not None]
     scan_row = _record_scan_audit(
         db,
         action=action,
@@ -277,6 +308,8 @@ def _process_bulk_scan(
     emit_realtime_event("inventory.updated", {"entity": "stock_level", "action": action, "id": product.id})
     if job is not None:
         emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": f"bulk_{action}", "id": job.id})
+    if source is not None:
+        emit_realtime_event("jobs.updated", {"entity": "job_requirement", "action": "bulk_job_in", "id": source.id})
     if job_started is not None:
         _announce_job_started(db, job, job_started, current_user, background_tasks)
     return response

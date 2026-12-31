@@ -23,7 +23,7 @@
             <q-item-section side>
               <div class="row items-center q-gutter-xs">
                 <EcStatusChip v-if="row.isOpen" :label="t('warehouse.packing.caseIsOpen')" tone="info" />
-                <EcStatusChip v-if="stateLabel(row.state)" :label="stateLabel(row.state)" :tone="stateTone(row.state)" />
+                <EcStatusChip v-if="stateLabel(row)" :label="stateLabel(row)" :tone="stateTone(row.state)" />
                 <EcStatusChip :label="String(countUnits(row.lines))" />
               </div>
             </q-item-section>
@@ -38,7 +38,7 @@
               </q-item-section>
               <q-item-section side>
                 <div class="row items-center no-wrap q-gutter-xs">
-                  <EcStatusChip v-if="stateLabel(line.state)" :label="stateLabel(line.state)" :tone="stateTone(line.state)" />
+                  <EcStatusChip v-if="stateLabel(line)" :label="stateLabel(line)" :tone="stateTone(line.state)" />
                   <q-btn
                     v-if="canMove(line) && targets(line, row).length"
                     flat dense round
@@ -113,7 +113,8 @@ watch(() => props.jobId, jobId => {
 onBeforeUnmount(() => release?.())
 
 // "Still out" is what everything is, so only the other states are worth a word.
-function stateLabel(state) {
+function stateLabel({ state, moved_to_job_code: next }) {
+  if (state === 'returned' && next) return t('jobMoves.wentOnTo', { job: next })
   if (state === 'returned' || state === 'missing') return t(`returns.state.${state}`)
   if (state === 'not_out') return t('warehouse.packing.caseNotOut')
   if (state === 'queued') return t('warehouse.packing.waitingToSync')

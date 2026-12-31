@@ -725,6 +725,9 @@ class InventoryScanRequest(BaseModel):
     # The scan is for a case that is about to be packed: fine when it is already out on the job,
     # refused when it isn't a case.
     open_case: bool = False
+    # Scans out to a job: the code of another job that the gear comes straight from. What is out on
+    # that job moves to this one, a case with everything in it. Without it, gear that is out is refused.
+    from_job: str | None = Field(default=None, max_length=50)
 
 
 class ScannedCase(BaseModel):
@@ -780,6 +783,8 @@ class InventoryScanResponse(BaseModel):
     # Whose units the scan can be for: on the shelf, or for a check-in, out on the job. Empty when
     # everything is the product owner's.
     owners: list["OwnerUnits"] = Field(default_factory=list)
+    # Other jobs that units of the product are out on. A scan out with ``from_job`` takes them from there.
+    out_on_jobs: list["BulkJobOutRead"] = Field(default_factory=list)
 
 
 class InventoryAuditRead(BaseModel):

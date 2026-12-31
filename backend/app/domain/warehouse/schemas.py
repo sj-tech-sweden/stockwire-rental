@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.domain.inventory.schemas import OwnerUnits, ScanCandidate, ScannedCase
+from app.domain.inventory.schemas import BulkJobOutRead, OwnerUnits, ScanCandidate, ScannedCase
+from app.domain.jobs.schemas import UnitsOnJob
 
 WIDGET_IDS = (
     "packing_today",
@@ -178,6 +179,8 @@ class PackingScanRequest(BaseModel):
     # The case that is open on this client, and whether this scan opens one (see InventoryScanRequest).
     into_case: str | None = Field(default=None, max_length=255)
     open_case: bool = False
+    # The code of the job the gear comes straight from (see InventoryScanRequest).
+    from_job: str | None = Field(default=None, max_length=50)
 
 
 class CaseContentLine(BaseModel):
@@ -191,6 +194,8 @@ class CaseContentLine(BaseModel):
     is_case: bool = False
     # "out", "returned" or "missing". Units are "out" as long as any of the product is out on the job.
     state: str = "out"
+    # Set on something returned that went straight on to another job.
+    moved_to_job_code: str | None = None
 
 
 class PackedCase(BaseModel):
@@ -201,6 +206,7 @@ class PackedCase(BaseModel):
     parent_case_device_id: int | None = None
     # As on a line, or "not_out" when things were packed in a case that isn't scanned out to the job.
     state: str
+    moved_to_job_code: str | None = None
     # What is directly in it. Cases in it are here too, and have an entry of their own.
     lines: list[CaseContentLine]
 
@@ -238,6 +244,8 @@ class PackingLine(BaseModel):
     remaining: int
     over: int
     complete: bool
+    # How many of the packed units came straight from other jobs. The rest came from the warehouse.
+    from_jobs: list[UnitsOnJob] = Field(default_factory=list)
 
 
 class PickItem(BaseModel):
@@ -357,6 +365,10 @@ class PackingScanResult(BaseModel):
     suggested_quantity: int | None = None
     # Whose units it can be, when they are not all the product owner's.
     owners: list[OwnerUnits] = Field(default_factory=list)
+    # Other jobs that units of it are out on: send the scan again with from_job to take them from there.
+    out_on_jobs: list[BulkJobOutRead] = Field(default_factory=list)
+    # Units of it on the shelves, when it asks for a quantity.
+    on_hand: int | None = None
     snapshot: PackingSnapshot
 
 

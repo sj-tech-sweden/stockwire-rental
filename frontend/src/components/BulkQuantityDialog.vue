@@ -8,6 +8,14 @@
     size="sm"
   >
     <div class="q-gutter-md">
+      <q-option-group
+        v-if="showSource"
+        v-model="source"
+        type="radio"
+        dense
+        :options="sourceOptions"
+        :aria-label="t('jobMoves.comesFrom')"
+      />
       <CalcInput live integer
         ref="quantityRef"
         v-model="quantity"
@@ -16,7 +24,7 @@
         dense
         autofocus
         :label="t('bulkStock.quantity')"
-        :rules="[value => Number(value) >= 1 || t('bulkStock.quantityAtLeastOne')]"
+        :rules="[value => Number(value) >= 1 || t('bulkStock.quantityAtLeastOne'), value => !tooMany(value) || tooManyText]"
         @keyup.enter="submit"
       />
       <StockOwnerSelect
@@ -26,7 +34,7 @@
         :hint="action === 'job_out' ? t('bulkStock.ownerAnyHint') : ''"
       />
       <q-select
-        v-if="showFromZone"
+        v-if="showFromZone && !sourceRow"
         v-model="fromZoneId"
         :options="levelOptions"
         :label="t('bulkStock.takeFrom')"
@@ -80,6 +88,10 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   // A move already has a target from the scan page.
   presetToZoneId: { type: Number, default: null },
+  // Scanning out: other jobs that units are out on, to take them straight from there:
+  // [{ job_code, quantity, owners }], and the one that was chosen.
+  sources: { type: Array, default: () => [] },
+  presetSource: { type: String, default: null },
 })
 const emit = defineEmits(['update:modelValue', 'submit', 'cancel'])
 const { t } = useI18n()
@@ -89,18 +101,40 @@ const fromZoneId = ref(null)
 const toZoneId = ref(null)
 const owner = ref(null)
 const quantityRef = ref(null)
+const WAREHOUSE = ''
+// The code of the job the units come from
+const source = ref(WAREHOUSE)
 
 watch(() => props.modelValue, open => {
   if (!open) return
-  quantity.value = props.suggestedQuantity || null
+  const preset = props.sources.find(row => row.job_code === props.presetSource)
+    // Nothing on the shelf, so they can only come from a job.
+    || (showSource.value && props.onHand === 0 ? props.sources[0] : null)
+  source.value = preset?.job_code || WAREHOUSE
+  quantity.value = props.suggestedQuantity || preset?.quantity || null
   fromZoneId.value = props.presetFromZoneId ?? (props.levels.length === 1 ? props.levels[0].zone_id : null)
   owner.value = null
   toZoneId.value = props.presetToZoneId
 })
 
+const showSource = computed(() => props.action === 'job_out' && props.sources.length > 0)
+const sourceRow = computed(() => props.sources.find(row => row.job_code === source.value) || null)
+const sourceOptions = computed(() => [
+  { label: props.onHand === null ? t('jobMoves.warehouse') : t('jobMoves.warehouseCount', { count: props.onHand }), value: WAREHOUSE },
+  ...props.sources.map(row => ({ label: t('jobMoves.jobCount', { job: row.job_code, count: row.quantity }), value: row.job_code })),
+])
+const tooMany = value => Boolean(sourceRow.value) && Number(value) > sourceRow.value.quantity
+const tooManyText = computed(() => t('bulkStock.errorMoreThanOut', {
+  out: sourceRow.value?.quantity, product: props.productName, job: source.value,
+}))
+watch(sourceRow, row => {
+  if (row && tooMany(quantity.value)) quantity.value = row.quantity
+})
+
 // The units in one location have one owner, so there is nothing to choose for a move.
 const ownersHere = computed(() => {
   if (props.action === 'move') return []
+  if (sourceRow.value) return sourceRow.value.owners || []
   return props.action === 'job_in' || !props.levels.length ? props.owners : ownersInLevels(props.levels, fromZoneId.value)
 })
 // Units going out have an order to follow, but nobody can guess whose came back.
@@ -128,7 +162,7 @@ const zoneOptions = computed(() => zoneSelectOptions(props.zones))
 const showFromZone = computed(() => (props.action === 'move' || props.action === 'job_out') && props.levels.length > 1)
 const showToZone = computed(() => props.action === 'job_in' || (props.action === 'move' && !props.presetToZoneId))
 const canSubmit = computed(() => {
-  if (!(Number(quantity.value) >= 1)) return false
+  if (!(Number(quantity.value) >= 1) || tooMany(quantity.value)) return false
   if (props.action === 'move' && props.levels.length > 1 && !fromZoneId.value) return false
   if (props.action === 'move' && !toZoneId.value) return false
   if (ownerRequired.value && owner.value == null) return false
@@ -139,9 +173,10 @@ function submit() {
   if (!canSubmit.value) return
   emit('submit', {
     quantity: Number(quantity.value),
-    from_zone_id: showFromZone.value ? fromZoneId.value || null : null,
+    from_zone_id: showFromZone.value && !sourceRow.value ? fromZoneId.value || null : null,
     owner_crew_id: owner.value,
     zone_id: toZoneId.value || null,
+    ...(props.action === 'job_out' ? { from_job: sourceRow.value?.job_code || null } : {}),
   })
   emit('update:modelValue', false)
 }

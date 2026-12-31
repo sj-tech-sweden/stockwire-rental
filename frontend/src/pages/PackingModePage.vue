@@ -70,6 +70,17 @@
         @open="openCases.open"
         @close="openCases.close"
       />
+      <SourceJobBar
+        v-if="!isReturn"
+        class="q-mb-sm"
+        :job-id="jobId"
+        :source="sourceJob.source.value"
+        :overlaps="sourceJob.overlaps.value"
+        :refresh-key="scanCount"
+        :disable="!sessionId"
+        @choose="sourceJob.choose"
+        @move="submitCode"
+      />
       <div class="row q-col-gutter-sm items-center no-wrap">
         <div class="col">
           <q-input
@@ -115,6 +126,7 @@ import BulkQuantityDialog from '../components/BulkQuantityDialog.vue'
 import FieldScanDialog from '../components/FieldScanDialog.vue'
 import { useBulkQuantityPrompt } from '../composables/useBulkQuantityPrompt'
 import { useOpenCase } from '../composables/useOpenCase'
+import { useSourceJob } from '../composables/useSourceJob'
 import { needsBulkQuantity, stockForQuantity } from '../utils/bulk-stock'
 import { useInventoryStore } from '../stores/inventory'
 import PackingBoard from '../components/warehouse/PackingBoard.vue'
@@ -122,6 +134,7 @@ import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
 import OpenCaseBar from '../components/warehouse/OpenCaseBar.vue'
 import PickList from '../components/warehouse/PickList.vue'
 import ReturnCheckInPanel from '../components/warehouse/ReturnCheckInPanel.vue'
+import SourceJobBar from '../components/warehouse/SourceJobBar.vue'
 import { flushQueue } from '../boot/orbit-sync'
 import { isRealtimeOpen, reconnectRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { translateScanError, translateScanMessage } from '../utils/scan-messages'
@@ -156,6 +169,7 @@ const lastProductId = ref(null)
 const { prompt: bulkPrompt, ask: askBulkQuantity } = useBulkQuantityPrompt()
 
 const openCases = useOpenCase(computed(() => (isReturn.value ? null : jobId.value)), { scan: submitCode })
+const sourceJob = useSourceJob(computed(() => (isReturn.value ? null : jobId.value)))
 
 // Bulk-product scans that still need a quantity, e.g. ones taken offline.
 const waitingForQuantity = computed(() => packing.snapshot?.waiting_for_quantity || [])
@@ -250,12 +264,23 @@ function notifyForResult(result) {
     $q.notify({ type: 'negative', message: translateScanMessage(t, result), position: 'top' })
     return
   }
-  if (result.warnings?.includes('over_pack')) {
+  scanCount.value += 1
+  const code = result.snapshot?.recent_scans?.[0]?.scan_code || ''
+  const overPacked = result.warnings?.includes('over_pack')
+  if (result.message_params?.from_job) {
+    const { case_not_used: caseNotUsed, left_broken: leftBroken, jobs_overlap: overlap } = result.message_params
+    const text = `${code}: ${translateScanMessage(t, result)}`
+    $q.notify({
+      type: caseNotUsed || leftBroken || overlap || overPacked ? 'warning' : 'positive',
+      message: overPacked ? `${text}. ${t('warehouse.packing.overPackWarning')}` : text,
+      position: 'top',
+    })
+    return
+  }
+  if (overPacked) {
     $q.notify({ type: 'warning', message: t('warehouse.packing.overPackWarning'), position: 'top' })
     return
   }
-  scanCount.value += 1
-  const code = result.snapshot?.recent_scans?.[0]?.scan_code || ''
   if (result.message_params?.case_not_used) {
     $q.notify({ type: 'warning', message: translateScanMessage(t, result), position: 'top' })
     return
@@ -272,10 +297,10 @@ async function sendQuantity(code, needs, caseFields = {}) {
   const line = (packing.snapshot?.lines || []).find(item => item.product_id === needs.product_id)
   const answer = await askBulkQuantity(
     { ...needs, product_name: needs.product_name || line?.product_name || needs.message_params?.product || code },
-    { action: isReturn.value ? 'job_in' : 'job_out' },
+    { action: isReturn.value ? 'job_in' : 'job_out', fromJob: caseFields.from_job },
   )
   if (!answer) return null
-  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity, owner: answer.owner_crew_id, caseFields })
+  return packing.submitScan(sessionId.value, code, { scanId: needs.scan_id, quantity: answer.quantity, owner: answer.owner_crew_id, caseFields: isReturn.value ? caseFields : { ...caseFields, from_job: answer.from_job } })
 }
 
 async function answerQuantity(scan) {
@@ -289,7 +314,13 @@ async function answerQuantity(scan) {
     const here = (stock?.levels || []).find(level => level.zone_id === bin?.id)
     const { owners } = stockForQuantity(here ? { levels: [here] } : stock, isReturn.value ? 'job_in' : 'job_out', job)
     const suggested = Math.min(line?.remaining || 0, here?.on_hand ?? Infinity) || null
-    const outcome = await sendQuantity(scan.scan_code, { ...scan, owners, suggested_quantity: suggested })
+    const outcome = await sendQuantity(scan.scan_code, {
+      ...scan,
+      owners,
+      suggested_quantity: suggested,
+      on_hand: isReturn.value ? null : stock?.on_hand ?? null,
+      out_on_jobs: isReturn.value ? [] : (stock?.out_on_jobs || []).filter(row => row.job_id !== jobId.value),
+    }, sourceJob.fields())
     if (outcome?.result) notifyForResult(outcome.result)
   } catch (error) {
     $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
@@ -300,9 +331,13 @@ async function answerQuantity(scan) {
 async function submitCode(code, caseFields = openCases.scanFields()) {
   if (!sessionId.value || !String(code || '').trim()) return null
   try {
-    let outcome = await packing.submitScan(sessionId.value, code, { caseFields })
+    let used = caseFields
+    let outcome = await sourceJob.send(code, fromJob => {
+      used = { ...caseFields, ...fromJob }
+      return packing.submitScan(sessionId.value, code, { caseFields: used })
+    })
     if (!outcome.queued && needsBulkQuantity(outcome.result)) {
-      outcome = await sendQuantity(code, outcome.result, caseFields)
+      outcome = await sendQuantity(code, outcome.result, used)
       if (!outcome) return null
     }
     if (outcome.queued) {
