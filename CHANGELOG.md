@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.0.0-rc.1](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.52.0...1.0.0-rc.1) (2026-12-31)
+
+
+### Features
+
+* **deps:** update backend dependencies ([#1218](https://github.com/sj-tech-sweden/stockwire-rental/issues/1218)) ([9a9e111](https://github.com/sj-tech-sweden/stockwire-rental/commit/9a9e111aa4f2f5d853ee11edeedc13b463aa6aae))
+* **inventory:** add floors, stairs and elevators to the maps ([#1225](https://github.com/sj-tech-sweden/stockwire-rental/issues/1225)) ([a63fc1a](https://github.com/sj-tech-sweden/stockwire-rental/commit/a63fc1a28535b730eba46d9c01816d77225f969b))
+* **inventory:** give each warehouse address its own map ([#1223](https://github.com/sj-tech-sweden/stockwire-rental/issues/1223)) ([00d0f4b](https://github.com/sj-tech-sweden/stockwire-rental/commit/00d0f4b793a280f1c277e285a1b0eca3bee4f4ce))
+* **inventory:** select every device or product that matches a search ([#1220](https://github.com/sj-tech-sweden/stockwire-rental/issues/1220)) ([6d9450f](https://github.com/sj-tech-sweden/stockwire-rental/commit/6d9450ffb85eefa7458a71301e6c7cc354fe59e9))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @sj-tech-sweden/ui to v0.12.1 ([#1219](https://github.com/sj-tech-sweden/stockwire-rental/issues/1219)) ([5996a20](https://github.com/sj-tech-sweden/stockwire-rental/commit/5996a20432b7bd08bb9ef77f16c9756522e45b2d))
+* **deps:** update dependency fastapi to v0.170.7 ([#1213](https://github.com/sj-tech-sweden/stockwire-rental/issues/1213)) ([ba77191](https://github.com/sj-tech-sweden/stockwire-rental/commit/ba77191ff4d3f46df52071f0c888af76616c9807))
+* **deps:** update dependency fastapi to v0.170.9 ([#1224](https://github.com/sj-tech-sweden/stockwire-rental/issues/1224)) ([790f51d](https://github.com/sj-tech-sweden/stockwire-rental/commit/790f51dd4f51dc8956e31b3f059af64118fdef57))
+* **deps:** use a safe minimatch version in the PWA folder ([#1214](https://github.com/sj-tech-sweden/stockwire-rental/issues/1214)) ([3065aef](https://github.com/sj-tech-sweden/stockwire-rental/commit/3065aef03201b0b2f3b7ee4fa067b9d8fb53feb4))
+* **inventory:** keep heights and floor images right when locations change ([#1229](https://github.com/sj-tech-sweden/stockwire-rental/issues/1229)) ([93030e3](https://github.com/sj-tech-sweden/stockwire-rental/commit/93030e3c803016a9ba884608b8f5317209aa2ade))
+* **inventory:** keep reference images and floors on the right map ([#1226](https://github.com/sj-tech-sweden/stockwire-rental/issues/1226)) ([65f2fb0](https://github.com/sj-tech-sweden/stockwire-rental/commit/65f2fb0ea7ae30d8cdda0a1ab0155f72981bda2d))
+* **inventory:** place partial floors right and keep the image of a floor ([#1227](https://github.com/sj-tech-sweden/stockwire-rental/issues/1227)) ([c9312a0](https://github.com/sj-tech-sweden/stockwire-rental/commit/c9312a056973ad84931156dd485de0836c747269))
+* **inventory:** show the full path of locations ([#1221](https://github.com/sj-tech-sweden/stockwire-rental/issues/1221)) ([c2de4fa](https://github.com/sj-tech-sweden/stockwire-rental/commit/c2de4fa951d9c9bc70f43d67ab11eb88ae0d2ac2))
+* **settings:** don't offer an older version as an update ([aa879ab](https://github.com/sj-tech-sweden/stockwire-rental/commit/aa879ab6b4e8caa1beca8709bb613fced4aea0d7))
+
+
+### Miscellaneous
+
+* **release:** prepare the 1.0.0 release candidate ([aa879ab](https://github.com/sj-tech-sweden/stockwire-rental/commit/aa879ab6b4e8caa1beca8709bb613fced4aea0d7))
+
 ## [0.52.0](https://github.com/sj-tech-sweden/stockwire-rental/compare/0.51.0...0.52.0) (2026-12-30)
 
 
