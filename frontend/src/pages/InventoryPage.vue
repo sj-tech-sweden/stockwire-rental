@@ -99,13 +99,14 @@
           <q-btn v-if="authStore.canEdit" class="q-ml-sm" color="primary" icon="add" :label="isPhone ? undefined : t('inventory.newProduct')" :aria-label="t('inventory.newProduct')" data-tour="inventory-new" unelevated @click="openCreateProduct" />
         </div>
 
-        <div v-if="selectedProducts.length" class="row items-center q-gutter-sm q-mb-sm">
-          <EcStatusChip :label="t('inventory.selectedCount', { count: selectedProducts.length })" tone="info" />
+        <SelectionBar
+          v-model:selected="selectedProducts" :rows="filteredProducts" :loading="store.loading"
+          :filtered="Boolean(productSearch || activeProductFilters)"
+        >
           <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('product', selectedProducts)" />
           <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditProducts" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteProducts" />
-          <q-btn flat :label="t('scan.clear')" @click="selectedProducts = []" />
-        </div>
+        </SelectionBar>
 
         <EcFilters :label="t('app.general.filters')" :active="activeProductFilters">
           <div class="row q-col-gutter-sm">
@@ -495,13 +496,14 @@
           </div>
         </EcFilters>
 
-        <div v-if="selectedDevices.length" class="row items-center q-gutter-sm q-mb-sm">
-          <EcStatusChip :label="t('inventory.selectedCount', { count: selectedDevices.length })" tone="info" />
+        <SelectionBar
+          v-model:selected="selectedDevices" :rows="filteredDevices" :loading="store.loading"
+          :filtered="Boolean(deviceSearch || activeDeviceFilters || deviceZoneFilter)"
+        >
           <q-btn v-if="modulesStore.isOn('labels')" outline color="primary" icon="print" :label="t('inventory.bulkPrintLabels')" @click="openBulkPrintLabels('device', selectedDevices)" />
           <q-btn v-if="authStore.canEdit" color="primary" icon="edit" :label="t('inventory.bulkEdit')" outline @click="openBulkEditDevices" />
           <q-btn v-if="authStore.canEdit" color="negative" icon="delete" :label="t('inventory.bulkDelete')" unelevated @click="runBulkDeleteDevices" />
-          <q-btn flat :label="t('scan.clear')" @click="selectedDevices = []" />
-        </div>
+        </SelectionBar>
 
         <DataTable
           name="devices"
@@ -892,6 +894,7 @@ import RentalProductDialog from '../components/RentalProductDialog.vue'
 import RentalProductInfoDialog from '../components/RentalProductInfoDialog.vue'
 import ProductAvailabilityDialog from '../components/ProductAvailabilityDialog.vue'
 import BulkProductDialog from '../components/BulkProductDialog.vue'
+import SelectionBar from '../components/SelectionBar.vue'
 import BulkDeviceDialog from '../components/BulkDeviceDialog.vue'
 import InventoryCategoriesTab from '../components/InventoryCategoriesTab.vue'
 import ZoneDialog from '../components/ZoneDialog.vue'
@@ -1097,7 +1100,7 @@ const deviceColumns = [
 ]
 
 const filteredProducts = computed(() => {
-  const needle = productSearch.value.trim().toLowerCase()
+  const needle = (productSearch.value || '').trim().toLowerCase()
   const rows = store.products.filter(product => {
     if (isRentalProduct(product)) return false
     if (selectedCategoryDescendantIds.value && !selectedCategoryDescendantIds.value.has(product.category_id)) return false
@@ -1163,7 +1166,7 @@ const rentalSupplierOptions = computed(() => {
 })
 
 const filteredRentalProducts = computed(() => {
-  const needle = rentalProductSearch.value.trim().toLowerCase()
+  const needle = (rentalProductSearch.value || '').trim().toLowerCase()
   const rows = rentalProducts.value.filter(product => {
     if (rentalProductSupplierFilter.value && String(product.supplier_name || '') !== String(rentalProductSupplierFilter.value)) return false
     if (rentalProductCategoryFilter.value && String(product.category || '') !== String(rentalProductCategoryFilter.value)) return false
@@ -1320,7 +1323,7 @@ function openProductAvailabilityCalendar(product) {
 }
 
 const filteredDevices = computed(() => {
-  const needle = deviceSearch.value.trim().toLowerCase()
+  const needle = (deviceSearch.value || '').trim().toLowerCase()
   const zoneIds = deviceZoneFilter.value
   return store.devices.filter(device => {
     if (deviceProductFilter.value != null && device.product_id !== deviceProductFilter.value) return false

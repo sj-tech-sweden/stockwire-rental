@@ -113,7 +113,7 @@ const personsStandalone = computed(() => store.persons.filter(p => !p.company_na
 const filteredPersons = computed(() => {
   let list = store.persons
 
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   if (!term) return list
   return list.filter((person) =>
     [person.first_name, person.last_name, person.email, person.phone, person.company_name]

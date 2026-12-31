@@ -131,7 +131,7 @@ const filteredCustomers = computed(() => {
     list = list.filter(c => c.is_crew_supplier)
   }
 
-  const term = search.value.trim().toLowerCase()
+  const term = (search.value || '').trim().toLowerCase()
   if (!term) return list
   return list.filter((customer) =>
     [customer.name, customer.email, customer.phone, customer.address, customer.city, customer.postal_code, customer.country, customer.notes]

@@ -485,7 +485,7 @@ const maintenanceColumns = [
 ]
 
 const filteredMaintenance = computed(() => {
-  const needle = maintenanceSearch.value.trim().toLowerCase()
+  const needle = (maintenanceSearch.value || '').trim().toLowerCase()
   if (!needle) return store.maintenances
   return store.maintenances.filter(item =>
     [item.asset_tag, item.product_name, item.maintenance_type, item.status, item.notes]
@@ -600,7 +600,7 @@ function scheduleIntervalLabel(schedule) {
   return mode === 'runtime' ? `Every ${value}h` : `Every ${value}d`
 }
 const filteredSchedules = computed(() => {
-  const needle = scheduleSearch.value.trim().toLowerCase()
+  const needle = (scheduleSearch.value || '').trim().toLowerCase()
   if (!needle) return store.schedules
   return store.schedules.filter(item =>
     [item.id, item.maintenance_type, item.interval_mode, item.interval_value, item.scheduled_date, item.notes]

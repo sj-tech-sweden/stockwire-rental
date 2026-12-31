@@ -2767,6 +2767,9 @@ export default {
     newAccessory: 'Ny tillbehörsprodukt',
     newComponent: 'Ny komponentprodukt',
     selectedCount: '{count} valda',
+    selectedHidden: 'Inte i listan nedan: {count}',
+    selectAllMatching: 'Markera alla {count} som matchar',
+    selectAllRows: 'Markera alla {count}',
     dailyRate: 'Dygnspris',
     replacementCost: 'Ersättningskostnad',
     maintenanceInterval: 'Underhållsintervall ({unit})',
@@ -5866,6 +5869,7 @@ export default {
             heading: 'Massredigering',
             body: [
               'Markera flera produkter i Inventariet och använd Massredigera för att ändra kategori, typ, varumärke, tillverkare, underhållsintervall, dagspris, ersättningskostnad, leverantör, spårning, kontroll vid retur, effekt, vikt, mått, beställningsinställningar, 3D-modell, publik synlighet eller ägare. Fält som du lämnar tomma ändras inte. Om en produkt inte kan ändras så ändras ingen, och meddelandet säger vilken det är.',
+              'För att markera allt som matchar söker eller filtrerar du listan och använder Markera alla som matchar ovanför den. Då markeras träffarna på alla sidor, och det du redan har markerat är kvar, så du kan lägga ihop flera sökningar. Bredvid visas hur många markerade produkter som inte syns i listan. Listan Enheter fungerar på samma sätt.',
               'Under 3D-modell väljer du en av modellerna som följer med appen, eller Samma som kategorin eller typen för att ta bort produkternas eget val.',
               'För ägare väljer du Lämna oförändrat, Ange ägare eller Rensa ägare. Ange ägare tilldelar den valda crew-medlemmen till alla markerade produkter; Rensa ägare tar bort standardägaren från dem.',
             ],

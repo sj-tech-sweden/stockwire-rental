@@ -2765,6 +2765,9 @@ export default {
     commercialAndMaintenance: 'Commercial and Maintenance',
     physicalSpecs: 'Physical Specs',
     selectedCount: '{count} selected',
+    selectedHidden: 'Not in the list below: {count}',
+    selectAllMatching: 'Select all {count} that match',
+    selectAllRows: 'Select all {count}',
     dailyRate: 'Daily rate',
     replacementCost: 'Replacement cost',
     maintenanceInterval: 'Maintenance interval ({unit})',
@@ -5866,6 +5869,7 @@ export default {
             heading: 'Bulk edits',
             body: [
               'Select several products in Inventory and use Bulk edit to change their category, type, brand, manufacturer, maintenance interval, daily rate, replacement cost, supplier, tracking, inspect on return, power, weight, size, reorder settings, 3D model, public visibility, or owner. Fields you leave empty are not changed. If one product cannot be changed, none are, and the message says which one.',
+              'To select everything that matches, search or filter the list and use Select all that match above it. It takes the matches on every page, and what you selected before stays selected, so you can add several searches together. The number of selected products that are not in the list is shown next to it. The Devices list works the same way.',
               'Under 3D model, choose one of the models that come with the app, or Same as the category or type to remove the products\' own choice.',
               'For the owner, choose Leave unchanged, Set owner, or Clear owner. Set owner applies the chosen crew member to every selected product; Clear owner removes the default owner from them.',
             ],
