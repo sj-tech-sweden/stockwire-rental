@@ -129,7 +129,7 @@ def _device_ids_for_job(db: Session, job_id: int) -> list[int]:
         select(StockMovement.device_id)
         .where(
             StockMovement.to_job_id == job_id,
-            StockMovement.reason == "scan_out",
+            StockMovement.reason.in_(("scan_out", "job_move")),
             StockMovement.device_id.is_not(None),
         )
         .distinct()
@@ -151,17 +151,13 @@ def devices_for_job(db: Session, job_id: int) -> list[Device]:
 
 def product_balances(db: Session, job_id: int) -> dict[int, dict[str, int]]:
     """Units of each product without device rows (bulk or sub-rental) that went
-    out on the job, and where they went: back in, used, missing or to the partner."""
-    job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)
+    out on the job, and where they went: back in, used, missing or to the partner.
+    Units that went straight on to another job count as back in."""
+    ledger = bulk_stock.job_ledger()
     rows = db.execute(
-        select(StockMovement.product_id, StockMovement.reason, func.coalesce(func.sum(StockMovement.quantity), 0))
-        .where(
-            StockMovement.device_id.is_(None),
-            StockMovement.product_id.is_not(None),
-            StockMovement.reason.in_(_PRODUCT_JOB_REASONS),
-            job_col == job_id,
-        )
-        .group_by(StockMovement.product_id, StockMovement.reason)
+        select(ledger.c.product_id, ledger.c.reason, func.coalesce(func.sum(ledger.c.quantity), 0))
+        .where(ledger.c.reason.in_(_PRODUCT_JOB_REASONS), ledger.c.job_id == job_id)
+        .group_by(ledger.c.product_id, ledger.c.reason)
     ).all()
     balances: dict[int, dict[str, int]] = defaultdict(
         lambda: {"scan_out": 0, "scan_in": 0, "consume": 0, "write_off": 0, "return_supplier": 0}
@@ -222,7 +218,9 @@ def check_in_view(db: Session, job: Job) -> dict:
     lost_devices = _lost_device_ids(all_rows)
 
     from app.domain.jobs.case_packing import case_links
+    from app.domain.jobs.job_moves import moved_on
 
+    moved = moved_on(db, job.id)
     devices = devices_for_job(db, job.id)
     links = case_links(db, job.id, devices)
     case_ids = {case_id for case_id in links.values() if case_id is not None}
@@ -269,6 +267,7 @@ def check_in_view(db: Session, job: Job) -> dict:
                 "damaged": device.id in damaged_devices,
                 "expected_later": row is not None and row.kind == "return_later",
                 "is_case": is_case,
+                "moved_to_job_code": moved.devices.get(device.id) if state == "returned" else None,
             }
         )
         expected += 1
@@ -309,6 +308,7 @@ def check_in_view(db: Session, job: Job) -> dict:
                 "outstanding_quantity": outstanding,
                 "owners": bulk_stock.out_owner_reads(db, product, job.id) if product.id in with_owners else [],
                 "expected_later": product.id in later_by_product,
+                "moved_on": moved.units.get(product.id, []),
             }
         )
         expected += balance["scan_out"]
@@ -400,20 +400,16 @@ def owners_view(db: Session, job_id: int) -> list[dict]:
         row["came_back"] += states[device.id] == "returned"
         row["still_out"] += states[device.id] == "out"
 
+    ledger = bulk_stock.job_ledger()
     rows = db.execute(
         select(
-            StockMovement.product_id,
-            StockMovement.owner_crew_id,
-            StockMovement.reason,
-            func.coalesce(func.sum(StockMovement.quantity), 0),
+            ledger.c.product_id,
+            ledger.c.owner_crew_id,
+            ledger.c.reason,
+            func.coalesce(func.sum(ledger.c.quantity), 0),
         )
-        .where(
-            StockMovement.device_id.is_(None),
-            StockMovement.product_id.is_not(None),
-            StockMovement.reason.in_(_PRODUCT_JOB_REASONS),
-            func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id) == job_id,
-        )
-        .group_by(StockMovement.product_id, StockMovement.owner_crew_id, StockMovement.reason)
+        .where(ledger.c.reason.in_(_PRODUCT_JOB_REASONS), ledger.c.job_id == job_id)
+        .group_by(ledger.c.product_id, ledger.c.owner_crew_id, ledger.c.reason)
     ).all()
     for product_id, stored, reason, quantity in rows:
         row = total(product_id, stored)
@@ -602,7 +598,8 @@ def record_exception(db: Session, job: Job, payload, user_id: int | None) -> Ret
         if device.status == DeviceStatus.MISSING:
             # It turned up after all, damaged: bring it back before reporting.
             find_missing_device(db, device, to_zone_id=payload.zone_id, user_id=user_id)
-        _check_in_device(db, job, device, payload.zone_id, user_id)
+        if not payload.still_out:
+            _check_in_device(db, job, device, payload.zone_id, user_id)
         report = DefectReport(
             device_id=device.id,
             title=title,
@@ -732,9 +729,34 @@ def find_missing_units(
 
 
 def device_returned(db: Session, job_id: int | None, device_id: int, user_id: int | None) -> None:
-    """A device was scanned in from a job: close an expected-later follow-up."""
-    if job_id is not None:
-        _resolve_open(db, job_id, device_id=device_id, resolution="returned", user_id=user_id, kinds=("return_later",))
+    """A device was scanned in from a job, or went on to the next: close an expected-later follow-up."""
+    if job_id is None:
+        return
+    _resolve_open(db, job_id, device_id=device_id, resolution="returned", user_id=user_id, kinds=("return_later",))
+    _repair_if_reported(db, device_id)
+
+
+def _repair_if_reported(db: Session, device_id: int) -> None:
+    """A device that was reported broken while it was still out goes to maintenance when it is back.
+
+    It can have been reported on an earlier job, and have gone on to the next in its case."""
+    from app.domain.inventory.inventory_rules import RESOLVED_DEFECT_STATUSES, _update_device_on_defect_change
+
+    device = db.get(Device, device_id)
+    if device is None or device.current_job_id is not None:
+        return
+    reported = db.scalar(
+        select(ReturnException.id)
+        .join(DefectReport, DefectReport.id == ReturnException.defect_report_id)
+        .where(
+            ReturnException.device_id == device_id,
+            ReturnException.kind == "damaged",
+            DefectReport.status.notin_(RESOLVED_DEFECT_STATUSES),
+        )
+        .limit(1)
+    )
+    if reported is not None:
+        _update_device_on_defect_change(db, device_id)
 
 
 def product_returned(db: Session, job_id: int, product_id: int, user_id: int | None) -> None:

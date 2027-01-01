@@ -196,6 +196,24 @@ def _loose_units(out: dict[int, int], in_cases: list[JobCaseItem]) -> dict[int, 
     return {product_id: units for product_id, units in loose.items() if units > 0}
 
 
+def trim_units(db: Session, job_id: int, product_id: int, out: int) -> None:
+    """Units left the job without saying from which case: at most ``out`` can still be in its cases.
+
+    Loose units are taken to leave first, then those in the case packed last."""
+    rows = [row for row in _unit_rows(db, job_id) if row.product_id == product_id]
+    too_many = sum(row.quantity for row in rows) - out
+    for row in reversed(rows):
+        if too_many <= 0:
+            break
+        gone = min(row.quantity, too_many)
+        too_many -= gone
+        if gone == row.quantity:
+            db.delete(row)
+        else:
+            row.quantity -= gone
+    db.flush()
+
+
 def move_units(
     db: Session,
     job: Job,
@@ -229,10 +247,13 @@ def move_units(
 
 def job_cases_view(db: Session, job: Job) -> dict:
     """Everything that went out on the job, by the case it is in."""
+    from app.domain.jobs.job_moves import moved_on
+
     devices = {device.id: device for device in returns.devices_for_job(db, job.id)}
     links = case_links(db, job.id, list(devices.values()))
     unit_rows = _unit_rows(db, job.id)
     states = returns.device_states(db, job.id, list(devices.values()))
+    moved_to = moved_on(db, job.id).devices
 
     extra_ids = {case_id for case_id in links.values() if case_id is not None} | {row.case_device_id for row in unit_rows}
     extra_ids -= set(devices)
@@ -273,6 +294,7 @@ def job_cases_view(db: Session, job: Job) -> dict:
             # Two people packing at once could put two cases in each other: neither is then inside.
             "parent_case_device_id": None if _in_loop(links, device.id) else parent_id,
             "state": states.get(device.id, "not_out"),
+            "moved_to_job_code": moved_to.get(device.id),
             "lines": [],
         }
 
@@ -292,6 +314,7 @@ def job_cases_view(db: Session, job: Job) -> dict:
                 "quantity": 1,
                 "is_case": device.id in cases,
                 "state": states[device.id],
+                "moved_to_job_code": moved_to.get(device.id),
             }
         )
     for product_id, quantity, case_id in (

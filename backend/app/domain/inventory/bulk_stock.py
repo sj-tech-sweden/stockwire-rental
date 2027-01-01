@@ -16,7 +16,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, literal, select, union_all, update
 from sqlalchemy.orm import Session
 
 from app.domain.inventory.device_status import DeviceStatus
@@ -173,42 +173,65 @@ def levels_for_product(db: Session, product_id: int) -> list[StockLevel]:
 JOB_RETURN_REASONS = ("scan_in", "consume", "write_off", "return_supplier")
 
 
-def _job_balance_columns():
-    """Signed sums over bulk movements: units out, and units booked as used."""
+def job_ledger():
+    """The movements of units without device rows from the side of each job, as a subquery.
+
+    Every movement has one ``job_id``. One that went straight from a job to another (``job_move``)
+    is there twice: it came back (``scan_in``) from the first and went out (``scan_out``) on the
+    next. Add up what is out on jobs from here, never from the two job columns of a movement.
+    """
+
+    def rows(job_id, reason):
+        return select(
+            StockMovement.id.label("id"),
+            StockMovement.created_at.label("created_at"),
+            StockMovement.product_id.label("product_id"),
+            StockMovement.owner_crew_id.label("owner_crew_id"),
+            StockMovement.quantity.label("quantity"),
+            job_id.label("job_id"),
+            reason.label("reason"),
+        ).where(StockMovement.device_id.is_(None), StockMovement.product_id.is_not(None), job_id.is_not(None))
+
+    moved = StockMovement.reason == "job_move"
+    return union_all(
+        rows(func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id), StockMovement.reason).where(~moved),
+        rows(StockMovement.from_job_id, literal("scan_in")).where(moved),
+        rows(StockMovement.to_job_id, literal("scan_out")).where(moved),
+    ).subquery("job_ledger")
+
+
+def _job_balance_columns(ledger):
+    """Signed sums over a job ledger: units out, and units booked as used."""
     out = func.coalesce(
         func.sum(
             case(
-                (StockMovement.reason == "scan_out", StockMovement.quantity),
-                (StockMovement.reason.in_(JOB_RETURN_REASONS), -StockMovement.quantity),
+                (ledger.c.reason == "scan_out", ledger.c.quantity),
+                (ledger.c.reason.in_(JOB_RETURN_REASONS), -ledger.c.quantity),
                 else_=0,
             )
         ),
         0,
     )
-    consumed = func.coalesce(
-        func.sum(case((StockMovement.reason == "consume", StockMovement.quantity), else_=0)), 0
-    )
+    consumed = func.coalesce(func.sum(case((ledger.c.reason == "consume", ledger.c.quantity), else_=0)), 0)
     return out, consumed
 
 
 def _bulk_job_rows(db: Session, *, product_ids: list[int] | None = None, job_id: int | None = None):
-    out, consumed = _job_balance_columns()
-    job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)
+    ledger = job_ledger()
+    out, consumed = _job_balance_columns(ledger)
     query = (
-        select(StockMovement.product_id, job_col, out, consumed)
-        .join(Product, Product.id == StockMovement.product_id)
+        select(ledger.c.product_id, ledger.c.job_id, out, consumed)
+        .join(Product, Product.id == ledger.c.product_id)
         .where(
-            StockMovement.device_id.is_(None),
             Product.tracking_mode == TrackingMode.BULK,
-            StockMovement.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
-            job_col.is_not(None),
+            ledger.c.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
         )
-        .group_by(StockMovement.product_id, job_col)
+        .group_by(ledger.c.product_id, ledger.c.job_id)
     )
     if product_ids is not None:
-        query = query.where(StockMovement.product_id.in_(product_ids))
+        query = query.where(ledger.c.product_id.in_(product_ids))
     if job_id is not None:
-        query = query.where(job_col == job_id)
+        query = query.where(ledger.c.job_id == job_id)
     return db.execute(query).all()
 
 
@@ -219,16 +242,16 @@ def out_on_job(db: Session, product_id: int, job_id: int) -> int:
 
 def out_per_owner(db: Session, product_id: int, job_id: int) -> dict[int | None, int]:
     """Units of a product without device rows still out on a job, per stored owner."""
-    out, _consumed = _job_balance_columns()
+    ledger = job_ledger()
+    out, _consumed = _job_balance_columns(ledger)
     rows = db.execute(
-        select(StockMovement.owner_crew_id, out)
+        select(ledger.c.owner_crew_id, out)
         .where(
-            StockMovement.device_id.is_(None),
-            StockMovement.product_id == product_id,
-            StockMovement.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
-            func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id) == job_id,
+            ledger.c.product_id == product_id,
+            ledger.c.job_id == job_id,
+            ledger.c.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
         )
-        .group_by(StockMovement.owner_crew_id)
+        .group_by(ledger.c.owner_crew_id)
     ).all()
     return {stored: int(units) for stored, units in rows if int(units) > 0}
 
@@ -241,18 +264,16 @@ def own_owners(db: Session, product_ids: list[int]) -> dict[int, list[int]]:
     shelves = select(StockLevel.product_id, StockLevel.owner_crew_id).where(
         StockLevel.product_id.in_(product_ids), StockLevel.owner_crew_id.is_not(None), StockLevel.on_hand > 0
     )
-    job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)
-    out, _consumed = _job_balance_columns()
+    ledger = job_ledger()
+    out, _consumed = _job_balance_columns(ledger)
     jobs = (
-        select(StockMovement.product_id, StockMovement.owner_crew_id)
+        select(ledger.c.product_id, ledger.c.owner_crew_id)
         .where(
-            StockMovement.device_id.is_(None),
-            StockMovement.product_id.in_(product_ids),
-            StockMovement.owner_crew_id.is_not(None),
-            StockMovement.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
-            job_col.is_not(None),
+            ledger.c.product_id.in_(product_ids),
+            ledger.c.owner_crew_id.is_not(None),
+            ledger.c.reason.in_(("scan_out", *JOB_RETURN_REASONS)),
         )
-        .group_by(StockMovement.product_id, StockMovement.owner_crew_id, job_col)
+        .group_by(ledger.c.product_id, ledger.c.owner_crew_id, ledger.c.job_id)
         .having(out > 0)
     )
     for product_id, owner in [*db.execute(shelves).all(), *db.execute(jobs).all()]:
@@ -344,10 +365,54 @@ def last_out_zone(db: Session, product_id: int, job_id: int, *owner: int | None)
         .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
         .limit(1)
     )
+    if zone_id is None:
+        # They came straight from another job: the place they left before that one.
+        zone_id = _zone_before_move(db, product_id, job_id, owned)
     if zone_id is None and owner:
         # The units went out under another owner, or nobody had their own then.
         return last_out_zone(db, product_id, job_id)
     return zone_id
+
+
+def _zone_before_move(db: Session, product_id: int, job_id: int, owned: list) -> int | None:
+    """Where units that were moved to the job from other jobs were taken from, the last move first."""
+    seen = {job_id}
+    waiting = [job_id]
+    while waiting:
+        current = waiting.pop(0)
+        if current != job_id:
+            zone_id = db.scalar(
+                select(StockMovement.from_zone_id)
+                .where(
+                    *owned,
+                    StockMovement.product_id == product_id,
+                    StockMovement.to_job_id == current,
+                    StockMovement.reason == "scan_out",
+                    StockMovement.device_id.is_(None),
+                    StockMovement.from_zone_id.is_not(None),
+                )
+                .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
+                .limit(1)
+            )
+            if zone_id is not None:
+                return zone_id
+        sources = db.scalars(
+            select(StockMovement.from_job_id)
+            .where(
+                *owned,
+                StockMovement.product_id == product_id,
+                StockMovement.to_job_id == current,
+                StockMovement.reason == "job_move",
+                StockMovement.device_id.is_(None),
+                StockMovement.from_job_id.is_not(None),
+            )
+            .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
+        ).all()
+        for source in sources:
+            if source not in seen:
+                seen.add(source)
+                waiting.append(source)
+    return None
 
 
 def jobs_with_product_out(db: Session, product_id: int) -> list[int]:
@@ -925,6 +990,39 @@ def take_off_job(
             user_id=user_id,
         )
         for stored, units in split_out_units(db, product, job, quantity, owner, ask_owner=True)
+    ]
+
+
+def move_between_jobs(
+    db: Session,
+    product: Product,
+    from_job: Job,
+    to_job: Job,
+    quantity: int,
+    *,
+    owner: int | None = None,
+    user_id: int | None = None,
+    scan: InventoryAuditLog | None = None,
+) -> list[StockMovement]:
+    """Send units that are out on a job straight to another job. No shelf changes, and they keep their owner.
+
+    Also for sub-rented units, which have no device rows either. Without an owner, units go in
+    the order they go out in.
+    """
+    quantity = _require_quantity(quantity)
+    return [
+        record_movement(
+            db,
+            reason="job_move",
+            product_id=product.id,
+            owner_crew_id=stored,
+            quantity=units,
+            from_job_id=from_job.id,
+            to_job_id=to_job.id,
+            user_id=user_id,
+            scan=scan,
+        )
+        for stored, units in split_out_units(db, product, from_job, quantity, owner, ask_owner=False)
     ]
 
 

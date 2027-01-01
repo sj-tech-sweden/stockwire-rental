@@ -57,6 +57,25 @@ async function flush() {
   }
 }
 
+const owners = [{ owner_crew_id: 7, owner_name: 'Ann', quantity: 6 }, { owner_crew_id: null, owner_name: null, quantity: 4 }]
+
+async function mountDialog(props) {
+  const BulkQuantityDialog = (await import('../../src/components/BulkQuantityDialog.vue')).default
+  app?.unmount()
+  document.body.innerHTML = ''
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const open = ref(false)
+  const onSubmit = vi.fn()
+  app = createApp({ render: () => h(BulkQuantityDialog, { modelValue: open.value, productName: 'XLR', suggestedQuantity: 5, owners, onSubmit, ...props }) })
+  app.use(createPinia()).use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
+    .use(QuasarClient.Quasar, { components: quasarComponents })
+  app.mount(el)
+  open.value = true
+  await flush()
+  return { onSubmit, save: [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save')) }
+}
+
 describe('job bulk stock card', () => {
   it('lists counted items and books a consumable return', async () => {
     const JobBulkStockCard = (await import('../../src/components/JobBulkStockCard.vue')).default
@@ -95,8 +114,6 @@ describe('job bulk stock card', () => {
 })
 
 describe('units of several owners', () => {
-  const owners = [{ owner_crew_id: 7, owner_name: 'Ann', quantity: 6 }, { owner_crew_id: null, owner_name: null, quantity: 4 }]
-
   it('books a consumable return per owner', async () => {
     lines[0].owners = owners
     const JobBulkStockCard = (await import('../../src/components/JobBulkStockCard.vue')).default
@@ -120,35 +137,41 @@ describe('units of several owners', () => {
   })
 
   it('must choose whose units came back, but not whose go out', async () => {
-    const BulkQuantityDialog = (await import('../../src/components/BulkQuantityDialog.vue')).default
-    const mount = async props => {
-      app?.unmount()
-      document.body.innerHTML = ''
-      const el = document.createElement('div')
-      document.body.appendChild(el)
-      const open = ref(false)
-      const onSubmit = vi.fn()
-      app = createApp({ render: () => h(BulkQuantityDialog, { modelValue: open.value, productName: 'XLR', suggestedQuantity: 5, owners, onSubmit, ...props }) })
-      app.use(createPinia()).use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
-        .use(QuasarClient.Quasar, { components: quasarComponents })
-      app.mount(el)
-      open.value = true
-      await flush()
-      return { onSubmit, save: [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save')) }
-    }
-    const back = await mount({ action: 'job_in' })
+    const back = await mountDialog({ action: 'job_in' })
     expect(document.querySelector('[data-test="stock-owner"]')).not.toBeNull()
     expect(back.save.disabled).toBe(true)
     // All of them came back: nothing to choose.
-    const all = await mount({ action: 'job_in', suggestedQuantity: 10 })
+    const all = await mountDialog({ action: 'job_in', suggestedQuantity: 10 })
     expect(all.save.disabled).toBe(false)
     // One location can't hold both owners' units.
-    const together = await mount({ action: 'job_in', suggestedQuantity: 10, presetToZoneId: 3 })
+    const together = await mountDialog({ action: 'job_in', suggestedQuantity: 10, presetToZoneId: 3 })
     expect(together.save.disabled).toBe(true)
-    const out = await mount({ action: 'job_out' })
+    const out = await mountDialog({ action: 'job_out' })
     out.save.click()
     await flush()
-    expect(out.onSubmit).toHaveBeenCalledWith({ quantity: 5, from_zone_id: null, owner_crew_id: null, zone_id: null })
+    expect(out.onSubmit).toHaveBeenCalledWith({ quantity: 5, from_zone_id: null, owner_crew_id: null, zone_id: null, from_job: null })
+  })
+})
+
+describe('units from another job', () => {
+  it('come from the chosen job, with no more than are out there', async () => {
+    const sources = [{ job_code: 'JOB-A', quantity: 4, owners: [] }, { job_code: 'JOB-B', quantity: 9, owners: [] }]
+    const chosen = await mountDialog({ action: 'job_out', onHand: 30, suggestedQuantity: 12, sources, presetSource: 'JOB-A' })
+    chosen.save.click()
+    await flush()
+    expect(chosen.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: 4, from_job: 'JOB-A', from_zone_id: null }))
+
+    // An empty shelf: they can only come from a job.
+    const empty = await mountDialog({ action: 'job_out', onHand: 0, suggestedQuantity: null, sources: [sources[1]] })
+    empty.save.click()
+    await flush()
+    expect(empty.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: 9, from_job: 'JOB-B' }))
+
+    // Otherwise from the warehouse, unless the person says so.
+    const shelf = await mountDialog({ action: 'job_out', onHand: 30, suggestedQuantity: 12, sources })
+    shelf.save.click()
+    await flush()
+    expect(shelf.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ quantity: 12, from_job: null }))
   })
 })
 
@@ -192,6 +215,6 @@ describe('bulk quantity prompt', () => {
     const save = [...document.querySelectorAll('button')].find(node => node.textContent.includes('Save'))
     save.click()
     await flush()
-    await expect(answer).resolves.toEqual({ quantity: 12, from_zone_id: null, zone_id: null, owner_crew_id: null })
+    await expect(answer).resolves.toEqual({ quantity: 12, from_zone_id: null, zone_id: null, owner_crew_id: null, from_job: null })
   })
 })

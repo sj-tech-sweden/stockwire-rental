@@ -632,6 +632,7 @@ STOCK_MOVEMENT_REASONS: tuple[str, ...] = (
     "transfer",
     "consume",
     "change_owner",  # bulk units given to another owner: one row for each of the two
+    "job_move",  # straight from one job to the next: both job ids are set (see bulk_stock.job_ledger)
 )
 
 

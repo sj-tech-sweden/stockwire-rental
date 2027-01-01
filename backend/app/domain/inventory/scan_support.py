@@ -94,13 +94,22 @@ def _device_label(device: Device) -> str:
     return device.asset_tag or device.serial_number or f"Device #{device.id}"
 
 
-def _job_out_blocker(db: Session, device: Device, current_job_id: int | None) -> ScanError | None:
-    """Why a device cannot be scanned out right now (a 409 to raise), or None when it can."""
+def _job_out_blocker(
+    db: Session, device: Device, current_job_id: int | None, job: Job | None = None
+) -> ScanError | None:
+    """Why a device cannot be scanned out right now (a 409 to raise), or None when it can.
+
+    ``job`` is where it should go, to say whether that job overlaps with the one it is out on."""
     label = _device_label(device)
     if current_job_id is not None:
+        from app.domain.jobs.job_moves import jobs_overlap
+
         other = db.get(Job, current_job_id)
         job_code = other.job_code if other else str(current_job_id)
-        return ScanError(409, f"{label} is out on job {job_code}", "device_out_on_job", {"device": label, "job": job_code})
+        params = {"device": label, "job": job_code}
+        if other is not None and job is not None and jobs_overlap(other, job):
+            params["jobs_overlap"] = True
+        return ScanError(409, f"{label} is out on job {job_code}", "device_out_on_job", params)
     if device.status in _NOT_READY:
         reason, code = _NOT_READY[device.status]
         return ScanError(409, f"{label} is {reason}", code, {"device": label})

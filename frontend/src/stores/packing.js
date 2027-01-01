@@ -46,6 +46,9 @@ export const usePackingStore = defineStore('packing', () => {
   // Only this device knows: every scan says which case it goes in.
   const OPEN_CASES_KEY = 'sw_open_cases'
   const openCases = ref(readStoredJson(OPEN_CASES_KEY))
+  // The job that gear comes straight from on this device, by the job it goes to: { id, code }.
+  const SOURCE_JOBS_KEY = 'sw_source_jobs'
+  const sourceJobs = ref(readStoredJson(SOURCE_JOBS_KEY))
   // Bins this device lit, per job. Only these are switched off again.
   const litBins = ref(readStoredJson(LIT_BINS_KEY))
   const lightFollowers = new Map()
@@ -177,6 +180,13 @@ export const usePackingStore = defineStore('packing', () => {
   // Closes the case being packed. When that one is inside another, that is the open one again.
   function closeCase(jobId) {
     setOpenCases(jobId, (openCases.value[jobId] || []).slice(0, -1))
+  }
+
+  function setSourceJob(jobId, source) {
+    const next = { ...sourceJobs.value, [jobId]: source }
+    if (!source) delete next[jobId]
+    sourceJobs.value = next
+    window.localStorage.setItem(SOURCE_JOBS_KEY, JSON.stringify(next))
   }
 
   function jobCasesCacheKey(jobId) {
@@ -395,7 +405,8 @@ export const usePackingStore = defineStore('packing', () => {
   // the order they were taken and stops at the first failure.
   // `quantity` answers a bulk-product scan that came back "needs_quantity":
   // send it with that scan's `scanId`.
-  // `caseFields` say which case is open, or that this scan opens one (see useOpenCase).
+  // `caseFields` say which case is open, or that this scan opens one (see useOpenCase), and which
+  // job the gear comes straight from (see useSourceJob).
   async function submitScan(sessionId, scanCode, { scanId = null, quantity = null, owner = null, caseFields = {} } = {}) {
     const payload = {
       scan_id: scanId || newScanId(),
@@ -448,7 +459,10 @@ export const usePackingStore = defineStore('packing', () => {
   async function closeSession(sessionId) {
     const response = await api.post(`${WAREHOUSE}/sessions/${sessionId}/close`)
     applySnapshot(response.data)
-    if (response.data.session.mode !== 'return') setOpenCases(response.data.session.job_id, [])
+    if (response.data.session.mode !== 'return') {
+      setOpenCases(response.data.session.job_id, [])
+      setSourceJob(response.data.session.job_id, null)
+    }
     return response.data
   }
 
@@ -459,6 +473,8 @@ export const usePackingStore = defineStore('packing', () => {
     openCases,
     openCase,
     closeCase,
+    sourceJobs,
+    setSourceJob,
     followJobCases,
     refreshJobCases,
     refreshFollowedCases,

@@ -42,9 +42,11 @@
         </div>
         <q-linear-progress :value="linePercent(line)" :color="line.complete ? 'positive' : 'primary'" rounded size="12px" class="q-mt-xs" />
         <div class="row items-center q-gutter-xs q-mt-xs">
-          <EcStatusChip v-if="line.remaining > 0" :label="t('warehouse.packing.remaining', { count: line.remaining })" tone="warning" />
+          <EcStatusChip v-if="line.remaining > 0 && line.from_jobs?.length" :label="t('jobMoves.stillFromWarehouse', { count: line.remaining })" tone="warning" />
+          <EcStatusChip v-else-if="line.remaining > 0" :label="t('warehouse.packing.remaining', { count: line.remaining })" tone="warning" />
           <EcStatusChip v-else :label="t('warehouse.packing.done')" tone="success" />
           <EcStatusChip v-if="line.over > 0" :label="t('warehouse.packing.overPacked', { count: line.over })" tone="danger" />
+          <EcStatusChip v-for="row in line.from_jobs || []" :key="row.job_code" :label="t('jobMoves.unitsFrom', { count: row.quantity, job: row.job_code })" icon="sync_alt" tone="info" />
         </div>
       </div>
       <EcEmptyState v-if="!snapshot.lines.length" :text="snapshot.session?.mode === 'return' ? t('returns.nothingWentOut') : t('warehouse.packing.noLines')" dense />

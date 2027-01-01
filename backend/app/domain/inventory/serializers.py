@@ -636,14 +636,12 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
     )
 
 
-def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
-    if not bulk_stock.is_bulk(product):
-        return ProductStockRead(product_id=product.id, tracking_mode=product.tracking_mode or "serialized")
-    levels = _bulk_levels_read(db, product)
+def _out_on_jobs_read(db: Session, product: Product) -> list[BulkJobOutRead]:
+    """The jobs that units of a bulk product are out on, with whose they are when that differs."""
     show_owners = bool(stock_owners.products_with_owners(db, [product.id]))
     out = bulk_stock.out_by_job(db, product.id)
     jobs = {job.id: job for job in db.scalars(select(Job).where(Job.id.in_(list(out)))).all()} if out else {}
-    out_on_jobs = [
+    return [
         BulkJobOutRead(
             job_id=job_id,
             job_code=jobs[job_id].job_code if job_id in jobs else str(job_id),
@@ -653,12 +651,19 @@ def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
         )
         for job_id, quantity in sorted(out.items())
     ]
+
+
+def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
+    if not bulk_stock.is_bulk(product):
+        return ProductStockRead(product_id=product.id, tracking_mode=product.tracking_mode or "serialized")
+    levels = _bulk_levels_read(db, product)
+    out_on_jobs = _out_on_jobs_read(db, product)
     return ProductStockRead(
         product_id=product.id,
         tracking_mode=product.tracking_mode,
         consumable=bulk_stock.is_consumable(product),
         on_hand=sum(level.on_hand for level in levels),
-        out=sum(out.values()),
+        out=sum(row.quantity for row in out_on_jobs),
         levels=levels,
         out_on_jobs=out_on_jobs,
     )

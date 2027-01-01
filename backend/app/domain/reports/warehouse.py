@@ -21,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.inventory.bulk_stock import TrackingMode, is_consumable, out_totals, total_on_hand
+from app.domain.inventory.bulk_stock import TrackingMode, is_consumable, job_ledger, out_totals, total_on_hand
 from app.domain.inventory.device_status import DeviceStatus
 from app.domain.inventory.models import (
     DefectReport,
@@ -165,6 +165,10 @@ def device_histories(db: Session, device_ids: list[int] | None = None) -> dict[i
         if history.first_movement is None:
             history.first_movement = at
         if to_job_id is not None:
+            if reason == "job_move" and device_id in open_trip:
+                # Straight on to the next job: one trip ends and another starts.
+                started = open_trip.pop(device_id)
+                history.trips.append((started[0], at, started[1]))
             if device_id not in open_trip:
                 open_trip[device_id] = (at, to_job_id)
         elif from_job_id is not None or reason == "scan_in":
@@ -331,17 +335,16 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
     for pid, units in out_totals(db, ids).items():
         owned_now[pid] += units
 
-    job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)
+    ledger = job_ledger()
     movements = db.execute(
-        select(StockMovement.product_id, StockMovement.created_at, StockMovement.reason, StockMovement.quantity, job_col)
+        select(ledger.c.product_id, ledger.c.created_at, ledger.c.reason, ledger.c.quantity, ledger.c.job_id)
         .where(
-            StockMovement.device_id.is_(None),
-            StockMovement.product_id.in_(ids),
-            job_col.is_not(None),
-            StockMovement.reason.in_(("scan_out", "scan_in", "consume", "write_off", "return_supplier")),
-            StockMovement.created_at < period.end,
+            ledger.c.product_id.in_(ids),
+            ledger.c.reason.in_(("scan_out", "scan_in", "consume", "write_off", "return_supplier")),
+            ledger.c.created_at < period.end,
         )
-        .order_by(StockMovement.product_id, StockMovement.created_at, StockMovement.id)
+        # A move between jobs is there twice: back from one job before it is out on the next.
+        .order_by(ledger.c.product_id, ledger.c.created_at, ledger.c.id, ledger.c.reason)
     ).all()
     unit_days: dict[int, float] = defaultdict(float)
     # One scan can take units of several owners or bins: those movements share job and time.
@@ -606,7 +609,7 @@ def _idle_bulk(db: Session, cutoff: datetime, now: datetime) -> list[dict]:
             select(StockMovement.product_id, func.max(StockMovement.created_at))
             .where(
                 StockMovement.device_id.is_(None),
-                StockMovement.reason == "scan_out",
+                StockMovement.reason.in_(("scan_out", "job_move")),
                 StockMovement.product_id.in_([p.id for p in products]),
                 StockMovement.created_at < now,
             )
@@ -815,7 +818,7 @@ def maintenance_report(db: Session, period: Period, *, product_id: int | None = 
         select(StockMovement.product_id, func.count(StockMovement.id))
         .where(
             StockMovement.device_id.is_not(None),
-            StockMovement.reason == "scan_out",
+            StockMovement.reason.in_(("scan_out", "job_move")),
             StockMovement.created_at >= period.start,
             StockMovement.created_at < period.end,
         )

@@ -217,6 +217,26 @@ def scan_device_in(
     )
 
 
+def move_device_to_job(
+    db: Session, device: Device, job_id: int, *, user_id: int | None = None
+) -> StockMovement:
+    """Send a device that is out on a job straight to another one: one movement, no visit to the warehouse."""
+    from_job_id = device.current_job_id
+    before = device.status
+    transition_device(device, DeviceStatus.IN_USE, by_scan=True)
+    device.current_job_id = job_id
+    return record_movement(
+        db,
+        reason="job_move",
+        device=device,
+        from_job_id=from_job_id,
+        to_job_id=job_id,
+        from_status=before,
+        to_status=device.status,
+        user_id=user_id,
+    )
+
+
 def current_job_by_device(db: Session, device_ids: list[int]) -> dict[int, int]:
     """Map each device to the job it is scanned out to, from the stored current state."""
     if not device_ids:

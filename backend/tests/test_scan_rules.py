@@ -56,7 +56,7 @@ def test_device_out_on_another_job_cannot_be_scanned_out(client, db_session):
     assert response.json()["detail"] == "SR-1 is out on job SR-A"
     # Clients translate the error from its code and params; detail stays English.
     assert response.json()["message_code"] == "device_out_on_job"
-    assert response.json()["message_params"] == {"device": "SR-1", "job": "SR-A"}
+    assert response.json()["message_params"] == {"device": "SR-1", "job": "SR-A", "jobs_overlap": True}
     assert _picked(db_session, job_a, product) == 1
     assert _picked(db_session, job_b, product) == 0
 
@@ -85,7 +85,7 @@ def test_scan_history_keeps_the_message_code(client, db_session):
     assert by_success[True]["message_code"] == "scanned_out"
     assert by_success[True]["message_params"] == {"job": "SR-A"}
     assert by_success[False]["message_code"] == "device_out_on_job"
-    assert by_success[False]["message_params"] == {"device": "SR-H", "job": "SR-A"}
+    assert by_success[False]["message_params"] == {"device": "SR-H", "job": "SR-A", "jobs_overlap": True}
 
 
 def test_reserved_device_can_be_scanned_out(client, db_session):

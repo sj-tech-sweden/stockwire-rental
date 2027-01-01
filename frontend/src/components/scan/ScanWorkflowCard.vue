@@ -384,6 +384,7 @@ const {
   noteCaseScan,
   packingCompact,
   pendingLocationForDevice,
+  processScan,
   productById,
   productLocationMapOpen,
   productLocationMapProduct,
@@ -826,7 +827,7 @@ async function scanSelectedWorkflowDevice(row) {
   scanResultSuccess.value = false
   try {
     const payload = { scan_code: scanCodeValue, action: scanAction.value, job_code: jobCode, ...caseScanFields() }
-    const response = await store.processScan(payload)
+    const response = await processScan(payload)
     noteCaseScan(payload, response)
     if (scanAction.value === 'job_in') {
       lastIntakeResult.value = response.success && Number(response.device_id || 0) > 0 ? response : null
