@@ -67,8 +67,10 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   devices: { type: Array, default: () => [] },
   products: { type: Array, default: () => [] },
+  stockLevels: { type: Array, default: null }, // those of the store, unless a draft changes them
   highlightZoneIds: { type: Array, default: () => [] },
   selectedDeviceIds: { type: Array, default: () => [] },
+  selectedStockKeys: { type: Array, default: () => [] }, // piles counted by quantity, see stockKey()
   openCaseIds: { type: Array, default: () => [] },
   siteId: { type: Number, default: null },
   scope: { type: String, default: '' }, // which part of the site the caller passes: another one moves the camera
@@ -183,7 +185,7 @@ function toggleWalk() {
 }
 
 const scene = computed(() => buildWarehouseScene({
-  zones: props.zones, devices: props.devices, products: props.products, stockLevels: inventoryStore.stockLevels, siteId: props.siteId,
+  zones: props.zones, devices: props.devices, products: props.products, stockLevels: props.stockLevels || inventoryStore.stockLevels, siteId: props.siteId,
   defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 
@@ -201,6 +203,7 @@ function draw() {
   plan.value = drawPlan(scene.value, {
     highlightZoneIds: props.highlightZoneIds,
     selectedDeviceIds: props.selectedDeviceIds,
+    selectedStockKeys: props.selectedStockKeys,
     openCaseIds: props.openCaseIds,
     devices: props.devices,
     products: props.products,
@@ -213,7 +216,7 @@ function draw() {
 // Orbit to what is highlighted, or to the whole site when nothing is.
 function frame(animate) {
   const ids = props.highlightZoneIds.length ? props.highlightZoneIds : scene.value.boxes.filter(b => b.depth === 0).map(b => b.zoneId)
-  view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds), animate)
+  view.value?.flyTo(framingFor(scene.value, ids, props.selectedDeviceIds, { stockKeys: props.selectedStockKeys }), animate)
 }
 
 watch(() => modelsStore.connections, () => view.value?.retryModels())
@@ -286,9 +289,9 @@ watch(() => props.level, () => {
   if (!walking.value) return
   if (shownLevel.value || !props.highlightZoneIds.length) beginWalk()
 })
-watch(() => [props.selectedDeviceIds, props.openCaseIds], scheduleDraw)
-// Selecting devices: orbit to them, not to the (maybe much larger) location they are in.
-watch(() => props.selectedDeviceIds.join(','), (ids) => {
+watch(() => [props.selectedDeviceIds, props.selectedStockKeys, props.openCaseIds], scheduleDraw)
+// Selecting devices or piles: orbit to them, not to the (maybe much larger) location they are in.
+watch(() => [...props.selectedDeviceIds, ...props.selectedStockKeys].join(','), (ids) => {
   if (!ids) return
   if (walking.value) beginWalk()
   else frame(true)

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.domain.crew.schemas import CrewSummary
 from app.domain.inventory.device_status import DeviceStatus
@@ -1291,9 +1291,22 @@ class ProductStockRead(BaseModel):
 
 
 class StockLevelRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     product_id: int
     zone_id: int
     on_hand: int
+    # Where the 3D map draws the pile (cm from the centre of the location); empty is a place it finds.
+    map_x: int | None = None
+    map_y: int | None = None
+    map_rotation: int | None = None
+
+
+class StockPositionUpdate(BaseModel):
+    zone_id: int
+    map_x: int | None = Field(default=None, ge=-100000, le=100000)
+    map_y: int | None = Field(default=None, ge=-100000, le=100000)
+    map_rotation: int | None = Field(default=None, ge=0, le=359)
 
 
 # In these requests owner_crew_id 0 is the product's own owner. Units that come to a location with

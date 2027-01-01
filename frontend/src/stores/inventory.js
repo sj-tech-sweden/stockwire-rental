@@ -963,11 +963,31 @@ export const useInventoryStore = defineStore('inventory', () => {
       if (!Array.isArray(cached)) return // never read here, so one product would pass for all of them
       stockLevels.value = cached
     }
+    const placed = new Map(stockLevels.value.filter(level => level.product_id === productId).map(level => [level.zone_id, level]))
     stockLevels.value = [
       ...stockLevels.value.filter(level => level.product_id !== productId),
-      ...stock.levels.map(level => ({ product_id: productId, zone_id: level.zone_id, on_hand: level.on_hand })),
+      ...stock.levels.map((level) => {
+        const { map_x = null, map_y = null, map_rotation = null } = placed.get(level.zone_id) || {}
+        return { product_id: productId, zone_id: level.zone_id, on_hand: level.on_hand, map_x, map_y, map_rotation }
+      }),
     ]
     await cacheSnapshot('inventory.stockLevels', stockLevels.value)
+  }
+
+  // Where the 3D map draws the units of a product in one location.
+  async function placeBulkStock(productId, zoneId, position) {
+    const url = `/api/v1/inventory/products/${productId}/stock/position`
+    const data = { zone_id: zoneId, ...position }
+    const patch = (values) => {
+      stockLevels.value = stockLevels.value.map(level => (level.product_id === productId && level.zone_id === zoneId ? { ...level, ...values } : level))
+      return cacheSnapshot('inventory.stockLevels', stockLevels.value)
+    }
+    if (!isOnline()) {
+      await queueMutation({ method: 'put', url, data })
+      await patch(position)
+      return
+    }
+    await patch((await api.put(url, data)).data)
   }
 
   function patchProductQuantities(productId, stock) {
@@ -1477,6 +1497,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     lowStockItems,
     fetchAll,
     fetchStockLevels,
+    placeBulkStock,
     fetchCategories,
     prefillCategories,
     createCategory,

@@ -491,6 +491,28 @@ describe('Warehouse3DTab device list', () => {
     expect(useInventoryStore().bulkUpdateDevices).toHaveBeenCalledWith([1, 2], { location_zone_id: 3 })
   })
 
+  it('ticks and moves a device whose case is out without it', async () => {
+    const el = await mountTab({}, { role: 'admin', extra: (store) => {
+      extra(store)
+      store.devices.push(
+        { id: 5, product_id: 2, location_zone_id: 1, status: 'in_use', asset_tag: 'OUT' },
+        { id: 6, product_id: 1, location_zone_id: 2, case_device_id: 5, status: 'available', asset_tag: 'E' },
+      )
+    } })
+    const state = tabRef.value.$.setupState
+    state.selectZone(1)
+    await flush()
+    el.querySelector('[data-test="check-6"]').click()
+    await flush()
+    el.querySelector('[data-test="bulk-move"]').click()
+    state.moveTarget = 3
+    await flush()
+    state.confirmMove()
+    await flush()
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    expect(useInventoryStore().bulkUpdateDevices).toHaveBeenCalledWith([6], { location_zone_id: 3 })
+  })
+
   it('has one selection: a clicked row and ticked rows are the same set, and the editor acts on all of it', async () => {
     const el = await mountTab({}, { role: 'admin', extra })
     tabRef.value.$.setupState.selectZone(1)
@@ -1325,7 +1347,7 @@ describe('stock counted by quantity', () => {
     store.stockLevels = levels
   }
 
-  it('is listed for the chosen location, and a row goes to where it is', async () => {
+  it('is listed for the chosen location, and is selected in the list and in the view alike', async () => {
     const { api } = await import('../../src/boot/axios')
     api.get.mockImplementation(async url => ({ data: url.endsWith('/stock-levels') ? levels : [] }))
     const el = await mountTab({}, { extra })
@@ -1340,10 +1362,98 @@ describe('stock counted by quantity', () => {
     expect(el.querySelector('[data-test="tab-devices"]').textContent).toContain('Contents (1)')
     row.click()
     await flush()
-    expect(state.selectedZoneId).toBe(3)
+    expect([state.selectedZoneId, state.selectedStockKeys]).toEqual([1, ['2-3']])
+    expect(row.classList.contains('warehouse-3d-tab__active')).toBe(true)
+    row.click()
+    expect(state.selectedStockKeys).toEqual([])
     state.side = 'check'
     state.onPick({ zoneId: 2, deviceIds: [], itemId: 'stock-2-2' })
-    expect([state.selectedZoneId, state.side]).toEqual([2, 'devices'])
+    expect([state.selectedZoneId, state.side, state.selectedStockKeys]).toEqual([2, 'devices', ['2-2']])
+    state.selectZone(1)
+    expect(state.selectedStockKeys).toEqual([])
     api.get.mockReset()
+  })
+
+  it('is moved to another location, all of it or some', async () => {
+    const { api } = await import('../../src/boot/axios')
+    api.get.mockImplementation(async url => ({ data: url.endsWith('/stock-levels') ? levels : [] }))
+    const el = await mountTab({}, { role: 'warehouse', extra })
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    store.moveBulkStock = vi.fn(async () => ({}))
+    const state = tabRef.value.$.setupState
+    state.selectZone(1)
+    await flush()
+    expect(el.querySelector('[data-test="stock-move"]')).toBeNull()
+    el.querySelector('[data-test="stock-2-3"]').click()
+    await flush()
+    el.querySelector('[data-test="stock-move"]').click()
+    await flush()
+    const dialog = document.querySelector('[data-test="stock-move-dialog"]')
+    const confirm = () => document.querySelector('[data-test="stock-move-confirm"]')
+    expect(dialog.textContent).toContain('Cable')
+    expect(confirm().disabled).toBe(true)
+    const { default: MoveStockDialog } = await import('../../src/components/MoveStockDialog.vue')
+    const find = (vnode) => {
+      if (vnode?.component?.type === MoveStockDialog) return vnode.component.setupState
+      const kids = [vnode?.component?.subTree, ...(Array.isArray(vnode?.children) ? vnode.children : [])].filter(Boolean)
+      for (const kid of kids) { const hit = find(kid); if (hit) return hit }
+      return null
+    }
+    const form = find(tabRef.value.$.subTree)
+    expect(form.quantity).toBe(40)
+    expect(form.places.map(option => option.value)).not.toContain(3)
+    form.target = 2
+    form.quantity = 41
+    await flush()
+    expect(confirm().disabled).toBe(true)
+    form.quantity = 15
+    await flush()
+    confirm().click()
+    await flush()
+    expect(store.moveBulkStock).toHaveBeenCalledWith(2, { from_zone_id: 3, to_zone_id: 2, quantity: 15 })
+    expect(state.selectedStockKeys).toEqual([])
+    api.get.mockReset()
+  })
+
+  it('is placed by hand, at once or as part of the layout draft', async () => {
+    const { api } = await import('../../src/boot/axios')
+    api.get.mockImplementation(async url => ({ data: url.endsWith('/stock-levels') ? levels : [] }))
+    api.put.mockImplementation(async (url, data) => ({ data: { product_id: 2, on_hand: 6, map_x: null, map_y: null, map_rotation: null, ...data } }))
+    const el = await mountTab({}, { role: 'admin', extra })
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const store = useInventoryStore()
+    store.updateDevice = vi.fn()
+    const state = tabRef.value.$.setupState
+    state.selectZone(2)
+    await flush()
+    el.querySelector('[data-test="stock-2-2"]').click()
+    await flush()
+    expect(el.querySelector('[data-test="position-editor"]').textContent).toContain('Cable')
+    el.querySelector('[data-test="rotate-right"]').click()
+    await flush()
+    const url = '/api/v1/inventory/products/2/stock/position'
+    expect(api.put).toHaveBeenLastCalledWith(url, { zone_id: 2, map_x: 0, map_y: 0, map_rotation: 15 })
+    expect(store.stockLevels.find(level => level.zone_id === 2).map_rotation).toBe(15)
+
+    api.put.mockClear()
+    state.toggleEdit()
+    state.onPick({ zoneId: 2, deviceIds: [], itemId: 'stock-2-2' })
+    await flush()
+    expect(el.querySelector('[data-test="stacking"]')).toBeNull()
+    expect(state.editHandles.map(handle => handle.kind)).toEqual(['rotate'])
+    state.onEditDrag({ phase: 'start', id: 'body', point: { x: 0, y: 0, z: 0 } })
+    state.onEditDrag({ phase: 'move', id: 'body', point: { x: 20, y: -10, z: 0 } })
+    state.onEditDrag({ phase: 'end', id: 'body', point: { x: 20, y: -10, z: 0 } })
+    await flush()
+    expect(api.put).not.toHaveBeenCalled()
+    expect(state.viewStock.find(level => level.id === '2-2')).toMatchObject({ map_x: 20, map_y: -10 })
+    expect(state.changeCount).toBe(1)
+    await state.saveLayout()
+    expect(api.put).toHaveBeenCalledWith(url, { zone_id: 2, map_x: 20, map_y: -10 })
+    expect(store.updateDevice).not.toHaveBeenCalled()
+    expect(state.draft.size).toBe(0)
+    api.get.mockReset()
+    api.put.mockReset()
   })
 })

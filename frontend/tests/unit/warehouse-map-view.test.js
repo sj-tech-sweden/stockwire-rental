@@ -199,6 +199,27 @@ describe('LocateDeviceMapDialog', () => {
     expectVisible(marked[0])
   })
 
+  it('goes to the case a device is packed in, and says when a device is out', async () => {
+    const { useInventoryStore } = await import('../../src/stores/inventory')
+    const { default: Dialog } = await import('../../src/components/LocateDeviceMapDialog.vue')
+    const show = async (device, others = []) => {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const store = useInventoryStore()
+      store.zones = [ROOM, { ...ROOM, id: 77, name: 'Van', pos_x: 5000 }]
+      store.devices = [device, ...others]
+      await mount(Dialog, reactive({ modelValue: true, device }), pinia)
+      return document.body.textContent
+    }
+    const packed = await show({ id: 1, asset_tag: 'A', location_zone_id: ROOM.id, case_device_id: 2, status: 'available' }, [{ id: 2, asset_tag: 'CASE-2', location_zone_id: 77, status: 'available' }])
+    expect(packed).toContain('Van')
+    expect(packed).toContain('in CASE-2')
+    expect(document.querySelector('[data-test="not-in-store"]')).toBeNull()
+    app.unmount()
+    await show({ id: 1, asset_tag: 'A', location_zone_id: ROOM.id, status: 'in_use' })
+    expect(document.querySelector('[data-test="not-in-store"]')).not.toBeNull()
+  })
+
   it('gets the device, not its id, on every page that opens it', () => {
     for (const file of ['pages/ScanPage.vue', 'components/DeviceDialog.vue', 'components/DeviceInfoDialog.vue', 'components/ProductInfoDialog.vue']) {
       const source = readFileSync(resolve(process.cwd(), 'src', file), 'utf8')

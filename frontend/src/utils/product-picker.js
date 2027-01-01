@@ -1,5 +1,9 @@
 import { computed } from 'vue'
+import { isBulkProduct } from './bulk-stock'
 import { translateCategory, translatePrefillCategoryLine } from './translate-helpers'
+
+// How many are in store: devices, or units on the shelf of a product counted by quantity.
+const inStore = product => Number((isBulkProduct(product) ? product.on_hand_quantity : product.in_store_devices) || 0)
 
 // Category path, location path and ordering of products, shared by the product picker and the
 // dialogs that list the picked products (job requirements, transfers, stocktake).
@@ -28,9 +32,10 @@ export function useProductHelpers(inventoryStore, t) {
   }
 
   function productLocationPath(product) {
-    const devices = (inventoryStore.devices || []).filter(d => d.product_id === product.id && d.location_zone_id)
-    if (devices.length === 0) return ''
-    const zoneIds = [...new Set(devices.map(d => d.location_zone_id))]
+    const zoneIds = isBulkProduct(product)
+      ? (inventoryStore.stockLevels || []).filter(level => level.product_id === product.id && level.on_hand > 0).map(level => level.zone_id)
+      : [...new Set((inventoryStore.devices || []).filter(d => d.product_id === product.id && d.location_zone_id).map(d => d.location_zone_id))]
+    if (zoneIds.length === 0) return ''
     const zones = (inventoryStore.zones || []).filter(z => zoneIds.includes(z.id))
     if (zones.length === 0) return ''
     const zonePaths = zones.map(zone => {
@@ -56,7 +61,7 @@ export function useProductHelpers(inventoryStore, t) {
     if (sortMode === 'name') return nameA.localeCompare(nameB)
     if (sortMode === 'sku') return skuA.localeCompare(skuB)
     if (sortMode === 'in_store') {
-      const inStoreDiff = Number(b.in_store_devices || 0) - Number(a.in_store_devices || 0)
+      const inStoreDiff = inStore(b) - inStore(a)
       if (inStoreDiff !== 0) return inStoreDiff
       return nameA.localeCompare(nameB)
     }

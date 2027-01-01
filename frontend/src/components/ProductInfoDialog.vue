@@ -315,6 +315,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
+import { placedDevicesOf } from '../utils/warehouse-devices'
 import { buildZonePath, getEffectiveZoneId, formatMoney } from '../utils/inventory-helpers'
 import { productCategoryName, translateProductType } from '../utils/translate-helpers'
 import { productSpecDisplayGroups } from '../utils/productSpecs'
@@ -503,7 +504,7 @@ const productDeviceZoneIds = computed(() => {
   if (!props.product?.id) return []
   const zoneIds = isBulkProduct(props.product)
     ? store.stockLevels.filter(level => level.product_id === props.product.id && level.on_hand > 0).map(level => level.zone_id)
-    : (store.devices || []).filter(d => d.product_id === props.product.id && d.location_zone_id).map(d => d.location_zone_id)
+    : placedDevicesOf(props.product.id, store.devices).map(row => row.zoneId)
   const ids = new Set()
   for (const zoneId of zoneIds) {
     ids.add(zoneId)

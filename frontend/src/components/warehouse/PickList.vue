@@ -4,6 +4,10 @@
       <span class="pick-list__label">{{ t('warehouse.packing.lightsLabel') }}</span>
       <PickLightToggle :model-value="lightCount" @update:model-value="value => emit('update:lightCount', value)" />
     </div>
+    <template v-if="onMap">
+      <q-btn dense flat no-caps color="primary" icon="map" :label="t('inventory.deviceDialog.locateOnMap')" class="q-mb-xs" data-test="pick-list-map" @click="mapOpen = true" />
+      <PickListMapDialog v-model="mapOpen" :pick-list="pickList" />
+    </template>
     <div v-if="pickList && pickList.next_item" class="pick-list__next">
       <div class="pick-list__label">{{ t('warehouse.packing.nextToPick') }}</div>
       <div class="pick-list__zone">
@@ -41,12 +45,15 @@
 </template>
 
 <script setup>
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PickLightToggle from './PickLightToggle.vue'
 import { useModulesStore } from '../../stores/modules'
 
-defineProps({
+const PickListMapDialog = defineAsyncComponent(() => import('./PickListMapDialog.vue'))
+
+const props = defineProps({
   pickList: { type: Object, default: null },
   large: { type: Boolean, default: false },
   lightable: { type: Boolean, default: false },
@@ -56,6 +63,8 @@ const emit = defineEmits(['update:lightCount'])
 
 const { t } = useI18n()
 const modulesStore = useModulesStore()
+const mapOpen = ref(false)
+const onMap = computed(() => mapOpen.value || Boolean(props.pickList?.groups.some(group => group.zone_id != null)))
 </script>
 
 <style scoped>

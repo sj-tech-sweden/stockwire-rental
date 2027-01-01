@@ -13,7 +13,12 @@ const HANDLE_REACH_CM = 40
 
 export const deviceKey = id => `device:${id}`
 export const isDeviceKey = key => typeof key === 'string' && key.startsWith('device:')
-export const deviceIdOf = key => Number(String(key).slice(7))
+// A pile of units counted by quantity is edited in the same way, under its stockKey() instead of a device id.
+export const isPileId = id => typeof id === 'string'
+export const deviceIdOf = (key) => {
+  const id = String(key).slice(7)
+  return Number.isNaN(Number(id)) ? id : Number(id)
+}
 
 // The devices as the editor sees them: saved values with the draft laid over them.
 export function mergeDevices(devices, draft) {
@@ -88,7 +93,7 @@ export function liftDevice(item, restZ, point, { grid = DEVICE_GRID_CM } = {}) {
 export function supportAt(others, centre) {
   let best = null
   for (const item of others) {
-    if (item.kind === 'fill') continue
+    if (item.kind === 'fill' || item.stock) continue // nothing is stacked on units without devices
     if (centre.x < item.x || centre.x > item.x + item.w || centre.y < item.y || centre.y > item.y + item.d) continue
     if (!best || item.z + item.h > best.z + best.h) best = item
   }
