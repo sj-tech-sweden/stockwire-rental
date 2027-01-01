@@ -467,6 +467,18 @@
         </q-card-section>
       </q-card>
 
+      <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob && !isClosedJob(currentJob)" class="ec-card">
+        <q-card-section class="row items-center justify-between q-col-gutter-sm">
+          <div class="col">
+            <div class="text-subtitle2">{{ t('warehouse.packing.title') }}</div>
+            <div class="text-caption text-grey-7">{{ t('warehouse.packing.jobCardHint') }}</div>
+          </div>
+          <div class="col-auto">
+            <q-btn unelevated color="primary" no-caps icon="inventory_2" :label="t('warehouse.widgets.packingToday.openPacking')" :to="`/packing/${currentJob.id}`" />
+          </div>
+        </q-card-section>
+      </q-card>
+
       <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob" class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
           <div class="col">
@@ -824,7 +836,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { CLOSED_JOB_STATUSES, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
+import { CLOSED_JOB_STATUSES, isClosedJob, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
 import { localIsoDate } from '../utils/scan-jobs'
 import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'

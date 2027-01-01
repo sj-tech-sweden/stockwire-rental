@@ -320,6 +320,7 @@ export default {
     },
     packing: {
       title: 'Packing mode',
+      jobCardHint: 'Scan gear out to this job and follow what is packed and what is left.',
       back: 'Back to dashboard',
       live: 'Live',
       reconnecting: 'Reconnecting',
@@ -6023,7 +6024,7 @@ export default {
           {
             heading: 'Starting packing',
             body: [
-              'Open Packing today on the Warehouse dashboard, or open Scan and follow the packing session for a job. Each job has one open session, and several devices can join it.',
+              'Open a job and choose Open packing. You can also open Packing today on the Warehouse dashboard, or open Scan and follow the packing session for a job. Completed and cancelled jobs can\'t be packed. Each job has one open session, and several devices can join it.',
             ],
           },
           {

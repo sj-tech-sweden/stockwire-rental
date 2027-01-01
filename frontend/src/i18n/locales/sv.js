@@ -320,6 +320,7 @@ export default {
     },
     packing: {
       title: 'Packningsläge',
+      jobCardHint: 'Skanna ut utrustning till jobbet och se vad som är packat och vad som är kvar.',
       back: 'Tillbaka till panelen',
       live: 'Live',
       reconnecting: 'Ansluter igen',
@@ -6023,7 +6024,7 @@ export default {
           {
             heading: 'Starta packning',
             body: [
-              'Öppna Packning idag på lagerpanelen, eller öppna Skanna och följ packningen för ett jobb. Varje jobb har en öppen packning, och flera enheter kan ansluta till den.',
+              'Öppna ett jobb och välj Öppna packning. Du kan också öppna Packning idag på lagerpanelen, eller öppna Skanna och följa packningen för ett jobb. Slutförda och avbrutna jobb kan inte packas. Varje jobb har en öppen packning, och flera enheter kan ansluta till den.',
             ],
           },
           {
