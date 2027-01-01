@@ -1,7 +1,7 @@
 """Prepack a job in cases, and say which vehicle gear is loaded in
 
 Revision ID: 0160
-Revises: 0159
+Revises: 0162
 Create Date: 2027-02-11
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0160"
-down_revision = "0159"
+down_revision = "0162"
 branch_labels = None
 depends_on = None
 
