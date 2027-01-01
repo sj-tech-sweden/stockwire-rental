@@ -4,7 +4,7 @@ A stock movement can now go from a job to a job, without a visit to the warehous
 remembers which job the gear came from.
 
 Revision ID: 0161
-Revises: 0159
+Revises: 0162
 Create Date: 2027-02-12
 """
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0161"
-down_revision = "0159"
+down_revision = "0162"
 branch_labels = None
 depends_on = None
 
