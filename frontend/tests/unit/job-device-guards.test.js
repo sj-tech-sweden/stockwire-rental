@@ -74,9 +74,10 @@ describe('wiring', () => {
   it('links an open job to packing and check-in, and a closed job only to check-in', () => {
     const page = read('src/pages/JobDetailPage.vue')
     const card = link => page.slice(page.lastIndexOf('<q-card v-if', page.indexOf(link)), page.indexOf(link))
-    expect(page).toContain(':to="`/packing/${currentJob.id}`"')
+    expect(page).toContain(':to="`/packing/${currentJob.id}?from=job`"')
     expect(card(':to="`/packing/')).toContain('v-if="authStore.canScan && currentJob?.id && !isNewJob && !isClosedJob(currentJob)"')
     expect(card(':to="`/check-in/')).toContain('v-if="authStore.canScan && currentJob?.id && !isNewJob"')
+    expect(page.indexOf('`/check-in/')).toBeLessThan(page.indexOf("t('jobs.productRequirements')"))
   })
 
   it('routes both device dialogs through the shared delete check and locks status while out', () => {

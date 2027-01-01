@@ -322,6 +322,7 @@ export default {
       title: 'Packningsläge',
       jobCardHint: 'Skanna ut utrustning till jobbet och se vad som är packat och vad som är kvar.',
       back: 'Tillbaka till panelen',
+      backToJob: 'Tillbaka till jobbet',
       live: 'Live',
       reconnecting: 'Ansluter igen',
       pendingSync: '{count} väntar på synkning',
@@ -2418,6 +2419,12 @@ export default {
     startDateFrom: 'Start från',
     startDateTo: 'Start till',
     clearFilters: 'Rensa filter',
+    saveAsDefault: 'Spara som standard',
+    useMyDefault: 'Använd min standard',
+    removeDefault: 'Ta bort min standard',
+    defaultSaved: 'Sparat. Jobb öppnas med de här filtren och den här sorteringen för dig i den här webbläsaren.',
+    defaultRemoved: 'Din standard har tagits bort.',
+    defaultNotSaved: 'Webbläsaren kunde inte spara standarden.',
     cachedOfflineBanner: 'Använder cachelagrad offline-data. Produkttillgänglighet och krav kan vara inaktuella tills synkronisering uppdateras.',
     paid: 'Betald',
     unpaid: 'Obetald',
@@ -5956,6 +5963,13 @@ export default {
             heading: 'Vad är ett Jobb?',
             body: [
               'Ett Jobb representerar arbete för en kund under en tidsperiod, på en eller flera platser. Det listar de produkter och kvantiteter som behövs.',
+            ],
+          },
+          {
+            heading: 'Filter och sortering',
+            body: [
+              'Filtrera jobblistan på status, företag, plats, projekt eller startdatum, och välj ett kolumnnamn för att sortera efter det. På en telefon finns filtren bakom knappen Filter.',
+              'Välj Spara som standard bland filtren för att alltid öppna Jobb med samma filter och sortering. Använd min standard tar tillbaka dem efter en ändring, och Ta bort min standard går tillbaka till den vanliga listan. Standarden är din egen och sparas i webbläsaren du använder, så du kan ha en på telefonen och en annan på datorn. Sökningen sparas inte.',
             ],
           },
           {

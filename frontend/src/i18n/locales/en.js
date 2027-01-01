@@ -322,6 +322,7 @@ export default {
       title: 'Packing mode',
       jobCardHint: 'Scan gear out to this job and follow what is packed and what is left.',
       back: 'Back to dashboard',
+      backToJob: 'Back to job',
       live: 'Live',
       reconnecting: 'Reconnecting',
       pendingSync: '{count} pending sync',
@@ -2418,6 +2419,12 @@ export default {
     startDateFrom: 'Start from',
     startDateTo: 'Start to',
     clearFilters: 'Clear filters',
+    saveAsDefault: 'Save as default',
+    useMyDefault: 'Use my default',
+    removeDefault: 'Remove my default',
+    defaultSaved: 'Saved. Jobs opens with these filters and this sorting for you in this browser.',
+    defaultRemoved: 'Your default was removed.',
+    defaultNotSaved: 'This browser could not save the default.',
     cachedOfflineBanner: 'Using cached offline data. Product availability and requirements can be outdated until sync refreshes.',
     paid: 'Paid',
     unpaid: 'Unpaid',
@@ -5956,6 +5963,13 @@ export default {
             heading: 'What is a Job?',
             body: [
               'A Job represents work for a customer over a date range, at one or more venues. It lists the products and quantities needed.',
+            ],
+          },
+          {
+            heading: 'Filters and sorting',
+            body: [
+              'Filter the jobs list by status, company, venue, project or start date, and choose a column name to sort by it. On a phone the filters are behind the Filters button.',
+              'Choose Save as default among the filters to open Jobs with the same filters and sorting every time. Use my default brings them back after a change, and Remove my default goes back to the standard list. The default is your own and is saved in the browser you use, so you can have one on the phone and another on the computer. The search is not saved.',
             ],
           },
           {
