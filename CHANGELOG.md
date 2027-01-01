@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.5](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.4...1.0.0-rc.5) (2027-01-01)
+
+
+### Features
+
+* **deps:** update dependency pydantic-settings to v2.17.0 ([#1242](https://github.com/sj-tech-sweden/stockwire-rental/issues/1242)) ([6499b82](https://github.com/sj-tech-sweden/stockwire-rental/commit/6499b82721c4cacc33fa03b39f9ba27ed9bd49e1))
+
 ## [1.0.0-rc.4](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.3...1.0.0-rc.4) (2027-01-01)
 
 
