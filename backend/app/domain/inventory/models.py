@@ -658,6 +658,11 @@ class StockLevel(Base):
         ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
     )
     on_hand: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Where the 3D map draws the pile, as for a device: cm from the centre of the location's floor.
+    # Kept when the units run out, so new ones stand where the old ones did.
+    map_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_rotation: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class StockMovement(Base):

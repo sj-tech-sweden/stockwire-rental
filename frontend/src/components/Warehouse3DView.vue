@@ -67,6 +67,7 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   devices: { type: Array, default: () => [] },
   products: { type: Array, default: () => [] },
+  stockLevels: { type: Array, default: null }, // those of the store, unless a draft changes them
   highlightZoneIds: { type: Array, default: () => [] },
   selectedDeviceIds: { type: Array, default: () => [] },
   selectedStockKeys: { type: Array, default: () => [] }, // piles counted by quantity, see stockKey()
@@ -184,7 +185,7 @@ function toggleWalk() {
 }
 
 const scene = computed(() => buildWarehouseScene({
-  zones: props.zones, devices: props.devices, products: props.products, stockLevels: inventoryStore.stockLevels, siteId: props.siteId,
+  zones: props.zones, devices: props.devices, products: props.products, stockLevels: props.stockLevels || inventoryStore.stockLevels, siteId: props.siteId,
   defaultSiteId: sitesStore.defaultSite?.id ?? null,
 }))
 

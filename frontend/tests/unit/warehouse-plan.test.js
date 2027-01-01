@@ -292,6 +292,17 @@ describe('stock counted by quantity', () => {
     expect(badge(draw(1, () => ({ base: 'cable' })))).toBe('1')
   })
 
+  it('is turned as a whole when it was turned by hand', () => {
+    const at = (rotation) => {
+      const scene = buildWarehouseScene({ zones: [zone(1, { map_width: 300, map_depth: 300 })], products: [one], stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 2, map_x: 0, map_y: 0, map_rotation: rotation }] })
+      return models(drawPlan(scene, { products: [one], modelFor: () => ({ base: 'cable' }) }))
+    }
+    const across = parts => [Math.round(Math.abs(parts[0].cx - parts[1].cx)), Math.round(Math.abs(parts[0].cy - parts[1].cy))]
+    const straight = across(at(0))
+    expect(Math.max(...straight)).toBeGreaterThan(0)
+    expect(across(at(90))).toEqual([straight[1], straight[0]])
+  })
+
   it('is highlighted when selected, as models, as a block and in a bin, and the camera goes to it', () => {
     const colors = (scene, options) => new Set(drawPlan(scene, { products: [one], selectedStockKeys: ['1-1'], ...options }).parts.filter(p => p.itemId && p.kind !== 'badge').map(p => p.color))
     expect(colors(sceneWith(3), { modelFor: () => ({ base: 'speaker' }) })).toEqual(new Set([HIGHLIGHT_COLOR]))

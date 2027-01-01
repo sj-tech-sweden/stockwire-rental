@@ -356,6 +356,7 @@ export function drawPlan(scene, {
       const units = unitsOf(item, draw.units)
       for (const unit of units) parts.push(modelOf(unit, draw, { ...fields, part: 'device', color: amber || hue(item.productId), count: 1 }))
       badge(units.at(-1).z + item.unit.h)
+      turn(parts, from, item)
       continue
     }
     if (draw) {

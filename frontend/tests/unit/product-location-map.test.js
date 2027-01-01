@@ -12,7 +12,7 @@ const get = vi.fn(async url => ({ data: url.endsWith('/stock-levels') ? levels :
 const post = vi.fn(async () => ({ data: { on_hand: 10, out: 0, levels: [{ zone_id: 3, on_hand: 10 }] } }))
 let online = true
 const cache = {}
-vi.mock('../../src/boot/axios', () => ({ api: { get, post, put: vi.fn(), delete: vi.fn() } }))
+vi.mock('../../src/boot/axios', () => ({ api: { get, post, put: vi.fn(async (url, data) => ({ data })), delete: vi.fn() } }))
 vi.mock('../../src/services/offline/orbitSync', () => ({
   cacheSnapshot: vi.fn(async (key, value) => { cache[key] = value }), readSnapshot: vi.fn(async key => cache[key] ?? null), isOnline: () => online, queueMutation: vi.fn(),
 }))
@@ -85,10 +85,17 @@ describe('where a product counted by quantity is', () => {
     const { store } = await setup()
     await store.fetchStockLevels()
     await store.countBulkStock(1, { zone_id: 3, counted: 10 })
-    expect(store.stockLevels).toEqual([levels[2], { product_id: 1, zone_id: 3, on_hand: 10 }])
+    expect(store.stockLevels).toMatchObject([levels[2], { product_id: 1, zone_id: 3, on_hand: 10 }])
+    // Where a pile stands on the map stays when its number changes.
+    await store.placeBulkStock(1, 3, { map_x: 20 })
+    expect(store.stockLevels[1]).toMatchObject({ zone_id: 3, on_hand: 10, map_x: 20 })
     online = false
     await store.moveBulkStock(1, { from_zone_id: 3, to_zone_id: 2, quantity: 4 })
-    expect(store.stockLevels.filter(l => l.product_id === 1)).toEqual([{ product_id: 1, zone_id: 3, on_hand: 6 }, { product_id: 1, zone_id: 2, on_hand: 4 }])
+    await store.placeBulkStock(1, 2, { map_x: 5, map_y: 0, map_rotation: 0 })
+    expect(store.stockLevels.filter(l => l.product_id === 1)).toEqual([
+      { product_id: 1, zone_id: 3, on_hand: 6, map_x: 20, map_y: null, map_rotation: null },
+      { product_id: 1, zone_id: 2, on_hand: 4, map_x: 5, map_y: 0, map_rotation: 0 },
+    ])
     expect(cache['inventory.stockLevels']).toEqual(store.stockLevels)
   })
 

@@ -427,7 +427,7 @@ function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, f
     if (!productDims(product)) stockNoDims.add(product.id)
     if (!boxById.has(level.zone_id)) continue
     if (!stockIn.has(level.zone_id)) stockIn.set(level.zone_id, [])
-    stockIn.get(level.zone_id).push({ product, count: level.on_hand })
+    stockIn.get(level.zone_id).push({ product, count: level.on_hand, level })
     if (!perZone.has(level.zone_id)) perZone.set(level.zone_id, [])
   }
 
@@ -522,16 +522,25 @@ function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, f
     const inner = { x0: box.footprint.x0 + WALL_CM, y0: box.footprint.y0 + WALL_CM, x1: box.footprint.x1 - WALL_CM, y1: box.footprint.y1 - WALL_CM }
     const ordered = [...placed.sort((a, b) => a.deviceId - b.deviceId), ...groupItems.sort((a, b) => a.productId - b.productId)]
     const result = layout(ordered, inner, floorZ)
-    if (stock.length) {
+    const pile = (product, count, unit, room) => {
+      const { w, d, h } = pileOf(unit, count, room)
+      return { id: `stock-${zoneId}-${product.id}`, kind: 'group', stock: true, stockKeys: [stockKey(product.id, zoneId)], zoneId, deviceIds: [], productId: product.id, count, unit, w, d, h, defaulted: !productDims(product) }
+    }
+    // Piles that were put somewhere by hand keep their own spot, like devices.
+    for (const { product, count, level } of stock.filter(row => hasMapPosition(row.level))) {
+      manual.push({
+        ...pile(product, count, productDims(product) || defaultDims(product), { w: inner.x1 - inner.x0, d: inner.y1 - inner.y0, h: roomAbove(box, boxById) }),
+        mapX: Number(level.map_x ?? 0), mapY: Number(level.map_y ?? 0), rotation: Number(level.map_rotation || 0), positioned: true, mapZ: 0, supportId: null, ownXY: true,
+      })
+    }
+    const loose = stock.filter(row => !hasMapPosition(row.level))
+    if (loose.length) {
       // One pile per product counted by quantity, side by side where the devices leave room.
-      const units = stock.map(({ product }) => productDims(product) || defaultDims(product))
+      const units = loose.map(({ product }) => productDims(product) || defaultDims(product))
       const area = freeArea(ordered, inner, units, result.overflow)
       const from = area ? floorZ : result.top
-      const room = { w: ((area || inner).x1 - (area || inner).x0) / stock.length, d: (area || inner).y1 - (area || inner).y0, h: roomAbove(box, boxById) - (from - floorZ) }
-      const piles = stock.map(({ product, count }, i) => {
-        const { w, d, h } = pileOf(units[i], count, room)
-        return { id: `stock-${zoneId}-${product.id}`, kind: 'group', stock: true, stockKeys: [stockKey(product.id, zoneId)], zoneId, deviceIds: [], productId: product.id, count, unit: units[i], w, d, h, defaulted: !productDims(product) }
-      })
+      const room = { w: ((area || inner).x1 - (area || inner).x0) / loose.length, d: (area || inner).y1 - (area || inner).y0, h: roomAbove(box, boxById) - (from - floorZ) }
+      const piles = loose.map(({ product, count }, i) => pile(product, count, units[i], room))
       const piled = layout(piles, area || inner, from)
       result.top = Math.max(result.top, piled.top)
       result.overflow ||= piled.overflow || !area

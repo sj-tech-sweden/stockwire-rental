@@ -329,6 +329,17 @@ describe('stock counted by quantity', () => {
   const build = (over, stockLevels, products = [product(1, dims)], zones = [zone(1, over)]) => buildWarehouseScene({ zones, products, stockLevels })
   const stockItem = scene => scene.items.find(item => item.stock)
 
+  it('stands where it was put by hand, and leaves the others where they stand', () => {
+    const rows = [{ product_id: 1, zone_id: 1, on_hand: 4 }, { product_id: 2, zone_id: 1, on_hand: 4 }]
+    const products = [product(1, dims), product(2, dims)]
+    const room = { map_width: 400, map_depth: 400 }
+    const placed = build(room, [{ ...rows[0], map_x: 100, map_y: -50, map_rotation: 90 }, rows[1]], products)
+    const pile = placed.items.find(item => item.id === 'stock-1-1')
+    expect([pile.x + pile.w / 2, pile.y + pile.d / 2, pile.rotation]).toEqual([300, 150, 90])
+    const alone = build(room, [rows[1]], products).items[0]
+    expect(placed.items.find(item => item.id === 'stock-1-2')).toMatchObject({ x: alone.x, y: alone.y })
+  })
+
   it('is one item per product and location, with the quantity', () => {
     const scene = build({ map_width: 200, map_depth: 100 }, [
       { product_id: 1, zone_id: 1, on_hand: 9 }, { product_id: 2, zone_id: 1, on_hand: 4 },
