@@ -535,6 +535,9 @@ def test_a_packing_scan_waiting_for_a_quantity_stays_listed(client, db_session, 
     assert packed.json()["snapshot"]["waiting_for_quantity"] == []
 
 
+NOT_PLACED = {"map_x": None, "map_y": None, "map_rotation": None}
+
+
 def test_the_levels_of_every_product_are_listed_per_location_without_empty_ones(client, db_session):
     first, second = _zone(db_session, "LVL-A"), _zone(db_session, "LVL-B")
     cable, tape = _bulk(db_session, "LVL-CABLE"), _bulk(db_session, "LVL-TAPE")
@@ -544,6 +547,30 @@ def test_the_levels_of_every_product_are_listed_per_location_without_empty_ones(
     client.post(f"{PRODUCTS_URL}/{tape.id}/stock/count", json={"zone_id": second.id, "counted": 0})
     levels = client.get("/api/v1/inventory/stock-levels").json()
     assert [level for level in levels if level["product_id"] in (cable.id, tape.id)] == [
-        {"product_id": cable.id, "zone_id": first.id, "on_hand": 4},
-        {"product_id": cable.id, "zone_id": second.id, "on_hand": 6},
+        {"product_id": cable.id, "zone_id": first.id, "on_hand": 4, **NOT_PLACED},
+        {"product_id": cable.id, "zone_id": second.id, "on_hand": 6, **NOT_PLACED},
     ]
+
+
+def test_a_pile_is_placed_on_the_map_and_new_units_stand_where_the_old_ones_did(client, db_session, as_role):
+    shelf, other = _zone(db_session, "POS-A"), _zone(db_session, "POS-B")
+    cable = _bulk(db_session, "POS-CABLE")
+    _receive(client, cable.id, shelf.id, 4)
+    url = f"{PRODUCTS_URL}/{cable.id}/stock/position"
+
+    placed = client.put(url, json={"zone_id": shelf.id, "map_x": 40, "map_y": -10, "map_rotation": 90})
+    assert placed.status_code == 200, placed.text
+    assert placed.json() == {"product_id": cable.id, "zone_id": shelf.id, "on_hand": 4, "map_x": 40, "map_y": -10, "map_rotation": 90}
+    # Only what is sent changes.
+    assert client.put(url, json={"zone_id": shelf.id, "map_x": 50}).json()["map_y"] == -10
+
+    client.post(f"{PRODUCTS_URL}/{cable.id}/stock/move", json={"from_zone_id": shelf.id, "to_zone_id": other.id, "quantity": 4})
+    levels = {row["zone_id"]: row for row in client.get("/api/v1/inventory/stock-levels").json() if row["product_id"] == cable.id}
+    assert list(levels) == [other.id]
+    assert levels[other.id]["map_x"] is None
+    _receive(client, cable.id, shelf.id, 1)
+    levels = {row["zone_id"]: row for row in client.get("/api/v1/inventory/stock-levels").json() if row["product_id"] == cable.id}
+    assert levels[shelf.id]["map_x"] == 50
+
+    assert client.put(url, json={"zone_id": 999999, "map_x": 1}).status_code == 404
+    assert as_role("warehouse", "PUT", f"/inventory/products/{cable.id}/stock/position", json={"zone_id": shelf.id, "map_x": 1}).status_code == 403

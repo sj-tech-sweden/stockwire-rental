@@ -341,6 +341,7 @@
 <script setup>
 // Scan > job out / job in: the job's requirements, progress and suggested cases.
 import { deviceLocationEntry } from '../../utils/scan-locations'
+import { isBulkProduct } from '../../utils/bulk-stock'
 import { computed, inject, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -556,7 +557,8 @@ const workflowRequirements = computed(() => {
     const rentalFlow = rentalFlowCountsByProduct.value.get(item.product_id) || { received: 0, job_out: 0, job_in: 0, returned: 0 }
     const available = isRental
       ? Math.max(rentalFlow.received + rentalFlow.job_in - rentalFlow.job_out - rentalFlow.returned, 0)
-      : (availableWorkflowDevicesByProduct.value.get(item.product_id) || []).length
+      : isBulkProduct(product) ? Number(product.on_hand_quantity || 0)
+        : (availableWorkflowDevicesByProduct.value.get(item.product_id) || []).length
     const required = Number(item.quantity_required || 0)
     const picked = Number(item.quantity_picked || 0)
     const checkedOut = isRental

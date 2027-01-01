@@ -14,6 +14,7 @@ import { typeColor } from './zone-colors'
 export const LARGE_ITEM_CM = 30 // an item whose longest known side is at least this is drawn alone
 export const WALL_CM = 2
 export const BIN_CAPACITY = 20 // items a bin holds before it is drawn full
+const PILE_CM = 120 // units counted by quantity are piled up to this wide, deep and high
 const TOLERANCE_CM = 1
 const MIN_FRAME_RADIUS_CM = 60 // a small target is shown with its surroundings, not filling the view
 export const BOARD_THICKNESS_CM = 3 // how thick a shelf board is drawn, whatever height it is stored with
@@ -201,15 +202,25 @@ function defaultDims(product) {
   return { w, d, h }
 }
 
+const IN_STOCK = new Set(['available', 'reserved', 'maintenance', 'quarantine'])
+export const isPlaced = device => IN_STOCK.has(device.status || 'available')
+
+// The case a device stands in. None when that case is not there itself: out on a job without the
+// device, or with no location. Then the device stands on its own.
+export function carrierOf(device, devicesById, depth = 0) {
+  const parent = device.case_device_id != null && depth < 10 ? devicesById.get(device.case_device_id) : null
+  return parent && isPlaced(parent) && effectiveZoneId(parent, devicesById, depth + 1) != null ? parent : null
+}
+
+// How the units of a product in one location are named, to select and highlight them.
+export const stockKey = (productId, zoneId) => `${productId}-${zoneId}`
+
 // The location a device is drawn in: that of the case it is in, otherwise its own.
 export function effectiveZoneId(device, devicesById, depth = 0) {
-  const parent = device.case_device_id != null && depth < 10 ? devicesById.get(device.case_device_id) : null
+  const parent = carrierOf(device, devicesById, depth)
   if (parent) return effectiveZoneId(parent, devicesById, depth + 1)
   return device.location_zone_id ?? null
 }
-
-const IN_STOCK = new Set(['available', 'reserved', 'maintenance', 'quarantine'])
-const isPlaced = device => IN_STOCK.has(device.status || 'available')
 
 function sizeBucket(longest) {
   if (longest < 10) return '<10'
@@ -330,7 +341,47 @@ function groupSize(unit, count) {
   return { w: unit.w * columns, d: unit.d * rows, h: unit.h }
 }
 
-function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
+// How the units of a product counted by quantity are piled: flat first, then upward, within the room
+// there is. What does not fit is drawn as a full pile.
+export function pileOf(unit, count, room) {
+  const across = (size, space) => Math.max(1, Math.floor(Math.min(space, PILE_CM) / size))
+  const [cx, cy, cz] = [across(unit.w, room.w), across(unit.d, room.d), across(unit.h, room.h)]
+  let nx = 0
+  let ny = 0
+  let nz = 0
+  do {
+    nz += 1
+    const layer = Math.ceil(count / nz)
+    ny = Math.min(cy, Math.ceil(layer / Math.min(cx, Math.ceil(Math.sqrt((layer * unit.d) / unit.w)))))
+    nx = Math.min(cx, Math.ceil(layer / ny))
+  } while (nx * ny * nz < count && nz < cz)
+  return { w: nx * unit.w, d: ny * unit.d, h: nz * unit.h, nx, ny, holds: nx * ny * nz }
+}
+
+// Where piles can stand next to what is already there: beside it or in front of it, whichever is
+// larger. Null when they have to go on top.
+function freeArea(items, inner, units, full) {
+  if (!items.length) return inner
+  if (full) return null
+  const size = area => (area.x1 - area.x0) * (area.y1 - area.y0)
+  const beside = { ...inner, x0: Math.max(...items.map(item => item.x + item.w)) }
+  const front = { ...inner, y0: Math.max(...items.map(item => item.y + item.d)) }
+  const width = Math.max(...units.map(unit => unit.w)) * units.length
+  const depth = Math.max(...units.map(unit => unit.d))
+  return [beside, front].filter(area => area.x1 - area.x0 >= width && area.y1 - area.y0 >= depth).sort((a, b) => size(b) - size(a))[0] || null
+}
+
+// How high things can be piled in a location: on a shelf board, up to the next one or the top of the rack.
+function roomAbove(box, boxById) {
+  if (box.kind === 'pallet') return PILE_CM
+  if (box.kind !== 'board') return box.h
+  const parent = boxById.get(box.parentId)
+  const next = [...boxById.values()].filter(other => other.kind === 'board' && other.parentId === box.parentId && other.z > box.z + BOARD_THICKNESS_CM && overlaps(other.footprint, box.footprint))
+  const top = Math.min(...next.map(other => other.z), parent && !next.length ? parent.z + parent.h : Infinity)
+  return top - box.z - BOARD_THICKNESS_CM
+}
+
+function buildDeviceItems({ devices, products, stockLevels, boxById, zoneById, findings }) {
   const productById = new Map((products || []).map(product => [product.id, product]))
   const devicesById = new Map((devices || []).map(device => [device.id, device]))
   const stats = { devices: 0, placed: 0, undrawn: 0, unlocated: 0, defaulted: 0, longestSides: Object.fromEntries(SIZE_BUCKETS.map(b => [b, 0])) }
@@ -347,13 +398,13 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     if (dims) stats.longestSides[sizeBucket(Math.max(dims.w, dims.d, dims.h))] += 1
     else missingDims.set(device.product_id, (missingDims.get(device.product_id) || 0) + 1)
 
-    if (device.case_device_id != null && devicesById.has(device.case_device_id)) {
+    let outer = carrierOf(device, devicesById)
+    if (outer) {
       // It counts for the case it is in and for every case that one is in.
-      let outer = device.case_device_id
-      for (let depth = 0; outer != null && depth < 10; depth += 1) {
-        if (!inCase.has(outer)) inCase.set(outer, [])
-        inCase.get(outer).push(device.id)
-        outer = devicesById.get(outer)?.case_device_id ?? null
+      for (let depth = 0; outer && depth < 10; depth += 1) {
+        if (!inCase.has(outer.id)) inCase.set(outer.id, [])
+        inCase.get(outer.id).push(device.id)
+        outer = carrierOf(outer, devicesById)
       }
       // It sits where its case sits, whatever location it was last recorded in.
       continue
@@ -367,6 +418,19 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     perZone.get(zoneId).push(device)
   }
 
+  // Units counted by quantity, by location. One that is not drawn is in the data check itself.
+  const stockIn = new Map()
+  const stockNoDims = new Set()
+  for (const level of stockLevels || []) {
+    const product = productById.get(level.product_id)
+    if (!product || !(level.on_hand > 0) || !zoneById.has(level.zone_id)) continue
+    if (!productDims(product)) stockNoDims.add(product.id)
+    if (!boxById.has(level.zone_id)) continue
+    if (!stockIn.has(level.zone_id)) stockIn.set(level.zone_id, [])
+    stockIn.get(level.zone_id).push({ product, count: level.on_hand, level })
+    if (!perZone.has(level.zone_id)) perZone.set(level.zone_id, [])
+  }
+
   const items = []
   for (const [zoneId, zoneDevices] of perZone) {
     const box = boxById.get(zoneId)
@@ -375,6 +439,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
       if (zoneById.has(zoneId)) findings.push({ code: 'devices_in_undrawn_zone', severity: 'warning', zoneId, count: zoneDevices.length, name: zoneById.get(zoneId).name })
       continue
     }
+    const stock = (stockIn.get(zoneId) || []).sort((a, b) => a.product.id - b.product.id)
     const placed = []
     const manual = [] // devices with a position of their own in the location
     const groups = new Map()
@@ -422,12 +487,18 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     if (box.kind === 'bin') {
       // Contents of a bin are one fill, not a mesh per thing.
       const ids = [...groups.values()].flatMap(group => group.ids).concat(placed.flatMap(item => item.deviceIds))
-      if (ids.length) {
-        const fraction = Math.min(1, ids.length / BIN_CAPACITY)
+      if (ids.length || stock.length) {
         const innerH = Math.max(box.h - WALL_CM, 1)
+        const volume = Math.max(box.w - 2 * WALL_CM, 1) * Math.max(box.d - 2 * WALL_CM, 1) * innerH
+        // Units counted by quantity can be many and tiny: go by their size when it is known.
+        const filled = stock.reduce((sum, { product, count }) => {
+          const dims = productDims(product)
+          return sum + (dims ? (dims.w * dims.d * dims.h * count) / volume : count / BIN_CAPACITY)
+        }, ids.length / BIN_CAPACITY)
+        const fraction = Math.min(1, filled)
         placed.length = 0
         items.push({
-          id: `fill-${zoneId}`, kind: 'fill', zoneId, deviceIds: ids, count: ids.length, productId: null,
+          id: `fill-${zoneId}`, kind: 'fill', zoneId, deviceIds: ids, stockKeys: stock.map(({ product }) => stockKey(product.id, zoneId)), count: ids.length + stock.reduce((sum, row) => sum + row.count, 0), productId: null,
           x: box.footprint.x0 + WALL_CM, y: box.footprint.y0 + WALL_CM, z: box.z + WALL_CM,
           w: Math.max(box.footprint.x1 - box.footprint.x0 - 2 * WALL_CM, 1), d: Math.max(box.footprint.y1 - box.footprint.y0 - 2 * WALL_CM, 1),
           h: Math.max(innerH * fraction, 1), defaulted: false, fraction,
@@ -445,15 +516,40 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
         ...groupSize(unit, group.ids.length), defaulted: !known,
       })
     }
-    const ordered = [...placed.sort((a, b) => a.deviceId - b.deviceId), ...groupItems.sort((a, b) => a.productId - b.productId)]
-    // On a board the things stand on top of it; in a frame or box they stand on its floor.
-    const floorZ = box.kind === 'board' ? box.z + Math.min(box.h, BOARD_THICKNESS_CM) : box.z
+    // On a board or a pallet the things stand on top of it; in a frame or box they stand on its floor.
+    const surface = box.kind === 'board' || box.kind === 'pallet'
+    const floorZ = box.kind === 'board' ? box.z + Math.min(box.h, BOARD_THICKNESS_CM) : box.z + (surface ? box.h : 0)
     const inner = { x0: box.footprint.x0 + WALL_CM, y0: box.footprint.y0 + WALL_CM, x1: box.footprint.x1 - WALL_CM, y1: box.footprint.y1 - WALL_CM }
+    const ordered = [...placed.sort((a, b) => a.deviceId - b.deviceId), ...groupItems.sort((a, b) => a.productId - b.productId)]
     const result = layout(ordered, inner, floorZ)
+    const pile = (product, count, unit, room) => {
+      const { w, d, h } = pileOf(unit, count, room)
+      return { id: `stock-${zoneId}-${product.id}`, kind: 'group', stock: true, stockKeys: [stockKey(product.id, zoneId)], zoneId, deviceIds: [], productId: product.id, count, unit, w, d, h, defaulted: !productDims(product) }
+    }
+    // Piles that were put somewhere by hand keep their own spot, like devices.
+    for (const { product, count, level } of stock.filter(row => hasMapPosition(row.level))) {
+      manual.push({
+        ...pile(product, count, productDims(product) || defaultDims(product), { w: inner.x1 - inner.x0, d: inner.y1 - inner.y0, h: roomAbove(box, boxById) }),
+        mapX: Number(level.map_x ?? 0), mapY: Number(level.map_y ?? 0), rotation: Number(level.map_rotation || 0), positioned: true, mapZ: 0, supportId: null, ownXY: true,
+      })
+    }
+    const loose = stock.filter(row => !hasMapPosition(row.level))
+    if (loose.length) {
+      // One pile per product counted by quantity, side by side where the devices leave room.
+      const units = loose.map(({ product }) => productDims(product) || defaultDims(product))
+      const area = freeArea(ordered, inner, units, result.overflow)
+      const from = area ? floorZ : result.top
+      const room = { w: ((area || inner).x1 - (area || inner).x0) / loose.length, d: (area || inner).y1 - (area || inner).y0, h: roomAbove(box, boxById) - (from - floorZ) }
+      const piles = loose.map(({ product, count }, i) => pile(product, count, units[i], room))
+      const piled = layout(piles, area || inner, from)
+      result.top = Math.max(result.top, piled.top)
+      result.overflow ||= piled.overflow || !area
+      ordered.push(...piles)
+    }
     centerBlock(ordered, inner)
     placeManual(manual, box, inner, floorZ)
     stackManual(manual, [...ordered, ...manual], floorZ)
-    if (result.overflow || result.top > box.z + box.h + (box.kind === 'board' ? 200 : TOLERANCE_CM)) {
+    if (result.overflow || result.top > box.z + box.h + (surface ? 200 : TOLERANCE_CM)) {
       findings.push({ code: 'items_do_not_fit', severity: 'info', zoneId, name: box.label, count: ordered.length })
     }
     for (const item of [...ordered, ...manual]) {
@@ -461,7 +557,7 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     }
     items.push(...ordered, ...manual)
   }
-  stats.placed = items.reduce((sum, item) => sum + item.count, 0)
+  stats.placed = items.reduce((sum, item) => sum + (item.kind === 'fill' ? item.deviceIds.length : item.stock ? 0 : item.count), 0)
 
   stats.unlocated = [...unlocated.values()].reduce((sum, count) => sum + count, 0)
   if (stats.unlocated) {
@@ -475,12 +571,15 @@ function buildDeviceItems({ devices, products, boxById, zoneById, findings }) {
     const product = productById.get(productId)
     findings.push({ code: 'product_no_dimensions', severity: 'info', productId, name: product?.name || '', count, isCase: product?.product_type === 'case' })
   }
+  for (const productId of stockNoDims) {
+    if (!missingDims.has(productId)) findings.push({ code: 'product_no_dimensions', severity: 'info', productId, name: productById.get(productId).name || '' })
+  }
   return { items, stats }
 }
 
 // --- The scene ---------------------------------------------------------------------
 
-export function buildWarehouseScene({ zones = [], devices = [], products = [], siteId = null, defaultSiteId = null } = {}) {
+export function buildWarehouseScene({ zones = [], devices = [], products = [], stockLevels = [], siteId = null, defaultSiteId = null } = {}) {
   const zoneById = new Map(zones.map(zone => [zone.id, zone]))
   const inSite = zone => siteId == null || (zone.effective_site_id ?? defaultSiteId) === siteId
   const siteZones = zones.filter(inSite)
@@ -520,7 +619,7 @@ export function buildWarehouseScene({ zones = [], devices = [], products = [], s
     const zoneId = effectiveZoneId(device, deviceById)
     return zoneId == null || siteZoneIds.has(zoneId)
   })
-  const { items, stats } = buildDeviceItems({ devices: siteDevices, products, boxById, zoneById: new Map(siteZones.map(z => [z.id, z])), findings })
+  const { items, stats } = buildDeviceItems({ devices: siteDevices, products, stockLevels, boxById, zoneById: new Map(siteZones.map(z => [z.id, z])), findings })
 
   const boxes = [...boxById.values()].sort((a, b) => a.depth - b.depth || a.id - b.id)
   const all = [...boxes.map(box => ({ x0: box.footprint.x0, y0: box.footprint.y0, z0: box.z, x1: box.footprint.x1, y1: box.footprint.y1, z1: box.z + box.h }))]
@@ -546,10 +645,10 @@ export function summarizeFindings(findings) {
   return Object.values(byCode).sort((a, b) => order[a.severity] - order[b.severity] || b.count - a.count)
 }
 
-// How much of the product data a 3D view can use: products with devices in stock, and how many of
-// those have all three dimensions.
-export function dimensionCoverage(devices, products) {
-  const used = new Set((devices || []).filter(isPlaced).map(device => device.product_id))
+// How much of the product data a 3D view can use: products with devices or a quantity in stock, and
+// how many of those have all three dimensions.
+export function dimensionCoverage(devices, products, stockLevels = []) {
+  const used = new Set([...(devices || []).filter(isPlaced), ...stockLevels.filter(level => level.on_hand > 0)].map(row => row.product_id))
   const byId = new Map((products || []).map(product => [product.id, product]))
   let withDims = 0
   for (const id of used) if (productDims(byId.get(id))) withDims += 1
@@ -597,18 +696,24 @@ const ancestorsOf = (box, boxById) => {
   return ids
 }
 
+// Is an item one of the chosen devices or piles, or does it hold one (a case, a bin)?
+export function isChosen(deviceIds, stockKeys) {
+  const devices = new Set(deviceIds)
+  const stock = new Set(stockKeys)
+  return item => Boolean(item.deviceIds?.some(id => devices.has(id)) || item.stockKeys?.some(key => stock.has(key)))
+}
+
 // Where to put the camera so the highlighted locations are in view: looking at their centre from
 // a distance that fits them, from the side with the least in the way. The parents of a
 // highlighted location do not count as in the way (the view draws them as a see-through shell).
-export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8 } = {}) {
+export function framingFor(scene, highlightZoneIds, focusDeviceIds = [], { fovDegrees = 45, elevationDegrees = 35, margin = 1.4, azimuths = 8, stockKeys = [] } = {}) {
   const boxById = new Map(scene.boxes.map(box => [box.zoneId, box]))
   const targets = (highlightZoneIds || []).map(id => boxById.get(id)).filter(Boolean)
   const items = (scene.items || []).filter(item => (highlightZoneIds || []).includes(item.zoneId))
   if (!targets.length) return null
-  // Selected devices that are drawn: frame those, not the whole location they stand in (a room would
+  // Selected devices and piles that are drawn: frame those, not the whole location they stand in (a room would
   // put the camera in the middle of the room, far from the device).
-  const wanted = new Set(focusDeviceIds || [])
-  const focused = wanted.size ? (scene.items || []).filter(item => item.deviceIds?.some(id => wanted.has(id))) : []
+  const focused = (scene.items || []).filter(isChosen(focusDeviceIds || [], stockKeys))
   const rects = focused.length ? focused.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })) : [
     ...targets.map(box => ({ x0: box.footprint.x0, y0: box.footprint.y0, z0: box.z, x1: box.footprint.x1, y1: box.footprint.y1, z1: box.z + box.h })),
     ...items.map(item => ({ x0: item.x, y0: item.y, z0: item.z, x1: item.x + item.w, y1: item.y + item.d, z1: item.z + item.h })),

@@ -111,7 +111,7 @@
     <div v-if="productDeviceZoneIds.length" class="q-mb-md">
       <q-expansion-item
         v-model="mapExpanded"
-        :label="t('inventory.infoDialogs.deviceLocations') || 'Device Locations'"
+        :label="isBulkProduct(product) ? t('inventory.productLocationMap.title') : t('inventory.infoDialogs.deviceLocations') || 'Device Locations'"
         header-class="text-subtitle2"
         @after-show="fitMapToView"
       >
@@ -305,6 +305,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import BulkStockPanel from './BulkStockPanel.vue'
+import { useStockLevels } from '../composables/useStockLevels'
+import { isBulkProduct } from '../utils/bulk-stock'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
@@ -313,6 +315,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useCompaniesStore } from '../stores/companies'
 import { useCustomFieldsStore } from '../stores/customFields'
 import { useWarehouseLedsStore } from '../stores/warehouseLeds'
+import { placedDevicesOf } from '../utils/warehouse-devices'
 import { buildZonePath, getEffectiveZoneId, formatMoney } from '../utils/inventory-helpers'
 import { productCategoryName, translateProductType } from '../utils/translate-helpers'
 import { productSpecDisplayGroups } from '../utils/productSpecs'
@@ -495,13 +498,17 @@ function getEffectiveDeviceLocation(device) {
   return t('inventory.infoDialogs.unassigned')
 }
 
+// Where a product counted by quantity is on the shelf, otherwise where its devices are.
+useStockLevels(() => props.modelValue && isBulkProduct(props.product))
 const productDeviceZoneIds = computed(() => {
   if (!props.product?.id) return []
-  const devices = (store.devices || []).filter(d => d.product_id === props.product.id && d.location_zone_id)
+  const zoneIds = isBulkProduct(props.product)
+    ? store.stockLevels.filter(level => level.product_id === props.product.id && level.on_hand > 0).map(level => level.zone_id)
+    : placedDevicesOf(props.product.id, store.devices).map(row => row.zoneId)
   const ids = new Set()
-  for (const d of devices) {
-    ids.add(d.location_zone_id)
-    let current = store.zones.find(z => z.id === d.location_zone_id)
+  for (const zoneId of zoneIds) {
+    ids.add(zoneId)
+    let current = store.zones.find(z => z.id === zoneId)
     while (current?.parent_id) {
       ids.add(current.parent_id)
       current = store.zones.find(z => z.id === current.parent_id)

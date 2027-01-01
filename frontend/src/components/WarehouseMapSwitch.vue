@@ -39,6 +39,7 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps({
   targetZoneIds: { type: Array, default: null },
   targetDeviceIds: { type: Array, default: () => [] },
+  targetStockKeys: { type: Array, default: () => [] },
 })
 
 const STORAGE_KEY = 'warehouseViewMode'
@@ -76,6 +77,7 @@ const threeProps = computed(() => ({
   // Only what is on this map: the camera would otherwise go to where the others would be.
   highlightZoneIds: areas.value.length > 1 ? targets.value.filter(id => areaZones.value.some(z => z.id === id)) : targets.value,
   selectedDeviceIds: props.targetDeviceIds,
+  selectedStockKeys: props.targetStockKeys,
   siteId: attrs.siteId ?? attrs['site-id'] ?? null,
 }))
 </script>

@@ -213,7 +213,10 @@ export async function createWarehouseRenderer(host, { onPick, onWalk, onContextL
   }
   // What was hit: an instanced mesh knows its items by number, any other mesh is one thing.
   const dataOf = hit => (hit.instanceId != null ? hit.object.userData.instances?.[hit.instanceId] : hit.object.userData) || {}
-  const hitSolid = hits => hits.find((hit) => { const { role } = dataOf(hit); return role && role !== 'shell' })
+  const solid = (hit) => { const { role } = dataOf(hit); return role && role !== 'shell' }
+  const hitSolid = hits => hits.find(solid)
+  // What is seen through a wall is picked, not the wall in front of it.
+  const hitThrough = hits => hits.find(hit => solid(hit) && !dataOf(hit).seeThrough) || hitSolid(hits)
 
   // Shadows are cast by solid parts only (not by the see-through shells), and the light's view is
   // sized to the layout so the shadow map is not spread over empty ground.
@@ -291,7 +294,7 @@ export async function createWarehouseRenderer(host, { onPick, onWalk, onContextL
     mesh.position.set(x, y, z)
     if (p.kind === 'badge') { mesh.userData = { itemId: p.itemId }; return }
     mesh.rotation.y = -((p.rotation || 0) * Math.PI) / 180
-    mesh.userData = { zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role }
+    mesh.userData = { zoneId: p.zoneId, deviceIds: p.deviceIds, itemId: p.itemId, role: p.role, seeThrough: p.opacity < 0.5 }
     mesh.material = material(p.color, p.role, p.opacity ?? 1, entry.rounded ? null : p.texture)
     if (lines) { lines.position.copy(mesh.position); lines.rotation.copy(mesh.rotation) }
   }
@@ -372,11 +375,11 @@ export async function createWarehouseRenderer(host, { onPick, onWalk, onContextL
     const rect = renderer.domElement.getBoundingClientRect()
     const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -(((event.clientY - rect.top) / rect.height) * 2 - 1))
     raycaster.setFromCamera(pointer, camera)
-    const hit = hitSolid(raycaster.intersectObjects(content.children, false))
+    const hit = hitThrough(raycaster.intersectObjects(content.children, false))
     // Walking: a tap on nothing (floor, wall, a tiny look-drag) must not clear the selection and
     // send you back to the start.
     if (!hit && walk) return
-    onPick?.(hit ? { zoneId: dataOf(hit).zoneId ?? null, deviceIds: dataOf(hit).deviceIds || [] } : null)
+    onPick?.(hit ? { zoneId: dataOf(hit).zoneId ?? null, deviceIds: dataOf(hit).deviceIds || [], itemId: dataOf(hit).itemId ?? null } : null)
   }
   renderer.domElement.addEventListener('pointerdown', onDown)
   renderer.domElement.addEventListener('pointerup', onUp)

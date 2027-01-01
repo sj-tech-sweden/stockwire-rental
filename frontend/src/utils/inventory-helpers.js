@@ -2,6 +2,8 @@
  * Shared utilities for inventory info dialogs.
  */
 
+import { effectiveZoneId } from './warehouse-scene'
+
 /**
  * Build a zone path string by walking up the parent chain.
  * @param {number|null} zoneId
@@ -72,18 +74,14 @@ export function zoneSelectOptionsWithCode(zones, offered = zones) {
 
 /**
  * Get the effective location zone ID for a device.
- * Falls back to the case device's location if the device itself has none.
+ * That of the case it is packed in, by the same rules as the map; otherwise its own.
  * @param {Object} device
  * @param {Array} devices - All devices from the store
  * @returns {number|null}
  */
 export function getEffectiveZoneId(device, devices) {
-  if (device.location_zone_id) return device.location_zone_id
-  if (device.case_device_id) {
-    const caseDevice = devices.find(d => d.id === device.case_device_id)
-    if (caseDevice?.location_zone_id) return caseDevice.location_zone_id
-  }
-  return null
+  if (device.case_device_id == null) return device.location_zone_id ?? null
+  return effectiveZoneId(device, new Map((devices || []).map(d => [d.id, d])))
 }
 
 /**

@@ -13,10 +13,12 @@
         <EcStatusChip :label="deviceLabel" tone="info" class="q-mr-sm" />
         <EcStatusChip v-if="zone" :label="zonePath" tone="success" />
         <EcStatusChip v-else :label="t('inventory.deviceDialog.noLocationSet')" tone="warning" />
+        <EcStatusChip v-if="carrier" :label="t('inventory.warehouse3d.inCase', { case: labelOf(carrier) })" class="q-ml-sm" />
       </div>
       <div class="text-caption text-grey-6 q-mb-sm">
         {{ t('inventory.locateDeviceMap.devicesInZone', { count: devicesInZoneCount }) }}
       </div>
+      <EcBanner v-if="zone && !isPlaced(device)" tone="warning" :text="t('inventory.locateDeviceMap.notInStore')" data-test="not-in-store" />
     </div>
     <div v-if="zone" style="height: 420px" class="q-mt-md">
       <WarehouseMapSwitch
@@ -46,6 +48,7 @@ import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import { useInventoryStore } from '../stores/inventory'
+import { carrierOf, effectiveZoneId, isPlaced } from '../utils/warehouse-scene'
 import WarehouseMapSwitch from './WarehouseMapSwitch.vue'
 
 const props = defineProps({
@@ -57,26 +60,21 @@ const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const store = useInventoryStore()
 
-const deviceLabel = computed(() => {
-  if (!props.device) return ''
-  const tag = String(props.device.asset_tag || '').trim()
-  const serial = String(props.device.serial_number || '').trim()
+const labelOf = (device) => {
+  const tag = String(device?.asset_tag || '').trim()
+  const serial = String(device?.serial_number || '').trim()
   if (tag) return tag
   if (serial) return serial
-  return props.device.id ? `Device #${props.device.id}` : ''
-})
+  return device?.id ? `Device #${device.id}` : ''
+}
+const deviceLabel = computed(() => labelOf(props.device))
 
+// The same rules as the map draws by: a packed device is where its case is.
+const devicesById = computed(() => new Map(store.devices.map(d => [d.id, d])))
+const carrier = computed(() => (props.device ? carrierOf(props.device, devicesById.value) : null))
 const zone = computed(() => {
-  if (props.device?.location_zone_id) {
-    return store.zones.find(z => z.id === props.device.location_zone_id) || null
-  }
-  if (props.device?.case_device_id) {
-    const caseDevice = store.devices.find(d => d.id === props.device.case_device_id)
-    if (caseDevice?.location_zone_id) {
-      return store.zones.find(z => z.id === caseDevice.location_zone_id) || null
-    }
-  }
-  return null
+  const id = props.device ? effectiveZoneId(props.device, devicesById.value) : null
+  return store.zones.find(z => z.id === id) || null
 })
 
 const zonePath = computed(() => {
@@ -155,6 +153,6 @@ watch(() => props.modelValue, (open) => {
 
 const devicesInZoneCount = computed(() => {
   if (!zone.value) return 0
-  return store.devices.filter(d => d.location_zone_id === zone.value.id).length
+  return store.devices.filter(d => isPlaced(d) && effectiveZoneId(d, devicesById.value) === zone.value.id).length
 })
 </script>

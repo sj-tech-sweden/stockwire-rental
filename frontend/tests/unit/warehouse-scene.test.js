@@ -323,3 +323,101 @@ describe('devices stacked on each other', () => {
     expect(itemOf(missing, 1).z).toBe(0)
   })
 })
+
+describe('stock counted by quantity', () => {
+  const dims = { width_cm: 10, depth_cm: 10, height_cm: 5 }
+  const build = (over, stockLevels, products = [product(1, dims)], zones = [zone(1, over)]) => buildWarehouseScene({ zones, products, stockLevels })
+  const stockItem = scene => scene.items.find(item => item.stock)
+
+  it('stands where it was put by hand, and leaves the others where they stand', () => {
+    const rows = [{ product_id: 1, zone_id: 1, on_hand: 4 }, { product_id: 2, zone_id: 1, on_hand: 4 }]
+    const products = [product(1, dims), product(2, dims)]
+    const room = { map_width: 400, map_depth: 400 }
+    const placed = build(room, [{ ...rows[0], map_x: 100, map_y: -50, map_rotation: 90 }, rows[1]], products)
+    const pile = placed.items.find(item => item.id === 'stock-1-1')
+    expect([pile.x + pile.w / 2, pile.y + pile.d / 2, pile.rotation]).toEqual([300, 150, 90])
+    const alone = build(room, [rows[1]], products).items[0]
+    expect(placed.items.find(item => item.id === 'stock-1-2')).toMatchObject({ x: alone.x, y: alone.y })
+  })
+
+  it('is one item per product and location, with the quantity', () => {
+    const scene = build({ map_width: 200, map_depth: 100 }, [
+      { product_id: 1, zone_id: 1, on_hand: 9 }, { product_id: 2, zone_id: 1, on_hand: 4 },
+      { product_id: 1, zone_id: 1, on_hand: 0 }, { product_id: 99, zone_id: 1, on_hand: 3 }, { product_id: 1, zone_id: 77, on_hand: 3 },
+    ], [product(1, dims), product(2)])
+    expect(scene.items.map(i => [i.id, i.count, i.defaulted])).toEqual([['stock-1-1', 9, false], ['stock-1-2', 4, true]])
+    expect(scene.items[0]).toMatchObject({ w: 30, d: 30, h: 5, deviceIds: [] })
+    expect(scene.items[0].x + scene.items[0].w).toBeLessThanOrEqual(scene.items[1].x)
+    expect(scene.stats).toMatchObject({ devices: 0, placed: 0 })
+    expect(scene.findings.filter(f => f.code === 'product_no_dimensions').map(f => f.productId)).toEqual([2])
+  })
+
+  it('keeps thousands of units inside the location', () => {
+    const item = stockItem(build({ map_width: 60, map_depth: 40, map_height: 50 }, [{ product_id: 1, zone_id: 1, on_hand: 100000 }]))
+    expect(item.count).toBe(100000)
+    expect([item.w <= 56, item.d <= 36, item.h <= 50]).toEqual([true, true, true])
+  })
+
+  it('piles up to the next shelf and stands on a pallet', () => {
+    const zones = [
+      zone(1, { map_width: 100, map_depth: 50, map_height: 200 }),
+      zone(2, { parent_id: 1, zone_type: 'shelf', map_width: 100, map_depth: 50, map_height: 3, pos_z: 50 }),
+      zone(3, { parent_id: 1, zone_type: 'shelf', map_width: 100, map_depth: 50, map_height: 3, pos_z: 90 }),
+      zone(4, { zone_type: 'pallet', pos_x: 500, map_width: 120, map_depth: 80, map_height: 15 }),
+    ]
+    const scene = build({}, [{ product_id: 1, zone_id: 2, on_hand: 5000 }, { product_id: 1, zone_id: 4, on_hand: 200 }], [product(1, dims)], zones)
+    const [shelf, pallet] = scene.items
+    expect(shelf.z).toBe(53)
+    expect(shelf.z + shelf.h).toBeLessThanOrEqual(90)
+    expect(pallet.z).toBe(15)
+    expect(codes(scene)).not.toContain('items_do_not_fit')
+  })
+
+  it('stands beside or in front of the devices, and on top only when there is no room', () => {
+    const speaker = product(2, { width_cm: 50, depth_cm: 40, height_cm: 60 })
+    const speakers = n => Array.from({ length: n }, (_, i) => device(i + 1, 2, 1))
+    const at = (n, over) => {
+      const { items } = buildWarehouseScene({ zones: [zone(1, over)], products: [product(1, dims), speaker], devices: speakers(n), stockLevels: [{ product_id: 1, zone_id: 1, on_hand: 500 }] })
+      const pile = items.find(i => i.stock)
+      const hit = items.some(i => !i.stock && i.x < pile.x + pile.w && pile.x < i.x + i.w && i.y < pile.y + pile.d && pile.y < i.y + i.d && i.z < pile.z + pile.h && pile.z < i.z + i.h)
+      return [pile.z, hit]
+    }
+    expect(at(1, { map_width: 210, map_depth: 50 })).toEqual([0, false]) // beside
+    expect(at(4, { map_width: 210, map_depth: 100 })).toEqual([0, false]) // in front
+    expect(at(4, { map_width: 210, map_depth: 45 })).toEqual([60, false]) // on top
+  })
+
+  it('fills a bin by the size of the units, together with its devices', () => {
+    const bin = { zone_type: 'bin', map_width: 44, map_depth: 34, map_height: 32 } // 40 x 30 x 30 inside
+    const fill = build(bin, [{ product_id: 1, zone_id: 1, on_hand: 36 }]).items[0]
+    expect(fill).toMatchObject({ kind: 'fill', count: 36, deviceIds: [] })
+    expect(fill.fraction).toBeCloseTo(0.5)
+    expect(build(bin, [{ product_id: 2, zone_id: 1, on_hand: 5 }], [product(2)]).items[0].fraction).toBeCloseTo(0.25)
+  })
+
+  it('counts for how many products have dimensions', () => {
+    expect(dimensionCoverage([], [product(1, dims), product(2)], [{ product_id: 1, on_hand: 1 }, { product_id: 2, on_hand: 2 }])).toMatchObject({ products: 2, withDimensions: 1 })
+  })
+})
+
+describe('devices packed in a case that is not there', () => {
+  const speaker = product(1, { width_cm: 40, depth_cm: 40, height_cm: 60 })
+  const flightCase = product(2, { product_type: 'case', width_cm: 80, depth_cm: 60, height_cm: 60 })
+  const build = devices => buildWarehouseScene({ zones: [zone(1)], products: [speaker, flightCase], devices })
+
+  it('stand on their own where they were left when the case is out', () => {
+    const scene = build([device(1, 2, 1, { status: 'in_use' }), device(2, 1, 1, { case_device_id: 1 })])
+    expect(scene.items.map(i => i.id)).toEqual(['device-2'])
+  })
+
+  it('stand on their own when the case has no location, and are reported when they have none either', () => {
+    expect(build([device(1, 2, null), device(2, 1, 1, { case_device_id: 1 })]).items.map(i => i.id)).toEqual(['device-2'])
+    const lost = build([device(1, 2, null), device(2, 1, null, { case_device_id: 1 })])
+    expect(lost.stats.unlocated).toBe(2)
+  })
+
+  it('stay with an inner case that is there when the outer one is out', () => {
+    const scene = build([device(1, 2, 1, { status: 'in_use' }), device(3, 2, 1, { case_device_id: 1 }), device(2, 1, 1, { case_device_id: 3 })])
+    expect(scene.items.map(i => [i.id, i.contents])).toEqual([['device-3', 1]])
+  })
+})

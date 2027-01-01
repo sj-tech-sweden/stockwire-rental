@@ -62,8 +62,8 @@
           <EcBanner v-if="unsupported" data-test="unsupported" tone="warning" :text="t('inventory.warehouse3d.unsupportedTab')" />
           <Warehouse3DView
             v-else
-            :zones="shownZones" :devices="viewDevices" :products="store.products"
-            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :open-case-ids="openCaseIds"
+            :zones="shownZones" :devices="viewDevices" :products="store.products" :stock-levels="viewStock"
+            :highlight-zone-ids="highlightIds" :selected-device-ids="selectedDeviceIds" :selected-stock-keys="selectedStockKeys" :open-case-ids="openCaseIds"
             :site-id="activeSiteId" :scope="`${area?.key}:${activeRootId}`" :level="level?.key ?? null" :draw-z="drawZ" :editing="editing" :edit-zone-id="editing ? selectedZoneId : null" :edit-handles="editHandles" :edit-base-z="editBaseZ" :edit-item-id="editDeviceItem ? editDeviceItem.id : null" :drawing="drawing" :draw-kind="drawKind" :sketch="sketchView" :measures="measures" :reference="referenceView" @axes="v => { viewAxes = v }"
             @pick="onPick" @models-failed="ids => { failedModels = ids }" @unsupported="unsupported = true" @edit-drag="onEditDrag"
           />
@@ -78,7 +78,7 @@
           </template>
         </EcBanner>
         <q-tabs v-model="side" dense inline-label align="left" class="q-mb-sm">
-          <q-tab name="devices" :label="t('inventory.warehouse3d.devicesTab', { count: rows.length })" data-test="tab-devices" />
+          <q-tab name="devices" :label="t('inventory.warehouse3d.contentsTab', { count: rows.length + stockRows.length })" data-test="tab-devices" />
           <q-tab v-if="editing" name="layout" :label="t('inventory.warehouse3d.editor.tab')" icon="edit" data-test="tab-layout" />
           <q-tab name="check" data-test="tab-check">
             {{ t('inventory.warehouse3d.checkTab') }}
@@ -88,14 +88,14 @@
         <div class="warehouse-3d-tab__side">
           <template v-if="side === 'devices'">
             <div v-if="selectedZoneId == null" class="text-caption text-grey-6" data-test="pick-hint">{{ t('inventory.warehouse3d.pickHint') }}</div>
-            <div v-else-if="!rows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.noDevices') }}</div>
+            <div v-else-if="!rows.length && !stockRows.length" class="text-caption text-grey-6" data-test="no-devices">{{ t('inventory.warehouse3d.nothingHere') }}</div>
             <template v-else>
               <div v-if="selectedDeviceIds.length" class="row items-center q-gutter-xs q-mb-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="bulk-bar">
                 <div class="col text-caption">{{ t('inventory.warehouse3d.selectedCount', { count: selectedDeviceIds.length }, selectedDeviceIds.length) }}</div>
                 <q-btn v-if="auth.canEdit && selectedLoose.length" dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="bulk-move" @click="openMove" />
                 <q-btn dense flat no-caps :label="t('inventory.warehouse3d.clearSelection')" data-test="bulk-clear" @click="clearSelection" />
               </div>
-              <q-list dense separator>
+              <q-list v-if="rows.length" dense separator>
                 <template v-for="group in groups" :key="`zone-${group.zoneId}`">
                   <q-item-label v-if="showGroups" header class="row items-center q-py-xs warehouse-3d-tab__group" :data-test="`group-${group.zoneId}`">
                     <q-checkbox
@@ -126,6 +126,17 @@
                   </q-item>
                 </template>
               </q-list>
+              <q-list v-if="stockRows.length" dense separator data-test="stock-list">
+                <q-item-label header class="q-py-xs warehouse-3d-tab__group text-weight-medium">{{ t('bulkStock.trackingBulk') }}</q-item-label>
+                <q-item v-for="row in stockRows" :key="row.key" clickable :active="selectedStockKeys.includes(row.key)" active-class="warehouse-3d-tab__active" :data-test="`stock-${row.key}`" @click="selectStock(row)">
+                  <q-item-section avatar><q-icon name="inventory_2" size="xs" /></q-item-section>
+                  <q-item-section>
+                    <q-item-label>{{ row.product }}</q-item-label>
+                    <q-item-label v-if="row.zone" caption>{{ row.zone }}</q-item-label>
+                  </q-item-section>
+                  <q-item-section side class="text-weight-medium">{{ row.count }}</q-item-section>
+                </q-item>
+              </q-list>
             </template>
           </template>
           <template v-else-if="side === 'layout'">
@@ -147,9 +158,13 @@
             @open-zone="id => emit('open-zone', id)" @open-product="id => emit('open-product', id)"
           />
         </div>
+        <div v-if="side === 'devices' && stockToMove" class="row items-center q-gutter-xs q-mt-sm q-pa-xs rounded-borders warehouse-3d-tab__bar" data-test="stock-bar">
+          <div class="col text-caption ellipsis">{{ stockToMove.count }} × {{ stockToMove.product }}</div>
+          <q-btn dense unelevated no-caps color="primary" icon="drive_file_move" :label="t('inventory.warehouse3d.moveSelected')" data-test="stock-move" @click="stockMoveOpen = true" />
+        </div>
         <DevicePositionEditor
-          v-if="(side === 'devices' || (editing && side === 'layout')) && selectedDevices.length" :devices="selectedDevices" :drawn="drawn" :in-bin="allInBins"
-          :draft-mode="editing" :stacking="editing" :stack-options="stackOptions" :view-axes="viewAxes" :frame-rotation="frameRotation" class="warehouse-3d-tab__editor" @change="onDeviceChange"
+          v-if="(side === 'devices' || (editing && side === 'layout')) && placing.length" :devices="placing" :drawn="drawn" :in-bin="allInBins"
+          :draft-mode="editing" :stacking="editing && !selectedPile" :stack-options="stackOptions" :view-axes="viewAxes" :frame-rotation="frameRotation" class="warehouse-3d-tab__editor" @change="onDeviceChange"
         />
         </div>
       </div>
@@ -193,6 +208,8 @@
       </template>
     </EcDialog>
 
+    <MoveStockDialog v-model="stockMoveOpen" :row="stockToMove" :options="moveOptions" @moved="clearSelection" />
+
     <EcDialog v-model="moveOpen" data-test="move-dialog" :title="t('inventory.warehouse3d.moveTitle', { count: selectedLoose.length }, selectedLoose.length)">
       <SearchSelect v-model="moveTarget" :options="moveOptions" :label="t('inventory.warehouse3d.moveTo')" autofocus data-test="move-target" />
       <div class="text-caption text-grey-7 q-mt-sm">{{ t('inventory.warehouse3d.moveHint') }}</div>
@@ -211,15 +228,17 @@ import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import MoveStockDialog from './MoveStockDialog.vue'
 import { useInventoryStore } from '../stores/inventory'
 import { useProductModelsStore } from '../stores/productModels'
+import { useStockLevels } from '../composables/useStockLevels'
 import { useSitesStore } from '../stores/sites'
 import { isOnline } from '../services/offline/orbitSync'
 import CalcInput from './CalcInput.vue'
-import { buildWarehouseScene, dimensionCoverage } from '../utils/warehouse-scene'
+import { buildWarehouseScene, carrierOf, dimensionCoverage } from '../utils/warehouse-scene'
 import { FLOOR, GROUND, isConnector, levelChoiceOf, levelParts, levelWith, levelsOf, newInBuilding } from '../utils/building-floors'
 import { addressOfArea, areaWith, mapAreas, zonesInArea } from '../utils/map-areas'
-import { devicesIn, deviceLabel, groupByZone, relativeZoneName, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
+import { devicesIn, deviceLabel, groupByZone, pilesOf, relativeZoneName, stockRowsIn, zoneAndDescendants, zonePath } from '../utils/warehouse-devices'
 import { modelToDraw } from '../utils/product-models'
 import { useAuthStore } from '../stores/auth'
 import Warehouse3DView from './Warehouse3DView.vue'
@@ -239,7 +258,7 @@ import {
 } from '../utils/room-shape'
 import { measureRect } from '../utils/layout-measure'
 import {
-  applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
+  applyDevicePatch, deviceChangesFrom, deviceHandles, dragDevice, isPileId, liftDevice, mergeDevices, isDeviceKey, itemsStandingOn, restOn, rotateDevice, supportAt,
 } from '../utils/device-editor'
 import { changesKey, foreignChanges, roomsTouched, snapshotLayout } from '../utils/layout-conflicts'
 import SearchSelect from './SearchSelect.vue'
@@ -315,7 +334,11 @@ const showMeasures = ref(true)
 // The outline being drawn, in the scene's coordinates for the view.
 const sketchView = computed(() => (drawing.value && drawKind.value !== 'rect' ? sketch.value : null))
 const viewDevices = computed(() => (editing.value ? mergeDevices(store.devices, draft.value) : store.devices))
-const deviceChanges = computed(() => deviceChangesFrom(store.devices, draft.value))
+// Piles of units counted by quantity are placed like devices, in the same draft.
+const piles = computed(() => pilesOf(store.stockLevels, store.products))
+const viewStock = computed(() => (editing.value ? mergeDevices(piles.value, draft.value) : piles.value))
+const placeable = computed(() => [...store.devices, ...piles.value])
+const deviceChanges = computed(() => deviceChangesFrom(placeable.value, draft.value))
 const changeCount = computed(() => changesFrom(store.zones, draft.value).length + createsFrom(draft.value).length + deviceChanges.value.length)
 const canUndo = computed(() => historyTick.value >= 0 && history.canUndo)
 const canRedo = computed(() => historyTick.value >= 0 && history.canRedo)
@@ -334,7 +357,7 @@ function onPlace() {
 // Where the plan's axes run on screen, for arrow buttons that go the way they point, and the turn of the location the first selected device stands in.
 const viewAxes = ref(null)
 const frameRotation = computed(() => {
-  const zoneId = selectedDevices.value[0]?.location_zone_id
+  const zoneId = placing.value[0]?.location_zone_id
   return Number(viewZones.value.find(z => z.id === zoneId)?.rotation) || 0
 })
 const editHasShape = computed(() => editZone.value != null && shapeOfZone(editZone.value) != null)
@@ -351,8 +374,9 @@ const shapeIssues = computed(() => viewZones.value.filter(z => draft.value.has(z
 // A drawn device that is selected is edited instead of its location: drag it, turn it, lift it,
 // drop it on another to stack it.
 const editDeviceItem = computed(() => {
-  if (!editing.value || selectedDevices.value.length !== 1) return null
-  const [device] = selectedDevices.value
+  if (!editing.value || placing.value.length !== 1) return null
+  if (selectedPile.value) return scene.value.items.find(item => item.stock && item.stockKeys[0] === selectedPile.value.id) || null
+  const [device] = placing.value
   return scene.value.items.find(item => (item.kind === 'device' || item.kind === 'case') && item.deviceIds[0] === device.id) || null
 })
 const stackOptions = computed(() => {
@@ -364,7 +388,7 @@ const stackOptions = computed(() => {
   const productById = new Map(store.products.map(p => [p.id, p]))
   const carried = itemsStandingOn(scene.value.items, device.id)
   return scene.value.items
-    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && !carried.has(item.id))
+    .filter(item => item.zoneId === own.zoneId && item.id !== own.id && item.kind !== 'fill' && item.deviceIds.length && !carried.has(item.id))
     .map((item) => {
       const first = byId.get(item.deviceIds[0])
       const name = productById.get(first?.product_id)?.name || ''
@@ -372,7 +396,8 @@ const stackOptions = computed(() => {
     })
 })
 const editHandles = computed(() => {
-  if (editDeviceItem.value) return deviceHandles(editDeviceItem.value)
+  // A pile is turned and dragged along the floor, not lifted.
+  if (editDeviceItem.value) return deviceHandles(editDeviceItem.value).filter(handle => !selectedPile.value || handle.kind === 'rotate')
   if (!editLayout.value || isPending(selectedZoneId.value)) return []
   if (!editHasShape.value) return handlesFor(editLayout.value)
   return [...handlesFor(editLayout.value).filter(h => h.kind === 'height' || h.kind === 'rotate'), ...vertexHandles(editZone.value), ...openingHandles(editZone.value)]
@@ -928,7 +953,7 @@ function onRemoveNew() {
 let deviceDrag = null
 function onDeviceDrag(event) {
   const item = editDeviceItem.value
-  const [device] = selectedDevices.value
+  const [device] = placing.value
   if (event.phase === 'start') {
     deviceDrag = item && device && event.point ? {
       baseDraft: new Map(draft.value), item: { ...item }, device: { ...device }, handle: event.id, start: event.point, moved: false,
@@ -950,9 +975,9 @@ function onDeviceDrag(event) {
   else if (d.handle === 'body') {
     patch = dragDevice(d.base, d.start, event.point)
     const centre = { x: d.item.x + d.item.w / 2 + (patch.map_x - d.base.x), y: d.item.y + d.item.d / 2 + (patch.map_y - d.base.y) }
-    patch = { ...patch, ...restOn(supportAt(d.others, centre), d.device) }
+    if (!isPileId(d.device.id)) patch = { ...patch, ...restOn(supportAt(d.others, centre), d.device) }
   }
-  const next = applyDevicePatch(store.devices, d.baseDraft, device.id, patch)
+  const next = applyDevicePatch(placeable.value, d.baseDraft, device.id, patch)
   if (!d.moved && sameDraft(next, d.baseDraft)) return
   if (!d.moved) {
     history.push(d.baseDraft)
@@ -964,7 +989,7 @@ function onDeviceDrag(event) {
 function onDeviceChange(changes) {
   if (saving.value) return // the draft is being saved: nothing may change under it
   let next = draft.value
-  for (const { id, payload } of changes) next = applyDevicePatch(store.devices, next, id, payload)
+  for (const { id, payload } of changes) next = applyDevicePatch(placeable.value, next, id, payload)
   if (sameDraft(next, draft.value)) return
   history.push(draft.value)
   setDraft(next)
@@ -1078,7 +1103,11 @@ async function saveLayout() {
       takeBaseline()
     }
     // Devices after the locations they stand in.
-    for (const { id, payload } of deviceUpdates) await store.updateDevice(id, payload)
+    for (const { id, payload } of deviceUpdates) {
+      const pile = isPileId(id) && piles.value.find(item => item.id === id)
+      if (pile) await store.placeBulkStock(pile.product_id, pile.zone_id, payload)
+      else if (!isPileId(id)) await store.updateDevice(id, payload) // a pile that is gone meanwhile has no place to save
+    }
     resetEditing()
     $q.notify({ type: 'positive', message: t('inventory.warehouse3d.editor.saved') })
     return true
@@ -1156,14 +1185,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // The same scene the view builds, for the data check (cheap: it is memoised by the inputs).
 const sceneOf = zones => buildWarehouseScene({
-  zones, devices: viewDevices.value, products: store.products,
+  zones, devices: viewDevices.value, products: store.products, stockLevels: viewStock.value,
   siteId: activeSiteId.value, defaultSiteId: sitesStore.defaultSite?.id ?? null,
 })
 
 const scene = computed(() => sceneOf(shownZones.value))
 // The data check is about the whole site, also when one address or warehouse is shown.
 const siteScene = computed(() => (activeRootId.value == null && areas.value.length < 2 ? scene.value : sceneOf(viewZones.value)))
-const coverage = computed(() => dimensionCoverage(store.devices, store.products))
+const coverage = computed(() => dimensionCoverage(store.devices, store.products, store.stockLevels))
 // Uploaded 3D models the view could not load, by the products that are drawn with them.
 const failedModels = ref([])
 const findings = computed(() => {
@@ -1204,9 +1233,9 @@ const measures = computed(() => {
     height = box.h
     obstacles = boxes.filter(b => b.parentId === box.parentId && b.zoneId !== box.zoneId && b.kind !== 'board' && (b.kind === 'storey') === (box.kind === 'storey')).map(b => ({ ...b.footprint, label: b.label }))
     container = parent ? (parent.shape ? { shape: parent.shape, x: parent.x, y: parent.y, w: parent.w, d: parent.d, rotation: parent.rotation } : { rect: parent.footprint }) : null
-  } else if (selectedDevices.value.length === 1) {
-    const device = selectedDevices.value[0]
-    const item = scene.value.items.find(i => i.deviceIds[0] === device.id)
+  } else if (placing.value.length === 1) {
+    const [device] = placing.value
+    const item = scene.value.items.find(i => (selectedPile.value ? i.stock && i.stockKeys[0] === device.id : i.deviceIds[0] === device.id))
     const box = item && boxes.find(b => b.zoneId === item.zoneId)
     if (!item || !box) return []
     rect = { x0: item.x, y0: item.y, x1: item.x + item.w, y1: item.y + item.d }
@@ -1244,37 +1273,45 @@ const drawn = computed(() => {
       x: Math.round(item.x + item.w / 2 - (box.footprint.x0 + box.footprint.x1) / 2),
       y: Math.round(item.y + item.d / 2 - (box.footprint.y0 + box.footprint.y1) / 2),
     }
-    for (const id of item.deviceIds) map.set(id, spot)
+    for (const id of [...item.deviceIds, ...(item.stockKeys || [])]) map.set(id, spot)
   }
   return map
 })
 const binDeviceIds = computed(() => new Set(scene.value.items.filter(item => item.kind === 'fill').flatMap(item => item.deviceIds)))
+// The case a device stands in; none when that case isn't there itself.
+const devicesById = computed(() => new Map(store.devices.map(d => [d.id, d])))
+const caseOf = device => carrierOf(device, devicesById.value)
 const allInBins = computed(() => {
-  const loose = selectedDevices.value.filter(d => d.case_device_id == null)
+  if (selectedPile.value) return scene.value.items.some(item => item.kind === 'fill' && item.stockKeys.includes(selectedPile.value.id))
+  const loose = selectedDevices.value.filter(d => !caseOf(d))
   return loose.length > 0 && loose.every(d => binDeviceIds.value.has(d.id))
 })
 // Opening a case shows what is in it; so does selecting a device that is packed in one.
 const openCaseIds = computed(() => {
   if (selectedDevices.value.length !== 1) return []
   const [device] = selectedDevices.value
-  if (device.case_device_id != null) return [device.case_device_id]
+  if (caseOf(device)) return [caseOf(device).id]
   return store.products.find(p => p.id === device.product_id)?.product_type === 'case' ? [device.id] : []
 })
 const rows = computed(() => devicesIn(store.zones, store.devices, store.products, selectedZoneId.value))
+const stockRows = computed(() => stockRowsIn(store.zones, store.stockLevels, store.products, selectedZoneId.value))
+useStockLevels()
 
 function selectZone(id) {
   vertexPicked.value = null
   selectedZoneId.value = id ?? null
-  selectedDeviceIds.value = []
-  anchorId.value = null
+  clearSelection()
   // A location on another map, or in another warehouse than the one shown: go there.
   if (id != null && !shownZones.value.some(z => z.id === id)) {
     const root = rootOf(id)
     if (activeRootId.value != null) rootId.value = root
     areaRootId.value = root
   }
-  // On another floor than the one shown: go there too.
-  if (id != null && level.value && !levelParts(shownZones.value, level.value).own.has(id)) levelChoice.value = levelChoiceOf(viewZones.value, id)
+  if (id != null) showFloorOf(id)
+}
+// On another floor than the one shown: go there.
+function showFloorOf(id) {
+  if (level.value && !levelParts(shownZones.value, level.value).own.has(id)) levelChoice.value = levelChoiceOf(viewZones.value, id)
 }
 
 const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneId.value))
@@ -1282,11 +1319,28 @@ const groups = computed(() => groupByZone(store.zones, rows.value, selectedZoneI
 const showGroups = computed(() => groups.value.length > 1)
 const zoneNameOf = row => (row.zoneId === selectedZoneId.value ? '' : relativeZoneName(store.zones, row.zoneId, selectedZoneId.value))
 
+// Piles of units counted by quantity have a selection of their own: they can't be moved or placed like devices.
+const selectedStockKeys = ref([])
+// One pile can be placed and moved to another location.
+const selectedPile = computed(() => (!selectedDeviceIds.value.length && selectedStockKeys.value.length === 1
+  ? viewStock.value.find(pile => pile.id === selectedStockKeys.value[0]) || null : null))
+const placing = computed(() => (selectedPile.value ? [selectedPile.value] : selectedDevices.value))
+const stockMoveOpen = ref(false)
+const stockToMove = computed(() => (auth.canScan && !editing.value && selectedPile.value ? stockRows.value.find(row => row.key === selectedPile.value.id) || null : null))
+function selectStock(row) {
+  const already = selectedStockKeys.value.includes(row.key)
+  clearSelection()
+  if (already) return
+  selectedStockKeys.value = [row.key]
+  showFloorOf(row.zoneId)
+}
 function clearSelection() {
   selectedDeviceIds.value = []
+  selectedStockKeys.value = []
   anchorId.value = null
 }
 function toggleChecked(id) {
+  selectedStockKeys.value = []
   anchorId.value = id
   selectedDeviceIds.value = selectedDeviceIds.value.includes(id) ? selectedDeviceIds.value.filter(x => x !== id) : [...selectedDeviceIds.value, id]
 }
@@ -1311,7 +1365,7 @@ function openMove() {
   moveOpen.value = true
 }
 // Devices packed in a case move with the case, so they are left out of a move.
-const selectedLoose = computed(() => selectedDevices.value.filter(d => d.case_device_id == null))
+const selectedLoose = computed(() => selectedDevices.value.filter(d => !caseOf(d)))
 async function confirmMove() {
   const ids = selectedLoose.value.map(d => d.id)
   if (moveTarget.value == null || !ids.length) return
@@ -1338,6 +1392,7 @@ function selectDevice(row, event) {
     const from = order.findIndex(item => item.id === anchorId.value)
     const to = order.findIndex(item => item.id === row.id)
     if (from >= 0 && to >= 0) {
+      selectedStockKeys.value = []
       selectedDeviceIds.value = order.slice(Math.min(from, to), Math.max(from, to) + 1).map(item => item.id)
       return
     }
@@ -1348,7 +1403,9 @@ function selectDevice(row, event) {
     return
   }
   const already = selectedDeviceIds.value.length === 1 && selectedDeviceIds.value[0] === row.id
+  selectedStockKeys.value = []
   selectedDeviceIds.value = already ? [] : [row.id]
+  if (!already) showFloorOf(row.zoneId)
 }
 
 // A click in the 3D view: a location selects it, a device or group selects those devices.
@@ -1361,11 +1418,12 @@ function onPick(picked) {
   if (picked.zoneId != null && picked.zoneId !== selectedZoneId.value) selectZone(picked.zoneId)
   // A case comes with what is packed in it; select the case itself, which carries them.
   const ids = picked.deviceIds || []
-  const byId = new Map(store.devices.map(d => [d.id, d]))
-  const loose = ids.filter(id => byId.get(id) && byId.get(id).case_device_id == null)
+  const loose = ids.filter(id => devicesById.value.has(id) && !caseOf(devicesById.value.get(id)))
   selectedDeviceIds.value = loose.length ? loose : ids
   anchorId.value = selectedDeviceIds.value[0] ?? null
-  if ((picked.deviceIds || []).length) side.value = 'devices'
+  // Units counted by quantity have no devices, but are in the same list.
+  selectedStockKeys.value = scene.value.items.find(item => item.id === picked.itemId)?.stockKeys || []
+  if ((picked.deviceIds || []).length || picked.itemId) side.value = 'devices'
 }
 
 // Every mode that takes clicks on the floor (draw, outline, scale, move image, place an opening), ended
