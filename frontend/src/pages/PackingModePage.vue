@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page packing-mode">
     <div class="row items-center q-mb-md q-col-gutter-sm">
       <div class="col-auto">
-        <q-btn flat round icon="arrow_back" :aria-label="t('warehouse.packing.back')" @click="goBack" />
+        <q-btn flat round icon="arrow_back" :aria-label="fromJob ? t('warehouse.packing.backToJob') : t('warehouse.packing.back')" @click="goBack" />
       </div>
       <div class="col text-h6">{{ isReturn ? t('returns.checkInTitle') : t('warehouse.packing.title') }}</div>
       <div class="col-auto row q-gutter-sm">
@@ -143,6 +143,8 @@ const inventoryStore = useInventoryStore()
 const jobId = computed(() => Number(route.params.jobId))
 // The same multi-scanner session checks gear back in on /check-in/:jobId.
 const isReturn = computed(() => route.path.startsWith('/check-in/'))
+// Opened from the job page, so going back means back to the job.
+const fromJob = computed(() => route.query.from === 'job')
 const mode = computed(() => (isReturn.value ? 'return' : 'pack'))
 const scanCount = ref(0)
 const sessionId = computed(() => packing.snapshot?.session?.id ?? null)
@@ -339,7 +341,7 @@ function confirmClose() {
       await packing.closeSession(sessionId.value)
       window.localStorage.removeItem(SESSION_KEY(jobId.value, mode.value))
       $q.notify({ type: 'positive', message: t('warehouse.packing.closed'), position: 'top' })
-      await router.push({ path: '/' })
+      await goBack()
     } catch (error) {
       $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
     } finally {
@@ -353,7 +355,7 @@ async function openScanPage() {
 }
 
 async function goBack() {
-  await router.push({ path: '/' })
+  await router.push({ path: fromJob.value ? `/jobs/${jobId.value}` : '/' })
 }
 
 onMounted(async () => {
