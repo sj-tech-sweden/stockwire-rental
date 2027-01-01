@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.4](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.3...1.0.0-rc.4) (2027-01-01)
+
+
+### Features
+
+* **jobs:** open packing from a job and save a default jobs view ([#1240](https://github.com/sj-tech-sweden/stockwire-rental/issues/1240)) ([3c6e252](https://github.com/sj-tech-sweden/stockwire-rental/commit/3c6e252f0b00c62c712789d6423381f4c6f86f4a))
+
 ## [1.0.0-rc.3](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.2...1.0.0-rc.3) (2027-01-01)
 
 
