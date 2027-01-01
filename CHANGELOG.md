@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-rc.3](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.2...1.0.0-rc.3) (2027-01-01)
+
+
+### Features
+
+* **inventory:** move, place and find quantity items on the 3d map ([#1239](https://github.com/sj-tech-sweden/stockwire-rental/issues/1239)) ([5b78ec0](https://github.com/sj-tech-sweden/stockwire-rental/commit/5b78ec0c2fe75d771d09b73b70d809918b538444))
+* **inventory:** show items counted by quantity on the 3D map ([#1234](https://github.com/sj-tech-sweden/stockwire-rental/issues/1234)) ([105d5df](https://github.com/sj-tech-sweden/stockwire-rental/commit/105d5df30d6e84d328b24a6677910a989d4a85ad))
+
+
+### Bug Fixes
+
+* **inventory:** show what the maps and pick list left out ([#1237](https://github.com/sj-tech-sweden/stockwire-rental/issues/1237)) ([d9bcedc](https://github.com/sj-tech-sweden/stockwire-rental/commit/d9bcedc04fd811b39d098e41986e83232e9111b7))
+
 ## [1.0.0-rc.2](https://github.com/sj-tech-sweden/stockwire-rental/compare/1.0.0-rc.1...1.0.0-rc.2) (2026-12-31)
 
 
