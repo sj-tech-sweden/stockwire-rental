@@ -122,6 +122,10 @@ class RouteStopRead(BaseModel):
     vehicle: VehicleStopRead | None = None
     cargo_weight_kg: Decimal | None = None
     cargo_volume_m3: Decimal | None = None
+    # Of what the job needs: in a case in the warehouse, and loaded.
+    units_needed: int = 0
+    units_prepacked: int = 0
+    units_loaded: int = 0
 
     model_config = {"from_attributes": True}
 
@@ -228,10 +232,65 @@ class VehicleSuggestion(BaseModel):
     volume_utilization_pct: float | None = None
     is_combo: bool = False
     combo_description: str | None = None  # e.g. "Car pulls trailer"
+    # The vehicles that are on the route already, together.
+    on_route: bool = False
+    # Other routes that one of these vehicles is on that day.
+    busy_on: list[str] = []
+    # Products without a weight or size: the real load is bigger than the sum.
+    unmeasured: list[str] = []
 
 
 class SuggestVehiclesRequest(BaseModel):
     job_ids: list[int]
+    # The route it is for: its other stops count too, and its own vehicles come first when they are enough.
+    route_id: int | None = None
+    # Look for other routes on this day. Left out, it is the day of the route.
+    day: date | None = None
+
+
+# ---------- Transport of a job ----------
+
+class VehicleLoadRead(BaseModel):
+    """What is in a vehicle. No vehicle is what was loaded without saying in which."""
+
+    vehicle_id: int | None = None
+    vehicle_name: str | None = None
+    planned: bool
+    units: int
+    weight_kg: Decimal
+    volume_m3: Decimal
+    max_weight_kg: Decimal | None = None
+    max_volume_m3: Decimal | None = None
+    too_heavy: bool
+    too_full: bool
+    unmeasured: list[str] = []
+
+
+class TransportVehicle(BaseModel):
+    id: int
+    name: str
+
+
+class TransportRoute(BaseModel):
+    route_id: int
+    name: str
+    status: str
+    start_date: date
+    direction: Literal["out", "home"]
+    stop_count: int
+    vehicles: list[TransportVehicle] = []
+
+
+class JobTransportRead(BaseModel):
+    job_id: int
+    needed: int
+    prepacked: int
+    loaded: int
+    routes: list[TransportRoute] = []
+    out: list[VehicleLoadRead] = []
+    home: list[VehicleLoadRead] = []
+    left_at_venue: int = 0
+    anything_loaded_home: bool = False
 
 
 class GoogleMapsExportRequest(BaseModel):
@@ -256,6 +315,25 @@ class PackingListStop(BaseModel):
     products: list["PackingListProduct"] = []
     stop_weight_kg: Decimal = Decimal("0")
     stop_volume_m3: Decimal = Decimal("0")
+    units_needed: int = 0
+    units_prepacked: int = 0
+    units_loaded: int = 0
+    cases: list["PackingListCase"] = []
+
+
+class PackingListCaseLine(BaseModel):
+    product_name: str
+    quantity: int
+
+
+class PackingListCase(BaseModel):
+    asset_tag: str
+    product_name: str
+    state: Literal["prepacked", "loaded"]
+    vehicle_name: str | None = None
+    # It is in another case.
+    inside: bool = False
+    contents: list[PackingListCaseLine] = []
 
 
 class PackingListProduct(BaseModel):
@@ -273,3 +351,4 @@ class PackingListResponse(BaseModel):
     total_weight_kg: Decimal = Decimal("0")
     total_volume_m3: Decimal = Decimal("0")
     stops: list[PackingListStop] = []
+    vehicle_loads: list["VehicleLoadRead"] = []

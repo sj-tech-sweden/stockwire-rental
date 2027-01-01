@@ -153,6 +153,8 @@ function actionLabel(value) {
     delete: t('activity.actionDelete'),
     job_in: t('activity.actionJobIn'),
     job_out: t('activity.actionJobOut'),
+    job_prepack: t('warehouse.prepack.mode.prepack'),
+    job_load_home: t('warehouse.prepack.mode.load_home'),
     move: t('activity.actionMove'),
   }
   return mapping[value] || value || t('activity.actionUnknown')

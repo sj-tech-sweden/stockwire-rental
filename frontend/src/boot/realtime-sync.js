@@ -32,6 +32,7 @@ import { useCustomFieldsStore } from '../stores/customFields'
 import { useStocktakeStore } from '../stores/stocktake'
 import { useWarehouseReportsStore } from '../stores/warehouseReports'
 import { usePackingStore } from '../stores/packing'
+import { usePrepackingStore } from '../stores/prepacking'
 import { startRealtime, subscribeRealtime, subscribeRoom } from '../services/realtime/client'
 import { flushQueue } from './orbit-sync'
 import { setBackendReachable } from '../services/offline/orbitSync'
@@ -73,6 +74,7 @@ export default ({ store }) => {
   const routePlannerStore = useRoutePlannerStore(store)
   const warehouseLedsStore = useWarehouseLedsStore(store)
   const packingStore = usePackingStore(store)
+  const prepackingStore = usePrepackingStore(store)
   window.addEventListener('online', () => {
     void packingStore.reconnectPickLists()
   })
@@ -85,7 +87,17 @@ export default ({ store }) => {
   const refreshCases = debounce(async () => {
     const ids = [...pendingCaseJobs]
     pendingCaseJobs.clear()
-    await Promise.all(ids.map(id => packingStore.refreshFollowedCases(id)))
+    await Promise.all(ids.flatMap(id => [packingStore.refreshFollowedCases(id), prepackingStore.refreshFollowed({ jobId: id })]))
+    await prepackingStore.refreshToUnpack()
+    await Promise.allSettled(ids.map(id => routePlannerStore.refreshProgress(id)))
+  })
+  // A device that breaks, or a route or vehicle that changes, says nothing about which job it touches.
+  const refreshPrepacked = debounce(() => {
+    void prepackingStore.refreshFollowed({ kind: 'prepacked' })
+    void prepackingStore.refreshToUnpack()
+  })
+  const refreshTransport = debounce(() => {
+    void prepackingStore.refreshFollowed({ kind: 'transport' })
   })
   const notificationsStore = useNotificationsStore(store)
   const financeStore = useFinanceStore(store)
@@ -306,7 +318,7 @@ export default ({ store }) => {
   // Scans are by far the most frequent events. Instead of reloading every
   // product, device, job and requirement on every open screen, refresh only
   // the scanned devices and the scanned job's requirements.
-  const SCAN_DEVICE_ACTIONS = new Set(['job_out', 'job_in', 'move', 'assign_component'])
+  const SCAN_DEVICE_ACTIONS = new Set(['job_out', 'job_in', 'job_prepack', 'move', 'assign_component'])
   const pendingScanDevices = new Set()
   const refreshScannedDevices = debounce(async () => {
     const ids = [...pendingScanDevices]
@@ -392,6 +404,8 @@ export default ({ store }) => {
     if (topic === 'inventory.scan') {
       // A failed scan or a lookup changes nothing.
       if (!payload?.success || payload?.action === 'lookup') return
+      // At the venue nothing leaves or comes back.
+      if (payload.action === 'job_load_home') return
       const ids = [...(payload.device_ids || []), payload.device_id].map(Number).filter(id => id > 0)
       // A bulk-product scan has no devices; its stock_level event refreshes the product.
       if (!ids.length && SCAN_DEVICE_ACTIONS.has(payload.action) && payload.product_id) return
@@ -456,6 +470,15 @@ export default ({ store }) => {
     }
     const entity = payload?.entity
     const jobId = Number(payload?.job_id || 0)
+    // What is in which case or vehicle. The job itself only changes when something goes out or comes back.
+    if ((entity === 'job_case' || entity === 'job_vehicle') && payload?.id) {
+      if (['load', 'unload'].includes(payload?.action)) {
+        pendingRequirementJobs.add(Number(payload.id))
+        refreshScannedJobs()
+      }
+      refreshWarehouseDashboard()
+      return
+    }
     // A job's own fields changed, or it was created or deleted.
     if (entity === 'job' && ['create', 'update', 'delete'].includes(payload?.action) && payload?.id) {
       pendingJobs.add(Number(payload.id))
@@ -510,6 +533,7 @@ export default ({ store }) => {
 
     if (topic.startsWith('inventory.')) onInventoryEvent(topic, event?.payload)
     if (topic.startsWith('inventory.')) refreshPickLists()
+    if (topic === 'inventory.updated') refreshPrepacked()
     if (topic.startsWith('jobs.')) onJobsEvent(event?.payload)
     if (topic.startsWith('warehouse.') || topic.startsWith('packing.')) refreshWarehouse()
     const caseJobId = Number(topic === 'packing.updated' ? event?.payload?.job_id : event?.payload?.id)
@@ -529,6 +553,8 @@ export default ({ store }) => {
       void productModelsStore.onConnected(Boolean(event?.payload?.reconnected))
       // Scans flushed now emit packing.updated, which refreshes the lists again.
       void packingStore.reconnectPickLists()
+      void prepackingStore.refreshFollowed()
+      void prepackingStore.refreshToUnpack()
     }
     if (topic === 'realtime.connected' && event?.payload?.reconnected) {
       refreshInventory()
@@ -541,7 +567,7 @@ export default ({ store }) => {
     if (topic.startsWith('venues.')) refreshVenues()
     if (topic.startsWith('crew.')) refreshCrew()
     if (topic.startsWith('purchasing.')) refreshPurchasing()
-    if (topic.startsWith('route_planner.')) refreshRoutePlanner()
+    if (topic.startsWith('route_planner.')) { refreshRoutePlanner(); refreshTransport() }
     if (topic.startsWith('warehouse_leds.')) refreshWarehouseLeds()
     if (topic.startsWith('notifications.')) refreshNotifications()
     if (topic.startsWith('finance.')) refreshFinance()

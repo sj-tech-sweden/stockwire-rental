@@ -11,6 +11,7 @@ from app.domain.inventory.models import Device, Product, StockLevel, Zone
 from app.domain.inventory.movements import current_job_by_device
 from app.domain.inventory.sites import job_site_id, site_scope
 from app.domain.inventory.stock_owners import owner_names, owner_ranks, products_with_owners, real_owner
+from app.domain.jobs import prepacking
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.warehouse.schemas import (
     PickGroup,
@@ -85,12 +86,15 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
         select(JobRequirement).where(JobRequirement.job_id == job.id).order_by(JobRequirement.id)
     ).all()
 
+    prepacked = prepacking.prepacked_counts(db, [job.id])[job.id]
     open_lines: list[tuple[JobRequirement, Product, int]] = []
     for requirement in requirements:
         product = db.get(Product, requirement.product_id) if requirement.product_id else None
         if product is None:
             continue
         remaining = max(int(requirement.quantity_required or 0) - int(requirement.quantity_picked or 0), 0)
+        # What is prepacked needs no picking.
+        remaining = max(remaining - prepacked.get(product.id, 0), 0)
         if remaining > 0:
             open_lines.append((requirement, product, remaining))
 
@@ -98,6 +102,7 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
     bulk_ids = [product.id for _, product, _ in open_lines if product.tracking_mode == "bulk"]
 
     devices_by_product: dict[int, list[Device]] = defaultdict(list)
+    packed_in: dict[int, str] = {}
     if serialized_ids:
         candidates = db.scalars(
             select(Device).where(
@@ -107,17 +112,20 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
             )
         ).all()
         out_on_job = current_job_by_device(db, [device.id for device in candidates]) if candidates else {}
+        held = prepacking.held_devices(db, [device.id for device in candidates])
+        # Lies in a case that nobody unpacked yet: fine to take, but only when there is no other.
+        packed_in = prepacking.packed_in(db, [device.id for device in candidates])
         case_ids = {device.case_device_id for device in candidates if device.case_device_id}
         case_available = {
             case.id: case.status in PICKABLE_STATUSES
             for case in db.scalars(select(Device).where(Device.id.in_(case_ids))).all()
         } if case_ids else {}
         for device in candidates:
-            if device.id in out_on_job or (device.condition or "").lower() == "damaged":
+            if device.id in out_on_job or device.id in held or (device.condition or "").lower() == "damaged":
                 continue
             devices_by_product[device.product_id].append(device)
         for devices in devices_by_product.values():
-            devices.sort(key=lambda device: _device_rank(device, case_available, keys))
+            devices.sort(key=lambda device: (device.id in packed_in, _device_rank(device, case_available, keys)))
 
     stock_by_product: dict[int, list[StockLevel]] = defaultdict(list)
     if bulk_ids:
@@ -183,6 +191,7 @@ def build_pick_list(db: Session, job: Job) -> PickListRead:
                     asset_tag=device.asset_tag,
                     zone_id=device.location_zone_id,
                     zone_path=paths.get(device.location_zone_id) if device.location_zone_id else None,
+                    packed_in=packed_in.get(device.id) or None,
                     usage_hours=float(device.usage_hours) if device.usage_hours is not None else None,
                 )
             )

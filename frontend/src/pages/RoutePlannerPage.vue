@@ -360,6 +360,12 @@
                         · {{ t('routePlanner.cargoVolume') }}: {{ Number(stop.cargo_volume_m3 || 0).toFixed(2) }} m³
                       </span>
                       <EcStatusChip
+                        v-if="stop.units_needed"
+                        icon="inventory_2"
+                        :label="t('routePlanner.stopProgress', { prepacked: stop.units_prepacked, loaded: stop.units_loaded, needed: stop.units_needed })"
+                        :tone="stop.units_loaded >= stop.units_needed ? 'success' : 'neutral'"
+                      />
+                      <EcStatusChip
                         v-if="stopCapacityWarning(stop).over"
                         icon="warning"
                         :title="capacityOverDetail(stop)"
@@ -386,6 +392,7 @@
                   <q-item-section side>
                     <div class="row q-gutter-xs items-center">
                       <q-btn flat dense round icon="open_in_new" size="sm" color="primary" @click.stop="openJob(stop.job_id)" :title="t('routePlanner.openJob')" />
+                      <q-btn v-if="authStore.canScan" flat dense round icon="inventory_2" size="sm" color="primary" :to="`/packing/${stop.job_id}`" :aria-label="t('warehouse.prepack.mode.pack')" :title="t('warehouse.prepack.mode.pack')" />
                       <q-btn flat dense round icon="qr_code_scanner" size="sm" color="positive" @click.stop="scanStopJob(stop.job_id)" :title="t('routePlanner.scanThisJob')" />
                       <q-btn flat dense round icon="arrow_upward" :aria-label="t('app.actions.moveUp')" size="sm" color="grey-7" @click="moveStopUp(stop.id)" />
                       <q-btn flat dense round icon="arrow_downward" :aria-label="t('app.actions.moveDown')" size="sm" color="grey-7" @click="moveStopDown(stop.id)" />
@@ -422,6 +429,7 @@
     <VehicleSuggestionDialog
       v-model="showSuggestion"
       :job-ids="route?.stops?.map(s => s.job_id) || []"
+      :route-id="route?.id"
       @selected="onVehicleSelected"
     />
 
@@ -451,7 +459,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { useRoutePlannerStore } from '../stores/routePlanner'
@@ -475,6 +483,7 @@ import { confirm } from '../utils/confirm'
 const { t } = useI18n()
 const $q = useQuasar()
 const router = useRouter()
+const location = useRoute()
 const authStore = useAuthStore()
 const store = useRoutePlannerStore()
 const settings = useSettingsStore()
@@ -908,6 +917,9 @@ onMounted(async () => {
   } catch (e) {
     // Company profile is optional for the route planner; ignore if unavailable.
   }
+  // A job links to its route.
+  const wanted = Number(location.query.route)
+  if (wanted) await selectRoute(wanted).catch(() => { selectedRouteId.value = null })
 })
 
 watch(statusFilter, async (val) => {
@@ -1064,7 +1076,7 @@ function onSuggestVehicle() {
 }
 
 async function onVehicleSelected(suggestion) {
-  if (!route.value) return
+  if (!route.value || suggestion.on_route) return
   try {
     const existing = route.value.vehicles || []
     for (const v of existing) {

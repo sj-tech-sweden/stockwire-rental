@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.auth.models import User
-from app.domain.inventory import bulk_stock
+from app.domain.inventory import bulk_stock, scan_prepack
 from app.domain.inventory.models import (
     Product,
     StockMovement,
@@ -28,19 +28,23 @@ from app.domain.inventory.schemas import (
 )
 from app.domain.inventory.serializers import _bulk_levels_read
 from app.domain.inventory.stock_owners import products_with_owners
-from app.domain.jobs import case_packing
+from app.domain.jobs import case_packing, prepacking, vehicle_loads
 from app.domain.jobs import returns as job_returns
 from app.domain.jobs.models import Job, JobRequirement
 from app.domain.realtime.events import emit_realtime_event
 
 # --- Bulk (quantity-tracked) scans ---------------------------------------------------
 
-BULK_SCAN_ACTIONS = {"lookup", "move", "job_out", "job_in"}
+BULK_SCAN_ACTIONS = {"lookup", "move", "job_out", "job_in", "job_prepack", "job_load_home"}
+# Actions that take units off a shelf for a job.
+TAKES_FOR_JOB = {"job_out", "job_prepack"}
 
 
 def _bulk_scan_job(db: Session, action: str, payload: InventoryScanRequest, product: Product) -> Job | None:
-    if action == "job_out":
+    if action in TAKES_FOR_JOB:
         return _resolve_job_for_scan(db, payload.job_code, going_out=True)
+    if action == "job_load_home":
+        return _resolve_job_for_scan(db, payload.job_code)
     if action != "job_in":
         return None
     if (payload.job_code or "").strip():
@@ -76,11 +80,17 @@ def _bulk_suggested_quantity(
     db: Session, action: str, product: Product, job: Job | None, levels: list[BulkZoneLevelRead], payload: InventoryScanRequest
 ) -> int | None:
     on_hand = sum(level.on_hand for level in levels if payload.from_zone_id in (None, level.zone_id))
-    if action == "job_out" and job is not None:
+    if action == "job_load_home":
+        return vehicle_loads.units_left_at_venue(db, job, product.id) or None
+    if action in TAKES_FOR_JOB:
         req = db.scalar(
             select(JobRequirement).where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
         )
         remaining = max(int(req.quantity_required or 0) - int(req.quantity_picked or 0), 0) if req else 0
+        loose = prepacking.loose_units(db, job.id, product.id)
+        if action == "job_out" and loose:
+            return loose  # set aside for the job: these are the ones being loaded
+        remaining = max(remaining - prepacking.prepacked_counts(db, [job.id])[job.id].get(product.id, 0), 0)
         return min(remaining, on_hand) if remaining else None
     if action == "job_in" and job is not None:
         return bulk_stock.out_on_job(db, product.id, job.id) or None
@@ -105,7 +115,7 @@ def _owners_to_choose(
     if action == "job_in":
         has_own = bool(products_with_owners(db, [product.id]))
         return [OwnerUnits(**row) for row in bulk_stock.out_owner_reads(db, product, job.id)] if has_own else []
-    if action != "job_out":
+    if action not in TAKES_FOR_JOB:
         return []  # the units in one location have one owner
     totals: dict[int | None, OwnerUnits] = {}
     for level in levels:
@@ -139,9 +149,9 @@ def _process_bulk_scan(
         )
     levels = _bulk_levels_read(db, product)
     # Sent as null, the person chose to take them from anywhere.
-    if action in ("job_out", "move") and "from_zone_id" not in payload.model_fields_set:
+    if action in (*TAKES_FOR_JOB, "move") and "from_zone_id" not in payload.model_fields_set:
         scanned_bin = _scanned_bin(db, scan_code, product)
-        if action == "job_out" or scanned_bin != payload.zone_id:
+        if action in TAKES_FOR_JOB or scanned_bin != payload.zone_id:
             payload = payload.model_copy(update={"from_zone_id": scanned_bin})
 
     def respond(success: bool, message: str, code: str, params: dict, **extra) -> InventoryScanResponse:
@@ -178,7 +188,7 @@ def _process_bulk_scan(
         db.commit()
         return response
 
-    if action == "job_out" and payload.open_case:
+    if action != "move" and payload.open_case:
         raise ScanError(400, f"{product.name} is not a case", "target_not_a_case")
     job = _bulk_scan_job(db, action, payload, product)
     if payload.quantity is None:
@@ -201,28 +211,59 @@ def _process_bulk_scan(
     zone_id = None
     if action == "job_out":
         _ensure_job_requirement(db, job.id, product.id)
-        movements = bulk_stock.send_out(
-            db,
-            product,
-            job,
-            quantity,
-            from_zone_id=payload.from_zone_id,
-            owner=payload.owner_crew_id,
-            user_id=current_user.id,
-        )
+        open_case = case_packing.find_open_case(db, payload.into_case)
+        # What was set aside for the job goes first. Then from a shelf, or from the one that was asked for.
+        from_loose = 0
+        if payload.from_zone_id is None:
+            from_loose, movements = prepacking.load_loose_units(
+                db, job, product, quantity, open_case.id if open_case is not None else None,
+                payload.owner_crew_id, current_user.id,
+            )
+        from_shelf = quantity - from_loose
+        if from_shelf:
+            movements += bulk_stock.send_out(
+                db,
+                product,
+                job,
+                from_shelf,
+                from_zone_id=payload.from_zone_id,
+                owner=payload.owner_crew_id,
+                user_id=current_user.id,
+            )
+            prepacking.replaced(db, job.id, product.id, from_shelf)
         req = db.scalar(
             select(JobRequirement)
             .where(JobRequirement.job_id == job.id, JobRequirement.product_id == product.id)
             .with_for_update()
         )
         if req is not None:
-            req.quantity_picked = int(req.quantity_picked or 0) + quantity
+            req.quantity_picked = int(req.quantity_picked or 0) + from_shelf
         message = f"{quantity} × {product.name} scanned out to job {job.job_code}"
         code, params = "bulk_scanned_out", {"quantity": quantity, "product": product.name, "job": job.job_code}
         open_case, message = named_open_case(db, payload, message, params)
-        if open_case is not None:
-            case_packing.add_units(db, job.id, product.id, open_case.id, quantity, current_user.id)
+        if open_case is not None and from_shelf:
+            case_packing.add_units(db, job.id, product.id, open_case.id, from_shelf, current_user.id)
+        scan_prepack.note_units_vehicle(db, job, product, quantity, payload, params, current_user.id)
         job_started = _start_job_on_scan_out(job)
+    elif action == "job_prepack":
+        into = prepacking.open_case(db, job, payload.into_case, payload.take_prepacked, current_user.id)
+        movements = prepacking.prepack_units(
+            db,
+            job,
+            product,
+            quantity,
+            into.id if into is not None else None,
+            from_zone_id=payload.from_zone_id,
+            owner=payload.owner_crew_id,
+            user_id=current_user.id,
+        )
+        message = f"{quantity} × {product.name} prepacked for job {job.job_code}"
+        code, params = "units_prepacked", {"quantity": quantity, "product": product.name, "job": job.job_code}
+        _, message = named_open_case(db, payload, message, params)
+    elif action == "job_load_home":
+        message = f"{quantity} × {product.name} loaded for the way home"
+        code, params = "units_loaded_home", {"quantity": quantity, "product": product.name, "job": job.job_code}
+        scan_prepack.load_units_home(db, job, product, quantity, payload, params, current_user.id)
     elif action == "job_in":
         movements = bulk_stock.bring_back(
             db,

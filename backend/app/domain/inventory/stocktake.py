@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -46,6 +47,8 @@ from app.domain.inventory.models import (
 from app.domain.inventory.movements import move_device, record_movement, set_device_status
 from app.domain.inventory.scan_errors import ScanError
 from app.domain.inventory.sites import site_of_zone_id
+from app.domain.jobs.models import PackedItem
+from app.domain.jobs.prepacking import items_of, rows_inside
 
 # Devices the system has on a shelf: these are expected in a count.
 AT_HOME_STATUSES = (
@@ -249,9 +252,13 @@ def count_device(
         _require_product_in_scope(session, product)
     now = _now()
     devices = [device]
-    devices += list(
-        db.scalars(select(Device).where(Device.case_device_id == device.id).order_by(Device.id)).all()
-    )
+    contents = db.scalars(select(Device).where(Device.case_device_id == device.id).order_by(Device.id)).all()
+    # What is packed in another case right now isn't here, and what is packed in this one is.
+    elsewhere = items_of(db, [row.id for row in contents])
+    devices += [row for row in contents if row.id not in elsewhere]
+    inside = [row.device_id for row in rows_inside(db, device.id, usual=True) if row.device_id is not None]
+    if inside:
+        devices += db.scalars(select(Device).where(Device.id.in_(inside)).order_by(Device.id)).all()
     products = scope_product_ids(session)
     lines = []
     for item in devices:
@@ -391,7 +398,12 @@ def scan(
 
 
 def _expected_devices(db: Session, session: StocktakeSession) -> list[Device]:
-    query = select(Device).where(Device.status.in_(AT_HOME_STATUSES), Device.current_job_id.is_(None))
+    # What is packed for a job, or came back in a case and isn't unpacked, is in that case and not on its
+    # shelf. So it isn't missing there, and it may be counted anywhere.
+    in_a_case = select(PackedItem.device_id).where(PackedItem.device_id.is_not(None), PackedItem.state != "taken")
+    query = select(Device).where(
+        Device.status.in_(AT_HOME_STATUSES), Device.current_job_id.is_(None), Device.id.not_in(in_a_case)
+    )
     zones = scope_zone_ids(db, session)
     if zones is not None:
         query = query.where(Device.location_zone_id.in_(zones))
@@ -423,7 +435,9 @@ def _other_site(db: Session, from_zone_id: int | None, to_zone_id: int | None) -
     return site_of_zone_id(db, from_zone_id) != site_of_zone_id(db, to_zone_id)
 
 
-def _device_variance(db: Session, device: Device | None, line: StocktakeLine, zones: list[int] | None) -> str:
+def _device_variance(
+    db: Session, device: Device | None, line: StocktakeLine, zones: list[int] | None, packed: Collection[int] = ()
+) -> str:
     if device is None:
         return "match"  # deleted since it was counted: nothing to change
     if line.zone_id is None:
@@ -439,6 +453,8 @@ def _device_variance(db: Session, device: Device | None, line: StocktakeLine, zo
         # Lost devices can't go on a transfer, so one found at another site is
         # simply found where it was counted.
         return "found"
+    if device.id in packed:
+        return "match"
     if device.case_device_id is not None and device.location_zone_id is None:
         # Packed in a case: it has no location of its own, it is wherever the case is.
         return "match"
@@ -486,11 +502,12 @@ def submit(db: Session, session: StocktakeSession, *, user_id: int | None = None
             select(Device).where(Device.id.in_([line.device_id for line in lines if line.device_id is not None]))
         ).all()
     }
+    packed = items_of(db, list(devices))
     for line in lines:
         if line.line_key.startswith("d:"):
             device = devices.get(line.device_id) if line.device_id is not None else None
             line.expected_zone_id = device.location_zone_id if device is not None else None
-            line.variance = _device_variance(db, device, line, zones)
+            line.variance = _device_variance(db, device, line, zones, packed)
         elif line.counted_quantity is None:
             line.variance = "not_counted"
         elif int(line.counted_quantity) != int(line.expected_quantity or 0):

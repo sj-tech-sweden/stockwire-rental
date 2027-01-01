@@ -21,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.inventory.bulk_stock import TrackingMode, is_consumable, out_totals, total_on_hand
+from app.domain.inventory.bulk_stock import TrackingMode, is_consumable, out_totals, packed_totals, total_on_hand
 from app.domain.inventory.device_status import DeviceStatus
 from app.domain.inventory.models import (
     DefectReport,
@@ -329,6 +329,8 @@ def _bulk_utilisation(db: Session, period: Period, product_id: int | None) -> li
     for pid, units in total_on_hand(db, ids).items():
         owned_now[pid] += units
     for pid, units in out_totals(db, ids).items():
+        owned_now[pid] += units
+    for pid, units in packed_totals(db, ids).items():
         owned_now[pid] += units
 
     job_col = func.coalesce(StockMovement.to_job_id, StockMovement.from_job_id)

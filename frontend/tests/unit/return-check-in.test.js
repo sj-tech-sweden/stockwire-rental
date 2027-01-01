@@ -62,7 +62,7 @@ describe('return check-in wiring', () => {
     expect(read('src/router/index.js')).toMatch(/path: 'check-in\/:jobId', component: \(\) => import\('..\/pages\/PackingModePage.vue'\)/)
     const page = read('src/pages/PackingModePage.vue')
     expect(page).toMatch(/const isReturn = computed\(\(\) => route\.path\.startsWith\('\/check-in\/'\)\)/)
-    expect(page).toMatch(/await packing\.openJob\(jobId\.value, mode\.value\)/)
+    expect(page).toMatch(/await packing\.openJob\(jobId\.value, startedMode\)/)
     expect(page).toMatch(/<ReturnCheckInPanel :job-id="jobId"/)
   })
 

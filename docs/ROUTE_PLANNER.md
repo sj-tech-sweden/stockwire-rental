@@ -1,6 +1,6 @@
 # Route Planner
 
-> Last reviewed: 2026-08-06
+> Last reviewed: 2026-12-31
 
 ## Overview
 
@@ -97,6 +97,20 @@ Stops represent locations to visit:
 3. View all items needed for route
 4. Print or export list
 
+The list also shows the cases of each job, and what is really loaded in each vehicle with its weight and
+volume.
+
+### Loading
+
+Each stop shows how many units the job needs, how many are prepacked in the warehouse and how many are
+loaded. When a job is loaded in Packing mode, the crew can choose the vehicle. The planned vehicle is
+suggested, but any active vehicle or none can be chosen, and a job never needs a route.
+
+The job page shows the routes of the job and what is loaded in which vehicle. A route on or after the
+last day of the job counts as the way home.
+
+When the module is turned off, nothing about vehicles shows. Prepacking and loading work without it.
+
 ---
 
 ## API Endpoints
@@ -143,7 +157,8 @@ Stops represent locations to visit:
 |--------|----------|-------------|
 | `POST` | `/route-planner/suggest-vehicles` | Get vehicle suggestions |
 | `POST` | `/route-planner/export-google-maps` | Export to Google Maps |
-| `GET` | `/route-planner/routes/{id}/packing-list` | Get packing list |
+| `GET` | `/route-planner/routes/{id}/packing-list` | Get packing list, with cases, progress and real loads |
+| `GET` | `/route-planner/jobs/{id}/transport` | The routes of a job, and what is loaded in which vehicle |
 
 ---
 

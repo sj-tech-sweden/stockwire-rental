@@ -15,6 +15,26 @@
         <EcStatusChip v-for="v in packingList.vehicles" :key="v.id" icon="local_shipping" :label="v.name" />
       </div>
 
+      <div v-if="loadedVehicles.length" class="q-mb-md">
+        <div class="text-subtitle2 q-mb-xs">{{ t('routePlanner.reallyLoaded') }}</div>
+        <q-list bordered separator dense class="rounded-borders">
+          <q-item v-for="load in loadedVehicles" :key="load.vehicle_id || 'none'">
+            <q-item-section>
+              <q-item-label>{{ load.vehicle_name || t('warehouse.prepack.noVehicle') }}</q-item-label>
+              <q-item-label caption>{{ loadText(load) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <div class="row q-gutter-xs">
+                <EcStatusChip v-if="load.too_heavy" :label="t('routePlanner.overCapacityWeight')" tone="danger" icon="warning" />
+                <EcStatusChip v-else-if="load.too_full" :label="t('routePlanner.overCapacityVolume')" tone="warning" icon="warning" />
+                <EcStatusChip v-if="load.vehicle_id && !load.planned" :label="t('warehouse.prepack.notPlanned')" tone="info" />
+              </div>
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </div>
+
+      <div class="text-subtitle2 q-mb-xs">{{ t('routePlanner.whatJobsNeed') }}</div>
       <div class="row q-gutter-md q-mb-md">
         <EcStatusChip icon="scale" :label="`${packingList.total_weight_kg} kg`" />
         <EcStatusChip icon="straighten" :label="`${packingList.total_volume_m3} m³`" />
@@ -38,6 +58,15 @@
                 <span class="text-weight-medium">{{ stop.job_code }}</span> — {{ stop.company_name || '—' }}
               </q-item-label>
               <q-item-label v-if="stop.venue_address" caption class="text-caption">{{ stop.venue_address }}</q-item-label>
+              <q-item-label v-if="stop.units_needed" caption>
+                {{ t('routePlanner.stopProgress', { prepacked: stop.units_prepacked, loaded: stop.units_loaded, needed: stop.units_needed }) }}
+              </q-item-label>
+              <div v-for="item in stop.cases" :key="item.asset_tag" class="text-caption q-mt-xs" :class="{ 'q-ml-md': item.inside }">
+                <q-icon name="inventory_2" size="xs" />
+                <span class="text-weight-medium"> {{ caseLabel(item) }}</span>
+                · {{ item.state === 'loaded' ? (item.vehicle_name || t('warehouse.prepack.loaded')) : t('warehouse.prepack.prepackedState') }}
+                <div class="text-grey q-ml-md">{{ summarizeLines(item.contents) || t('warehouse.packing.caseEmpty') }}</div>
+              </div>
             </q-item-section>
             <q-item-section side>
               <div class="row q-gutter-xs">
@@ -69,7 +98,9 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EcDialog from '@sj-tech-sweden/ui/vue/EcDialog.vue'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
+import { useVehicleNames } from '../composables/useVehicleNames'
 import { useRoutePlannerStore } from '../stores/routePlanner'
+import { caseLabel, summarizeLines } from '../utils/job-cases'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -84,6 +115,8 @@ defineEmits(['update:modelValue'])
 
 const loading = ref(false)
 const packingList = ref(null)
+const { loadText } = useVehicleNames(null)
+const loadedVehicles = computed(() => (packingList.value?.vehicle_loads || []).filter(load => load.units))
 
 const groupedStops = computed(() => {
   if (!packingList.value?.stops) return {}

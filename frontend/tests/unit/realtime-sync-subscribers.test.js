@@ -61,6 +61,7 @@ vi.mock('../../src/services/restore', () => ({ checkRestore: vi.fn() }))
 vi.mock('../../src/stores/displays', () => ({ useDisplaysStore: () => fakeStore('displays') }))
 vi.mock('../../src/stores/customFields', () => ({ useCustomFieldsStore: () => fakeStore('customFields') }))
 vi.mock('../../src/stores/packing', () => ({ usePackingStore: () => fakeStore('packing') }))
+vi.mock('../../src/stores/prepacking', () => ({ usePrepackingStore: () => fakeStore('prepacking') }))
 
 import boot from '../../src/boot/realtime-sync'
 import { checkRestore } from '../../src/services/restore'

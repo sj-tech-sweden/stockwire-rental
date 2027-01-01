@@ -394,17 +394,8 @@
         default-category="job-document"
       />
 
-      <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob && !isClosedJob(currentJob)" class="ec-card">
-        <q-card-section class="row items-center justify-between q-col-gutter-sm">
-          <div class="col">
-            <div class="text-subtitle2">{{ t('warehouse.packing.title') }}</div>
-            <div class="text-caption text-grey-7">{{ t('warehouse.packing.jobCardHint') }}</div>
-          </div>
-          <div class="col-auto">
-            <q-btn unelevated color="primary" no-caps icon="inventory_2" :label="t('warehouse.widgets.packingToday.openPacking')" :to="`/packing/${currentJob.id}?from=job`" />
-          </div>
-        </q-card-section>
-      </q-card>
+      <JobTransportCard v-if="currentJob?.id && !isNewJob" :job="currentJob" :place="venueDisplayName === t('jobs.unassigned') ? '' : venueDisplayName" />
+      <PrepackedCard v-if="currentJob?.id && !isNewJob" :job-id="currentJob.id" />
 
       <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob" class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
@@ -501,6 +492,7 @@
         :job-id="currentJob.id"
         :status="closeDialog.status"
         :status-label="statusLabel(closeDialog.status)"
+        @confirmed="applyStatus(closeDialog.status)"
         @closed="onJobClosed"
       />
 
@@ -807,6 +799,8 @@
 import CalcInput from '../components/CalcInput.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import JobCasesCard from '../components/warehouse/JobCasesCard.vue'
+import PrepackedCard from '../components/warehouse/PrepackedCard.vue'
+import JobTransportCard from '../components/JobTransportCard.vue'
 import JobBulkStockCard from '../components/JobBulkStockCard.vue'
 import JobOwnersOut from '../components/JobOwnersOut.vue'
 import JobCloseDialog from '../components/JobCloseDialog.vue'
@@ -832,11 +826,12 @@ import JobSiteSelect from '../components/JobSiteSelect.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useAuthStore } from '../stores/auth'
 import { useModulesStore } from '../stores/modules'
+import { usePrepackingStore } from '../stores/prepacking'
 import { useSettingsStore } from '../stores/settings'
 import { useCrewStore } from '../stores/crew'
 import { usePurchasingStore } from '../stores/purchasing'
 import { normalizeCurrencyCode } from '../constants/currencies'
-import { CLOSED_JOB_STATUSES, isClosedJob, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
+import { CLOSED_JOB_STATUSES, isRentalProduct, mergeScannedProgress as mergeScannedProgressIntoRows, unitsOutOnJob } from '../utils/job-requirements'
 import { localIsoDate } from '../utils/scan-jobs'
 import { quoteMarkupFactor, summarizeRequirements } from '../utils/job-pricing'
 import { useQuotesStore } from '../stores/quotes'
@@ -889,6 +884,7 @@ const sitesStore = useSitesStore()
 const projectsStore = useProjectsStore()
 const authStore = useAuthStore()
 const modulesStore = useModulesStore()
+const prepacking = usePrepackingStore()
 const settingsStore = useSettingsStore()
 const customFieldsStore = useCustomFieldsStore()
 const crewStore = useCrewStore()
@@ -1308,16 +1304,19 @@ const showMarkCompleted = computed(() => {
 // job open, mark it missing, or expect it back later.
 const closeDialog = ref({ open: false, status: 'completed' })
 
+function applyStatus(value) {
+  form.value.status = value
+  autoForm.discrete('status')['update:modelValue'](value)
+}
+
 function onStatusPicked(value) {
-  const apply = () => {
-    form.value.status = value
-    autoForm.discrete('status')['update:modelValue'](value)
-  }
   const jobId = currentJob.value?.id
   const unitsOut = jobId ? unitsOutOnJob(jobsStore.requirements, jobId) : 0
   const closing = CLOSED_JOB_STATUSES.includes(value) && !CLOSED_JOB_STATUSES.includes(form.value.status)
-  if (!unitsOut || !closing) {
-    apply()
+  // Gear that is packed but not loaded stays in its case. That is worth a warning, but not a choice.
+  const prepacked = prepacking.prepacked[jobId]?.lines.length
+  if (!closing || !(unitsOut || prepacked)) {
+    applyStatus(value)
     return
   }
   closeDialog.value = { open: true, status: value }

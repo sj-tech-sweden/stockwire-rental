@@ -355,7 +355,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     if (!isOnline()) {
       const source = products.value.find(p => p.id === productId)
       if (source) {
-        const { id: _id, created_at: _c, total_devices: _t, in_store_devices: _i, on_site_devices: _o, damaged_devices: _d, on_hand_quantity: _oh, out_quantity: _oq, eventory_packlists: _p, accessories: _a, components: _co, suppliers: _s, _offline_queued: _q, ...rest } = source
+        const { id: _id, created_at: _c, total_devices: _t, in_store_devices: _i, on_site_devices: _o, damaged_devices: _d, on_hand_quantity: _oh, out_quantity: _oq, packed_quantity: _pq, eventory_packlists: _p, accessories: _a, components: _co, suppliers: _s, _offline_queued: _q, ...rest } = source
         const sku = overrides.sku || await generateProductSku('PRD-')
         const payload = {
           ...rest,
@@ -992,7 +992,7 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   function patchProductQuantities(productId, stock) {
     products.value = products.value.map(product => (
-      product.id === productId ? { ...product, on_hand_quantity: stock.on_hand, out_quantity: stock.out } : product
+      product.id === productId ? { ...product, on_hand_quantity: stock.on_hand, out_quantity: stock.out, packed_quantity: stock.packed ?? 0 } : product
     ))
   }
 

@@ -108,6 +108,19 @@ export const useRoutePlannerStore = defineStore('routePlanner', () => {
     }
   }
 
+  // How far the packing of the open route's jobs is. The rest may be being edited, so it stays as it is.
+  async function refreshProgress(jobId) {
+    const id = currentRoute.value?.id
+    if (!isOnline() || !currentRoute.value?.stops?.some(stop => stop.job_id === Number(jobId))) return
+    const { data } = await api.get(`/api/v1/route-planner/routes/${id}`)
+    if (currentRoute.value?.id !== id) return
+    const fresh = new Map(data.stops.map(stop => [stop.id, stop]))
+    for (const stop of currentRoute.value.stops) {
+      const { units_needed, units_prepacked, units_loaded } = fresh.get(stop.id) || stop
+      Object.assign(stop, { units_needed, units_prepacked, units_loaded })
+    }
+  }
+
   async function updateRoute(id, payload) {
     if (!isOnline()) {
       await queueMutation({ method: 'put', url: `/api/v1/route-planner/routes/${id}`, data: payload })
@@ -233,8 +246,13 @@ export const useRoutePlannerStore = defineStore('routePlanner', () => {
 
   // ---- Planning ----
 
-  async function suggestVehicles(jobIds) {
-    const { data } = await api.post('/api/v1/route-planner/suggest-vehicles', { job_ids: jobIds })
+  // For a route its other stops count too, and its own vehicles come first when they are enough.
+  async function suggestVehicles(jobIds, { routeId = null, day = null } = {}) {
+    const { data } = await api.post('/api/v1/route-planner/suggest-vehicles', {
+      job_ids: jobIds,
+      ...(routeId ? { route_id: routeId } : {}),
+      ...(day ? { day } : {}),
+    })
     return data
   }
 
@@ -289,6 +307,7 @@ export const useRoutePlannerStore = defineStore('routePlanner', () => {
     fetchRoutes,
     createRoute,
     fetchRoute,
+    refreshProgress,
     updateRoute,
     deleteRoute,
     assignVehicle,

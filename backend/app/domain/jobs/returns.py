@@ -74,6 +74,9 @@ def _reduce_picked(db: Session, job_id: int, product_id: int | None, quantity: i
         req.quantity_picked = max(int(req.quantity_picked or 0) - int(quantity), 0)
 
 
+reduce_picked = _reduce_picked
+
+
 def _open_rows(db: Session, job_id: int | None = None, kinds=FOLLOW_UP_KINDS) -> list[ReturnException]:
     query = select(ReturnException).where(ReturnException.resolved_at.is_(None), ReturnException.kind.in_(kinds))
     if job_id is not None:

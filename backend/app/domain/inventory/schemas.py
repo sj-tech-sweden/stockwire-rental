@@ -270,6 +270,8 @@ class ProductRead(ProductBase):
     # Bulk products: units on the shelf, and units out on jobs.
     on_hand_quantity: int = 0
     out_quantity: int = 0
+    # Bulk products: units in cases in the warehouse, so neither on a shelf nor out.
+    packed_quantity: int = 0
     eventory_packlists: list[dict[str, object]] = Field(default_factory=list)
     accessories: list["ProductAccessoryRead"] = Field(default_factory=list)
     components: list["ProductComponentRead"] = Field(default_factory=list)
@@ -725,6 +727,13 @@ class InventoryScanRequest(BaseModel):
     # The scan is for a case that is about to be packed: fine when it is already out on the job,
     # refused when it isn't a case.
     open_case: bool = False
+    # Scans that load something: the vehicle it goes in.
+    vehicle_id: int | None = None
+    # Take it although it is packed for another job, or lies in a case that isn't unpacked.
+    # Without this, the scan is refused and says which job.
+    take_prepacked: bool = False
+    # Check-in: the case comes back with all that was packed in it, to unpack later.
+    unload_only: bool = False
 
 
 class ScannedCase(BaseModel):
@@ -1275,6 +1284,8 @@ class ProductStockRead(BaseModel):
     consumable: bool = False
     on_hand: int = 0
     out: int = 0
+    # In cases in the warehouse: packed for a job, or back from one and not unpacked.
+    packed: int = 0
     levels: list[BulkZoneLevelRead] = Field(default_factory=list)
     out_on_jobs: list[BulkJobOutRead] = Field(default_factory=list)
 

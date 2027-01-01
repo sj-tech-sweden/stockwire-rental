@@ -332,3 +332,90 @@ def _capture_requirement_owner_snapshot(session, flush_context, instances):
         snapshot = product.owner_crew_id if product is not None else None
         if obj.snapshot_owner_crew_id != snapshot:
             obj.snapshot_owner_crew_id = snapshot
+
+
+class PackedItem(Base):
+    """Gear that lies in a case, or is set aside, in the warehouse for a job (see jobs/prepacking.py).
+
+    What is out on a job is never here: see :class:`JobCaseItem` for that. ``state`` is
+
+    * ``prepacked``: packed for the job and not loaded yet. When the job is closed or deleted,
+      it is to be unpacked.
+    * ``unloaded``: came back from the job in a case, and is not unpacked yet.
+    * ``taken``: a note for the job that somebody took this for ``taken_by_job_id``.
+
+    A device has at most one row, notes aside. Counted units have left their shelf
+    (``from_zone_id``), and are in no stock level while they are here.
+    """
+
+    __tablename__ = "packed_items"
+    __table_args__ = (
+        Index(
+            "uq_packed_items_device",
+            "device_id",
+            unique=True,
+            postgresql_where=text("state <> 'taken'"),
+            sqlite_where=text("state <> 'taken'"),
+        ),
+        CheckConstraint("quantity > 0", name="ck_packed_items_quantity"),
+        CheckConstraint("state IN ('prepacked', 'unloaded', 'taken')", name="ck_packed_items_state"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Kept when the job is deleted: the units in the case still have to go back to a shelf.
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    state: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The case it is in. Null is loose.
+    case_device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Null for units without device rows (counted stock and sub-rentals).
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # Counted units: whose they are, as on a stock level, and the shelf they belong on.
+    owner_crew_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crew_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    from_zone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Where it stands until it is loaded. Not where it belongs: that is the device's location.
+    waiting_zone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("zones.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    taken_by_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    packed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    packed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JobVehicleLoad(Base):
+    """In which vehicle something of a job was loaded (see jobs/vehicle_loads.py).
+
+    ``direction`` is ``out`` (from the warehouse) or ``home`` (at the venue). What is in a case goes
+    with the outermost case, so only that one's row counts. Without a vehicle, an ``out`` row says
+    nothing, and a ``home`` row says that it is no longer left at the venue.
+    """
+
+    __tablename__ = "job_vehicle_loads"
+    __table_args__ = (
+        UniqueConstraint("job_id", "direction", "device_id", name="uq_job_vehicle_loads_device"),
+        CheckConstraint("quantity > 0", name="ck_job_vehicle_loads_quantity"),
+        CheckConstraint("direction IN ('out', 'home')", name="ck_job_vehicle_loads_direction"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False)
+    direction: Mapped[str] = mapped_column(String(10), nullable=False)
+    vehicle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    loaded_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

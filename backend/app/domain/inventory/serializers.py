@@ -529,7 +529,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
         .where(Device.product_id == product.id)
         .where(Device.condition == "damaged")
     ) or 0
-    on_hand_quantity = out_quantity = 0
+    on_hand_quantity = out_quantity = packed_quantity = 0
     stock_owners = []
     if bulk_stock.is_bulk(product):
         stock_owners = [
@@ -538,6 +538,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
         ]
         on_hand_quantity = bulk_stock.total_on_hand(db, [product.id]).get(product.id, 0)
         out_quantity = bulk_stock.out_totals(db, [product.id]).get(product.id, 0)
+        packed_quantity = bulk_stock.packed_totals(db, [product.id]).get(product.id, 0)
     accessories = list(
         db.scalars(
             select(ProductAccessory)
@@ -625,6 +626,7 @@ def _to_product_read(db: Session, product: Product) -> ProductRead:
             "damaged_devices": int(damaged_devices),
             "on_hand_quantity": int(on_hand_quantity),
             "out_quantity": int(out_quantity),
+            "packed_quantity": int(packed_quantity),
             "eventory_packlists": eventory_packlists,
             "accessories": [_to_product_accessory_read(db, row) for row in accessories],
             "components": [_to_product_component_read(db, row) for row in components],
@@ -659,6 +661,7 @@ def _product_stock_read(db: Session, product: Product) -> ProductStockRead:
         consumable=bulk_stock.is_consumable(product),
         on_hand=sum(level.on_hand for level in levels),
         out=sum(out.values()),
+        packed=bulk_stock.packed_totals(db, [product.id]).get(product.id, 0),
         levels=levels,
         out_on_jobs=out_on_jobs,
     )

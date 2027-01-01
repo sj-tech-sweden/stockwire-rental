@@ -42,11 +42,15 @@ import EcBanner from '@sj-tech-sweden/ui/vue/EcBanner.vue'
 
 import FieldScanDialog from '../FieldScanDialog.vue'
 import { usePackingStore } from '../../stores/packing'
+import { usePrepackingStore } from '../../stores/prepacking'
 import { caseLabel, summarizeLines } from '../../utils/job-cases'
+import { prepackedTree } from '../../utils/prepacking'
 
 // Which case is being packed, with the buttons to open and close one. See useOpenCase.
 const props = defineProps({
   jobId: { type: Number, default: null },
+  // The mode of the packing session.
+  mode: { type: String, default: 'pack' },
   // The open cases, each inside the one before it: [{ code, name }]
   stack: { type: Array, default: () => [] },
   // The case that was just packed: { asset_tag, product_name }
@@ -58,11 +62,14 @@ const emit = defineEmits(['open', 'close'])
 
 const { t } = useI18n()
 const packing = usePackingStore()
+const prepacking = usePrepackingStore()
 const captureOpen = ref(false)
 const current = computed(() => props.stack.at(-1) || null)
-const contents = computed(() => (
-  packing.jobCases[props.jobId]?.cases.find(item => item.asset_tag === current.value?.code)?.lines || []
+// While prepacking, the case is not out yet, so what is in it is in another view.
+const cases = computed(() => (
+  props.mode === 'prepack' ? prepackedTree(prepacking.prepacked[props.jobId]).cases : packing.jobCases[props.jobId]?.cases || []
 ))
+const contents = computed(() => cases.value.find(item => item.asset_tag === current.value?.code)?.lines || [])
 
 function name(item) {
   return caseLabel({ product_name: item.name, asset_tag: item.code })

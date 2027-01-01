@@ -52,6 +52,8 @@ from app.domain.jobs.models import (
     Job,
     JobCaseItem,
     JobRequirement,
+    JobVehicleLoad,
+    PackedItem,
     PartnerSubrentalItem,
     PartnerSubrentalRequest,
 )

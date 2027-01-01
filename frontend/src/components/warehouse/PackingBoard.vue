@@ -15,10 +15,14 @@
       </div>
     </div>
 
-    <div v-if="snapshot" class="packing-board__totals q-mb-md">
+    <div v-if="snapshot && !openedOffline" class="packing-board__totals q-mb-md">
       <div class="packing-board__total">
         <span class="packing-board__total-value">{{ snapshot.units_packed }}</span>
-        <span class="packing-board__total-label">/ {{ snapshot.units_needed }} {{ snapshot.session?.mode === 'return' ? t('returns.unitsBack') : t('warehouse.packing.unitsPacked') }}</span>
+        <span class="packing-board__total-label">/ {{ snapshot.units_needed }} {{ unitsLabel }}</span>
+      </div>
+      <div v-if="snapshot.units_prepacked" class="packing-board__total">
+        <span class="packing-board__total-value">{{ snapshot.units_prepacked }}</span>
+        <span class="packing-board__total-label">{{ t('warehouse.prepack.unitsPrepacked') }}</span>
       </div>
       <div class="packing-board__total">
         <span class="packing-board__total-value">{{ snapshot.lines_complete }}</span>
@@ -29,7 +33,7 @@
     <div v-if="snapshot" class="q-mb-md">
       <div
         v-for="line in snapshot.lines"
-        :key="line.requirement_id"
+        :key="`${line.requirement_id}:${line.product_id}`"
         class="packing-board__line"
         :class="{ 'packing-board__line--highlight': highlightProductId && line.product_id === highlightProductId, 'packing-board__line--done': line.complete }"
       >
@@ -38,16 +42,17 @@
             <div class="packing-board__line-name">{{ line.product_name }}</div>
             <div class="packing-board__line-sku">{{ line.sku || '' }}</div>
           </div>
-          <div class="packing-board__line-count">{{ line.packed }} / {{ line.needed }}</div>
+          <div class="packing-board__line-count">{{ prepacks ? line.packed + (line.prepacked || 0) : line.packed }} / {{ line.needed }}</div>
         </div>
-        <q-linear-progress :value="linePercent(line)" :color="line.complete ? 'positive' : 'primary'" rounded size="12px" class="q-mt-xs" />
+        <q-linear-progress :value="linePercent(line)" :buffer="linePercent({ ...line, packed: line.packed + (line.prepacked || 0) })" :color="line.packed >= line.needed ? 'positive' : 'primary'" rounded size="12px" class="q-mt-xs" />
         <div class="row items-center q-gutter-xs q-mt-xs">
           <EcStatusChip v-if="line.remaining > 0" :label="t('warehouse.packing.remaining', { count: line.remaining })" tone="warning" />
-          <EcStatusChip v-else :label="t('warehouse.packing.done')" tone="success" />
+          <EcStatusChip v-else-if="line.complete" :label="t('warehouse.packing.done')" tone="success" />
+          <EcStatusChip v-if="line.prepacked > 0" :label="t('warehouse.prepack.countPrepacked', { count: line.prepacked })" tone="info" icon="inventory_2" />
           <EcStatusChip v-if="line.over > 0" :label="t('warehouse.packing.overPacked', { count: line.over })" tone="danger" />
         </div>
       </div>
-      <EcEmptyState v-if="!snapshot.lines.length" :text="snapshot.session?.mode === 'return' ? t('returns.nothingWentOut') : t('warehouse.packing.noLines')" dense />
+      <EcEmptyState v-if="!snapshot.lines.length" :text="openedOffline ? t('warehouse.packing.openedOffline') : ['return', 'load_home'].includes(snapshot.session?.mode) ? t('returns.nothingWentOut') : t('warehouse.packing.noLines')" dense />
     </div>
 
     <div v-if="snapshot && snapshot.suggestions.length" class="q-mb-md">
@@ -73,6 +78,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EcStatusChip from '@sj-tech-sweden/ui/vue/EcStatusChip.vue'
 import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
@@ -80,7 +86,7 @@ import EcEmptyState from '@sj-tech-sweden/ui/vue/EcEmptyState.vue'
 import { formatDay } from '../../utils/warehouse-dashboard'
 import { linePercent } from '../../utils/packing'
 
-defineProps({
+const props = defineProps({
   snapshot: { type: Object, default: null },
   connected: { type: Boolean, default: true },
   pendingCount: { type: Number, default: 0 },
@@ -90,6 +96,13 @@ defineProps({
 })
 
 const { t } = useI18n()
+// Opened without a connection, so nothing is known yet.
+const openedOffline = computed(() => props.snapshot?.session?.id < 0)
+const prepacks = computed(() => props.snapshot?.session?.mode === 'prepack')
+const unitsLabel = computed(() => ({
+  return: t('returns.unitsBack'),
+  load_home: t('warehouse.prepack.unitsLoadedHome'),
+}[props.snapshot?.session?.mode] || (props.snapshot?.units_prepacked ? t('warehouse.prepack.loadedLower') : t('warehouse.packing.unitsPacked'))))
 </script>
 
 <style scoped>

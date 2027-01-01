@@ -1299,7 +1299,8 @@ const productAvailabilityById = computed(() => {
     if (!isBulkProduct(product)) continue
     const onHand = Number(product.on_hand_quantity || 0)
     const out = Number(product.out_quantity || 0)
-    byId.set(product.id, { available: onHand, reserved: 0, in_use: out, maintenance: 0, damaged: 0, total: onHand + out })
+    const packed = Number(product.packed_quantity || 0)
+    byId.set(product.id, { available: onHand, reserved: packed, in_use: out, maintenance: 0, damaged: 0, total: onHand + packed + out })
   }
   return byId
 })
@@ -1310,10 +1311,10 @@ function productOwners(row) {
 }
 
 // In store / on site / total for a product row: device counts, or for a bulk
-// product the units on the shelf and out on jobs.
+// product the units on the shelf or in a case, and out on jobs.
 function productCounts(row) {
   if (isBulkProduct(row)) {
-    const onHand = Number(row.on_hand_quantity || 0)
+    const onHand = Number(row.on_hand_quantity || 0) + Number(row.packed_quantity || 0)
     const out = Number(row.out_quantity || 0)
     return { inStore: onHand, onSite: out, total: onHand + out }
   }

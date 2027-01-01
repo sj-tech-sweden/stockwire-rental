@@ -15,6 +15,7 @@ vi.mock('../../src/services/offline/orbitSync', () => ({
   readSnapshot: async key => cache.get(key) ?? null,
   isOnline: () => online.value,
   listQueuedMutations: async () => [],
+  realId: id => id,
   queueMutation: async row => { queued.push(row) },
   newChangeId: () => 'change-1',
   changeHeaders: id => ({ 'X-Change-Id': id }),
@@ -124,7 +125,11 @@ describe('the open case', () => {
 
   it('offers to pack in a case that was just scanned', async () => {
     const cases = useOpenCase(ref(7), { scan: async code => answer(code) })
-    cases.noteScanned({ device_id: 1, asset_tag: 'A', product_name: 'Case' })
+    const scanned = { device_id: 1, asset_tag: 'A', product_name: 'Case' }
+    // Loaded after it was packed: it is closed already.
+    cases.noteScanned({ message_code: 'case_loaded', scanned_case: scanned })
+    expect(cases.offered.value).toBeNull()
+    cases.noteScanned({ scanned_case: scanned })
     expect(cases.offered.value.asset_tag).toBe('A')
     await cases.open('A')
     expect(cases.offered.value).toBe(null)

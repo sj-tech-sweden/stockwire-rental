@@ -99,6 +99,7 @@ import UndoConfirmDialog from '../components/UndoConfirmDialog.vue'
 import { useAutoSaveStore } from '../stores/autoSave'
 import { useSitesStore } from '../stores/sites'
 import { useModulesStore } from '../stores/modules'
+import { usePrepackingStore } from '../stores/prepacking'
 import { pickCompanyLogo } from '../utils/company-logo'
 import { readThemeMode, saveThemeMode } from '../utils/theme'
 
@@ -110,6 +111,7 @@ const settingsStore = useSettingsStore()
 const autoSaveStore = useAutoSaveStore()
 const sitesStore = useSitesStore()
 const modulesStore = useModulesStore()
+const prepackingStore = usePrepackingStore()
 
 async function confirmGlobalUndo() {
   const result = autoSaveStore.undoDialog.direction === 'redo'
@@ -153,6 +155,7 @@ watch(
     sitesStore.fetchAll().catch(() => {})
     sitesStore.fetchMine().catch(() => {})
     modulesStore.fetch().catch(() => {})
+    void prepackingStore.fetchToUnpack()
     const perUserLocale = getUserLocalePreference(userId)
     if (!perUserLocale) return
     setLocale(perUserLocale)
@@ -213,6 +216,8 @@ const navGroups = [
       { icon: 'swap_horiz', labelKey: 'app.nav.transfers', to: '/transfers', requiresMultiSite: true },
       { icon: 'print', labelKey: 'app.nav.labels', to: '/labels' },
       { icon: 'qr_code_scanner', labelKey: 'app.nav.scan', to: '/scan' },
+      // Only while there is something to unpack: checking in with a step in between is optional.
+      { icon: 'unarchive', labelKey: 'app.nav.unpack', to: '/unpack', requiresUnpack: true },
       { icon: 'fact_check', labelKey: 'app.nav.stocktake', to: '/stocktake' },
     ],
   },
@@ -275,7 +280,7 @@ const drawerWidth = computed(() => 280)
 // Hide entries the signed-in role cannot use, and modules that are turned off (the router guard enforces the same).
 const visibleNavGroups = computed(() => navGroups.map(group => ({
   ...group,
-  children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite) && modulesStore.isPathOn(child.to)),
+  children: group.children.filter(child => (!child.requiresScan || authStore.canScan) && (!child.requiresFinance || authStore.canSeeFinances) && (!child.requiresMultiSite || sitesStore.multiSite) && (!child.requiresUnpack || prepackingStore.toUnpack.length) && modulesStore.isPathOn(child.to)),
 })).filter(group => group.children.length))
 
 const navItem = ({ icon, labelKey, to }) => ({ icon, label: t(labelKey), to })

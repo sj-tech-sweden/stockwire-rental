@@ -426,6 +426,45 @@ The 3D model a product, category or product type is drawn with in the 3D warehou
 
 ---
 
+### Prepacking and loading
+
+#### `packed_items`
+What is prepacked for a job, and what is still in its case after one. One row per device, or per product
+that is counted.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER | Primary key |
+| `job_id` | INTEGER | FK → jobs, empty when the job was deleted |
+| `state` | VARCHAR | `prepacked`, `unloaded` (back, but not unpacked) or `taken` (by another job) |
+| `case_device_id` | INTEGER | FK → devices, the case it is in |
+| `device_id` | INTEGER | FK → devices, empty for counted units |
+| `product_id` | INTEGER | FK → products |
+| `quantity` | INTEGER | Number of units |
+| `owner_crew_id` | INTEGER | FK → crew_members, whose units they are |
+| `from_zone_id` | INTEGER | FK → zones, the shelf the units came from |
+| `waiting_zone_id` | INTEGER | FK → zones, where a case stands until it is loaded |
+| `taken_by_job_id` | INTEGER | FK → jobs, the job that took it |
+| `packed_by_user_id` | INTEGER | FK → users |
+| `packed_at` | TIMESTAMP | When it was packed |
+
+#### `job_vehicle_loads`
+What is loaded for a job, and in which vehicle.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER | Primary key |
+| `job_id` | INTEGER | FK → jobs |
+| `direction` | VARCHAR | `out` or `home` |
+| `vehicle_id` | INTEGER | FK → vehicles, empty when no vehicle was chosen |
+| `device_id` | INTEGER | FK → devices, empty for counted units |
+| `product_id` | INTEGER | FK → products |
+| `quantity` | INTEGER | Number of units |
+| `loaded_by_user_id` | INTEGER | FK → users |
+| `loaded_at` | TIMESTAMP | When it was loaded |
+
+---
+
 ### Warehouse LEDs
 
 #### `led_controllers`

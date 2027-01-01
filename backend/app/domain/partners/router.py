@@ -249,7 +249,13 @@ def catalog(
     # Products counted by quantity have no devices: what is on the shelf and out on jobs.
     bulk_ids = [product.id for product in products if bulk_stock.is_bulk(product)]
     on_hand, out = bulk_stock.total_on_hand(db, bulk_ids), bulk_stock.out_totals(db, bulk_ids, active_jobs_only=True)
-    quantities.update({product_id: on_hand.get(product_id, 0) + out.get(product_id, 0) for product_id in bulk_ids})
+    packed = bulk_stock.packed_totals(db, bulk_ids)
+    quantities.update(
+        {
+            product_id: on_hand.get(product_id, 0) + out.get(product_id, 0) + packed.get(product_id, 0)
+            for product_id in bulk_ids
+        }
+    )
     return [
         CatalogProduct(
             sku=product.sku,

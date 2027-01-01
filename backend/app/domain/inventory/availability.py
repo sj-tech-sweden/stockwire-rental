@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.inventory.bulk_stock import out_totals, total_on_hand
+from app.domain.inventory.bulk_stock import out_totals, packed_totals, total_on_hand
 from app.domain.inventory.models import Device, Product, Site
 from app.domain.inventory.sites import SiteScope, site_scope
 from app.domain.jobs.models import (
@@ -88,12 +88,14 @@ def _stock_totals(db: Session, product_ids: Collection[int], scope: SiteScope | 
         if scope is None:
             on_hand = total_on_hand(db, bulk_ids)
             out = out_totals(db, bulk_ids, active_jobs_only=True)
+            packed = packed_totals(db, bulk_ids)
         else:
             on_hand = total_on_hand(db, bulk_ids, zone_ids=set(scope.zone_ids))
             site_jobs = set(db.scalars(select(Job.id).where(_job_in_site(scope))).all())
             out = out_totals(db, bulk_ids, active_jobs_only=True, job_ids=site_jobs)
+            packed = packed_totals(db, bulk_ids, zone_ids=set(scope.zone_ids))
         for product_id in bulk_ids:
-            device_counts[product_id] = on_hand.get(product_id, 0) + out.get(product_id, 0)
+            device_counts[product_id] = on_hand.get(product_id, 0) + out.get(product_id, 0) + packed.get(product_id, 0)
     return device_counts
 
 
