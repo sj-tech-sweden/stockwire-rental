@@ -71,6 +71,18 @@ describe('wiring', () => {
     expect(page).toMatch(/<JobCloseDialog[\s\S]{0,300}@closed="onJobClosed"/)
   })
 
+  it('links an open job to packing and check-in, and a closed job only to check-in', () => {
+    const page = read('src/pages/JobDetailPage.vue')
+    const card = link => page.slice(page.lastIndexOf('<q-card v-if', page.indexOf(link)), page.indexOf(link))
+    const transport = read('src/components/JobTransportCard.vue')
+    expect(page).toContain('<JobTransportCard v-if="currentJob?.id && !isNewJob"')
+    expect(transport).toContain(':to="{ path: `/packing/${job.id}`, query: { from: \'job\' } }"')
+    expect(transport).toMatch(/<div v-if="canPack"[^>]*>\s*<q-btn[^>]*\/packing\//)
+    expect(transport).toContain('const canPack = computed(() => authStore.canScan && !isClosedJob(props.job))')
+    expect(card(':to="`/check-in/')).toContain('v-if="authStore.canScan && currentJob?.id && !isNewJob"')
+    expect(page.indexOf('`/check-in/')).toBeLessThan(page.indexOf("t('jobs.productRequirements')"))
+  })
+
   it('routes both device dialogs through the shared delete check and locks status while out', () => {
     for (const file of ['src/components/DeviceDialog.vue', 'src/components/DeviceInfoDialog.vue']) {
       expect(read(file)).toMatch(/if \(!\(await confirmDeviceDelete\(\$q, t, props\.device, store\.devices\)\)\) return/)

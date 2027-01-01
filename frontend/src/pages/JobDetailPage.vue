@@ -394,6 +394,21 @@
         default-category="job-document"
       />
 
+      <JobTransportCard v-if="currentJob?.id && !isNewJob" :job="currentJob" :place="venueDisplayName === t('jobs.unassigned') ? '' : venueDisplayName" />
+      <PrepackedCard v-if="currentJob?.id && !isNewJob" :job-id="currentJob.id" />
+
+      <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob" class="ec-card">
+        <q-card-section class="row items-center justify-between q-col-gutter-sm">
+          <div class="col">
+            <div class="text-subtitle2">{{ t('returns.checkInTitle') }}</div>
+            <div class="text-caption text-grey-7">{{ t('returns.jobCardHint') }}</div>
+          </div>
+          <div class="col-auto">
+            <q-btn unelevated color="primary" no-caps icon="assignment_return" :label="t('returns.openCheckIn')" :to="`/check-in/${currentJob.id}?from=job`" />
+          </div>
+        </q-card-section>
+      </q-card>
+
       <q-card class="ec-card">
         <q-card-section class="row items-center justify-between q-col-gutter-sm">
           <div class="col">
@@ -464,21 +479,6 @@
             </q-card>
           </div>
           <EcEmptyState v-else icon="inventory_2" :title="t('jobs.noRequirements')" />
-        </q-card-section>
-      </q-card>
-
-      <JobTransportCard v-if="currentJob?.id && !isNewJob" :job="currentJob" :place="venueDisplayName === t('jobs.unassigned') ? '' : venueDisplayName" />
-      <PrepackedCard v-if="currentJob?.id && !isNewJob" :job-id="currentJob.id" />
-
-      <q-card v-if="authStore.canScan && currentJob?.id && !isNewJob" class="ec-card">
-        <q-card-section class="row items-center justify-between q-col-gutter-sm">
-          <div class="col">
-            <div class="text-subtitle2">{{ t('returns.checkInTitle') }}</div>
-            <div class="text-caption text-grey-7">{{ t('returns.jobCardHint') }}</div>
-          </div>
-          <div class="col-auto">
-            <q-btn unelevated color="primary" no-caps icon="assignment_return" :label="t('returns.openCheckIn')" :to="`/check-in/${currentJob.id}`" />
-          </div>
         </q-card-section>
       </q-card>
 

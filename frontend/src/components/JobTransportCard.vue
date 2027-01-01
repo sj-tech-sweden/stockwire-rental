@@ -4,11 +4,12 @@
       <div class="col-12 col-sm">
         <div class="text-h6">{{ t('jobs.transport.packingTitle') }}</div>
         <div v-if="progress?.needed" class="text-caption text-grey-7">{{ t('routePlanner.stopProgress', progress) }}</div>
+        <div v-else-if="canPack" class="text-caption text-grey-7">{{ t('warehouse.packing.jobCardHint') }}</div>
       </div>
-      <div v-if="authStore.canScan" class="col-auto row q-gutter-sm">
-        <q-btn outline no-caps color="primary" icon="inventory_2" :label="t('warehouse.prepack.mode.prepack')" :to="{ path: `/packing/${job.id}`, query: { mode: 'prepack' } }" />
-        <q-btn unelevated no-caps color="primary" icon="local_shipping" :label="t('warehouse.prepack.mode.pack')" :to="`/packing/${job.id}`" />
-        <q-btn v-if="progress?.loaded" outline no-caps color="primary" icon="home" :label="t('warehouse.prepack.mode.load_home')" :to="{ path: `/packing/${job.id}`, query: { mode: 'load_home' } }" />
+      <div v-if="canPack" class="col-auto row q-gutter-sm">
+        <q-btn outline no-caps color="primary" icon="inventory_2" :label="t('warehouse.prepack.mode.prepack')" :to="{ path: `/packing/${job.id}`, query: { mode: 'prepack', from: 'job' } }" />
+        <q-btn unelevated no-caps color="primary" icon="local_shipping" :label="t('warehouse.prepack.mode.pack')" :to="{ path: `/packing/${job.id}`, query: { from: 'job' } }" />
+        <q-btn v-if="progress?.loaded" outline no-caps color="primary" icon="home" :label="t('warehouse.prepack.mode.load_home')" :to="{ path: `/packing/${job.id}`, query: { mode: 'load_home', from: 'job' } }" />
       </div>
     </q-card-section>
 
@@ -63,6 +64,7 @@ import JobRouteDialog from './JobRouteDialog.vue'
 import { useVehicleNames } from '../composables/useVehicleNames'
 import { useAuthStore } from '../stores/auth'
 import { usePrepackingStore } from '../stores/prepacking'
+import { isClosedJob } from '../utils/job-requirements'
 
 // How far the packing of a job is, and its routes and vehicles. A job needs neither route nor vehicle.
 const props = defineProps({
@@ -75,6 +77,7 @@ const authStore = useAuthStore()
 const prepacking = usePrepackingStore()
 const { loadText } = useVehicleNames(computed(() => props.job.id))
 const planOpen = ref(false)
+const canPack = computed(() => authStore.canScan && !isClosedJob(props.job))
 const view = computed(() => prepacking.transport[props.job.id] || null)
 const progress = computed(() => prepacking.prepacked[props.job.id] || null)
 

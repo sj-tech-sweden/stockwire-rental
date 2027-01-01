@@ -2,7 +2,7 @@
   <q-page class="q-pa-md ec-page packing-mode">
     <div class="row items-center q-mb-md q-col-gutter-sm">
       <div class="col-auto">
-        <q-btn flat round icon="arrow_back" :aria-label="t('warehouse.packing.back')" @click="goBack" />
+        <q-btn flat round icon="arrow_back" :aria-label="fromJob ? t('warehouse.packing.backToJob') : t('warehouse.packing.back')" @click="goBack" />
       </div>
       <div class="col text-h6">{{ title }}</div>
       <div class="col-auto row q-gutter-sm">
@@ -203,8 +203,12 @@ const unloadOnly = ref(window.localStorage.getItem(UNLOAD_ONLY_KEY) === '1')
 watch(unloadOnly, value => window.localStorage.setItem(UNLOAD_ONLY_KEY, value ? '1' : '0'))
 
 function setMode(value) {
-  if (value !== mode.value) void router.replace({ path: route.path, query: value === 'pack' ? {} : { mode: value } })
+  if (value === mode.value) return
+  const { mode: _old, ...query } = route.query
+  void router.replace({ path: route.path, query: value === 'pack' ? query : { ...query, mode: value } })
 }
+// Opened from the job page, so going back means back to the job.
+const fromJob = computed(() => route.query.from === 'job')
 const scanCount = ref(0)
 // The packing store is shared: a session of another job or mode must never take this page's scans.
 const sessionId = computed(() => (snapshotFitsPage(packing.snapshot) ? packing.snapshot.session.id : null))
@@ -472,7 +476,7 @@ function confirmClose() {
       await packing.closeSession(sessionId.value)
       window.localStorage.removeItem(SESSION_KEY(jobId.value, mode.value))
       $q.notify({ type: 'positive', message: t('warehouse.packing.closed'), position: 'top' })
-      await router.push({ path: '/' })
+      await goBack()
     } catch (error) {
       $q.notify({ type: 'negative', message: translateScanError(t, error, error.message), position: 'top' })
     } finally {
@@ -486,7 +490,7 @@ async function openScanPage() {
 }
 
 async function goBack() {
-  await router.push({ path: '/' })
+  await router.push({ path: fromJob.value ? `/jobs/${jobId.value}` : '/' })
 }
 
 onMounted(async () => {

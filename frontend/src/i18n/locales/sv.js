@@ -428,7 +428,9 @@ export default {
     },
     packing: {
       title: 'Packningsläge',
+      jobCardHint: 'Skanna ut utrustning till jobbet och se vad som är packat och vad som är kvar.',
       back: 'Tillbaka till panelen',
+      backToJob: 'Tillbaka till jobbet',
       live: 'Live',
       reconnecting: 'Ansluter igen',
       pendingSync: '{count} väntar på synkning',
@@ -2552,6 +2554,12 @@ export default {
     startDateFrom: 'Start från',
     startDateTo: 'Start till',
     clearFilters: 'Rensa filter',
+    saveAsDefault: 'Spara som standard',
+    useMyDefault: 'Använd min standard',
+    removeDefault: 'Ta bort min standard',
+    defaultSaved: 'Sparat. Jobb öppnas med de här filtren och den här sorteringen för dig i den här webbläsaren.',
+    defaultRemoved: 'Din standard har tagits bort.',
+    defaultNotSaved: 'Webbläsaren kunde inte spara standarden.',
     cachedOfflineBanner: 'Använder cachelagrad offline-data. Produkttillgänglighet och krav kan vara inaktuella tills synkronisering uppdateras.',
     paid: 'Betald',
     unpaid: 'Obetald',
@@ -6094,6 +6102,13 @@ export default {
             ],
           },
           {
+            heading: 'Filter och sortering',
+            body: [
+              'Filtrera jobblistan på status, företag, plats, projekt eller startdatum, och välj ett kolumnnamn för att sortera efter det. På en telefon finns filtren bakom knappen Filter.',
+              'Välj Spara som standard bland filtren för att alltid öppna Jobb med samma filter och sortering. Använd min standard tar tillbaka dem efter en ändring, och Ta bort min standard går tillbaka till den vanliga listan. Standarden är din egen och sparas i webbläsaren du använder, så du kan ha en på telefonen och en annan på datorn. Sökningen sparas inte.',
+            ],
+          },
+          {
             heading: 'Behov och plock',
             body: [
               'Lägg till uthyrningsbehov på ett jobb och plocka sedan matchande lager. Jobbvyn visar vad som är reserverat och vad som saknas.',
@@ -6160,7 +6175,7 @@ export default {
           {
             heading: 'Starta packning',
             body: [
-              'Öppna Packning idag på lagerpanelen, eller öppna Skanna och följ packningen för ett jobb. Varje jobb har en öppen packning, och flera enheter kan ansluta till den.',
+              'Öppna ett jobb och välj Packa och lasta. Du kan också öppna Packning idag på lagerpanelen, eller öppna Skanna och följa packningen för ett jobb. Slutförda och avbrutna jobb kan inte packas. Varje jobb har en öppen packning, och flera enheter kan ansluta till den.',
             ],
           },
           {

@@ -81,6 +81,15 @@
         <div v-if="hasActiveFilters" class="col-auto">
           <q-btn flat dense color="negative" icon="filter_alt_off" :label="t('jobs.clearFilters')" @click="clearAllFilters" />
         </div>
+        <div v-if="!isDefaultView" class="col-auto">
+          <q-btn flat dense color="primary" icon="bookmark_add" :label="t('jobs.saveAsDefault')" @click="saveDefaultView" />
+        </div>
+        <div v-if="savedView && !isDefaultView" class="col-auto">
+          <q-btn flat dense color="primary" icon="restart_alt" :label="t('jobs.useMyDefault')" @click="applyView(savedView)" />
+        </div>
+        <div v-if="savedView && isDefaultView" class="col-auto">
+          <q-btn flat dense color="primary" icon="bookmark_remove" :label="t('jobs.removeDefault')" @click="removeDefaultView" />
+        </div>
       </div>
     </EcFilters>
 
@@ -104,7 +113,7 @@
       flat
       bordered
       :loading="pageLoading || jobsStore.loading"
-      :pagination="{ rowsPerPage: 50, sortBy: 'start_date', descending: false }"
+      v-model:pagination="pagination"
       :rows-per-page-options="[25, 50, 100, 0]"
       :no-data-label="noDataLabel"
       class="ec-card"
@@ -253,6 +262,7 @@ import { googleMapsSearchUrl, locationQueryFromParts } from '../utils/maps'
 import { getApiBaseUrl } from '../utils/runtime-config'
 import JobDeleteDialog from '../components/JobDeleteDialog.vue'
 import DateRange from '../components/DateRange.vue'
+import { STANDARD_JOBS_VIEW, loadJobsView, sameJobsView, saveJobsView } from '../utils/jobs-view'
 import { columnsFor } from '../utils/finance-access'
 import DataTable from '../components/DataTable.vue'
 
@@ -280,6 +290,61 @@ const filterVenueId = ref(null)
 const filterProjectIdLocal = ref(null)
 const filterStartDateFrom = ref('')
 const filterStartDateTo = ref('')
+const pagination = ref({ page: 1, rowsPerPage: 50, sortBy: STANDARD_JOBS_VIEW.sortBy, descending: STANDARD_JOBS_VIEW.descending })
+
+// The user's own default filters and sorting. The search is not a part of it.
+const savedView = ref(loadJobsView(authStore.me?.id))
+const currentView = computed(() => ({
+  statuses: selectedStatuses.value,
+  companyId: filterCompanyId.value,
+  venueId: filterVenueId.value,
+  projectId: filterProjectIdLocal.value,
+  startFrom: filterStartDateFrom.value,
+  startTo: filterStartDateTo.value,
+  sortBy: pagination.value.sortBy,
+  descending: pagination.value.descending,
+}))
+const isDefaultView = computed(() => sameJobsView(currentView.value, savedView.value || STANDARD_JOBS_VIEW))
+
+function applySorting(view) {
+  pagination.value = { ...pagination.value, page: 1, sortBy: view.sortBy, descending: view.descending }
+}
+
+function applyView(view) {
+  selectedStatuses.value = [...view.statuses]
+  filterCompanyId.value = view.companyId
+  filterVenueId.value = view.venueId
+  filterProjectIdLocal.value = view.projectId
+  filterStartDateFrom.value = view.startFrom
+  filterStartDateTo.value = view.startTo
+  applySorting(view)
+}
+
+function storeDefaultView(view, message) {
+  if (!saveJobsView(authStore.me?.id, view)) {
+    $q.notify({ type: 'negative', message: t('jobs.defaultNotSaved') })
+    return
+  }
+  savedView.value = loadJobsView(authStore.me?.id)
+  $q.notify({ type: 'positive', message })
+}
+
+const saveDefaultView = () => storeDefaultView(currentView.value, t('jobs.defaultSaved'))
+const removeDefaultView = () => storeDefaultView(null, t('jobs.defaultRemoved'))
+
+if (savedView.value) {
+  // A link to one status or project shows all of it, so the default filters would be in the way.
+  if (route.query.status || route.query.projectId) applySorting(savedView.value)
+  else applyView(savedView.value)
+}
+
+// A filter on something that was deleted would hide every job, with only a number in the field.
+function dropMissingFilters() {
+  const gone = (id, rows) => id && rows.length && !rows.some(row => row.id === id)
+  if (gone(filterCompanyId.value, companiesStore.companies)) filterCompanyId.value = null
+  if (gone(filterVenueId.value, venuesStore.venues)) filterVenueId.value = null
+  if (gone(filterProjectIdLocal.value, projectsStore.projects)) filterProjectIdLocal.value = null
+}
 const showCachedOfflineBanner = computed(() => (
   jobsStore.fetchSource === 'snapshot' || inventoryStore.fetchSource === 'snapshot'
 ))
@@ -568,6 +633,7 @@ async function applyRouteContext() {
 
 onMounted(async () => {
   await loadData()
+  dropMissingFilters()
   await applyRouteContext()
 })
 
